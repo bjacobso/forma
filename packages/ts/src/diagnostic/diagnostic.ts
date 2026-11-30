@@ -22,6 +22,45 @@ export interface DiagnosticTextEdit {
   readonly newText: string;
 }
 
+/**
+ * Safety classification for a structured diagnostic repair plan.
+ * `"safe"` means deterministic, author-span-only, and expected to eliminate the
+ * diagnostic without introducing new errors.
+ */
+export type RepairConfidence = "safe" | "likely" | "speculative";
+
+/** A structured, source-versioned repair plan for a diagnostic. */
+export interface RepairPlan {
+  readonly id: string;
+  readonly title: string;
+  readonly confidence: RepairConfidence;
+  /** SHA-256 hex digest of source text when known, for stale-edit rejection. */
+  readonly sourceDigest?: string | undefined;
+  readonly edits: readonly DiagnosticTextEdit[];
+  /** Remaining holes or unverified capability requirements introduced or left open. */
+  readonly obligations?: readonly string[] | undefined;
+}
+
+/** A lexically visible binding reported in a typed-hole context (RFC 0026). */
+export interface TypedHoleBinding {
+  readonly name: string;
+  readonly type: string;
+  readonly origin: "local" | "module" | "import" | "scope" | "global";
+}
+
+/** Structured detail contract for `"typecheck/hole"` diagnostics (RFC 0026). */
+export interface TypedHoleDiagnosticDetails {
+  readonly name: string;
+  readonly expected: string;
+  readonly candidates: readonly string[];
+  readonly goalId?: string | undefined;
+  readonly sourceDigest?: string | undefined;
+  readonly allowedErrors?: readonly string[] | "unknown" | undefined;
+  readonly allowedRequirements?: readonly string[] | "unknown" | undefined;
+  readonly bindings?: readonly TypedHoleBinding[] | undefined;
+  readonly truncated?: boolean | undefined;
+}
+
 /** Open to consumer augmentation; code and detail field meanings are public API. */
 export interface DiagnosticDetailsMap {
   "ArityError": { readonly name: string; readonly expected: number | string; readonly actual: number };
@@ -29,6 +68,7 @@ export interface DiagnosticDetailsMap {
   "StepLimitExceeded": { readonly limit: number };
   "typecheck/type-mismatch": { readonly expected?: string; readonly got?: string; readonly actual?: string };
   "typecheck/unbound-symbol": { readonly name: string; readonly candidates: readonly string[] };
+  "typecheck/hole": TypedHoleDiagnosticDetails;
   "elaborate/unknown-form": { readonly form?: string; readonly name?: string; readonly candidates: readonly string[] };
   "elaborate/hole-type": HoleDiagnosticDetails;
   "elaborate/unknown-reference": HoleDiagnosticDetails;
@@ -68,6 +108,7 @@ export interface Diagnostic<C extends string = string> {
   readonly related?: readonly { readonly span: Span; readonly message: string }[] | undefined;
   readonly help?: string | undefined;
   readonly fix?: readonly DiagnosticTextEdit[] | undefined;
+  readonly repairs?: readonly RepairPlan[] | undefined;
 }
 
 /** Narrow a diagnostic to the detail contract for a known code. */
@@ -127,6 +168,7 @@ export function diagnosticFromUnknown(
       related?: Diagnostic["related"];
       help?: string;
       fix?: readonly DiagnosticTextEdit[];
+      repairs?: readonly RepairPlan[];
       stackTrace?: readonly { readonly name: string }[];
     };
     const exhausted = candidate._tag === "StepLimitExceeded" ? stepLimitAdvice(candidate.limit ?? 0, candidate.stackTrace ?? []) : undefined;
@@ -170,6 +212,7 @@ export function diagnosticFromUnknown(
       ...(candidate.related ? {related:candidate.related.map(note => ({...note,span:{...note.span,sourceId:note.span.sourceId || sourceId}}))} : {}),
       ...(candidate.help ?? exhausted?.help ? {help:candidate.help ?? exhausted?.help} : {}),
       ...(candidate.fix ? {fix:candidate.fix.map(edit => ({...edit, span: {...edit.span, sourceId: edit.span.sourceId || sourceId}}))} : {}),
+      ...(candidate.repairs ? {repairs:candidate.repairs.map(plan => ({...plan, edits: plan.edits.map(edit => ({...edit, span: {...edit.span, sourceId: edit.span.sourceId || sourceId}}))}))} : {}),
     };
   }
   return {

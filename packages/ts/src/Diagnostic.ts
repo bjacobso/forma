@@ -26,7 +26,11 @@ export {
   type DiagnosticDetails,
   type DiagnosticDetailsMap,
   type HoleDiagnosticDetails,
+  type TypedHoleBinding,
+  type TypedHoleDiagnosticDetails,
   type DiagnosticTextEdit,
+  type RepairConfidence,
+  type RepairPlan,
   type DiagnosticPhase,
   type Span,
 } from "./diagnostic/diagnostic.js";
