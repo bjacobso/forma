@@ -23,6 +23,9 @@ const ReaderEmbedPage = lazy(() =>
 const DemoPipeline = lazy(() =>
   import("./pages/DemoPipeline").then((module) => ({ default: module.DemoPipeline })),
 );
+const StoreDemoPage = lazy(() =>
+  import("./pages/StoreDemoPage").then((module) => ({ default: module.StoreDemoPage })),
+);
 
 export function App() {
   const location = useLocation();
@@ -43,6 +46,7 @@ export function App() {
           <Route element={<SnippetsPage />} path="/read/snippets" />
           <Route element={<DemoGallery />} path="/demo" />
           <Route element={<DemoPipeline />} path="/demo/:pipelineId" />
+          <Route element={<StoreDemoPage />} path="/store" />
           <Route element={<Navigate replace to="/" />} path="*" />
         </Routes>
       </Suspense>
