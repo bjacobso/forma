@@ -445,12 +445,11 @@ If either secret is absent, the Preview workflow skips deployment and cleanup
 with a notice. Configure the environment to allow same-repository PR branches.
 Keep production credentials in the separate `production` environment.
 
-Alchemy beta.84 uses `@alchemy.run/cloudflare` and the account's default
+Alchemy beta.87 uses `@alchemy.run/cloudflare` and the account's default
 `Cloudflare.state()` store, preserving the existing production state. The
 bootstrap command is now `pnpm exec alchemy state bootstrap --backend cloudflare`;
 deployments pass `--yes` so CI can handle a missing or outdated state store.
-The Effect 4.1 crypto compatibility patch and offline deployment checks are
-documented in [patches/README.md](patches/README.md).
+Offline deployment checks are documented in [patches/README.md](patches/README.md).
 
 Use `pnpm website:build` to build, `pnpm website:plan` to inspect infrastructure
 changes, and `pnpm website:deploy` to deploy locally with Alchemy credentials.
