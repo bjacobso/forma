@@ -154,6 +154,7 @@ export default defineConfig({
         {
           text: "Design",
           items: [
+            { text: "Technical specification", link: "/spec" },
             { text: "Architecture", link: "/architecture" },
             { text: "Design decisions", link: "/design-decisions" },
             { text: "Retiring the OCaml engine", link: "/engine-consolidation" },
