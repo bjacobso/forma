@@ -192,6 +192,10 @@ function parseUnifiedFormInner(e: SExpr, types: ReadonlyMap<string, SExpr>, help
     if (holes.has(n)) throw surfaceError(`Duplicate hole type ${n}`, k, "elaborate/form-definition");
     const errors = retiredNumericTypeErrors(t);
     if (errors.length) throw surfaceError(errors.join("; "), t, "elaborate/form-definition");
+    const u = unwrapOption(t);
+    if (head(u) === "Expr" && u._tag === "List" && u.items.length !== 2) {
+      throw surfaceError("Expr takes 1 type argument; supply variable bindings via :scope.", u, "elaborate/form-definition");
+    }
     holes.set(n, t);
   }
   const identifiers: IdentifierSpec[] = [];
@@ -491,6 +495,25 @@ export interface LinkedFormContext {
   readonly run: (expression: SExpr, environment: Env, builtins: Record<string,BuiltinFn>) => KValue;
 }
 
+/** Format a runtime failure inside a form hook with clear unbound-variable wording and source line:col. */
+function formatHookFailure(error: unknown): string {
+  if (error instanceof ElaborationError) return error.message;
+  const raw = error instanceof Error ? error.message : String(error);
+  let msg = authorNames(raw);
+  if (msg.startsWith("Unbound symbol: ")) {
+    msg = `Unbound variable: ${msg.slice("Unbound symbol: ".length)}`;
+  }
+  const failure = error as {
+    readonly loc?: { readonly sourceId?: string; readonly line: number; readonly col: number };
+    readonly stackTrace?: readonly { readonly loc?: { readonly sourceId?: string; readonly line: number; readonly col: number } }[];
+  };
+  const loc = failure.stackTrace?.[0]?.loc ?? failure.loc;
+  if (loc && loc.line > 0 && !msg.includes(`:${loc.line}:${loc.col}`)) {
+    msg += ` at ${loc.sourceId ? `${loc.sourceId}:` : ""}${loc.line}:${loc.col}`;
+  }
+  return `${msg}${failureLocation(error)}`;
+}
+
 export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDescriptorRegistry, hostedBuiltins?: HostedMetaBuiltinsFactory, hostedDsls: import("../descriptor/meta-builtins.js").MetaBuiltinsContext["hostedDsls"] = new Map(), linked?: LinkedFormContext): readonly ElaborationHook[] {
   const spec = descriptor.surface;
   if (!spec) return [];
@@ -601,7 +624,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
     const constructors = [...spec.types].filter(([,type]) => head(type) === "Tagged" || head(type) === "Brand").map(([typeName,type]) => list(type,[sym(type,"type"),sym(type,typeName),type]));
     // `key` is the descriptor expression the program runs; its expansion is shared by every use.
     const run = (expression: SExpr, key: SExpr = expression) => linked
-      ? Effect.try({try: () => linked.run(expression,env,builtins),catch: error => new ElaborationError({message: error instanceof Error ? error.message : String(error),hookName:descriptor.name,phase:kind})})
+      ? Effect.try({try: () => linked.run(expression,env,builtins),catch: error => new ElaborationError({message: formatHookFailure(error),hookName:descriptor.name,phase:kind})})
       : Effect.gen(function* () {
         let expanded = expandedHookPrograms.get(key);
         if (!expanded) {
@@ -772,7 +795,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
           hookName: descriptor.name, phase: "validate",
         }));
         const extra = yield* invoke(check).pipe(Effect.mapError(error => new ElaborationError({
-          message: `${context}: ${authorNames(error.message)}${failureLocation(error)}`, hookName: descriptor.name, phase: "validate",
+          message: `${context}: ${formatHookFailure(error)}`, hookName: descriptor.name, phase: "validate",
         })));
         // Authored hook results are contract failures, not defects in the Effect runtime.
         yield* Effect.try({
@@ -816,7 +839,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
       if (errors.length) return yield* Effect.fail(new ElaborationError({message:errors.join("; "),hookName:descriptor.name,phase:"construct"}));
     }
     return { kind: "construct" as const, ir: spec.ir ? normalizeContractValue(ir,spec.ir,spec.types) : ir };
-  }).pipe(Effect.mapError(error => new ElaborationError({ message: String(error.message), hookName: `form/${descriptor.name}/${kind}`, phase: kind })));
+  }).pipe(Effect.mapError(error => new ElaborationError({ message: formatHookFailure(error), hookName: `form/${descriptor.name}/${kind}`, phase: kind })));
   const kinds = ["construct", "validate", ...(head(spec.options.get(":type")) === "fn" ? ["result-type"] : [])] as ("construct" | "validate" | "result-type")[];
   return kinds.map(kind => ({ name: `form/${descriptor.name}/${kind}`, kind, inputType: "NormalizedForm", outputType: kind === "validate" ? "Diagnostics" : kind === "result-type" ? "Type" : descriptor.produces!, pure: true, phase: "compile" as const, execute: input => execute(input, kind) }));
 }

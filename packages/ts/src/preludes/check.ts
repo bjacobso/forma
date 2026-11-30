@@ -1,3 +1,4 @@
+import { defaultBuiltins } from "../builtins/index.js";
 import { bootstrapFromSources, type BootstrapOptions } from "../descriptor/bootstrap.js";
 import { checkDescriptors } from "../descriptor/check-descriptors.js";
 import { elaborateProgram, ElaborationFailure, type ProgramSource } from "../descriptor/elaborate.js";
@@ -21,6 +22,30 @@ export interface CheckPreludeResult {
   readonly examples: number;
   /** Deterministic reference Markdown for the consumer's forms. */
   readonly reference: string;
+}
+
+const SHADOWABLE_BUILTINS: ReadonlySet<string> = new Set([
+  ...Object.keys(defaultBuiltins).filter((name) => !name.startsWith("__")),
+  "type",
+]);
+
+function formPatternSlots(signature: SExpr | undefined): readonly Extract<SExpr, { _tag: "Sym" }>[] {
+  if (signature?._tag !== "List") return [];
+  const slots: Extract<SExpr, { _tag: "Sym" }>[] = [];
+  for (const item of signature.items.slice(1)) {
+    if (item._tag === "Sym" && item.name !== "...") {
+      slots.push(item);
+    } else if (item._tag === "Map") {
+      for (const [k, v] of item.pairs) {
+        if (k._tag === "Sym" && k.name === ":keys" && v._tag === "Vector") {
+          for (const key of v.items) {
+            if (key._tag === "Sym") slots.push(key);
+          }
+        }
+      }
+    }
+  }
+  return slots;
 }
 
 /** Check a consumer prelude without repository scripts or filesystem access.
@@ -61,6 +86,22 @@ export function checkPrelude(sources: readonly ProgramSource[], options: CheckPr
         forms++;
         if (!descriptor.doc?.trim()) report(expr,"prelude/docstring",`Form ${descriptor.name} needs a nonempty docstring.`);
         if (!descriptor.examples?.length) report(expr,"prelude/examples",`Form ${descriptor.name} needs at least one :examples entry.`);
+        for (const slot of formPatternSlots(signature)) {
+          if (SHADOWABLE_BUILTINS.has(slot.name)) {
+            diagnostics.push({
+              code: "prelude/shadowed-builtin",
+              severity: "warning",
+              message: `Form ${descriptor.name} slot '${slot.name}' shadows core builtin '${slot.name}'; an omitted optional slot will bind nil and shadow '${slot.name}' inside :check and projection hooks.`,
+              span: {
+                sourceId,
+                startOffset: slot.loc.start,
+                endOffset: slot.loc.end,
+                startLine: slot.loc.line,
+                startColumn: slot.loc.col,
+              },
+            });
+          }
+        }
         reference.push(`## ${descriptor.name}`, "", descriptor.doc ?? "", "");
         for (const [index,example] of (descriptor.examples ?? []).entries()) {
           examples++;

@@ -175,6 +175,61 @@ alias such as `(type Profile {:name String :state Status})` returns the map
 schema objects. A form can return them in a `Json` IR field to let its host
 inspect the definition; the union above projects to `["Union", ":draft", ":sent"]`.
 
+## Type metadata and `(meta ...)`
+
+In `Type` holes, authors attach built-in refinements and field metadata directly
+to a type expression as trailing `:key value` pairs (such as `:indexed`, `:doc`,
+`:default`, `:pattern`, `:min`, `:max`, `:min-length`, `:max-length`, `:finite`).
+When a domain prelude accepts richer custom annotations (such as `:sensitivity`
+or `:format`) in a `Syntax` hole or custom record schema, the idiomatic pattern
+is `(meta T {:indexed true :sensitivity :pii :format "email" :pattern "^[^@]+@[^@]+$"})`:
+keep the underlying type `T` intact and carry domain metadata in a single map.
+
+Inside `:check` and projection hooks, use the type-metadata builtins to read
+trailing type metadata without hand-parsing list positions:
+
+```lisp fragment
+; Built-in trailing metadata on a Type hole:
+;   (String :indexed true :pattern "^[a-z]+$" :doc "Short handle")
+(let [base    (type/base t)              ; => 'String
+      indexed (meta t :indexed false)    ; => true (unwraps outer Option)
+      pattern (meta t :pattern nil)      ; => "^[a-z]+$"
+      all     (type/metadata t)]         ; => {:indexed true :pattern "^[a-z]+$" :doc "Short handle"}
+  ...)
+
+; Domain `(meta T {...})` pattern in a Syntax hole:
+;   (meta String {:indexed true :sensitivity :pii :format "email" :pattern "^[^@]+@[^@]+$"})
+(define unwrap-meta [t]
+  (if (and (list? t) (= (str (first t)) "meta"))
+    {:type (nth t 1) :meta (nth t 2)}
+    {:type t :meta {}}))
+```
+
+`(meta t :key default)` automatically unwraps an outer `(Option ...)` wrapper,
+returning `default` when the key is absent. `(type/base t)` strips trailing
+metadata from `t`, and `(type/metadata t)` returns all trailing metadata pairs
+as a map.
+
+## Prelude hook builtins
+
+Form `:check`, `:scope`, `:type`, and projection hooks run with the core
+standard builtins below (in addition to any helpers defined in the prelude and
+the reflection builtins in the table above). Avoid naming form slots after core
+builtins (such as `filter`, `map`, `count`, or `get`): an omitted optional slot
+binds `nil` in hook scope and shadows the builtin. `checkPrelude` reports a
+`prelude/shadowed-builtin` warning when a form pattern shadows a core builtin.
+
+| Category | Builtins |
+| --- | --- |
+| Collections | `list`, `map`, `filter`, `reduce`, `flat-map`, `first`, `rest`, `reverse`, `count`, `nth`, `conj`, `concat`, `sort-by`, `group-by`, `some`, `every?`, `empty?`, `distinct`, `into` |
+| Maps & records | `get`, `get-in`, `path`, `assoc`, `dissoc`, `keys`, `vals`, `merge`, `select-keys`, `contains?`, `id`, `meta/entries` |
+| Strings & symbols | `str`, `format`, `upper`, `lower`, `trim`, `split`, `starts-with?`, `ends-with?`, `sym`, `keyword`, `keyword/name` |
+| Type metadata | `meta`, `type/base`, `type/metadata` |
+| Type predicates | `nil?`, `string?`, `number?`, `boolean?`, `list?`, `map?`, `fn?`, `keyword?`, `symbol?` |
+| Arithmetic & comparison | `+`, `-`, `*`, `/`, `mod`, `quot`, `abs`, `min`, `max`, `sqrt`, `round`, `ceil`, `floor`, `=`, `!=`, `<`, `>`, `<=`, `>=` |
+| Control | `apply`, `pipe`, `fail` |
+| Reflection (hooks) | `declarations-of`, `declaration-hole`, `declaration-fields`, `type-definition`, `type/kind`, `row-of` |
+
 ## Projection and generated consumers
 
 Projection bodies are ordinary pure Forma expressions. They can call helpers,

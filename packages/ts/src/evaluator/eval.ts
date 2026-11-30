@@ -170,12 +170,18 @@ function evaluateExpandedRuntimeExprs(
     const globalNames = Array.from({ length: compiled.globals.count }, (_, idx) =>
       compiled.globals.nameAt(idx),
     );
+    const holesValue = runtimeEnv.has("__holes") ? runtimeEnv.lookup("__holes") : undefined;
+    const formSlotNames =
+      holesValue instanceof Map
+        ? new Set([...holesValue.keys()].map((k) => k.replace(/^:/, "")))
+        : undefined;
     const result = yield* runChunkWithStats(compiled.chunk, {
       builtins: compiled.builtinRegistry.toArray(builtins),
       builtinLookup: compiled.builtinRegistry.toMap(builtins),
       globals,
       globalNames,
       strictGlobals: true,
+      ...(formSlotNames ? { formSlotNames } : {}),
       stepLimit: options.stepLimit,
       ...(options.observer ? { observer: options.observer } : {}),
     });

@@ -159,6 +159,8 @@ export interface Chunk {
   readonly name: string;
   /** Total number of local variable slots needed */
   readonly localCount: number;
+  /** Optional callee symbol name by CALL/TAIL_CALL opcode offset (for diagnostics) */
+  readonly callNames: Record<number, string>;
 }
 
 export type ChunkConstant = KValue | CompiledMatchPattern | SExpr;
@@ -175,6 +177,7 @@ export function newChunk(name: string, arity: number, variadic: boolean = false)
     upvalueCount: 0,
     localCount: arity + (variadic ? 1 : 0),
     name,
+    callNames: {},
   };
 }
 
