@@ -290,6 +290,10 @@ export function checkModuleGraph(
             diagnostics.push({
               code: d.code ?? "typecheck/diagnostic",
               ...(d.details ? {details:d.details} : {}),
+              ...(d.help ? {help:d.help} : {}),
+              ...(d.related ? {related:d.related} : {}),
+              ...(d.fix ? {fix:d.fix} : {}),
+              ...(d.repairs ? {repairs:d.repairs} : {}),
               severity: d.severity,
               message: d.message,
               phase: "typecheck",

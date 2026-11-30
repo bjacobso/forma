@@ -1,4 +1,5 @@
-import { authorNames, type Diagnostic, type Span } from "./diagnostic.js";
+import { authorNames, type Diagnostic, type RepairPlan, type Span } from "./diagnostic.js";
+import { computeSourceDigest } from "./repair.js";
 
 /** A span projected against its author source. Lines and columns are 1-based. */
 export interface LocatedSpan extends Span {
@@ -9,10 +10,11 @@ export interface LocatedSpan extends Span {
 }
 
 /** Diagnostics whose located spans have been projected against author source. */
-export interface LocatedDiagnostic extends Omit<Diagnostic, "span" | "fix" | "related"> {
+export interface LocatedDiagnostic extends Omit<Diagnostic, "span" | "fix" | "repairs" | "related"> {
   readonly span?: LocatedSpan | undefined;
   readonly related?: readonly { readonly span: LocatedSpan; readonly message: string }[] | undefined;
   readonly fix?: readonly { readonly span: LocatedSpan; readonly newText: string }[] | undefined;
+  readonly repairs?: readonly (Omit<RepairPlan, "edits"> & { readonly edits: readonly { readonly span: LocatedSpan; readonly newText: string }[] })[] | undefined;
 }
 
 /** Build once per source so projecting many diagnostics does not rescan the text. */
@@ -40,6 +42,18 @@ export function diagnosticLocator(sourceText: (sourceId: string) => string): (di
 export function diagnosticLocator(sourceText: (sourceId: string) => string | undefined): (diagnostic: Diagnostic) => Diagnostic;
 export function diagnosticLocator(sourceText: (sourceId: string) => string | undefined): (diagnostic: Diagnostic) => Diagnostic {
   const locators = new Map<string, ReturnType<typeof spanLocator>>();
+  const digests = new Map<string, string>();
+  const digestOf = (sourceId: string): string | undefined => {
+    if (!sourceId) return undefined;
+    let digest = digests.get(sourceId);
+    if (digest === undefined) {
+      const source = sourceText(sourceId);
+      if (source === undefined) return undefined;
+      digest = computeSourceDigest(source);
+      digests.set(sourceId, digest);
+    }
+    return digest;
+  };
   const locate = (span: Span): Span => {
     let locator = locators.get(span.sourceId);
     if (!locator) {
@@ -56,5 +70,13 @@ export function diagnosticLocator(sourceText: (sourceId: string) => string | und
     ...(diagnostic.span ? { span: locate(diagnostic.span) } : {}),
     ...(diagnostic.related ? {related:diagnostic.related.map(note => ({...note,message:authorNames(note.message),span:locate({...note.span,sourceId:note.span.sourceId || diagnostic.span?.sourceId || ""})}))} : {}),
     ...(diagnostic.fix ? { fix: diagnostic.fix.map(edit => ({ ...edit, span: locate({ ...edit.span, sourceId: edit.span.sourceId || diagnostic.span?.sourceId || "" }) })) } : {}),
+    ...(diagnostic.repairs ? {
+      repairs: diagnostic.repairs.map(plan => {
+        const edits = plan.edits.map(edit => ({ ...edit, span: locate({ ...edit.span, sourceId: edit.span.sourceId || diagnostic.span?.sourceId || "" }) }));
+        const targetIds = new Set(edits.map(edit => edit.span.sourceId).filter(Boolean));
+        const sourceDigest = plan.sourceDigest ?? (targetIds.size === 1 ? digestOf([...targetIds][0]!) : undefined);
+        return { ...plan, ...(sourceDigest ? { sourceDigest } : {}), edits };
+      }),
+    } : {}),
   });
 }

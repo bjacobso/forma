@@ -337,6 +337,7 @@ function typecheckUnlocated(request: TypecheckRequest): TypecheckResult {
         ...(diagnostic.details ? {details:diagnostic.details} : {}),
         ...(diagnostic.help ? {help:diagnostic.help} : {}),
         ...(diagnostic.fix ? {fix:diagnostic.fix} : {}),
+        ...(diagnostic.repairs ? {repairs:diagnostic.repairs} : {}),
         ...(diagnostic.related ? {related:diagnostic.related} : {}),
         phase: "typecheck",
         ...(diagnostic.span

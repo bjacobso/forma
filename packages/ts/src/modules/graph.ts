@@ -4,8 +4,10 @@ import { parse } from "../reader/parser.js";
 import { toSExprMany } from "../reader/to-sexpr.js";
 import { headSym as head, type SExpr } from "../reader/types.js";
 const headSym = (e?: SExpr): string | undefined => (e ? head(e) : undefined);
-import type { Diagnostic } from "../diagnostic/diagnostic.js";
+import type { Diagnostic, RepairPlan } from "../diagnostic/diagnostic.js";
 import { authorNames, diagnosticFromUnknown } from "../diagnostic/diagnostic.js";
+import { closestName, nearestNames } from "../diagnostic/closest-name.js";
+import { computeSourceDigest } from "../diagnostic/repair.js";
 import { defaultBuiltins } from "../Builtins.js";
 import {
   discoverFormDeclarations,
@@ -35,10 +37,13 @@ export interface ModuleSource {
   readonly source: string;
   readonly projectId?: string;
 }
-export type ModuleResolver = (
+export type ModuleResolver = ((
   specifier: string,
   importer: string,
-) => ModuleSource | undefined;
+) => ModuleSource | undefined) & {
+  /** Optional sibling `.lisp` specifiers relative to `importer` (and optional `specifier` dir) for typo suggestions. */
+  readonly listSiblings?: (importer: string, specifier?: string) => readonly string[];
+};
 export interface BindingIdentity {
   readonly moduleId: string;
   readonly declaration: string;
@@ -140,13 +145,32 @@ export function sourceModuleResolver(
   sources: readonly ModuleSource[],
 ): ModuleResolver {
   const files = new Map(sources.map((s) => [normalizeModuleId(s.id), s]));
-  return (specifier, importer) => {
-    if (!specifier.startsWith("./") && !specifier.startsWith("../"))
-      return undefined;
-    const id = relativeModuleId(specifier, importer),
-      file = files.get(id);
-    return file ? { ...file, id } : undefined;
-  };
+  return Object.assign(
+    (specifier: string, importer: string) => {
+      if (!specifier.startsWith("./") && !specifier.startsWith("../"))
+        return undefined;
+      const id = relativeModuleId(specifier, importer),
+        file = files.get(id);
+      return file ? { ...file, id } : undefined;
+    },
+    {
+      listSiblings(importer: string, specifier?: string): readonly string[] {
+        const normalizedImporter = normalizeModuleId(importer);
+        const prefix = specifier && specifier.includes("/")
+          ? specifier.slice(0, specifier.lastIndexOf("/") + 1)
+          : "./";
+        const target = specifier ? relativeModuleId(specifier, normalizedImporter) : normalizedImporter;
+        const dir = target.slice(0, target.lastIndexOf("/") + 1);
+        const siblings: string[] = [];
+        for (const id of files.keys()) {
+          if (id === normalizedImporter || !id.startsWith(dir)) continue;
+          const rest = id.slice(dir.length);
+          if (!rest.includes("/") && rest.endsWith(".lisp")) siblings.push(`${prefix}${rest}`);
+        }
+        return siblings.sort();
+      },
+    },
+  );
 }
 /** Injective stable encoding, preserving the capitalization used by type/pattern syntax. */
 export function bindingSymbol(identity: BindingIdentity): string {
@@ -272,8 +296,15 @@ function resolveModuleGraphUnlocated(
       }
     : hostCore;
   const completed = new Map<string, ResolvedModule>(),
+    exportForms = new Map<string, SExpr>(),
     active: string[] = [];
-  const fail = (id: string, e: SExpr, code: string, message: string): never => {
+  const fail = (
+    id: string,
+    e: SExpr,
+    code: string,
+    message: string,
+    extra?: Pick<Diagnostic, "details" | "help" | "fix" | "repairs" | "related">,
+  ): never => {
     throw new ModuleError({
       code,
       message,
@@ -286,7 +317,76 @@ function resolveModuleGraphUnlocated(
         startLine: e.loc.line,
         startColumn: e.loc.col,
       },
+      ...(extra?.details ? { details: extra.details } : {}),
+      ...(extra?.help ? { help: extra.help } : {}),
+      ...(extra?.fix ? { fix: extra.fix } : {}),
+      ...(extra?.repairs ? { repairs: extra.repairs } : {}),
+      ...(extra?.related ? { related: extra.related } : {}),
     });
+  };
+  const privateExportAdvice = (
+    importerId: string,
+    importerSource: string,
+    module: ResolvedModule,
+    nameExpr: SExpr,
+    memberName: string,
+  ): Pick<Diagnostic, "details" | "help" | "repairs"> => {
+    const exported = module.interface.exports.map((b) => b.name);
+    const definedLocally = module.bindings.has(memberName);
+    const details: Record<string, unknown> = {
+      module: module.id,
+      name: memberName,
+      exported,
+      definedLocally,
+    };
+    const repairs: RepairPlan[] = [];
+    if (definedLocally) {
+      const exportForm = exportForms.get(module.id);
+      if (exportForm) {
+        const pos = exportForm.loc.end - 1;
+        repairs.push({
+          id: `private-export:${module.id}:${memberName}`,
+          title: `Export ${memberName} from ${module.id}`,
+          confidence: "likely",
+          sourceDigest: computeSourceDigest(module.source),
+          edits: [{ span: { sourceId: module.id, startOffset: pos, endOffset: pos }, newText: ` ${memberName}` }],
+        });
+      } else {
+        const prefix = module.source.length > 0 && !module.source.endsWith("\n") ? "\n" : "";
+        repairs.push({
+          id: `private-export:${module.id}:${memberName}`,
+          title: `Add (export ${memberName}) to ${module.id}`,
+          confidence: "likely",
+          sourceDigest: computeSourceDigest(module.source),
+          edits: [{
+            span: { sourceId: module.id, startOffset: module.source.length, endOffset: module.source.length },
+            newText: `${prefix}(export ${memberName})\n`,
+          }],
+        });
+      }
+    } else {
+      const suggestion = closestName(memberName, exported);
+      if (suggestion) {
+        repairs.push({
+          id: `private-export:typo:${memberName}->${suggestion}`,
+          title: `Replace ${memberName} with exported ${suggestion}`,
+          confidence: "likely",
+          sourceDigest: computeSourceDigest(importerSource),
+          edits: [{
+            span: { sourceId: importerId, startOffset: nameExpr.loc.start, endOffset: nameExpr.loc.end },
+            newText: suggestion,
+          }],
+        });
+      }
+    }
+    const help = definedLocally
+      ? `Add ${memberName} to (export ...) in ${module.id}.`
+      : `${module.id} exports: ${exported.join(", ") || "(none)"}.`;
+    return {
+      details,
+      help,
+      ...(repairs.length > 0 ? { repairs } : {}),
+    };
   };
   // Bootstrap closures are fixed before traversal, including when a helper is
   // also imported directly before its project's prelude.
@@ -366,6 +466,8 @@ function resolveModuleGraphUnlocated(
       return { ...e, loc };
     };
     const authored = toSExprMany(parsed.redTree).map(located);
+    const firstExportForm = authored.find((e) => e._tag === "List" && headSym(e) === "export");
+    if (firstExportForm) exportForms.set(id, firstExportForm);
     const bindings = new Map<string, ModuleBinding>(),
       declarationNodes = new Map<string, SExpr>();
     const constructors = new Map<string, ModuleBinding[]>();
@@ -446,7 +548,41 @@ function resolveModuleGraphUnlocated(
           return fail(id, e.items[1], error.code, error.message);
         throw error;
       }
-      if (!resolved)
+      if (!resolved) {
+        let extra: Pick<Diagnostic, "details" | "help" | "fix" | "repairs"> | undefined;
+        if (relative) {
+          const siblings = externalResolver.listSiblings?.(id, specifier) ?? [];
+          const base = specifier.slice(specifier.lastIndexOf("/") + 1);
+          const prefix = specifier.slice(0, specifier.lastIndexOf("/") + 1);
+          const siblingBases = siblings.map((s) => s.slice(s.lastIndexOf("/") + 1));
+          const ranked = nearestNames(base, siblingBases);
+          const suggestedBase = closestName(base, siblingBases);
+          const suggested = suggestedBase ? `${prefix}${suggestedBase}` : undefined;
+          const editSpan = { sourceId: id, startOffset: e.items[1].loc.start, endOffset: e.items[1].loc.end };
+          const closeSpecs = ranked
+            .filter((c) => c.distance <= Math.max(2, Math.floor(Math.max(base.length, c.name.length) / 3)))
+            .slice(0, 3)
+            .map((c) => `${prefix}${c.name}`);
+          if (suggested) {
+            const repairs: RepairPlan[] = closeSpecs.map((candidate) => ({
+              id: `module-not-found:${specifier}->${candidate}`,
+              title: `Replace import path with "${candidate}"`,
+              confidence: "likely",
+              sourceDigest: computeSourceDigest(input.source),
+              edits: [{ span: editSpan, newText: JSON.stringify(candidate) }],
+            }));
+            extra = {
+              details: { specifier, importer: id, candidates: closeSpecs },
+              help: `Did you mean "${suggested}"?`,
+              fix: [{ span: editSpan, newText: JSON.stringify(suggested) }],
+              repairs,
+            };
+          } else if (siblings.length > 0) {
+            extra = {
+              details: { specifier, importer: id, candidates: siblings.slice(0, 5) },
+            };
+          }
+        }
         return fail(
           id,
           e.items[1],
@@ -454,7 +590,9 @@ function resolveModuleGraphUnlocated(
           relative || core.packages
             ? `Cannot resolve ${specifier} from ${id}.`
             : `Cannot resolve package ${specifier} from ${id}: the host supplied no package table.`,
+          extra,
         );
+      }
       const target = normalizeModuleId(resolved.id);
       if (active.includes(target))
         fail(
@@ -486,6 +624,7 @@ function resolveModuleGraphUnlocated(
           name,
           "module/private-export",
           `${module.id} does not export ${n}; declare (export ${n}) in its owning file.`,
+          privateExportAdvice(id, input.source, module, name, n),
         );
       if (laterKinds.has(b.kind))
         fail(
@@ -719,6 +858,7 @@ function resolveModuleGraphUnlocated(
             e,
             "module/private-export",
             `${module!.id} does not export ${memberRoot}.`,
+            privateExportAdvice(id, input.source, module!, e, memberRoot),
           );
         if (laterKinds.has(binding!.kind))
           fail(

@@ -46,6 +46,7 @@ export interface EffectSetDiagnostic {
   readonly code: EffectSetDiagnosticCode;
   readonly message: string;
   readonly span?: Span;
+  readonly entry?: string;
 }
 
 export const emptyEffectSet: EffectProvenance = new Map();
@@ -488,12 +489,14 @@ export function checkEffectSetInclusion(
     if (covered) continue;
 
     const entrySpan = span ?? fallbackSpan;
+    const entryName = isSetVariableKey(entry) ? setVariableName(entry) : entry;
     if (kind === "error") {
       const subject = isSetVariableKey(entry) ? `the errors of ${setVariableName(entry)}` : entry;
       diagnostics.push({
         code: "mechanics/undeclared-error",
         message: `${capitalize(owner)} can fail with ${subject}, but its signature declares ${declaredDisplay.length === 0 ? "no errors" : `only [${declaredDisplay.join(" ")}]`}.`,
         ...(entrySpan ? { span: entrySpan } : {}),
+        entry: entryName,
       });
     } else {
       const subject = isSetVariableKey(entry)
@@ -503,6 +506,7 @@ export function checkEffectSetInclusion(
         code: "mechanics/undeclared-requirement",
         message: `${capitalize(owner)} requires ${subject}, but its signature declares ${declaredDisplay.length === 0 ? "no requirements" : `only [${declaredDisplay.join(" ")}]`}.`,
         ...(entrySpan ? { span: entrySpan } : {}),
+        entry: entryName,
       });
     }
   }

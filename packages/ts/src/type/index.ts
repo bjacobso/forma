@@ -279,7 +279,7 @@ export function inferSource(
         if (e instanceof InferenceError) return e;
         if (e instanceof Error && "loc" in e) {
           const loc = e.loc as {start:number; end:number};
-          return new InferenceError({...(e as Error & Pick<import("../diagnostic/diagnostic.js").Diagnostic,"fix" | "related" | "help">),message:e.message, origin:{nodeId:`surface:${loc.start}`, kind:"surface", span:loc}, details:{code:"surface/invalid-form"}});
+          return new InferenceError({...(e as Error & Pick<import("../diagnostic/diagnostic.js").Diagnostic,"fix" | "repairs" | "related" | "help">),message:e.message, origin:{nodeId:`surface:${loc.start}`, kind:"surface", span:loc}, details:{code:"surface/invalid-form"}});
         }
         throw e;
       },
@@ -306,6 +306,7 @@ export function inferSource(
       message: error.message, severity: "error", source: "hm", details: error.details,
       ...(error.origin?.span ? {span: error.origin.span} : {}),
       ...(error.fix ? {fix: error.fix} : {}),
+      ...(error.repairs ? {repairs: error.repairs} : {}),
       ...(error.related ? {related: error.related} : {}),
     });
 
@@ -358,7 +359,7 @@ export function inferSourceAll(
         if (e instanceof InferenceError) return e;
         if (e instanceof Error && "loc" in e) {
           const loc = e.loc as {start:number; end:number};
-          return new InferenceError({...(e as Error & Pick<import("../diagnostic/diagnostic.js").Diagnostic,"fix" | "related" | "help">),message:e.message, origin:{nodeId:`surface:${loc.start}`, kind:"surface", span:loc}, details:{code:"surface/invalid-form"}});
+          return new InferenceError({...(e as Error & Pick<import("../diagnostic/diagnostic.js").Diagnostic,"fix" | "repairs" | "related" | "help">),message:e.message, origin:{nodeId:`surface:${loc.start}`, kind:"surface", span:loc}, details:{code:"surface/invalid-form"}});
         }
         throw e;
       },

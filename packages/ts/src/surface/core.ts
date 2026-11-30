@@ -25,9 +25,21 @@ export function retiredSpellingError(e: SExpr): Error | undefined {
   const replacement = h === undefined ? undefined : RETIRED_SPELLINGS.get(h);
   if (replacement === undefined) return undefined;
   const headExpr = e._tag === "List" ? e.items[0] : undefined;
+  const canEdit = headExpr && (h !== "defmacro" || e._tag === "List" && e.items[1]?._tag === "List");
+  const edit = canEdit
+    ? { span: { sourceId: headExpr.loc.sourceId ?? "", startOffset: headExpr.loc.start, endOffset: headExpr.loc.end }, newText: replacement }
+    : undefined;
   return Object.assign(new Error(`Use ${replacement} instead of ${h}`), {
     loc:e.loc,details:{code:"surface/invalid-form"},
-    ...(headExpr && (h !== "defmacro" || e._tag === "List" && e.items[1]?._tag === "List") ? {fix:[{span:{sourceId:headExpr.loc.sourceId ?? "",startOffset:headExpr.loc.start,endOffset:headExpr.loc.end},newText:replacement}]} : {}),
+    ...(edit ? {
+      fix: [edit],
+      repairs: [{
+        id: `invalid-form:${h}->${replacement}`,
+        title: `Replace ${h} with ${replacement}`,
+        confidence: "safe" as const,
+        edits: [edit],
+      }],
+    } : {}),
   });
 }
 

@@ -133,10 +133,40 @@ export const inferGet = (
         const replacements = [...fields.keys()].filter(key => displayField(key) === suggestion);
         const replacement = replacements.length === 1 ? replacements[0] : undefined;
         const unambiguous = replacement !== undefined && ranked[0]?.distance !== ranked[1]?.distance;
+        const recPath = recordPath(expr.record);
+        const isLoweredDot = expr.labelSpan === undefined
+          && recPath !== undefined
+          && expr.label.startsWith(":")
+          && (expr.span.end - expr.span.start) === recPath.length + 1 + (expr.label.length - 1);
+        const isDotSegment = isLoweredDot
+          || (expr.labelSpan !== undefined && expr.label.startsWith(":")
+            && (expr.labelSpan.end - expr.labelSpan.start) === expr.label.length - 1);
+        const repairSpan = expr.labelSpan
+          ? { sourceId: expr.labelSpan.sourceId ?? "", startOffset: expr.labelSpan.start, endOffset: expr.labelSpan.end }
+          : isLoweredDot
+            ? { sourceId: expr.span.sourceId ?? "", startOffset: expr.span.start + recPath!.length + 1, endOffset: expr.span.end }
+            : undefined;
+        const canEdit = replacement !== undefined && repairSpan !== undefined && !expr.span.macroOrigins?.length;
+        const newText = replacement === undefined ? undefined
+          : isDotSegment && replacement.startsWith(":") ? replacement.slice(1)
+          : replacement.startsWith(":") ? replacement
+          : JSON.stringify(replacement.startsWith("\0str:") ? replacement.slice(5) : replacement);
+        const edit = canEdit && newText !== undefined
+          ? { span: repairSpan!, newText }
+          : undefined;
+        const confidence = unambiguous && ranked[0]?.distance === 1 ? "safe" as const : "likely" as const;
         return yield* Effect.fail(new InferenceError({
           origin:originOf(expr,"get"),
           details:{code:"typecheck/missing-field",field:expr.label,fields:[...fields.keys()]},
-          ...(unambiguous && expr.labelSpan ? {fix:[{span:{sourceId:expr.labelSpan.sourceId ?? "",startOffset:expr.labelSpan.start,endOffset:expr.labelSpan.end},newText:replacement.startsWith(":") ? replacement : JSON.stringify(replacement.startsWith("\0str:") ? replacement.slice(5) : replacement)}]} : {}),
+          ...(unambiguous && edit && !isDotSegment ? {fix:[edit]} : {}),
+          ...(edit && suggestion ? {
+            repairs: [{
+              id: `missing-field:${field}->${suggestion}`,
+              title: `Replace field ${field} with ${suggestion}`,
+              confidence,
+              edits: [edit],
+            }],
+          } : {}),
           message: `${recordPath(expr.record) ?? "Record"} has no field ${field}${suggestion ? ` (did you mean ${suggestion}?)` : ""}; fields: ${available.join(", ") || "(none)"}`,
         }));
       }

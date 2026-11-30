@@ -14,9 +14,9 @@ export class SurfaceInputError extends Error {
 /** A malformed surface expression keeps its authored syntax through lowering. */
 export function surfaceError(
   message: string, at: SExpr, code = "surface/invalid-form",
-  extra: { readonly help?: string; readonly fix?: Diagnostic["fix"]; readonly details?: Record<string, unknown> } = {},
+  extra: { readonly help?: string; readonly fix?: Diagnostic["fix"]; readonly repairs?: Diagnostic["repairs"]; readonly details?: Record<string, unknown> } = {},
 ): InferenceError & { loc: SExpr["loc"] } {
-  return Object.assign(new InferenceError({ message, details: { ...extra.details, code }, help: extra.help, fix: extra.fix }), { loc: at.loc });
+  return Object.assign(new InferenceError({ message, details: { ...extra.details, code }, help: extra.help, fix: extra.fix, repairs: extra.repairs }), { loc: at.loc });
 }
 
 /** A text edit replacing the authored source of `at`. */

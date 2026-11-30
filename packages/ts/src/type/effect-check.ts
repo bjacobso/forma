@@ -222,6 +222,7 @@ export function checkEffectForms(
           ...(span ? { span } : {}),
           ...(failure.help ? { help: failure.help } : {}),
           ...(failure.fix ? { fix: failure.fix } : {}),
+          ...(failure.repairs ? { repairs: failure.repairs } : {}),
           ...(failure.related ? { related: failure.related } : {}),
         };
       };

@@ -39,6 +39,7 @@ export interface EffectProgramDiagnostic {
   readonly span?: EffectProgramSpan;
   readonly help?: string;
   readonly fix?: readonly { readonly span: EffectProgramSpan; readonly newText: string }[];
+  readonly repairs?: readonly (Omit<import("../diagnostic/diagnostic.js").RepairPlan, "edits"> & { readonly edits: readonly { readonly span: EffectProgramSpan; readonly newText: string }[] })[];
 }
 
 export interface EffectProgramOptions {
@@ -159,6 +160,7 @@ export function elaborateEffectForms(
     const advice = {
       ...(help ? {help} : {}),
       ...(error instanceof InferenceError && error.fix ? {fix:error.fix.map(edit => ({newText:edit.newText, span:locate(edit.span.startOffset, edit.span.endOffset)}))} : {}),
+      ...(error instanceof InferenceError && error.repairs ? {repairs:error.repairs.map(plan => ({...plan, edits:plan.edits.map(edit => ({newText:edit.newText, span:locate(edit.span.startOffset, edit.span.endOffset)}))}))} : {}),
       ...(error instanceof InferenceError && Object.keys(error.details).length > 1 ? {details:Object.fromEntries(Object.entries(error.details).filter(([key]) => key !== "code"))} : {}),
     };
     return {phase:"project",severity:"error",code,message:error instanceof Error ? error.message : String(error), ...(loc ? {span:locate(loc.start,loc.end)} : {}), ...advice};
@@ -245,6 +247,7 @@ function checkDiagnostic(
     ...(diagnostic.span ? { span: locate(diagnostic.span.startOffset, diagnostic.span.endOffset) } : {}),
     ...(diagnostic.help ? { help: diagnostic.help } : {}),
     ...(diagnostic.fix ? { fix: diagnostic.fix.map(edit => ({ newText: edit.newText, span: locate(edit.span.startOffset, edit.span.endOffset) })) } : {}),
+    ...(diagnostic.repairs ? { repairs: diagnostic.repairs.map(plan => ({ ...plan, edits: plan.edits.map(edit => ({ newText: edit.newText, span: locate(edit.span.startOffset, edit.span.endOffset) })) })) } : {}),
   };
 }
 

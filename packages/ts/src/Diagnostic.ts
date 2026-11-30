@@ -39,3 +39,10 @@ export { DiagnosticCatalog, DiagnosticCatalogError, diagnosticCatalog, builtinDi
 
 export { authorNames } from "./diagnostic/diagnostic.js";
 export { spanLocator, diagnosticLocator, type LocatedSpan, type LocatedDiagnostic } from "./diagnostic/locations.js";
+export {
+  computeSourceDigest,
+  applyRepairPlan,
+  isSafeAutoApply,
+  type RepairApplyErrorCode,
+  type ApplyRepairPlanResult,
+} from "./diagnostic/repair.js";

@@ -46,7 +46,7 @@ export interface TypedSpan {
   readonly exprTag: string; // e.g., "Lam", "App", "Var", "Lit"
 }
 
-export interface LspError extends Pick<Diagnostic, "details" | "help" | "fix" | "related"> {
+export interface LspError extends Pick<Diagnostic, "details" | "help" | "fix" | "repairs" | "related"> {
   readonly message: string;
   readonly span?: Span | undefined;
   readonly code?: string | undefined;
@@ -280,12 +280,16 @@ export function analyzeLsp(
       ...(err.help ? {help:err.help} : {}),
       ...(err.related ? {related:err.related.map(note => ({...note,span:{...note.span,sourceId:note.span.sourceId || sourceId}}))} : {}),
       ...(err.fix ? {fix:err.fix.map(edit => ({...edit, span:{...edit.span, sourceId:edit.span.sourceId || sourceId}}))} : {}),
+      ...(err.repairs ? {repairs:err.repairs.map(plan => ({...plan, edits:plan.edits.map(edit => ({...edit, span:{...edit.span, sourceId:edit.span.sourceId || sourceId}}))}))} : {}),
       code: err.origin?.span ? extractCode(source, err.origin.span) : undefined,
     }))];
 
     if (mechanics) errors.push(...mechanics.diagnostics.filter(d => d.severity === "error" && (!d.span || d.span.sourceId === sourceId)).map(d => ({
       message: d.message, diagnosticCode: d.code,
       ...(d.details ? {details:d.details} : {}),
+      ...(d.help ? {help:d.help} : {}),
+      ...(d.fix ? {fix:d.fix} : {}),
+      ...(d.repairs ? {repairs:d.repairs} : {}),
       ...(d.span ? { span: { start: d.span.startOffset, end: d.span.endOffset } } : {}),
     })));
     const last = authored.at(-1);

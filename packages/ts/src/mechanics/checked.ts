@@ -190,6 +190,7 @@ export function checkMechanicsProgram(
         ...(d.help ? { help: d.help } : {}),
         ...(d.related ? { related: d.related } : {}),
         ...(d.fix ? { fix: d.fix } : {}),
+        ...(d.repairs ? { repairs: d.repairs } : {}),
       });
     }
   }

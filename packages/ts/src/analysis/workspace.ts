@@ -484,6 +484,7 @@ function analyzeDocument(
       ...(error.help ? {help:error.help} : {}),
       ...(error.related ? {related:error.related} : {}),
       ...(error.fix ? {fix:error.fix} : {}),
+      ...(error.repairs ? {repairs:error.repairs} : {}),
       phase: "typecheck",
       span: {
         sourceId,
@@ -501,6 +502,7 @@ function analyzeDocument(
       ...(diagnostic.help ? {help:diagnostic.help} : {}),
       ...(diagnostic.related ? {related:diagnostic.related} : {}),
       ...(diagnostic.fix ? {fix:diagnostic.fix} : {}),
+      ...(diagnostic.repairs ? {repairs:diagnostic.repairs} : {}),
       phase: "typecheck",
       span: {
         sourceId,
