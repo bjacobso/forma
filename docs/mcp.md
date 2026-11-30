@@ -59,13 +59,16 @@ The server writes only MCP protocol messages to stdout.
 
 Every tool supplies a JSON input schema and returns `structuredContent` plus a
 short text summary. Failures set `isError` and return `ok: false` with diagnostics.
-Diagnostics retain engine spans (including line and column), help, and fixes.
+Diagnostics retain engine spans (including line and column), help, fixes, and
+structured `repairs` (`RepairPlan` entries with `id`, `title`, `confidence`,
+optional `sourceDigest`, `edits`, and optional `obligations`).
 
 | Tool | Input | Structured result |
 | --- | --- | --- |
-| `check` | Exactly one of `{ path }` or `{ source, sourceId? }` | `{ ok, type?, diagnostics }` |
+| `check` | Exactly one of `{ path }` or `{ source, sourceId? }` | `{ ok, type?, diagnostics }` (diagnostics include `repairs` when available) |
 | `run` | Exactly one of `{ path }` or `{ source }`, optional `stepLimit` | `{ ok, value, printed, type, diagnostics }` |
 | `format` | Exactly one of `{ path }` or `{ source }`, optional `write` | `{ ok, source, diagnostics }` |
+| `apply_repair` | Exactly one of `{ path }` or `{ source, sourceId? }`, `plan` (`RepairPlan`), optional `write` | `{ ok, applied, written, planId, source, sourceDigest, type?, diagnostics }` |
 | `explain` | `{ code }` | Catalog `code`, `summary`, `explanation`, and `ok` |
 | `describe` | `{ path }` | `{ ok, forms, functions, types, diagnostics }`: the vocabulary a file module graph provides, with typed slots, signatures, docs and checked examples |
 | `describe_nodes` | `{ source }` | `{ ok, nodes, diagnostics }`; each node includes its id, text, kind and context |
@@ -79,7 +82,14 @@ imports using the CLI's module session support; project discovery stops at cwd.
 Local package dependencies must also remain inside cwd.
 
 `format` returns text without changing files by default. Writing requires both
-`path` and `write: true`; the path must already exist. `edit` always returns text
+`path` and `write: true`; the path must already exist. `apply_repair` verifies
+`plan.sourceDigest` (when present), span bounds, edit non-overlap, and `sourceId`
+before applying edits atomically and rechecking the updated source or file module
+graph. Invalid or stale plans return `ok: false`, `applied: false`, `written: false`
+with a `repair/stale-source`, `repair/overlapping-edits`, `repair/out-of-bounds`,
+or `repair/source-mismatch` diagnostic. `apply_repair` writes to disk only when
+`path` is provided, `write: true`, and the post-edit recheck passes (`ok: true`).
+`edit` always returns text
 without writing. Its input schema includes the complete host edit-script schema.
 Node ids refer to the exact source passed to `describe_nodes`; describe the updated
 source again before preparing the next script.
@@ -98,8 +108,9 @@ source again before preparing the next script.
 
    The returned source is `(define subtotal 1)\n(+ subtotal 2)` with no diagnostics.
 4. Call `run` with the returned source. The result has `printed: "3"`.
-5. If a check fails, pass a diagnostic's `code` to `explain`, or apply its
-   source-span fix and check the updated source again.
+5. If a check fails, pass a diagnostic's `code` to `explain`, or pass one of its
+   `repairs` plans to `apply_repair` (which verifies `sourceDigest`, applies the
+   edits, and rechecks the updated source).
 
 ## REPL
 

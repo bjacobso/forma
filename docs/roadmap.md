@@ -12,6 +12,11 @@
 - `createLanguage` is the embedding facade, with typed capabilities, `onHostCall`
   approval hooks with author spans, typed holes, and diagnostics that carry
   source spans, help, and repair information.
+- Structured diagnostic `RepairPlan`s (`confidence`, SHA-256 `sourceDigest`,
+  atomic `applyRepairPlan`, MCP `apply_repair`, and LSP code actions) and
+  RFC 0026 Stages 1–3 typed holes (revision-scoped `goalId`, lexical `bindings`
+  with `origin`, Effect error/requirement allowance filtering, closed record and
+  exhaustive `match` skeletons, and bounded 1-step application plans).
 - `checkedRun` and `CapabilityManifest` inspect reachable typed capabilities and
   source/prelude SHA-256 digests before execution, paired with cooperative
   resource budgets (`steps`, `timeoutMs`, `hostCalls`, `maxExpansionSteps`,
