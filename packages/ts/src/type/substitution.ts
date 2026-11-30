@@ -118,6 +118,7 @@ export function applyScheme(s: Subst, scheme: Scheme): Scheme {
   return {
     ...(scheme.annotation ? {annotation:scheme.annotation} : {}),
     ...(scheme.declaration ? {declaration:scheme.declaration} : {}),
+    ...(scheme.poisoned ? {poisoned:true as const} : {}),
     tvars: scheme.tvars,
     rvars: scheme.rvars,
     evars: scheme.evars,

@@ -173,6 +173,8 @@ export function descriptorApplication(
       if (result._tag === "Failure") return yield* Effect.fail(nestedError ?? new InferenceError({origin:originOf(expr,"descriptor"),details:{code:`typecheck/descriptor-${phase}`}, message:result.failure.message}));
       return result.success.value;
     });
+    const scopeBefore = yield* Ref.get(ctx.scopeNames);
+    const injectedScope = new Set(scopeBefore);
     const bindings = descriptor.bindings;
     if (bindings.kind === "hook" || bindings.kind === "composite") {
       const value = yield* run(bindings.fn, "bindings");
@@ -182,29 +184,35 @@ export function descriptorApplication(
         if (!name) return yield* ctx.fail(originOf(expr,"descriptor"), {code:"typecheck/descriptor-binding-name",message:"Descriptor bindings must use symbolic binding names."});
         if (!type) return yield* ctx.fail(originOf(expr,"descriptor"), {code:"typecheck/descriptor-binding-type",message:`Descriptor binding '${name}' must return a type.`});
         localEnv.set(name, mono(type));
+        injectedScope.add(name);
       }
     }
-    for (const child of expr.children) {
-      const snapshot = yield* Ref.get(ctx.subst);
-      const result = yield* Effect.result(child.expectedType ? checkExpr(localEnv,child.expr,child.expectedType) : inferExpr(localEnv,child.expr));
-      if (result._tag === "Success") yield* ctx.recordType(child.expr.id,result.success);
-      if (result._tag === "Failure") {
-        yield* Ref.set(ctx.subst, snapshot);
-        yield* ctx.addDiagnostic({code:String(result.failure.details?.["code"] ?? "typecheck/type-mismatch"),source:"typecheck",severity:"error",message:result.failure.message,span:result.failure.origin?.span ?? child.expr.span,details:result.failure.details});
+    yield* Ref.set(ctx.scopeNames, injectedScope);
+    try {
+      for (const child of expr.children) {
+        const snapshot = yield* Ref.get(ctx.subst);
+        const result = yield* Effect.result(child.expectedType ? checkExpr(localEnv,child.expr,child.expectedType) : inferExpr(localEnv,child.expr));
+        if (result._tag === "Success") yield* ctx.recordType(child.expr.id,result.success);
+        if (result._tag === "Failure") {
+          yield* Ref.set(ctx.subst, snapshot);
+          yield* ctx.addDiagnostic({code:String(result.failure.details?.["code"] ?? "typecheck/type-mismatch"),source:"typecheck",severity:"error",message:result.failure.message,span:result.failure.origin?.span ?? child.expr.span,details:result.failure.details});
+        }
       }
+      const typed = (name: string, phase: string) => Effect.gen(function* () {
+        const value = yield* run(name, phase);
+        if (value === null || value === true) return phase === "check" ? expected : undefined;
+        const type = hookType(value);
+        if (!type) return yield* ctx.fail(originOf(expr,"descriptor"), {code:`typecheck/descriptor-${phase}`,message:`Descriptor ${phase} hook '${name}' must return a type${phase === "check" ? ", true, or nil" : ""}.`});
+        return type;
+      });
+      const checked = descriptor.checkHook ? yield* typed(descriptor.checkHook,"check") : undefined;
+      if (expected && checked) return checked;
+      if (descriptor.inferHook) { const inferred = yield* typed(descriptor.inferHook,"infer"); if (inferred) return inferred; }
+      if (descriptor.resultType.kind === "hook") return yield* typed(descriptor.resultType.fn,"result-type");
+      if (descriptor.resultType.kind === "constant") return metaType(descriptor.resultType.type);
+      return TCon("Declaration");
+    } finally {
+      yield* Ref.set(ctx.scopeNames, scopeBefore);
     }
-    const typed = (name: string, phase: string) => Effect.gen(function* () {
-      const value = yield* run(name, phase);
-      if (value === null || value === true) return phase === "check" ? expected : undefined;
-      const type = hookType(value);
-      if (!type) return yield* ctx.fail(originOf(expr,"descriptor"), {code:`typecheck/descriptor-${phase}`,message:`Descriptor ${phase} hook '${name}' must return a type${phase === "check" ? ", true, or nil" : ""}.`});
-      return type;
-    });
-    const checked = descriptor.checkHook ? yield* typed(descriptor.checkHook,"check") : undefined;
-    if (expected && checked) return checked;
-    if (descriptor.inferHook) { const inferred = yield* typed(descriptor.inferHook,"infer"); if (inferred) return inferred; }
-    if (descriptor.resultType.kind === "hook") return yield* typed(descriptor.resultType.fn,"result-type");
-    if (descriptor.resultType.kind === "constant") return metaType(descriptor.resultType.type);
-    return TCon("Declaration");
   });
 }

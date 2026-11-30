@@ -125,31 +125,39 @@ export const inferDSLForm = (
     // to inject runtime env variables ($input, $entity, etc.) for use
     // inside (do ...) blocks.
     let childEnv = env;
+    const scopeBefore = yield* Ref.get(ctx.scopeNames);
+    const injectedScope = new Set(scopeBefore);
     if (_inferDslProvider && rawExpr) {
       const bindings = _inferDslProvider.getTypeBindings(expr.name, rawExpr);
       if (bindings.size > 0) {
         const updatedEnv = new Map(env);
         for (const [name, scheme] of bindings) {
           updatedEnv.set(name, scheme);
+          injectedScope.add(name);
         }
         childEnv = updatedEnv;
       }
     }
 
-    // Type-check each child expression and unify with expected types
-    for (const child of expr.children) {
-      const s = yield* Ref.get(ctx.subst);
-      const envN = applyEnv(s, childEnv);
-      const childT = yield* inferExpr(envN, child.expr);
+    yield* Ref.set(ctx.scopeNames, injectedScope);
+    try {
+      // Type-check each child expression and unify with expected types
+      for (const child of expr.children) {
+        const s = yield* Ref.get(ctx.subst);
+        const envN = applyEnv(s, childEnv);
+        const childT = yield* inferExpr(envN, child.expr);
 
-      // If the slot has an expected type, unify the inferred type with it
-      if (child.expectedType) {
-        yield* unify(
-          applyType(yield* Ref.get(ctx.subst), childT),
-          child.expectedType,
-          originOf(expr, `dsl-slot:${child.slotName}`),
-        );
+        // If the slot has an expected type, unify the inferred type with it
+        if (child.expectedType) {
+          yield* unify(
+            applyType(yield* Ref.get(ctx.subst), childT),
+            child.expectedType,
+            originOf(expr, `dsl-slot:${child.slotName}`),
+          );
+        }
       }
+    } finally {
+      yield* Ref.set(ctx.scopeNames, scopeBefore);
     }
 
     // Run form-level validation if the provider supports it.

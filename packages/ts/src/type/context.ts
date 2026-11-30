@@ -19,6 +19,7 @@ import type { Origin } from "./errors.js";
 import { InferenceError } from "./errors.js";
 import { builtinScheme, type BuiltinSchemeProvider } from "./builtin-schemes.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
+import { sha256 } from "../source/sha256.js";
 
 // ---------------------------------------------------------------------------
 // Pending constraint for deferred discharge
@@ -53,11 +54,20 @@ export interface InferDiagnostic extends Pick<Diagnostic, "details" | "help" | "
 
 export type DiagnosticList = InferDiagnostic[];
 
+export interface EffectAllowance {
+  readonly errors: readonly string[] | "unknown";
+  readonly requirements: readonly string[] | "unknown";
+}
+
 export interface PendingHole {
   readonly expr: import("./core-expr.js").CoreExpr & { _tag: "Var" };
   readonly type: Type;
   readonly env: import("./substitution.js").TypeEnv;
   readonly globals: ReadonlySet<string>;
+  readonly moduleNames: ReadonlySet<string>;
+  readonly importNames: ReadonlySet<string>;
+  readonly scopeNames: ReadonlySet<string>;
+  readonly effectAllowance?: EffectAllowance | undefined;
 }
 
 /** Information about an algebraic data type */
@@ -110,6 +120,12 @@ export interface InferContextService {
   /** Expression goals retained until surrounding inference has solved their types. */
   readonly holes: Ref.Ref<PendingHole[]>;
   readonly globalNames: Ref.Ref<ReadonlySet<string>>;
+  readonly moduleNames: Ref.Ref<ReadonlySet<string>>;
+  readonly importNames: Ref.Ref<ReadonlySet<string>>;
+  readonly scopeNames: Ref.Ref<ReadonlySet<string>>;
+  readonly effectAllowance: Ref.Ref<EffectAllowance | undefined>;
+  readonly sourceId: string;
+  readonly sourceDigest: string | undefined;
   /** Freeze the state after an operation; callers commit it only on success. */
   readonly snapshot: Effect.Effect<InferenceSnapshot>;
   /** Enable Effect-program checking rules (e.g. schema record/tagged constructors). */
@@ -176,6 +192,8 @@ export interface MakeInferContextOptions {
   readonly builtinScheme?: BuiltinSchemeProvider;
   readonly unboundSymbolType?: (name: string) => Type | undefined;
   readonly effectMode?: boolean | undefined;
+  readonly sourceId?: string | undefined;
+  readonly sourceText?: string | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -214,6 +232,12 @@ function makeContext(
     const diagnostics = yield* Ref.make<DiagnosticList>([]);
     const holes = yield* Ref.make<PendingHole[]>([]);
     const globalNames = yield* Ref.make<ReadonlySet<string>>(new Set());
+    const moduleNames = yield* Ref.make<ReadonlySet<string>>(new Set());
+    const importNames = yield* Ref.make<ReadonlySet<string>>(new Set());
+    const scopeNames = yield* Ref.make<ReadonlySet<string>>(new Set());
+    const effectAllowance = yield* Ref.make<EffectAllowance | undefined>(undefined);
+    const sourceId = options.sourceId ?? "";
+    const sourceDigest = options.sourceText !== undefined ? sha256(options.sourceText) : undefined;
     const nominalRecords = yield* Ref.make<Map<string, Type>>(new Map(options.initialState?.nominalRecords));
     const typeAliases = yield* Ref.make<Map<string, TypeExpr>>(new Map(options.initialState?.typeAliases));
     const typeAliasParams = yield* Ref.make<Map<string, readonly string[]>>(new Map(options.initialState?.typeAliasParams));
@@ -244,6 +268,12 @@ function makeContext(
       diagnostics,
       holes,
       globalNames,
+      moduleNames,
+      importNames,
+      scopeNames,
+      effectAllowance,
+      sourceId,
+      sourceDigest,
       typeAliases,
       nominalRecords,
       typeAliasParams,

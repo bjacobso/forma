@@ -529,7 +529,18 @@ const inferEffectDo = (
       const s = yield* Ref.get(ctx.subst);
       currentEnv = applyEnv(s, currentEnv);
       const bindingType = yield* inferExpr(currentEnv, binding.expr);
-      const resolvedBindingType = applyType(yield* Ref.get(ctx.subst), bindingType);
+      let resolvedBindingType = applyType(yield* Ref.get(ctx.subst), bindingType);
+      if (resolvedBindingType._tag === "TVar" && binding.expr._tag === "Var" && binding.expr.name.startsWith("?")) {
+        const stepSuccess = yield* ctx.freshTVar;
+        const allowance = yield* Ref.get(ctx.effectAllowance);
+        const effType = operationalEffectType(
+          stepSuccess,
+          (allowance && allowance.errors !== "unknown" ? allowance.errors : ["e"]).map(TCon),
+          (allowance && allowance.requirements !== "unknown" ? allowance.requirements : ["r"]).map(TCon),
+        );
+        yield* unify(resolvedBindingType, effType, originOf(binding.expr, "effect-bind"));
+        resolvedBindingType = applyType(yield* Ref.get(ctx.subst), bindingType);
+      }
       const parts = extractOperationalEffect(resolvedBindingType, binding.expr.span);
       if (!parts) {
         return yield* ctx.fail(
@@ -598,7 +609,14 @@ const inferVar = (
       if (previous) return previous.type;
       const type = yield* ctx.freshTVar;
       const globals = yield* Ref.get(ctx.globalNames);
-      yield* Ref.update(ctx.holes, holes => [...holes, { expr, type, env: new Map(env), globals }]);
+      const moduleNames = yield* Ref.get(ctx.moduleNames);
+      const importNames = yield* Ref.get(ctx.importNames);
+      const scopeNames = yield* Ref.get(ctx.scopeNames);
+      const effectAllowance = yield* Ref.get(ctx.effectAllowance);
+      yield* Ref.update(ctx.holes, holes => [
+        ...holes,
+        { expr, type, env: new Map(env), globals, moduleNames, importNames, scopeNames, effectAllowance },
+      ]);
       return type;
     }
     const scheme = env.get(expr.name);

@@ -286,6 +286,7 @@ export function inferSource(
     });
 
     const ctxService = yield* makeOwnedInferContext({
+      sourceText: source,
       ...(options?.builtinScheme ? { builtinScheme: options.builtinScheme } : {}),
       ...(options?.unboundSymbolType ? { unboundSymbolType: options.unboundSymbolType } : {}),
     });
@@ -366,6 +367,7 @@ export function inferSourceAll(
     });
 
     const ctxService = yield* makeOwnedInferContext({
+      sourceText: source,
       ...(options?.builtinScheme ? { builtinScheme: options.builtinScheme } : {}),
       ...(options?.unboundSymbolType ? { unboundSymbolType: options.unboundSymbolType } : {}),
     });

@@ -170,6 +170,8 @@ export function checkEffectForms(
     Effect.gen(function* () {
       const ctxService = yield* makeOwnedInferContext({
         effectMode: true,
+        sourceText: source,
+        ...(options.sourceId ? { sourceId: options.sourceId } : {}),
         builtinScheme: effectBuiltinScheme(options.builtinScheme),
       });
       const layer = Layer.succeed(InferContext, ctxService);

@@ -10,7 +10,7 @@ import { sourceTraceOf } from "../evaluator/source-trace.js";
 import type { Type, Row, Scheme as SchemeType } from "./types.js";
 import { tNil, fnType } from "./types.js";
 import { applyType, applyEnv, type TypeEnv } from "./substitution.js";
-import { InferContext } from "./context.js";
+import { InferContext, type EffectAllowance } from "./context.js";
 import { InferenceError } from "./errors.js";
 import type { CoreExpr, Span, TypeExpr } from "./core-expr.js";
 import type { DSLTypeProvider } from "./dsl-provider.js";
@@ -22,6 +22,7 @@ import {
   checkOperationalEffectAgainst,
   containsEffectSetVariables,
   extractOperationalEffect,
+  hasSetVariable,
   solveEffectCall,
   validateEffectSignature,
 } from "./effect-sets.js";
@@ -606,6 +607,17 @@ function buildEffectSignatureRepair(
 // inferProgram
 // ---------------------------------------------------------------------------
 
+function effectAllowanceFromType(type: Type): EffectAllowance | undefined {
+  let cursor = type;
+  while (cursor._tag === "TFun") cursor = cursor.res;
+  const eff = extractOperationalEffect(cursor);
+  if (!eff) return undefined;
+  return {
+    errors: hasSetVariable(eff.errors) ? "unknown" : [...eff.errors.keys()].sort(),
+    requirements: hasSetVariable(eff.requirements) ? "unknown" : [...eff.requirements.keys()].sort(),
+  };
+}
+
 export interface InferProgramOptions {
   /**
    * Continue after a top-level form fails to type. The error is reported
@@ -634,6 +646,13 @@ export const inferProgram = (
     try {
       const ctx = yield* InferContext;
       let env: TypeEnv = new Map(initialEnv ?? []);
+      const importSet = new Set<string>();
+      for (const key of env.keys()) {
+        if (key.includes("__forma_")) importSet.add(key);
+      }
+      const moduleSet = new Set<string>();
+      yield* Ref.set(ctx.importNames, importSet);
+      yield* Ref.set(ctx.moduleNames, moduleSet);
       const knownServices = new Set<string>();
       let lastType: Type = tNil;
       // Closed successful components are reused only inside an analysis workspace,
@@ -644,9 +663,12 @@ export const inferProgram = (
         (yield* Ref.get(ctx.pendingConstraints)).length === 0
         ? session : undefined;
       if (session !== undefined && memo === undefined) session.cache.recordFallback();
-      // A name whose definition does not type is anything to its users.
+      // A name whose definition does not type is anything to its users,
+      // marked poisoned so it never pollutes downstream typed-hole candidates.
       const unknownScheme = Effect.map(ctx.freshTVar, (unknown) =>
-        unknown._tag === "TVar" ? Scheme([unknown.id], [], unknown) : mono(unknown),
+        unknown._tag === "TVar"
+          ? { ...Scheme([unknown.id], [], unknown), poisoned: true as const }
+          : { ...mono(unknown), poisoned: true as const },
       );
 
       // Track which raw expression corresponds to each CoreExpr
@@ -672,8 +694,10 @@ export const inferProgram = (
             if (_adtConstructorSchemes.size > 0) {
               const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
               for (const [name, scheme] of _adtConstructorSchemes) {
-                updatedEnv.set(name, scheme);
+                updatedEnv.set(name, { ...scheme, declaration: scheme.declaration ?? expr.span });
+                moduleSet.add(name);
               }
+              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
               env = updatedEnv;
               _adtConstructorSchemes.clear();
             }
@@ -685,8 +709,10 @@ export const inferProgram = (
             if (_classMethodSchemes.size > 0) {
               const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
               for (const [name, scheme] of _classMethodSchemes) {
-                updatedEnv.set(name, scheme);
+                updatedEnv.set(name, { ...scheme, declaration: scheme.declaration ?? expr.span });
+                moduleSet.add(name);
               }
+              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
               env = updatedEnv;
               _classMethodSchemes.clear();
             }
@@ -703,8 +729,10 @@ export const inferProgram = (
             if (serviceMethodSchemes.size > 0) {
               const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
               for (const [name, scheme] of serviceMethodSchemes) {
-                updatedEnv.set(name, scheme);
+                updatedEnv.set(name, { ...scheme, declaration: scheme.declaration ?? expr.span });
+                moduleSet.add(name);
               }
+              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
               env = updatedEnv;
               serviceMethodSchemes.clear();
             }
@@ -717,6 +745,8 @@ export const inferProgram = (
               declaration: expr.span,
               ...(expr.signature ? { annotation: expr.signature.span } : {}),
             });
+            moduleSet.add(expr.name);
+            yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
             env = updatedEnv;
             lastType = applyType(sAfter, layerT);
           } else if (expr._tag === "Def") {
@@ -790,11 +820,15 @@ export const inferProgram = (
               }
 
               const inferredDefs: Array<{ name: string; type: Type; pendingStart: number; annotation?: import("./core-expr.js").Span; declaration: import("./core-expr.js").Span }> = [];
+              for (const defExpr of component) moduleSet.add(defExpr.name);
+              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
               yield* Ref.set(ctx.globalNames, new Set(seedEnv.keys()));
               for (const defExpr of component) {
                 if (failedNames.includes(defExpr.name)) continue;
                 const pendingStart = (yield* Ref.get(ctx.pendingConstraints)).length;
                 const sigT = sigTypes.get(defExpr.name);
+                const prevAllowance = yield* Ref.get(ctx.effectAllowance);
+                yield* Ref.set(ctx.effectAllowance, sigT ? effectAllowanceFromType(sigT) : undefined);
                 const specialized = yield* specializeEffectPolyCalls(defExpr, seedEnv, sigT);
                 const rawInferDef = withAmbientEffectScope(inferExpr(specialized.env, specialized.expr));
                 const inferDef = sigT
@@ -814,12 +848,17 @@ export const inferProgram = (
                   : rawInferDef;
                 let defT: Type;
                 if (options.onFormError === undefined) {
-                  defT = (yield* inferDef).value;
+                  try {
+                    defT = (yield* inferDef).value;
+                  } finally {
+                    yield* Ref.set(ctx.effectAllowance, prevAllowance);
+                  }
                 } else {
                   // One definition that does not type leaves the rest of its group typed.
                   const substBefore = yield* Ref.get(ctx.subst);
                   const pendingBeforeDef = yield* Ref.get(ctx.pendingConstraints);
                   const attempt = yield* Effect.result(inferDef);
+                  yield* Ref.set(ctx.effectAllowance, prevAllowance);
                   if (attempt._tag === "Failure") {
                     yield* options.onFormError(attempt.failure);
                     yield* Ref.set(ctx.subst, substBefore);
