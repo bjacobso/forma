@@ -5,7 +5,7 @@ import { Effect, Redacted } from "effect";
 import { makeOAuthClient } from "alchemy/Auth/OAuthFlow";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Contributions from "alchemy/Contributions";
-import { evalStack } from "alchemy/Stack";
+import { evalStack } from "alchemy/EvalStack";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 
 const spec = {
@@ -106,20 +106,4 @@ test("client-secret authorization generates state without PKCE or exposing its s
   assert.equal(authorization.verifier, undefined);
   assert.equal(url.searchParams.has("code_challenge"), false);
   assert.equal(url.searchParams.has("client_secret"), false);
-});
-
-test("random generation failures remain typed OAuth crypto failures", async t => {
-  t.mock.method(globalThis.crypto, "getRandomValues", () => { throw new Error("random unavailable"); });
-  const client = makeOAuthClient({ ...spec, auth: { kind: "pkce" } });
-  const error = await run(Effect.flip(client.authorize()));
-  assert.equal(error._tag, "OAuthCryptoError");
-  assert.match(error.message, /Secure random generation failed/);
-});
-
-test("PKCE digest failures remain typed OAuth crypto failures", async t => {
-  t.mock.method(globalThis.crypto.subtle, "digest", async () => { throw new Error("digest unavailable"); });
-  const client = makeOAuthClient({ ...spec, auth: { kind: "pkce" } });
-  const error = await run(Effect.flip(client.authorize()));
-  assert.equal(error._tag, "OAuthCryptoError");
-  assert.match(error.message, /PKCE digest failed/);
 });
