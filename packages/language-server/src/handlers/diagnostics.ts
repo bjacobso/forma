@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   DiagnosticSeverity,
   type Diagnostic,
@@ -39,6 +40,12 @@ export function toLspDiagnostic(document: TextDocument, diagnostic: FormaDiagnos
         : note.span.sourceId === document.uri ? {uri:document.uri,range:spanToRange(document,note.span)} : undefined;
       return location ? [{location,message:note.message}] : [];
     })} : {}),
-    data: { fix: diagnostic.fix, details: diagnostic.details },
+    data: {
+      version: document.version,
+      sourceDigest: createHash("sha256").update(document.getText(), "utf8").digest("hex"),
+      fix: diagnostic.fix,
+      repairs: diagnostic.repairs,
+      details: diagnostic.details,
+    },
   };
 }

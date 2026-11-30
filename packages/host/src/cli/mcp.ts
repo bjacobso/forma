@@ -1,4 +1,5 @@
 /** Agent-oriented stdio tools. stdout belongs exclusively to the MCP transport. */
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -137,11 +138,194 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
     return name === "run" ? { value: null, printed: null, type: null, ...result } : { ...result };
   }
 
+  const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+  async function checkFileSource(path: string, source: string) {
+    const packages = packagesFor(path);
+    const packageResolver = nodeModuleResolver(packages);
+    const graph = resolveModuleGraph({ id: path, source }, (specifier, importer) => {
+      if (importer.startsWith("pkg:")) return packageResolver(specifier, importer);
+      if (!specifier.startsWith("./") && !specifier.startsWith("../")) return undefined;
+      try {
+        const id = confined(resolve(dirname(importer), specifier));
+        return { id, source: id === path ? source : readFileSync(id, "utf8") };
+      } catch (error) {
+        if (["ENOENT", "ENOTDIR"].includes(String((error as NodeJS.ErrnoException).code))) return undefined;
+        throw error;
+      }
+    }, packages ? { packages: packages.table } : {});
+    return withFileSession(abi, graph, packages, sessionId => checked({ sessionId, sourceId: graph.entry }));
+  }
+  async function applyRepair(args: Record<string, any>): Promise<Record<string, unknown>> {
+    const path = args.path === undefined ? undefined : confined(args.path);
+    const source: string = path === undefined ? args.source : readFileSync(path, "utf8");
+    const currentDigest = sha256(source);
+    const plan = args.plan as {
+      id: string;
+      title: string;
+      confidence: "safe" | "likely" | "speculative";
+      sourceDigest?: string;
+      edits: readonly { span: { sourceId?: string; startOffset: number; endOffset: number }; newText: string }[];
+      obligations?: readonly string[];
+    };
+    if (plan.sourceDigest !== undefined && plan.sourceDigest !== currentDigest) {
+      return {
+        ok: false,
+        applied: false,
+        written: false,
+        planId: plan.id,
+        source,
+        sourceDigest: currentDigest,
+        diagnostics: [{
+          code: "repair/stale-source",
+          severity: "error" as const,
+          message: `Repair plan "${plan.id}" expects source digest ${plan.sourceDigest}, but current source digest is ${currentDigest}.`,
+        }],
+      };
+    }
+    const edits = [...plan.edits];
+    for (const edit of edits) {
+      const { sourceId, startOffset, endOffset } = edit.span;
+      if (sourceId !== undefined && sourceId !== "") {
+        if (path !== undefined) {
+          if (sourceId !== path && sourceId !== args.path) {
+            let resolvedEditPath: string | undefined;
+            try { resolvedEditPath = confined(sourceId); } catch { resolvedEditPath = undefined; }
+            if (resolvedEditPath !== path) {
+              return {
+                ok: false,
+                applied: false,
+                written: false,
+                planId: plan.id,
+                source,
+                sourceDigest: currentDigest,
+                diagnostics: [{
+                  code: "repair/target-mismatch",
+                  severity: "error" as const,
+                  message: `Repair edit targets "${sourceId}", which does not match target path "${args.path}".`,
+                }],
+              };
+            }
+          }
+        } else if (args.sourceId !== undefined && sourceId !== args.sourceId) {
+          return {
+            ok: false,
+            applied: false,
+            written: false,
+            planId: plan.id,
+            source,
+            sourceDigest: currentDigest,
+            diagnostics: [{
+              code: "repair/target-mismatch",
+              severity: "error" as const,
+              message: `Repair edit targets "${sourceId}", which does not match sourceId "${args.sourceId}".`,
+            }],
+          };
+        }
+      }
+      if (startOffset < 0 || endOffset < startOffset || endOffset > source.length) {
+        return {
+          ok: false,
+          applied: false,
+          written: false,
+          planId: plan.id,
+          source,
+          sourceDigest: currentDigest,
+          diagnostics: [{
+            code: "repair/invalid-edit",
+            severity: "error" as const,
+            message: `Repair edit span [${startOffset}, ${endOffset}] is out of bounds for source length ${source.length}.`,
+          }],
+        };
+      }
+    }
+    const sorted = [...edits].sort((a, b) => a.span.startOffset - b.span.startOffset || a.span.endOffset - b.span.endOffset);
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = sorted[i - 1]!.span;
+      const curr = sorted[i]!.span;
+      if (curr.startOffset < prev.endOffset || (curr.startOffset === prev.startOffset && prev.startOffset === prev.endOffset)) {
+        return {
+          ok: false,
+          applied: false,
+          written: false,
+          planId: plan.id,
+          source,
+          sourceDigest: currentDigest,
+          diagnostics: [{
+            code: "repair/overlapping-edits",
+            severity: "error" as const,
+            message: `Repair plan "${plan.id}" contains overlapping edits at offsets [${prev.startOffset}, ${prev.endOffset}] and [${curr.startOffset}, ${curr.endOffset}].`,
+          }],
+        };
+      }
+    }
+    let updated = source;
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const edit = sorted[i]!;
+      updated = updated.slice(0, edit.span.startOffset) + edit.newText + updated.slice(edit.span.endOffset);
+    }
+    const updatedDigest = sha256(updated);
+    const recheck = path !== undefined
+      ? await checkFileSource(path, updated)
+      : await checked({ source: updated, sourceId: args.sourceId ?? "source" });
+    const written = Boolean(path !== undefined && args.write === true && recheck.ok);
+    if (written) writeFileSync(path!, updated, "utf8");
+    return {
+      ok: recheck.ok,
+      applied: true,
+      written,
+      planId: plan.id,
+      source: updated,
+      sourceDigest: updatedDigest,
+      ...("type" in recheck && typeof recheck.type === "string" ? { type: recheck.type } : {}),
+      diagnostics: recheck.diagnostics,
+    };
+  }
+
   const scriptDocument = await abi.host.editScriptSchema() as { schema: Record<string, unknown>; definitions: Record<string, unknown> };
+  const nonNegativeInt = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+  const repairPlanSchema = {
+    type: "object",
+    properties: {
+      id: { type: "string", minLength: 1 },
+      title: { type: "string" },
+      confidence: { type: "string", enum: ["safe", "likely", "speculative"] },
+      sourceDigest: string,
+      edits: {
+        type: "array",
+        minItems: 1,
+        items: {
+          type: "object",
+          properties: {
+            span: {
+              type: "object",
+              properties: {
+                sourceId: string,
+                startOffset: nonNegativeInt,
+                endOffset: nonNegativeInt,
+                startLine: nonNegativeInt,
+                startColumn: nonNegativeInt,
+                endLine: nonNegativeInt,
+                endColumn: nonNegativeInt,
+              },
+              required: ["startOffset", "endOffset"],
+              additionalProperties: false,
+            },
+            newText: string,
+          },
+          required: ["span", "newText"],
+          additionalProperties: false,
+        },
+      },
+      obligations: { type: "array", items: string },
+    },
+    required: ["id", "title", "confidence", "edits"],
+    additionalProperties: false,
+  };
   const tools: Tool[] = [
-    { name: "check", description: "Typecheck source or a file module graph; preserve diagnostics, spans, help and fixes.", inputSchema: input(sourceProperties, [], sourceChoice) },
+    { name: "check", description: "Typecheck source or a file module graph; preserve diagnostics, spans, help, fixes and repairs.", inputSchema: input(sourceProperties, [], sourceChoice) },
     { name: "run", description: "Check first, then evaluate with no host capabilities. Never evaluate a failed check.", inputSchema: input({ ...sourceProperties, stepLimit: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER } }, [], sourceChoice) },
     { name: "format", description: "Format source. Write only with an existing path and write: true.", inputSchema: input({ ...sourceProperties, write: { type: "boolean" } }, [], { ...sourceChoice, if: { properties: { write: { const: true } }, required: ["write"] }, then: { required: ["path"] } }) },
+    { name: "apply_repair", description: "Atomically apply a diagnostic RepairPlan after verifying sourceDigest and edit bounds, then recheck. Writes to disk only with path, write: true, and a passing recheck.", inputSchema: input({ ...sourceProperties, plan: repairPlanSchema, write: { type: "boolean" } }, ["plan"], { ...sourceChoice, if: { properties: { write: { const: true } }, required: ["write"] }, then: { required: ["path"] } }) },
     { name: "explain", description: "Look up a diagnostic code in the offline catalog.", inputSchema: input({ code: string }, ["code"]) },
     { name: "describe_nodes", description: "Identify and describe every syntax node. Ids refer to this exact source; describe again after editing.", inputSchema: input({ source: string }, ["source"]) },
     { name: "edit", description: "Apply an id-addressed edit script to source, then check the new source. Does not write files.", inputSchema: input({ source: string, script: scriptDocument.schema }, ["source", "script"], { $defs: scriptDocument.definitions }) },
@@ -149,7 +333,6 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
   tools.push(replTool as unknown as Tool);
   const repl = createNodeRepl(abi);
   tools.push({ name: "describe", description: "Describe the vocabulary a file module graph makes available: forms with typed slots and checked examples, exported functions with signatures and docs, and types.", inputSchema: input({ path: string }, ["path"]) });
-  const nonNegativeInt = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
   tools.push(
     { name: "get_definition", description: "Look up a definition by name, qualified name, or content hash in source or a file module graph; returns signature, requirements, errors, authored source, and dependencies.", inputSchema: input({ ...sourceProperties, target: { type: "string", minLength: 1 } }, ["target"], sourceChoice) },
     { name: "find_dependents", description: "Find direct or transitive dependents of a definition (by name or content hash) in source or a file module graph.", inputSchema: input({ ...sourceProperties, target: { type: "string", minLength: 1 }, transitive: { type: "boolean" }, includeSelf: { type: "boolean" }, maxDepth: nonNegativeInt }, ["target"], sourceChoice) },
@@ -225,7 +408,9 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
             params.name === "query_by_capability" ||
             params.name === "query_by_error"
           ) result = await checkOrRun(params.name, args);
-          else if (params.name === "format") {
+          else if (params.name === "apply_repair") {
+            result = await applyRepair(args);
+          } else if (params.name === "format") {
             const path = args.path === undefined ? undefined : confined(args.path);
             const source = path === undefined ? args.source : readFileSync(path, "utf8");
             const formatted = await Effect.runPromise(Effect.result(formatLispSource(source)));
