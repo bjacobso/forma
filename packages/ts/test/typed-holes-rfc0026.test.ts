@@ -5,6 +5,7 @@ import { checkModuleGraph, resolveModuleGraph } from "../src/Modules.js";
 import { checkEffectProgram } from "../src/type/effect-check.js";
 import { inferSource } from "../src/type/index.js";
 import { sha256 } from "../src/source/sha256.js";
+import { applyRepairPlan } from "../src/diagnostic/repair.js";
 import type { TypedHoleDiagnosticDetails } from "../src/diagnostic/diagnostic.js";
 
 function inferHoles(source: string, options?: Parameters<typeof inferSource>[1]) {
@@ -358,5 +359,42 @@ describe("RFC 0026 typed holes — Stage 2 & Stage 3", () => {
     expect(effResult.ok).toBe(false);
     expect(effResult.diagnostics.some((d) => d.code === "typecheck/hole")).toBe(true);
     expect(hostCalls).toBe(0);
+  });
+
+  test("standalone Engine.typecheck preserves sourceId on hole goalId and repair plans", () => {
+    const source = `(: f (-> Int Int))\n(define f [x] ?goal)`;
+    const sourceId = "custom/path.lisp";
+    const checked = typecheck({ source, sourceId });
+    const hole = checked.diagnostics.find((d) => d.code === "typecheck/hole");
+    expect(hole).toBeDefined();
+    expect(holeDetails(hole).goalId).toContain(`:${sourceId}:`);
+    expect(holeDetails(hole).sourceDigest).toBe(sha256(source));
+    const plan = hole?.repairs?.find((p) => p.edits[0]?.newText === "x");
+    expect(plan).toBeDefined();
+    expect(plan!.edits[0]!.span.sourceId).toBe(sourceId);
+    const applied = applyRepairPlan(source, plan!, sourceId);
+    expect(applied).toEqual({ ok: true, source: `(: f (-> Int Int))\n(define f [x] x)` });
+  });
+
+  test("Effect-typed holes via Engine.typecheck stamp actual sourceDigest (not empty-string hash)", () => {
+    const source = `(service SecretCap (: read (Effect Int)))\n(: run-it (-> Int (Effect Int [] [SecretCap])))\n(define run-it [n] ?goal)`;
+    const sourceId = "hole-host-call.lisp";
+    const checked = typecheck({ source, sourceId });
+    const hole = checked.diagnostics.find((d) => d.code === "typecheck/hole");
+    expect(hole).toBeDefined();
+    expect(holeDetails(hole).sourceDigest).toBe(sha256(source));
+    const plan = hole?.repairs?.[0];
+    expect(plan).toBeDefined();
+    expect(plan!.sourceDigest).toBe(sha256(source));
+    const applied = applyRepairPlan(source, plan!, sourceId);
+    expect(applied.ok).toBe(true);
+  });
+
+  test("macro-generated typed holes suppress repairs so macro call sites are never overwritten", () => {
+    const source = `(macro (wrap-hole v) \`(+ ~v ?inner))\n(: f (-> Int Int))\n(define f [x] (wrap-hole x))`;
+    const checked = typecheck({ source, sourceId: "macro-hole.lisp" });
+    const hole = checked.diagnostics.find((d) => d.code === "typecheck/hole");
+    expect(hole).toBeDefined();
+    expect(hole?.repairs).toBeUndefined();
   });
 });

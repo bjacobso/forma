@@ -134,7 +134,7 @@ export function checkModuleGraph(
     diagnostics: Diagnostic[] = [];
   const expandedModules = graph.modules.map(module => ({ ...module,
     expressions: module.compileTime?.expand(module.expressions) ?? module.expressions }));
-  const routing = analyzeMechanicsSources(expandedModules.map(m => ({sourceId: m.id, expressions: m.expressions})));
+  const routing = analyzeMechanicsSources(expandedModules.map(m => ({sourceId: m.id, source: m.source, expressions: m.expressions})));
   let mechanics: CheckedMechanicsDeclarations | undefined;
   let current: ResolvedModule | undefined;
   try {
@@ -265,6 +265,7 @@ export function checkModuleGraph(
             Layer.succeed(InferContext, {
               ...ctx,
               sourceId: module.id,
+              sourceText: module.source,
               sourceDigest: computeSourceDigest(module.source),
             }),
           );
@@ -398,7 +399,7 @@ export function checkModuleGraph(
   }
   if (routing) {
     try {
-      mechanics = analyzeMechanicsSources(expandedModules.map(m => ({sourceId: m.id,
+      mechanics = analyzeMechanicsSources(expandedModules.map(m => ({sourceId: m.id, source: m.source,
         expressions: inferredModuleSignatures(m, environments.get(m.id) ?? new Map()),
       })));
       if (mechanics) diagnostics.push(...mechanics.diagnostics);

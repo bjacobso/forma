@@ -323,8 +323,8 @@ function typecheckUnlocated(request: TypecheckRequest): TypecheckResult {
     }
     const result =
       mergedRequest.result === "per-expression"
-        ? Effect.runSync(Type.inferSourceAll(mergedSource, inferOptions))
-        : Effect.runSync(Type.inferSource(mergedSource, inferOptions));
+        ? Effect.runSync(Type.inferSourceAll(mergedSource, { ...inferOptions, sourceId }))
+        : Effect.runSync(Type.inferSource(mergedSource, { ...inferOptions, sourceId }));
     const displays =
       "types" in result
         ? result.types.map((type) => Type.showType(type))

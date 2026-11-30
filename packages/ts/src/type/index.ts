@@ -236,6 +236,7 @@ export type { DSLTypeProvider, DSLSlotInfo, SlotMode } from "./dsl-provider.js";
 // ---------------------------------------------------------------------------
 
 export interface InferOptions {
+  readonly sourceId?: string | undefined;
   readonly macroEnv?: import("../Env.js").Env;
   /** Optional DSL type provider for recognizing and type-checking DSL forms */
   readonly dslProvider?: import("./dsl-provider.js").DSLTypeProvider;
@@ -286,6 +287,7 @@ export function inferSource(
     });
 
     const ctxService = yield* makeOwnedInferContext({
+      ...(options?.sourceId ? { sourceId: options.sourceId } : {}),
       sourceText: source,
       ...(options?.builtinScheme ? { builtinScheme: options.builtinScheme } : {}),
       ...(options?.unboundSymbolType ? { unboundSymbolType: options.unboundSymbolType } : {}),
@@ -367,6 +369,7 @@ export function inferSourceAll(
     });
 
     const ctxService = yield* makeOwnedInferContext({
+      ...(options?.sourceId ? { sourceId: options.sourceId } : {}),
       sourceText: source,
       ...(options?.builtinScheme ? { builtinScheme: options.builtinScheme } : {}),
       ...(options?.unboundSymbolType ? { unboundSymbolType: options.unboundSymbolType } : {}),

@@ -128,7 +128,7 @@ function extractFunctionEffect(type: Type): OperationalEffect | undefined {
  */
 export function checkEffectForms(
   authored: readonly SExpr[],
-  source: string,
+  source: string | undefined,
   options: CheckEffectProgramOptions = {},
 ): CheckedEffectProgram {
   let exprs: readonly SExpr[];
@@ -150,7 +150,7 @@ export function checkEffectForms(
   let dslProvider: DSLTypeProvider | undefined;
   let coreExprs: ReturnType<typeof lowerProgram>;
   try {
-    dslProvider = unifiedFormProvider(source, exprs, options.dslProvider);
+    dslProvider = unifiedFormProvider(source ?? "", exprs, options.dslProvider);
     resetNodeIds();
     coreExprs = lowerProgram(exprs, dslProvider, { effectMode: true });
   } catch (error) {
@@ -170,7 +170,7 @@ export function checkEffectForms(
     Effect.gen(function* () {
       const ctxService = yield* makeOwnedInferContext({
         effectMode: true,
-        sourceText: source,
+        ...(source !== undefined ? { sourceText: source } : {}),
         ...(options.sourceId ? { sourceId: options.sourceId } : {}),
         builtinScheme: effectBuiltinScheme(options.builtinScheme),
       });

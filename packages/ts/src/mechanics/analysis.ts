@@ -13,6 +13,7 @@ import { checkEffectForms } from "../type/effect-check.js";
 
 export interface MechanicsAnalysisSource {
   readonly sourceId: string;
+  readonly source?: string | undefined;
   readonly expressions: readonly SExpr[];
 }
 export interface MechanicsAnalysis extends CheckedMechanicsDeclarations {
@@ -130,8 +131,9 @@ export function analyzeMechanicsSources(sources: readonly MechanicsAnalysisSourc
     const src = sources.find((s) => s.expressions.includes(e));
     return src ? tagSourceId(e, src.sourceId) : e;
   });
-  const hm = checkEffectForms(ownedWithSourceId, "", { sourceId: sources.at(-1)?.sourceId ?? "source" });
-  const checked = checkMechanicsProgram(declarations, hm, sources.at(-1)?.sourceId ?? "source");
+  const primarySource = sources.at(-1);
+  const hm = checkEffectForms(ownedWithSourceId, primarySource?.source, { sourceId: primarySource?.sourceId ?? "source" });
+  const checked = checkMechanicsProgram(declarations, hm, primarySource?.sourceId ?? "source");
   return { ...checked, ok: checked.ok && !diagnostics.some(d => d.severity === "error"), diagnostics: [...diagnostics, ...checked.diagnostics], owned };
 }
 

@@ -227,6 +227,13 @@ export const reportHoles = Effect.gen(function* () {
     const holeName = authorNames(hole.expr.name);
     const expected = showDiagnosticType(target);
     const spanSourceId = hole.expr.span.sourceId ?? (ctx.sourceId || "source");
+    const sameSource = !hole.expr.span.sourceId || !ctx.sourceId || hole.expr.span.sourceId === ctx.sourceId;
+    const authoredTokenMatches =
+      ctx.sourceText === undefined ||
+      !sameSource ||
+      (hole.expr.span.start >= 0 &&
+        hole.expr.span.end <= ctx.sourceText.length &&
+        ctx.sourceText.slice(hole.expr.span.start, hole.expr.span.end) === holeName);
     const editSpan = {
       sourceId: spanSourceId,
       startOffset: hole.expr.span.start,
@@ -474,7 +481,7 @@ export const reportHoles = Effect.gen(function* () {
       span: hole.expr.span,
       message: `Hole ${holeName} needs ${expected}; candidates: ${candidates.length ? candidates.join(", ") : "none"}`,
       details: { ...details },
-      ...(repairs.length > 0 ? { repairs } : {}),
+      ...(authoredTokenMatches && repairs.length > 0 ? { repairs } : {}),
     });
   }
   yield* Ref.set(ctx.holes, []);

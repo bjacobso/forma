@@ -214,13 +214,13 @@ export function analyzeLsp(
     let dslProvider = options?.dslProvider;
     try { dslProvider = unifiedFormProvider(analysisSource, authored, options?.dslProvider); }
     catch (e) { formErrors.push(asInferenceError(e)); }
-    let mechanicsInput: MechanicsAnalysisSource = {sourceId, expressions:authored};
+    let mechanicsInput: MechanicsAnalysisSource = {sourceId, source, expressions:authored};
     if (dslProvider?.descriptorPrelude && [mechanicsInput, ...(options?.mechanicsContext ?? [])].some(s => hasEffectDeclarations(s.expressions))) {
       try {
         const projected = elaborateSources([{sourceId, source:analysisSource}], {prelude:dslProvider.descriptorPrelude});
         const starts = new Set(projected.declarations.map(d => d.span.startOffset));
         const names = new Set(projected.declarations.flatMap(d => d.summary.name ? [d.summary.name] : []));
-        mechanicsInput = {sourceId, expressions:authored.filter(e => !starts.has(e.loc.start) &&
+        mechanicsInput = {sourceId, source, expressions:authored.filter(e => !starts.has(e.loc.start) &&
           !(e._tag === "List" && e.items[0]?._tag === "Sym" && [":", "define"].includes(e.items[0].name) &&
             e.items[1]?._tag === "Sym" && names.has(e.items[1].name)))};
       } catch {

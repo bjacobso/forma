@@ -125,6 +125,7 @@ export interface InferContextService {
   readonly scopeNames: Ref.Ref<ReadonlySet<string>>;
   readonly effectAllowance: Ref.Ref<EffectAllowance | undefined>;
   readonly sourceId: string;
+  readonly sourceText: string | undefined;
   readonly sourceDigest: string | undefined;
   /** Freeze the state after an operation; callers commit it only on success. */
   readonly snapshot: Effect.Effect<InferenceSnapshot>;
@@ -237,7 +238,8 @@ function makeContext(
     const scopeNames = yield* Ref.make<ReadonlySet<string>>(new Set());
     const effectAllowance = yield* Ref.make<EffectAllowance | undefined>(undefined);
     const sourceId = options.sourceId ?? "";
-    const sourceDigest = options.sourceText !== undefined ? sha256(options.sourceText) : undefined;
+    const sourceText = options.sourceText;
+    const sourceDigest = sourceText !== undefined ? sha256(sourceText) : undefined;
     const nominalRecords = yield* Ref.make<Map<string, Type>>(new Map(options.initialState?.nominalRecords));
     const typeAliases = yield* Ref.make<Map<string, TypeExpr>>(new Map(options.initialState?.typeAliases));
     const typeAliasParams = yield* Ref.make<Map<string, readonly string[]>>(new Map(options.initialState?.typeAliasParams));
@@ -273,6 +275,7 @@ function makeContext(
       scopeNames,
       effectAllowance,
       sourceId,
+      sourceText,
       sourceDigest,
       typeAliases,
       nominalRecords,
