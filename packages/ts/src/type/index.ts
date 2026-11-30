@@ -221,6 +221,15 @@ export {
 } from "./effect-check.js";
 export { lower, lowerProgram } from "./lower.js";
 export {
+  extractTypedMacroDecls,
+  checkTypedMacroDecl,
+  collectMacroNames,
+  extractExprInner,
+  hasExprType,
+  type TypedMacroDecl,
+  type TypedMacroParam,
+} from "./typed-macros.js";
+export {
   analyzeLsp,
   findTypeAtOffset,
   type AnalyzeLspOptions,

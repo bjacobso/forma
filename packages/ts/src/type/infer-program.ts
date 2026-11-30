@@ -37,6 +37,7 @@ import {
 } from "./infer-state.js";
 import { Scheme, mono } from "./types.js";
 import { reportHoles } from "./holes.js";
+import { checkTypedMacroDecl, extractTypedMacroDecls } from "./typed-macros.js";
 import {
   buildComponentCacheKey,
   captureCachedSccEntry,
@@ -549,9 +550,37 @@ export const inferProgram = (
       // Track which raw expression corresponds to each CoreExpr
       // (raw and core are in the same order from lowerProgram)
       let rawExprIndex = 0;
+      const typedMacros = rawExprs ? extractTypedMacroDecls(rawExprs) : [];
+      let nextTypedMacroIndex = 0;
+
+      const checkPendingTypedMacros = (beforeOffset?: number) =>
+        Effect.gen(function* () {
+          while (
+            nextTypedMacroIndex < typedMacros.length &&
+            (beforeOffset === undefined ||
+              typedMacros[nextTypedMacroIndex]!.macroSpan.start < beforeOffset)
+          ) {
+            const decl = typedMacros[nextTypedMacroIndex++]!;
+            const sBefore = yield* Ref.get(ctx.subst);
+            const pendingBeforeMacro = yield* Ref.get(ctx.pendingConstraints);
+            const envForMacro = applyEnv(sBefore, env);
+            const checkOne = checkTypedMacroDecl(decl, envForMacro, knownServices);
+            if (options.onFormError === undefined) {
+              yield* checkOne;
+            } else {
+              const attempt = yield* Effect.result(checkOne);
+              if (attempt._tag === "Failure") {
+                yield* options.onFormError(attempt.failure);
+                yield* Ref.set(ctx.subst, sBefore);
+                yield* Ref.set(ctx.pendingConstraints, pendingBeforeMacro);
+              }
+            }
+          }
+        });
 
       for (let exprIndex = 0; exprIndex < exprs.length; exprIndex++) {
         const expr = exprs[exprIndex]!;
+        yield* checkPendingTypedMacros(expr.span.start);
         const s = yield* Ref.get(ctx.subst);
         const envN = applyEnv(s, env);
         const firstIndex = exprIndex;
@@ -835,6 +864,8 @@ export const inferProgram = (
         rawExprIndex++;
       }
 
+      yield* checkPendingTypedMacros();
+
       yield* solveNumeric(true);
       // Discharge pending type class constraints
       const pending = yield* Ref.get(ctx.pendingConstraints);
@@ -900,8 +931,24 @@ export const inferProgramAll = (
       const knownServices = new Set<string>();
       const types: Type[] = [];
       let rawExprIndex = 0;
+      const typedMacros = rawExprs ? extractTypedMacroDecls(rawExprs) : [];
+      let nextTypedMacroIndex = 0;
+
+      const checkPendingTypedMacros = (beforeOffset?: number) =>
+        Effect.gen(function* () {
+          while (
+            nextTypedMacroIndex < typedMacros.length &&
+            (beforeOffset === undefined ||
+              typedMacros[nextTypedMacroIndex]!.macroSpan.start < beforeOffset)
+          ) {
+            const decl = typedMacros[nextTypedMacroIndex++]!;
+            const sBefore = yield* Ref.get(ctx.subst);
+            yield* checkTypedMacroDecl(decl, applyEnv(sBefore, env), knownServices);
+          }
+        });
 
       for (const expr of exprs) {
+        yield* checkPendingTypedMacros(expr.span.start);
         yield* Ref.set(ctx.globalNames, new Set(env.keys()));
         const s = yield* Ref.get(ctx.subst);
         const envN = applyEnv(s, env);
@@ -1035,6 +1082,8 @@ export const inferProgramAll = (
         }
         rawExprIndex++;
       }
+
+      yield* checkPendingTypedMacros();
 
       yield* solveNumeric(true);
       yield* reportHoles;
