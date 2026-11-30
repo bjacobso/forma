@@ -19,6 +19,7 @@ import { collectNodes, type TypedSpan } from "../lsp/hm-lsp.js";
 import { showType, type Scheme, type Type } from "../type/types.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import { diagnosticFromUnknown } from "../diagnostic/diagnostic.js";
+import { computeSourceDigest } from "../diagnostic/repair.js";
 import type { ModuleGraph, ModuleInterface, ResolvedModule } from "./graph.js";
 import { analyzeMechanicsSources } from "../mechanics/analysis.js";
 import type { CheckedMechanicsDeclarations } from "../mechanics/checked.js";
@@ -261,7 +262,11 @@ export function checkModuleGraph(
                   }
                 : {},
             ),
-            Layer.succeed(InferContext, ctx),
+            Layer.succeed(InferContext, {
+              ...ctx,
+              sourceId: module.id,
+              sourceDigest: computeSourceDigest(module.source),
+            }),
           );
           results.set(module.id, result);
           if (options.editor) {

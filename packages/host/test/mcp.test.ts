@@ -521,7 +521,7 @@ test("apply_repair enforces digests, edit bounds, confinement, safe writes, and 
   expect(oob.structuredContent).toMatchObject({
     ok: false,
     applied: false,
-    diagnostics: [{ code: "repair/invalid-edit", severity: "error" }],
+    diagnostics: [{ code: "repair/out-of-bounds", severity: "error" }],
   });
 
   // File target: dry-run does not write, failing recheck does not write even with write: true, passing recheck with write: true writes
@@ -594,6 +594,6 @@ test("apply_repair enforces digests, edit bounds, confinement, safe writes, and 
   expect(mismatchedTarget.structuredContent).toMatchObject({
     ok: false,
     applied: false,
-    diagnostics: [{ code: "repair/target-mismatch", severity: "error" }],
+    diagnostics: [{ code: "repair/source-mismatch", severity: "error" }],
   });
 });

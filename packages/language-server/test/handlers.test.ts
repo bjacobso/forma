@@ -285,7 +285,8 @@ test("typed holes publish their goal and offer a replacement for each candidate"
   const diagnostic = published.diagnostics.find(d => d.code === "typecheck/hole")!;
   expect(diagnostic).toBeDefined();
   const actions = getCodeActions(workspace, document, {textDocument:{uri}, range:diagnostic.range, context:{diagnostics:[diagnostic]}});
-  expect(actions.map(action => action.edit?.changes?.[uri]?.[0]?.newText)).toEqual(["a", "b", "base"]);
+  expect(actions.map(action => action.edit?.changes?.[uri]?.[0]?.newText)).toEqual(["a", "b", "base", "(repair ?arg1 ?arg2)"]);
+  expect(actions.filter(action => action.isPreferred).map(action => action.edit?.changes?.[uri]?.[0]?.newText)).toEqual(["a", "b", "base"]);
   for (const action of actions) expect(action.edit?.changes?.[uri]?.[0]?.range).toEqual(diagnostic.range);
 });
 

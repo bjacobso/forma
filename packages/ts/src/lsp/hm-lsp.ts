@@ -252,7 +252,11 @@ export function analyzeLsp(
     // top-level form that does not type is reported, and the forms around it
     // are still typed.
     // The builder stays private; only projected typed spans escape this call.
-    const ctxService = yield* makeOwnedInferContext(options?.inferOptions);
+    const ctxService = yield* makeOwnedInferContext({
+      sourceId,
+      sourceText: source,
+      ...options?.inferOptions,
+    });
     const layer = Layer.succeed(InferContext, ctxService);
 
     formErrors.push(...lowered.errors);

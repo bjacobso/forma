@@ -102,7 +102,10 @@ export function applyRepairPlan(
   for (let i = 1; i < sorted.length; i++) {
     const prev = sorted[i - 1]!;
     const curr = sorted[i]!;
-    if (curr.span.startOffset < prev.span.endOffset) {
+    if (
+      curr.span.startOffset < prev.span.endOffset ||
+      (curr.span.startOffset === prev.span.startOffset && prev.span.startOffset === prev.span.endOffset)
+    ) {
       return {
         ok: false,
         code: "repair/overlapping-edits",

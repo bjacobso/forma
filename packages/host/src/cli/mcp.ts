@@ -1,5 +1,4 @@
 /** Agent-oriented stdio tools. stdout belongs exclusively to the MCP transport. */
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -7,7 +6,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { JsonSchemaType } from "@modelcontextprotocol/sdk/validation/types.js";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv-provider.js";
-import { diagnosticCatalog, diagnosticFromUnknown } from "@formalang/ts/diagnostic";
+import { applyRepairPlan, computeSourceDigest, diagnosticCatalog, diagnosticFromUnknown } from "@formalang/ts/diagnostic";
 import { formatLispSource } from "@formalang/ts/formatter";
 import { ModuleError, resolveModuleGraph } from "@formalang/ts/modules";
 import { nodeModuleResolver, readFormaManifest, readVendoredPackages, type NodePackages } from "@formalang/ts/node";
@@ -138,7 +137,6 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
     return name === "run" ? { value: null, printed: null, type: null, ...result } : { ...result };
   }
 
-  const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
   async function checkFileSource(path: string, source: string) {
     const packages = packagesFor(path);
     const packageResolver = nodeModuleResolver(packages);
@@ -158,7 +156,7 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
   async function applyRepair(args: Record<string, any>): Promise<Record<string, unknown>> {
     const path = args.path === undefined ? undefined : confined(args.path);
     const source: string = path === undefined ? args.source : readFileSync(path, "utf8");
-    const currentDigest = sha256(source);
+    const currentDigest = computeSourceDigest(source);
     const plan = args.plan as {
       id: string;
       title: string;
@@ -167,7 +165,34 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
       edits: readonly { span: { sourceId?: string; startOffset: number; endOffset: number }; newText: string }[];
       obligations?: readonly string[];
     };
-    if (plan.sourceDigest !== undefined && plan.sourceDigest !== currentDigest) {
+    const expectedSourceId = path ?? (args.sourceId as string | undefined);
+    const normalizedPlan = {
+      ...plan,
+      edits: plan.edits.map(edit => {
+        const rawSourceId = edit.span.sourceId ?? "";
+        let sourceId = rawSourceId;
+        if (path !== undefined && rawSourceId !== "") {
+          if (rawSourceId === path || rawSourceId === args.path) {
+            sourceId = path;
+          } else {
+            try {
+              if (confined(rawSourceId) === path) sourceId = path;
+            } catch {
+              // Keep mismatched sourceId so applyRepairPlan emits repair/source-mismatch.
+            }
+          }
+        }
+        return {
+          ...edit,
+          span: {
+            ...edit.span,
+            sourceId,
+          },
+        };
+      }),
+    };
+    const applied = applyRepairPlan(source, normalizedPlan, expectedSourceId);
+    if (!applied.ok) {
       return {
         ok: false,
         applied: false,
@@ -176,94 +201,14 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
         source,
         sourceDigest: currentDigest,
         diagnostics: [{
-          code: "repair/stale-source",
+          code: applied.code,
           severity: "error" as const,
-          message: `Repair plan "${plan.id}" expects source digest ${plan.sourceDigest}, but current source digest is ${currentDigest}.`,
+          message: applied.message,
         }],
       };
     }
-    const edits = [...plan.edits];
-    for (const edit of edits) {
-      const { sourceId, startOffset, endOffset } = edit.span;
-      if (sourceId !== undefined && sourceId !== "") {
-        if (path !== undefined) {
-          if (sourceId !== path && sourceId !== args.path) {
-            let resolvedEditPath: string | undefined;
-            try { resolvedEditPath = confined(sourceId); } catch { resolvedEditPath = undefined; }
-            if (resolvedEditPath !== path) {
-              return {
-                ok: false,
-                applied: false,
-                written: false,
-                planId: plan.id,
-                source,
-                sourceDigest: currentDigest,
-                diagnostics: [{
-                  code: "repair/target-mismatch",
-                  severity: "error" as const,
-                  message: `Repair edit targets "${sourceId}", which does not match target path "${args.path}".`,
-                }],
-              };
-            }
-          }
-        } else if (args.sourceId !== undefined && sourceId !== args.sourceId) {
-          return {
-            ok: false,
-            applied: false,
-            written: false,
-            planId: plan.id,
-            source,
-            sourceDigest: currentDigest,
-            diagnostics: [{
-              code: "repair/target-mismatch",
-              severity: "error" as const,
-              message: `Repair edit targets "${sourceId}", which does not match sourceId "${args.sourceId}".`,
-            }],
-          };
-        }
-      }
-      if (startOffset < 0 || endOffset < startOffset || endOffset > source.length) {
-        return {
-          ok: false,
-          applied: false,
-          written: false,
-          planId: plan.id,
-          source,
-          sourceDigest: currentDigest,
-          diagnostics: [{
-            code: "repair/invalid-edit",
-            severity: "error" as const,
-            message: `Repair edit span [${startOffset}, ${endOffset}] is out of bounds for source length ${source.length}.`,
-          }],
-        };
-      }
-    }
-    const sorted = [...edits].sort((a, b) => a.span.startOffset - b.span.startOffset || a.span.endOffset - b.span.endOffset);
-    for (let i = 1; i < sorted.length; i++) {
-      const prev = sorted[i - 1]!.span;
-      const curr = sorted[i]!.span;
-      if (curr.startOffset < prev.endOffset || (curr.startOffset === prev.startOffset && prev.startOffset === prev.endOffset)) {
-        return {
-          ok: false,
-          applied: false,
-          written: false,
-          planId: plan.id,
-          source,
-          sourceDigest: currentDigest,
-          diagnostics: [{
-            code: "repair/overlapping-edits",
-            severity: "error" as const,
-            message: `Repair plan "${plan.id}" contains overlapping edits at offsets [${prev.startOffset}, ${prev.endOffset}] and [${curr.startOffset}, ${curr.endOffset}].`,
-          }],
-        };
-      }
-    }
-    let updated = source;
-    for (let i = sorted.length - 1; i >= 0; i--) {
-      const edit = sorted[i]!;
-      updated = updated.slice(0, edit.span.startOffset) + edit.newText + updated.slice(edit.span.endOffset);
-    }
-    const updatedDigest = sha256(updated);
+    const updated = applied.source;
+    const updatedDigest = computeSourceDigest(updated);
     const recheck = path !== undefined
       ? await checkFileSource(path, updated)
       : await checked({ source: updated, sourceId: args.sourceId ?? "source" });

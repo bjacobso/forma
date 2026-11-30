@@ -28,7 +28,7 @@ const MAX_MATCH_SKELETONS = 2;
 const MAX_APP_PLANS = 4;
 const MAX_APP_TRIALS = 40;
 const MAX_APP_ARITY = 3;
-const MAX_SEARCH_MS = 25;
+const MAX_SEARCH_MS = 250;
 
 const ORIGIN_RANK: Record<TypedHoleBinding["origin"], number> = {
   local: 0,
@@ -329,12 +329,8 @@ export const reportHoles = Effect.gen(function* () {
     const repairs: RepairPlan[] = [];
     let truncated = false;
 
-    // Stage 2a: Exact binding fits.
+    // Stage 2a: Exact binding fits (always deterministic; bounded by MAX_CANDIDATES).
     for (const binding of usableBindings) {
-      if (Date.now() - startMs > MAX_SEARCH_MS) {
-        truncated = true;
-        break;
-      }
       const candidate = yield* instantiate(binding.scheme);
       const match = yield* tryMatchType(candidate);
       if (match.ok) {
