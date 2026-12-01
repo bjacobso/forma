@@ -375,6 +375,9 @@ function compileList(
     compileSExpr(items[i]!, chunk, scope, globals, builtins, context, false, false);
   }
   const argc = items.length - 1;
+  if (head._tag === "Sym") {
+    chunk.callNames[chunk.code.length] = head.name;
+  }
   if (isTailPos) {
     emit(chunk, Op.TAIL_CALL, trace);
   } else {

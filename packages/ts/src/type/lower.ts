@@ -37,6 +37,7 @@ import {
   spanOf,
 } from "./lower-core.js";
 import { parseTypeExpr, setAllowNullaryFnType } from "./type-parser.js";
+import { collectMacroNames } from "./typed-macros.js";
 
 // Re-export for consumers
 export { lower } from "./lower-core.js";
@@ -115,7 +116,7 @@ export function lowerProgram(
   try {
     const signatures = new Map<string, ReturnType<typeof parseTypeExpr>>();
     const signatureSources = new Map<string, SExpr>();
-    const definitions = new Set<string>();
+    const definitions = new Set<string>(collectMacroNames(normalized));
     for (const expr of expanded) {
       if (isTypeSig(expr)) {
         const name = expr.items[1]!;

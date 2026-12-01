@@ -26,6 +26,7 @@ import {
 import { Env } from "../Env.js";
 import type { KernelError, KernelStackFrame } from "../diagnostic/errors.js";
 import { KernelTypeError, ArityError, StepLimitExceeded, FailError } from "../diagnostic/errors.js";
+import { authorNames } from "../diagnostic/diagnostic.js";
 import { matchCompiledPattern, type CompiledMatchPattern } from "../evaluator/match.js";
 import type { SourceTrace } from "../evaluator/source-trace.js";
 import type { Loc, SExpr } from "../reader/index.js";
@@ -72,7 +73,7 @@ export interface VMClosureData {
   readonly chunk: Chunk;
   readonly upvalues: UpvalueCell[];
   /** Bytecode indices refer to the tables of the compilation that created this closure. */
-  readonly scope?: Pick<VMRuntime, "globals" | "globalNames" | "strictGlobals" | "builtins" | "builtinLookup">;
+  readonly scope?: Pick<VMRuntime, "globals" | "globalNames" | "strictGlobals" | "formSlotNames" | "builtins" | "builtinLookup">;
 }
 
 export interface UpvalueCell {
@@ -86,6 +87,8 @@ interface VMRuntime {
   readonly stepLimit: number;
   readonly globalNames?: readonly (string | undefined)[];
   readonly strictGlobals?: boolean;
+  /** Form slot names bound in the current hook environment, for call diagnostics. */
+  readonly formSlotNames?: ReadonlySet<string>;
   /** Owned by one run; shared by reentrant builtin callbacks and closures. */
   readonly stepCounter: { value: number };
   readonly observer?: KernelObserver;
@@ -298,6 +301,7 @@ function makeVMKFn(chunk: Chunk, upvalues: UpvalueCell[], runtime: VMRuntime): K
     globals: runtime.globals, builtins: runtime.builtins, builtinLookup: runtime.builtinLookup,
     ...(runtime.globalNames ? { globalNames: runtime.globalNames } : {}),
     ...(runtime.strictGlobals !== undefined ? { strictGlobals: runtime.strictGlobals } : {}),
+    ...(runtime.formSlotNames ? { formSlotNames: runtime.formSlotNames } : {}),
   } };
   const kfn: VMKFn = {
     _tag: "KFn",
@@ -360,6 +364,8 @@ export interface VMOptions {
   globalNames?: readonly (string | undefined)[];
   /** When true, loading an undefined global fails instead of yielding nil */
   strictGlobals?: boolean;
+  /** Form slot names bound in the current hook environment, for call diagnostics. */
+  formSlotNames?: ReadonlySet<string>;
   /** Receives values for `OBSERVE` instructions */
   observer?: KernelObserver;
   /** Cooperative deadline and abort control; overrides `VMExecutionControlScope`. */
@@ -394,6 +400,7 @@ export function runChunkWithStats(
       ...(control ? { control } : {}),
       ...(options.globalNames ? { globalNames: options.globalNames } : {}),
       ...(options.strictGlobals !== undefined ? { strictGlobals: options.strictGlobals } : {}),
+      ...(options.formSlotNames ? { formSlotNames: options.formSlotNames } : {}),
       ...(options.observer ? { observer: options.observer } : {}),
       stepCounter: { value: 0 },
     };
@@ -451,6 +458,18 @@ function executeVM(
     function currentTrace() {
       const traceIndex = Math.max(frame.ip - 1, 0);
       return frame.chunk.traces[traceIndex];
+    }
+
+    function formatNonCallableMessage(callee: KValue, callIp: number): string {
+      const calleeType = describeType(callee);
+      const rawName = frame.chunk.callNames[callIp];
+      const calleeName = rawName ? authorNames(rawName) : undefined;
+      const fromFormSlot = calleeName !== undefined && runtime.formSlotNames?.has(calleeName) === true;
+      const loc = currentTrace()?.loc;
+      const locText = loc && loc.line > 0 ? ` at ${loc.sourceId ? `${loc.sourceId}:` : ""}${loc.line}:${loc.col}` : "";
+      return calleeName
+        ? `Cannot call ${calleeType} as function ('${calleeName}' evaluated to ${calleeType}${fromFormSlot ? ` from form slot :${calleeName}` : ""}${locText})`
+        : `Cannot call ${calleeType} as function`;
     }
 
     function errorContext() {
@@ -816,7 +835,7 @@ function executeVM(
           } else {
             return yield* withStackTrace(
               new KernelTypeError({
-                message: `Cannot call ${describeType(callee)} as function`,
+                message: formatNonCallableMessage(callee, frame.ip - 2),
                 expected: "function",
                 got: describeType(callee),
                 ...errorContext(),
@@ -878,7 +897,7 @@ function executeVM(
           } else {
             return yield* withStackTrace(
               new KernelTypeError({
-                message: `Cannot call ${describeType(callee)} as function`,
+                message: formatNonCallableMessage(callee, frame.ip - 2),
                 expected: "function",
                 got: describeType(callee),
                 ...errorContext(),

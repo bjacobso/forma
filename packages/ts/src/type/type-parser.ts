@@ -188,6 +188,18 @@ function parseTypeExprInner(expr: SExpr): TypeExpr {
         ]);
       }
 
+      // Typed macro expression constructor: (Expr T)
+      if (head.name === "Expr") {
+        if (items.length !== 2) {
+          throw new InferenceError({
+            message: "Expr expects 1 type argument",
+            origin: { nodeId: `type:${span.start}`, kind: "type-expression", span },
+            details: { code: "typecheck/kind-mismatch" },
+          });
+        }
+        return TEApp(span, TESym(spanOf(head), "Expr"), [parseTypeExpr(items[1]!)]);
+      }
+
       // Type application: (List A), (Map K V)
       const con = parseTypeExpr(head);
       const args = items.slice(1).map(parseTypeExpr);

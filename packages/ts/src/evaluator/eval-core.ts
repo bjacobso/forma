@@ -8,6 +8,7 @@ import {
   ArityError,
   withKernelSourceTrace,
 } from "../diagnostic/errors.js";
+import { authorNames } from "../diagnostic/diagnostic.js";
 import type { KernelError } from "../diagnostic/errors.js";
 import { Env } from "../Env.js";
 import { sourceTraceOf } from "./source-trace.js";
@@ -352,10 +353,18 @@ export function evalList(
       return yield* applyCallableValue(isKBuiltin(fn) ? fn : makeKBuiltin(fn), args, runtime);
     }
 
+    const calleeType = describeType(fn);
+    const calleeName = head._tag === "Sym" ? authorNames(head.name) : undefined;
+    const holes = env.has("__holes") ? env.lookup("__holes") : undefined;
+    const fromFormSlot = calleeName !== undefined && holes instanceof Map && holes.has(`:${calleeName}`);
+    const locText = head.loc.line > 0 ? ` at ${head.loc.sourceId ? `${head.loc.sourceId}:` : ""}${head.loc.line}:${head.loc.col}` : "";
+    const message = calleeName
+      ? `Cannot call ${calleeType} as function ('${calleeName}' evaluated to ${calleeType}${fromFormSlot ? ` from form slot :${calleeName}` : ""}${locText})`
+      : `Cannot call ${calleeType} as function`;
     return yield* new KernelTypeError({
-      message: `Cannot call ${describeType(fn)} as function`,
+      message,
       expected: "function",
-      got: describeType(fn),
+      got: calleeType,
       loc: head.loc,
     });
   });
