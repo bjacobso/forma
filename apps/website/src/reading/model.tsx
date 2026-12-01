@@ -241,6 +241,7 @@ export function ReaderRoot({ files: initialFiles, focus, focusAs = "selection", 
         analyzed = await client.analyze(sent, file);
       } catch (error) {
         if (view.current !== editor || activeRef.current !== file || editor.state.doc.toString() !== sent.find(f => f.id === file)?.source) return;
+        window.clearTimeout(projectTimer.current);
         setFailure(error instanceof Error ? error.message : String(error));
         setChecking(false);
         return;

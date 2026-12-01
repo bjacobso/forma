@@ -2,21 +2,30 @@
 
 | | |
 | --- | --- |
-| Status | Partially implemented; extended goal metadata and search remain proposed |
+| Status | Stages 1–3 implemented; pattern holes, declarative form slots, and cross-file goal synthesis remain deferred |
 | Created | 2026-11-11 |
 | Depends on | [RFC 0017](./0017-diagnostic-catalog.md) for structured diagnostics/fixes; [RFC 0004](./0004-one-analysis-architecture.md) for workspace parity |
 | Scope | Incomplete expression goals, context inspection, bounded candidate search and source-versioned edits |
 
 ## Problem and current boundary
 
-Stage 1 recognizes `?` and `?name` in executable expressions and reports
-`typecheck/hole` with `name`, `expected`, and up to ten binding `candidates`.
-The main checker infers goals and offers binding replacements through the LSP;
-the Effect checker reports contextual types without candidates. Checked runs
-refuse holes. Revision-scoped goal identities, effect allowances, skeletons,
-application search, and source-versioned edits below remain proposals.
-Existing explicit host unbound-symbol type policies retain precedence for query
-variables; quoted query syntax and descriptor patterns are unchanged.
+Stages 1–3 are implemented in the unified Hindley–Milner and Effect checker:
+`?` and `?name` in executable expressions (including `do!` steps and `(Expr T)`
+form slots) report `typecheck/hole` with:
+
+- `name`, `expected`, and up to ten binding `candidates` (backward-compatible Stage 1 fields);
+- revision-scoped `goalId` per occurrence and SHA-256 `sourceDigest`;
+- `allowedErrors` and `allowedRequirements` (`"unknown"` vs. concrete sets, including `[]`);
+- lexically visible `bindings` with `{ name, type, origin }` (`"local" | "module" | "import" | "scope" | "global"`), preserving shadowing and form `:scope` isolation while excluding private imports and poisoned definitions;
+- staged `repairs: RepairPlan[]` covering exact binding fits (with per-use polymorphic freshening and Effect allowance filtering), closed record skeletons, exhaustive closed-constructor `match` skeletons, and bounded 1-step application plans (`truncated` when budgets stop search, zero host calls).
+
+Structured hole diagnostics and repair plans are exposed across the CLI
+(`forma check --json`), LSP code actions, and MCP (`check` and `apply_repair`,
+which verifies `sourceDigest` and rejects stale or overlapping edits). Checked
+runs refuse holes. Existing explicit host unbound-symbol type policies retain
+precedence for query variables; quoted query syntax and descriptor patterns are
+unchanged. Pattern holes, arbitrary declarative form slots, and cross-file goal
+synthesis remain deferred.
 
 Forma's typed form “holes” are captured syntax slots, not unfinished terms.
 `type/unified-form-provider.ts` extracts `(Expr T)` slots for checking;

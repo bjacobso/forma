@@ -131,6 +131,8 @@ export interface Constraint {
 export interface Scheme {
   readonly declaration?: import("./core-expr.js").Span;
   readonly annotation?: import("./core-expr.js").Span;
+  /** True for recovery placeholders bound after a top-level definition failed to typecheck. */
+  readonly poisoned?: true | undefined;
   readonly tvars: readonly string[];
   readonly rvars: readonly string[];
   readonly evars: readonly string[];

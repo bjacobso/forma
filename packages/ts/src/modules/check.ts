@@ -19,6 +19,7 @@ import { collectNodes, type TypedSpan } from "../lsp/hm-lsp.js";
 import { showType, type Scheme, type Type } from "../type/types.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import { diagnosticFromUnknown } from "../diagnostic/diagnostic.js";
+import { computeSourceDigest } from "../diagnostic/repair.js";
 import type { ModuleGraph, ModuleInterface, ResolvedModule } from "./graph.js";
 import { analyzeMechanicsSources } from "../mechanics/analysis.js";
 import type { CheckedMechanicsDeclarations } from "../mechanics/checked.js";
@@ -133,7 +134,7 @@ export function checkModuleGraph(
     diagnostics: Diagnostic[] = [];
   const expandedModules = graph.modules.map(module => ({ ...module,
     expressions: module.compileTime?.expand(module.expressions) ?? module.expressions }));
-  const routing = analyzeMechanicsSources(expandedModules.map(m => ({sourceId: m.id, expressions: m.expressions})));
+  const routing = analyzeMechanicsSources(expandedModules.map(m => ({sourceId: m.id, source: m.source, expressions: m.expressions})));
   let mechanics: CheckedMechanicsDeclarations | undefined;
   let current: ResolvedModule | undefined;
   try {
@@ -261,7 +262,12 @@ export function checkModuleGraph(
                   }
                 : {},
             ),
-            Layer.succeed(InferContext, ctx),
+            Layer.succeed(InferContext, {
+              ...ctx,
+              sourceId: module.id,
+              sourceText: module.source,
+              sourceDigest: computeSourceDigest(module.source),
+            }),
           );
           results.set(module.id, result);
           if (options.editor) {
@@ -290,6 +296,10 @@ export function checkModuleGraph(
             diagnostics.push({
               code: d.code ?? "typecheck/diagnostic",
               ...(d.details ? {details:d.details} : {}),
+              ...(d.help ? {help:d.help} : {}),
+              ...(d.related ? {related:d.related} : {}),
+              ...(d.fix ? {fix:d.fix} : {}),
+              ...(d.repairs ? {repairs:d.repairs} : {}),
               severity: d.severity,
               message: d.message,
               phase: "typecheck",
@@ -389,7 +399,7 @@ export function checkModuleGraph(
   }
   if (routing) {
     try {
-      mechanics = analyzeMechanicsSources(expandedModules.map(m => ({sourceId: m.id,
+      mechanics = analyzeMechanicsSources(expandedModules.map(m => ({sourceId: m.id, source: m.source,
         expressions: inferredModuleSignatures(m, environments.get(m.id) ?? new Map()),
       })));
       if (mechanics) diagnostics.push(...mechanics.diagnostics);

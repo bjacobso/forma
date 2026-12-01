@@ -231,17 +231,27 @@ function assemble(forms: readonly EffectForm[]) {
     text += form.cell.slice(form.start, form.end);
   }
   const locate = (d: EffectProgramDiagnostic): Diagnostic => {
-    const { phase: _phase, span, fix, ...rest } = d as EffectProgramDiagnostic & Pick<Diagnostic, "fix">;
+    const { phase: _phase, span, fix, repairs, ...rest } = d as EffectProgramDiagnostic & Pick<Diagnostic, "fix" | "repairs">;
     const segment = span && segments.find(s => span.startOffset >= s.at && span.startOffset <= s.at + s.form.end - s.form.start);
     if (!span || !segment) return rest;
     const shift = segment.form.start - segment.at;
     const end = Math.min(span.endOffset + shift, segment.form.end);
     // A repair moves with its diagnostic when it edits the same cell's form.
     const inForm = (s: { startOffset: number; endOffset: number }) => s.startOffset + shift >= segment.form.start && s.endOffset + shift <= segment.form.end;
-    const moved = fix?.every(edit => inForm(edit.span))
-      ? fix.map(edit => ({ ...edit, span: spanIn(segment.form.sourceId, segment.form.cell, edit.span.startOffset + shift, edit.span.endOffset + shift) }))
+    const moveEdits = (edits: NonNullable<Diagnostic["fix"]>) => edits.every(edit => inForm(edit.span))
+      ? edits.map(edit => ({ ...edit, span: spanIn(segment.form.sourceId, segment.form.cell, edit.span.startOffset + shift, edit.span.endOffset + shift) }))
       : undefined;
-    return { ...rest, span: spanIn(segment.form.sourceId, segment.form.cell, span.startOffset + shift, end), ...(moved ? { fix: moved } : {}) };
+    const moved = fix ? moveEdits(fix) : undefined;
+    const movedRepairs = repairs?.flatMap(plan => {
+      const edits = moveEdits(plan.edits);
+      return edits ? [{ ...plan, edits }] : [];
+    });
+    return {
+      ...rest,
+      span: spanIn(segment.form.sourceId, segment.form.cell, span.startOffset + shift, end),
+      ...(moved ? { fix: moved } : {}),
+      ...(movedRepairs?.length ? { repairs: movedRepairs } : {}),
+    };
   };
   return { text, locate };
 }
@@ -403,10 +413,18 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         const start = s.startOffset - offset + expr.loc.start, end = s.endOffset - offset + expr.loc.start;
         return start >= expr.loc.start && end <= expr.loc.end ? spanIn(sourceId, cell, start, end) : undefined;
       };
-      const { span, fix, ...rest } = d;
-      const moved = move(span), edits = fix?.map(edit => ({ ...edit, span: move(edit.span) }));
-      const located = edits?.every(edit => edit.span) ? edits as Diagnostic["fix"] : undefined;
-      return moved ? { ...rest, span: moved, ...(located ? { fix: located } : {}) } : rest;
+      const { span, fix, repairs, ...rest } = d;
+      const moved = move(span);
+      const moveEdits = (edits: NonNullable<Diagnostic["fix"]>) => {
+        const relocated = edits.map(edit => ({ ...edit, span: move(edit.span) }));
+        return relocated.every(edit => edit.span) ? relocated as Diagnostic["fix"] : undefined;
+      };
+      const located = fix ? moveEdits(fix) : undefined;
+      const locatedRepairs = repairs?.flatMap(plan => {
+        const movedEdits = moveEdits(plan.edits);
+        return movedEdits ? [{ ...plan, edits: movedEdits }] : [];
+      });
+      return moved ? { ...rest, span: moved, ...(located ? { fix: located } : {}), ...(locatedRepairs?.length ? { repairs: locatedRepairs } : {}) } : rest;
     };
     // The first pass's own errors, without those its placeholder signature causes.
     const firstErrors = () => first.diagnostics.map(d => relocate(d, PLACEHOLDER)).filter(d => !d.message.includes(ENTRY) && !d.message.includes("__Infer"));

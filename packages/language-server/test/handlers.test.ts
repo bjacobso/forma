@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -284,6 +285,180 @@ test("typed holes publish their goal and offer a replacement for each candidate"
   const diagnostic = published.diagnostics.find(d => d.code === "typecheck/hole")!;
   expect(diagnostic).toBeDefined();
   const actions = getCodeActions(workspace, document, {textDocument:{uri}, range:diagnostic.range, context:{diagnostics:[diagnostic]}});
-  expect(actions.map(action => action.edit?.changes?.[uri]?.[0]?.newText)).toEqual(["a", "b", "base"]);
+  expect(actions.map(action => action.edit?.changes?.[uri]?.[0]?.newText)).toEqual(["a", "b", "base", "(repair ?arg1 ?arg2)"]);
+  expect(actions.filter(action => action.isPreferred).map(action => action.edit?.changes?.[uri]?.[0]?.newText)).toEqual(["a", "b", "base"]);
   for (const action of actions) expect(action.edit?.changes?.[uri]?.[0]?.range).toEqual(diagnostic.range);
+});
+
+test("code actions wire RepairPlans, restrict isPreferred to safe plans without obligations, and reject stale edits", async () => {
+  const source = "(define total 10)\n(+ totl 1)";
+  const { workspace, document } = await setup(source);
+  const digest = createHash("sha256").update(source, "utf8").digest("hex");
+  const start = source.indexOf("totl");
+  const end = start + "totl".length;
+
+  const diagnostic = toLspDiagnostic(document, {
+    code: "typecheck/unbound-symbol",
+    severity: "error",
+    message: "Unknown symbol totl",
+    span: { sourceId: uri, startOffset: start, endOffset: end },
+    repairs: [
+      {
+        id: "safe-no-obligations",
+        title: "Replace `totl` with `total`",
+        confidence: "safe",
+        sourceDigest: digest,
+        edits: [{ span: { sourceId: uri, startOffset: start, endOffset: end }, newText: "total" }],
+      },
+      {
+        id: "safe-with-obligations",
+        title: "Replace with call `(f ?arg)`",
+        confidence: "safe",
+        sourceDigest: digest,
+        edits: [{ span: { sourceId: uri, startOffset: start, endOffset: end }, newText: "(f ?arg)" }],
+        obligations: ["?arg"],
+      },
+      {
+        id: "likely-plan",
+        title: "Use `base`",
+        confidence: "likely",
+        sourceDigest: digest,
+        edits: [{ span: { sourceId: uri, startOffset: start, endOffset: end }, newText: "base" }],
+      },
+      {
+        id: "stale-plan",
+        title: "Stale replacement",
+        confidence: "safe",
+        sourceDigest: "0".repeat(64),
+        edits: [{ span: { sourceId: uri, startOffset: start, endOffset: end }, newText: "stale" }],
+      },
+      {
+        id: "overlapping-plan",
+        title: "Overlapping edits",
+        confidence: "safe",
+        sourceDigest: digest,
+        edits: [
+          { span: { sourceId: uri, startOffset: start, endOffset: end }, newText: "a" },
+          { span: { sourceId: uri, startOffset: start + 1, endOffset: end }, newText: "b" },
+        ],
+      },
+    ],
+  });
+
+  const actions = getCodeActions(workspace, document, {
+    textDocument: { uri },
+    range: diagnostic.range,
+    context: { diagnostics: [diagnostic] },
+  });
+  expect(actions.map((a) => [a.title, a.isPreferred])).toEqual([
+    ["Replace `totl` with `total`", true],
+    ["Replace with call `(f ?arg)`", undefined],
+    ["Use `base`", undefined],
+  ]);
+  expect(TextDocument.applyEdits(document, actions[0]!.edit!.changes![uri]!)).toBe("(define total 10)\n(+ total 1)");
+
+  // Even a lone likely/speculative repair plan must NOT be marked isPreferred.
+  const onlyLikely = toLspDiagnostic(document, {
+    code: "typecheck/type-mismatch",
+    severity: "error",
+    message: "Type mismatch",
+    span: { sourceId: uri, startOffset: start, endOffset: end },
+    repairs: [{
+      id: "likely-only",
+      title: "Try `base`",
+      confidence: "likely",
+      sourceDigest: digest,
+      edits: [{ span: { sourceId: uri, startOffset: start, endOffset: end }, newText: "base" }],
+    }],
+  });
+  const likelyActions = getCodeActions(workspace, document, {
+    textDocument: { uri },
+    range: onlyLikely.range,
+    context: { diagnostics: [onlyLikely] },
+  });
+  expect(likelyActions).toHaveLength(1);
+  expect(likelyActions[0]!.isPreferred).toBeUndefined();
+
+  // Stale document version or changed document text refuses all actions for the stale diagnostic.
+  const bumpedDoc = TextDocument.create(uri, "forma", 2, source);
+  expect(getCodeActions(workspace, bumpedDoc, {
+    textDocument: { uri },
+    range: diagnostic.range,
+    context: { diagnostics: [diagnostic] },
+  })).toEqual([]);
+
+  const editedDoc = TextDocument.create(uri, "forma", 1, source + "\n");
+  expect(getCodeActions(workspace, editedDoc, {
+    textDocument: { uri },
+    range: diagnostic.range,
+    context: { diagnostics: [diagnostic] },
+  })).toEqual([]);
+});
+
+test("typed-hole RepairPlans drive code actions without duplicating details.candidates and refuse stale holes", async () => {
+  const source = "(: f (-> Int Int)) (define f [x] ?goal)";
+  const { workspace, document } = await setup(source);
+  const digest = createHash("sha256").update(source, "utf8").digest("hex");
+  const start = source.indexOf("?goal");
+  const end = start + "?goal".length;
+
+  const holeDiag = toLspDiagnostic(document, {
+    code: "typecheck/hole",
+    severity: "error",
+    message: "Hole ?goal needs Int",
+    span: { sourceId: uri, startOffset: start, endOffset: end },
+    details: {
+      name: "?goal",
+      expected: "Int",
+      candidates: ["x", "base"],
+      goalId: "goal-1",
+      sourceDigest: digest,
+    },
+    repairs: [
+      {
+        id: "hole:fill:x",
+        title: "Fill `?goal` with `x`",
+        confidence: "safe",
+        sourceDigest: digest,
+        edits: [{ span: { sourceId: uri, startOffset: start, endOffset: end }, newText: "x" }],
+      },
+      {
+        id: "hole:app:inc",
+        title: "Fill `?goal` with `(+ ?arg1 ?arg2)`",
+        confidence: "speculative",
+        sourceDigest: digest,
+        edits: [{ span: { sourceId: uri, startOffset: start, endOffset: end }, newText: "(+ ?arg1 ?arg2)" }],
+        obligations: ["?arg1", "?arg2"],
+      },
+    ],
+  });
+
+  const actions = getCodeActions(workspace, document, {
+    textDocument: { uri },
+    range: holeDiag.range,
+    context: { diagnostics: [holeDiag] },
+  });
+  expect(actions.map((a) => [a.title, a.isPreferred])).toEqual([
+    ["Fill `?goal` with `x`", true],
+    ["Fill `?goal` with `(+ ?arg1 ?arg2)`", undefined],
+  ]);
+
+  // Unsupported / stale hole context (mismatched details.sourceDigest) produces no actions.
+  const staleHole = toLspDiagnostic(document, {
+    code: "typecheck/hole",
+    severity: "error",
+    message: "Hole ?goal needs Int",
+    span: { sourceId: uri, startOffset: start, endOffset: end },
+    details: {
+      name: "?goal",
+      expected: "Int",
+      candidates: ["x"],
+      sourceDigest: "f".repeat(64),
+    },
+  });
+  expect(getCodeActions(workspace, document, {
+    textDocument: { uri },
+    range: staleHole.range,
+    context: { diagnostics: [staleHole] },
+  })).toEqual([]);
 });

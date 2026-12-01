@@ -22,7 +22,7 @@ export function bootstrapFromFiles(
   );
 }
 
-import { realpathSync } from "node:fs";
+import { readdirSync, realpathSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 import {
   relativeModuleId,
@@ -35,20 +35,45 @@ import {
   PACKAGE_ID_PREFIX,
 } from "./modules/packages.js";
 /** Relative file imports between files outside installed packages. */
-export const fileModuleResolver: ModuleResolver = (specifier, importer) => {
-  if (!specifier.startsWith("./") && !specifier.startsWith("../"))
-    return undefined;
-  try {
-    const id = realpathSync(resolve(dirname(importer), specifier));
-    return { id, source: readFileSync(id, "utf8") };
-  } catch (error) {
-    if (
-      ["ENOENT", "ENOTDIR"].includes(String((error as { code?: string }).code))
-    )
+export const fileModuleResolver: ModuleResolver = Object.assign(
+  (specifier: string, importer: string) => {
+    if (!specifier.startsWith("./") && !specifier.startsWith("../"))
       return undefined;
-    throw error;
-  }
-};
+    try {
+      const id = realpathSync(resolve(dirname(importer), specifier));
+      return { id, source: readFileSync(id, "utf8") };
+    } catch (error) {
+      if (
+        ["ENOENT", "ENOTDIR"].includes(String((error as { code?: string }).code))
+      )
+        return undefined;
+      throw error;
+    }
+  },
+  {
+    listSiblings(importer: string, specifier?: string): readonly string[] {
+      const prefix = specifier && specifier.includes("/")
+        ? specifier.slice(0, specifier.lastIndexOf("/") + 1)
+        : "./";
+      const targetDir = specifier
+        ? dirname(resolve(dirname(importer), specifier))
+        : dirname(importer);
+      try {
+        const importerReal = realpathSync(importer);
+        return readdirSync(targetDir)
+          .filter((name) => name.endsWith(".lisp"))
+          .filter((name) => {
+            try { return realpathSync(resolve(targetDir, name)) !== importerReal; }
+            catch { return true; }
+          })
+          .map((name) => `${prefix}${name}`)
+          .sort();
+      } catch {
+        return [];
+      }
+    },
+  },
+);
 
 export { readFormaManifest, readFormaLock, readVendoredPackages } from "./node/package-files.js";
 export type { FormaManifest, FormaLock, LockedPackage, NodePackages } from "./node/package-files.js";
@@ -62,23 +87,33 @@ export function readNodePackages(entryPath: string): NodePackages | undefined {
 
 /** Relative imports between files, and files inside installed packages by `pkg:` ID. */
 export function nodeModuleResolver(packages: NodePackages | undefined): ModuleResolver {
-  return (specifier, importer) => {
-    if (!importer.startsWith(PACKAGE_ID_PREFIX) || !packages) return fileModuleResolver(specifier, importer);
-    const id = relativeModuleId(specifier, importer);
-    const name = packageOfModule(id);
-    const directory = name === undefined ? undefined : packages.directories.get(name);
-    if (name === undefined || directory === undefined) return undefined;
-    const path = resolve(directory, id.slice(PACKAGE_ID_PREFIX.length + name.length + 1));
-    if (path !== directory && !path.startsWith(directory + sep)) return undefined;
-    try {
-      if (!realpathSync(path).startsWith(directory + sep))
-        return packageError("package-integrity", `${path} leaves its package directory.`);
-      return { id, source: readFileSync(path, "utf8") };
-    } catch (error) {
-      if (["ENOENT", "ENOTDIR", "EISDIR"].includes(String((error as { code?: string }).code))) return undefined;
-      throw error;
-    }
-  };
+  return Object.assign(
+    (specifier: string, importer: string) => {
+      if (!importer.startsWith(PACKAGE_ID_PREFIX) || !packages) return fileModuleResolver(specifier, importer);
+      const id = relativeModuleId(specifier, importer);
+      const name = packageOfModule(id);
+      const directory = name === undefined ? undefined : packages.directories.get(name);
+      if (name === undefined || directory === undefined) return undefined;
+      const path = resolve(directory, id.slice(PACKAGE_ID_PREFIX.length + name.length + 1));
+      if (path !== directory && !path.startsWith(directory + sep)) return undefined;
+      try {
+        if (!realpathSync(path).startsWith(directory + sep))
+          return packageError("package-integrity", `${path} leaves its package directory.`);
+        return { id, source: readFileSync(path, "utf8") };
+      } catch (error) {
+        if (["ENOENT", "ENOTDIR", "EISDIR"].includes(String((error as { code?: string }).code))) return undefined;
+        throw error;
+      }
+    },
+    {
+      listSiblings(importer: string, specifier?: string): readonly string[] {
+        if (!importer.startsWith(PACKAGE_ID_PREFIX) || !packages) {
+          return fileModuleResolver.listSiblings?.(importer, specifier) ?? [];
+        }
+        return [];
+      },
+    },
+  );
 }
 
 /** Resolve the graph of a file, with the Forma packages its package depends on. */

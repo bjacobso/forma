@@ -3927,6 +3927,74 @@
         ],
         "additionalProperties": false
       },
+      "RepairPlan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "safe",
+              "likely",
+              "speculative"
+            ]
+          },
+          "sourceDigest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "span": {
+                  "$ref": "#/$defs/Span"
+                },
+                "newText": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "span",
+                "newText"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "obligations": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "confidence",
+          "edits"
+        ],
+        "additionalProperties": false
+      },
       "Diagnostic": {
         "type": "object",
         "properties": {
@@ -4029,6 +4097,19 @@
                     "newText"
                   ],
                   "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repairs": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/RepairPlan"
                 }
               },
               {
@@ -4562,6 +4643,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -4664,6 +4813,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -4824,6 +4986,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -4926,6 +5156,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -5086,6 +5329,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -5188,6 +5499,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -5348,6 +5672,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -5450,6 +5842,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -5610,6 +6015,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -5712,6 +6185,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -5872,6 +6358,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -5974,6 +6528,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -6134,6 +6701,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -6236,6 +6871,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -6661,6 +7309,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -6763,6 +7479,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -6923,6 +7652,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -7025,6 +7822,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -7185,6 +7995,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -7287,6 +8165,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -7447,6 +8338,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -7549,6 +8508,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -7709,6 +8681,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -7811,6 +8851,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -7971,6 +9024,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -8073,6 +9194,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -8233,6 +9367,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -8335,6 +9537,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -8495,6 +9710,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -8597,6 +9880,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -8757,6 +10053,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -8859,6 +10223,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -9019,6 +10396,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -9121,6 +10566,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -9281,6 +10739,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -9383,6 +10909,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -9543,6 +11082,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -9645,6 +11252,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -10185,6 +11805,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -10287,6 +11975,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -10447,6 +12148,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -10549,6 +12318,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -10709,6 +12491,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -10811,6 +12661,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -10971,6 +12834,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -11073,6 +13004,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -11233,6 +13177,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -11335,6 +13347,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -11495,6 +13520,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -11597,6 +13690,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -11757,6 +13863,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -11859,6 +14033,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -12019,6 +14206,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -12121,6 +14376,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -12281,6 +14549,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -12383,6 +14719,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -12543,6 +14892,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -12645,6 +15062,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -12805,6 +15235,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -12907,6 +15405,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -13067,6 +15578,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -13169,6 +15748,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -13329,6 +15921,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -13431,6 +16091,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -13591,6 +16264,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -13693,6 +16434,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -13853,6 +16607,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -13955,6 +16777,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -14257,6 +17092,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -14359,6 +17262,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -14643,6 +17559,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -14745,6 +17729,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -15025,6 +18022,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -15127,6 +18192,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -15546,6 +18624,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -15648,6 +18794,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -15895,6 +19054,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -15997,6 +19224,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -16157,6 +19397,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -16259,6 +19567,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -16604,6 +19925,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -16706,6 +20095,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -17045,6 +20447,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -17147,6 +20617,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -17605,6 +21088,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -17707,6 +21258,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -17867,6 +21431,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -17969,6 +21601,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -18347,6 +21992,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -18449,6 +22162,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -18834,6 +22560,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -18936,6 +22730,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -19321,6 +23128,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -19423,6 +23298,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -19809,6 +23697,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -19911,6 +23867,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -20297,6 +24266,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -20399,6 +24436,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -20600,6 +24650,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -20702,6 +24820,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -21256,6 +25387,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -21358,6 +25557,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -21734,6 +25946,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -21836,6 +26116,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {
@@ -22613,6 +26906,74 @@
           ],
           "additionalProperties": true
         },
+        "RepairPlan": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "confidence": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "likely",
+                "speculative"
+              ]
+            },
+            "sourceDigest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "edits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "span": {
+                    "$ref": "#/$defs/Span"
+                  },
+                  "newText": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "span",
+                  "newText"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "obligations": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "confidence",
+            "edits"
+          ],
+          "additionalProperties": true
+        },
         "Diagnostic": {
           "type": "object",
           "properties": {
@@ -22715,6 +27076,19 @@
                       "newText"
                     ],
                     "additionalProperties": true
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "repairs": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RepairPlan"
                   }
                 },
                 {

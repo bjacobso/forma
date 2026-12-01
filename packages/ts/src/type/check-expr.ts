@@ -76,7 +76,9 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
         }
         yield* Ref.set(ctx.subst, snapshot);
       }
-      const checked = yield* checkExpr(env, inner, itemTarget);
+      const checked = yield* checkExpr(env, inner, itemTarget).pipe(
+        Effect.mapError((error) => isSyntheticCoercion ? attachLiteralMismatchRepair(error, inner, target) : error),
+      );
       const actual = TApp(TCon("Option"), [checked]);
       yield* assignType(actual, target, originOf(expr, "check"));
       yield* ctx.recordType(expr.id, actual);
@@ -237,13 +239,68 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
     !(actual._tag === "TApp" && actual.con._tag === "TCon" && actual.con.name === "Effect") &&
     actual._tag !== "TVar"
   ) {
-    yield* assignType(actual, target.args[0]!, originOf(expr, "check"));
+    yield* assignType(actual, target.args[0]!, originOf(expr, "check")).pipe(
+      Effect.mapError((error) => attachLiteralMismatchRepair(error, expr, target.args[0]!)),
+    );
     return target;
   }
   // An unconstrained parameter gets the literal's base type, just as numeric
   // and string inference do. Otherwise a lambda's unknown record field can be
   // fixed to :done before its caller supplies a record with a Keyword field.
   const base = literal?._tag === "TCon" ? literalBase(literal.name) : undefined;
-  yield* assignType(target._tag === "TVar" && base ? TCon(base) : actual,target,originOf(expr,"check"));
+  yield* assignType(target._tag === "TVar" && base ? TCon(base) : actual, target, originOf(expr, "check")).pipe(
+    Effect.mapError((error) => attachLiteralMismatchRepair(error, expr, target)),
+  );
   return target;
 });
+
+/** Attach author-span repair plans for clear literal type mismatches (`nil` -> `None`, integral Float -> Int). */
+function attachLiteralMismatchRepair(error: InferenceError, expr: CoreExpr, target: Type): InferenceError {
+  if (error.repairs?.length || expr._tag !== "Lit" || expr.span.macroOrigins?.length) return error;
+  const code = typeof error.details["code"] === "string" ? error.details["code"] : "typecheck/type-mismatch";
+  if (code !== "typecheck/type-mismatch") return error;
+  const span = { sourceId: expr.span.sourceId ?? "", startOffset: expr.span.start, endOffset: expr.span.end };
+  if (
+    expr.lit._tag === "LNil" &&
+    target._tag === "TApp" &&
+    target.con._tag === "TCon" &&
+    target.con.name === "Option" &&
+    target.args.length === 1
+  ) {
+    const edit = { span, newText: "None" };
+    return new InferenceError({
+      ...error,
+      message: error.message,
+      help: error.help ?? "Use None instead of nil for an Option value.",
+      fix: error.fix ?? [edit],
+      repairs: [{
+        id: "type-mismatch:nil->None",
+        title: "Replace nil with None",
+        confidence: "safe",
+        edits: [edit],
+      }],
+    });
+  }
+  if (
+    expr.lit._tag === "LFloat" &&
+    Number.isSafeInteger(expr.lit.value) &&
+    target._tag === "TCon" &&
+    target.name === "Int"
+  ) {
+    const intText = String(Math.trunc(expr.lit.value));
+    const edit = { span, newText: intText };
+    return new InferenceError({
+      ...error,
+      message: error.message,
+      help: error.help ?? `Use integer literal ${intText} where Int is expected.`,
+      fix: error.fix ?? [edit],
+      repairs: [{
+        id: `type-mismatch:float->int:${intText}`,
+        title: `Replace float literal with integer ${intText}`,
+        confidence: "likely",
+        edits: [edit],
+      }],
+    });
+  }
+  return error;
+}

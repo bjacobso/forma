@@ -150,12 +150,14 @@ export function inferenceDiagnostics(sourceId: string, result: LspResult): reado
       ...(error.help ? {help:error.help} : {}),
       ...(error.related ? {related:error.related} : {}),
       ...(error.fix ? {fix:error.fix} : {}),
+      ...(error.repairs ? {repairs:error.repairs} : {}),
       ...(error.span ? { span: { sourceId, startOffset: error.span.start, endOffset: error.span.end } } : {}) })),
     ...result.diagnostics.map(d => ({ code: d.code ?? "typecheck/diagnostic", severity: d.severity, message: d.message, phase: "typecheck" as const,
       ...(d.details ? {details:d.details} : {}),
       ...(d.help ? {help:d.help} : {}),
       ...(d.related ? {related:d.related} : {}),
       ...(d.fix ? {fix:d.fix} : {}),
+      ...(d.repairs ? {repairs:d.repairs} : {}),
       ...(d.span ? { span: { sourceId, startOffset: d.span.start, endOffset: d.span.end } } : {}) })),
   ];
 }
@@ -294,7 +296,11 @@ function checkReplSubmissionUnlocated(session: LanguageSession, sourceId: string
   }));
   // Earlier submissions' spans carry no source ID, so this analysis keeps its
   // default one; repairs always edit this submission, so they are relabeled.
-  const diagnostics = inferenceDiagnostics(sourceId, result).map(d => d.fix ? { ...d, fix: d.fix.map(edit => edit.span.sourceId === "source" ? { ...edit, span: { ...edit.span, sourceId } } : edit) } : d);
+  const diagnostics = inferenceDiagnostics(sourceId, result).map(d => ({
+    ...d,
+    ...(d.fix ? { fix: d.fix.map(edit => edit.span.sourceId === "source" ? { ...edit, span: { ...edit.span, sourceId } } : edit) } : {}),
+    ...(d.repairs ? { repairs: d.repairs.map(plan => ({ ...plan, edits: plan.edits.map(edit => edit.span.sourceId === "source" ? { ...edit, span: { ...edit.span, sourceId } } : edit) })) } : {}),
+  }));
   return { typeEnv, inferenceState, display: result.resultTypeString ?? "Unit", diagnostics };
 }
 

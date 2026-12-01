@@ -5,10 +5,12 @@
  * environment across definitions.
  */
 import { Effect, Ref } from "effect";
+import { authorNames } from "../diagnostic/diagnostic.js";
+import { sourceTraceOf } from "../evaluator/source-trace.js";
 import type { Type, Row, Scheme as SchemeType } from "./types.js";
 import { tNil, fnType } from "./types.js";
 import { applyType, applyEnv, type TypeEnv } from "./substitution.js";
-import { InferContext } from "./context.js";
+import { InferContext, type EffectAllowance } from "./context.js";
 import { InferenceError } from "./errors.js";
 import type { CoreExpr, Span, TypeExpr } from "./core-expr.js";
 import type { DSLTypeProvider } from "./dsl-provider.js";
@@ -20,6 +22,7 @@ import {
   checkOperationalEffectAgainst,
   containsEffectSetVariables,
   extractOperationalEffect,
+  hasSetVariable,
   solveEffectCall,
   validateEffectSignature,
 } from "./effect-sets.js";
@@ -474,19 +477,36 @@ const refineEffectDefFailure = (
     const first = diagnostics[0];
     if (!first) return originalError;
 
+    const rawExprs = getInferRawExprs();
+    const effectTypeForm = findAuthorEffectSignature(rawExprs, defExpr.name);
+    const makeEffectRepair = (diag: (typeof diagnostics)[number]) =>
+      effectTypeForm && diag.entry
+        ? buildEffectSignatureRepair(effectTypeForm, diag.code === "mechanics/undeclared-error" ? "error" : "requirement", diag.entry)
+        : undefined;
+
     for (const extra of diagnostics.slice(1)) {
       const extraSpan = extra.span ?? bodyExpr.span;
+      const extraRepair = makeEffectRepair(extra);
       yield* Ref.update(ctx.diagnostics, (ds) => [
         ...ds,
-        { code: extra.code, message: extra.message, severity: "error" as const, source: "hm", span: extraSpan },
+        {
+          code: extra.code,
+          message: extra.message,
+          severity: "error" as const,
+          source: "hm",
+          span: extraSpan,
+          ...(extraRepair ? { repairs: [extraRepair] } : {}),
+        },
       ]);
     }
     const span = first.span ?? bodyExpr.span;
     const sigSpan = defExpr.signature.span;
+    const firstRepair = makeEffectRepair(first);
     return new InferenceError({
       message: first.message,
       origin: { nodeId: bodyExpr.id, span, kind: "effect-signature" },
-      details: { code: first.code, message: first.message },
+      details: { code: first.code, message: first.message, ...(first.entry ? { missing: first.entry } : {}) },
+      ...(firstRepair ? { repairs: [firstRepair] } : {}),
       related: [
         {
           message: "Expected type declared here",
@@ -500,9 +520,104 @@ const refineEffectDefFailure = (
     });
   });
 
+/** Find the `(Effect ...)` list in an authored top-level `(: name ...)` signature. */
+function findAuthorEffectSignature(
+  rawExprs: readonly SExpr[] | undefined,
+  defName: string,
+): (SExpr & { readonly _tag: "List" }) | undefined {
+  if (!rawExprs) return undefined;
+  const target = authorNames(defName);
+  const sigForm = rawExprs.find(
+    (expr): expr is SExpr & { readonly _tag: "List" } =>
+      expr._tag === "List" &&
+      !sourceTraceOf(expr).macroOrigins?.length &&
+      expr.items[0]?._tag === "Sym" &&
+      expr.items[0].name === ":" &&
+      expr.items[1]?._tag === "Sym" &&
+      (expr.items[1].name === defName || authorNames(expr.items[1].name) === target),
+  );
+  if (!sigForm || !sigForm.items[2]) return undefined;
+  let cursor: SExpr = sigForm.items[2];
+  while (cursor._tag === "List" && cursor.items[0]?._tag === "Sym") {
+    const h = cursor.items[0].name;
+    if (h === "Effect") return cursor;
+    if (h === "forall" && cursor.items[2]) {
+      cursor = cursor.items[2];
+      continue;
+    }
+    if (h === "->" && cursor.items.length >= 2) {
+      cursor = cursor.items[cursor.items.length - 1]!;
+      continue;
+    }
+    break;
+  }
+  return undefined;
+}
+
+/** Build a `RepairPlan` patching the error or requirement vector in `(Effect A [E...] [R...])`. */
+function buildEffectSignatureRepair(
+  effectForm: SExpr & { readonly _tag: "List" },
+  kind: "error" | "requirement",
+  rawEntry: string,
+): import("../diagnostic/diagnostic.js").RepairPlan | undefined {
+  const clean = authorNames(rawEntry);
+  const entry = kind === "requirement" && clean.includes(".") ? clean.split(".")[0]! : clean;
+  if (!entry || entry.startsWith("__")) return undefined;
+  const sourceId = effectForm.loc.sourceId ?? "";
+  let edit: import("../diagnostic/diagnostic.js").DiagnosticTextEdit | undefined;
+  if (kind === "error") {
+    const errNode = effectForm.items[2];
+    if (errNode?._tag === "Vector") {
+      if (errNode.items.length === 0) {
+        edit = { span: { sourceId, startOffset: errNode.loc.start, endOffset: errNode.loc.end }, newText: `[${entry}]` };
+      } else {
+        const pos = errNode.loc.end - 1;
+        edit = { span: { sourceId, startOffset: pos, endOffset: pos }, newText: ` ${entry}` };
+      }
+    } else if (effectForm.items.length === 2) {
+      const pos = effectForm.loc.end - 1;
+      edit = { span: { sourceId, startOffset: pos, endOffset: pos }, newText: ` [${entry}]` };
+    }
+  } else {
+    const reqNode = effectForm.items[3];
+    if (reqNode?._tag === "Vector") {
+      if (reqNode.items.length === 0) {
+        edit = { span: { sourceId, startOffset: reqNode.loc.start, endOffset: reqNode.loc.end }, newText: `[${entry}]` };
+      } else {
+        const pos = reqNode.loc.end - 1;
+        edit = { span: { sourceId, startOffset: pos, endOffset: pos }, newText: ` ${entry}` };
+      }
+    } else if (effectForm.items.length === 3) {
+      const pos = effectForm.loc.end - 1;
+      edit = { span: { sourceId, startOffset: pos, endOffset: pos }, newText: ` [${entry}]` };
+    } else if (effectForm.items.length === 2) {
+      const pos = effectForm.loc.end - 1;
+      edit = { span: { sourceId, startOffset: pos, endOffset: pos }, newText: ` [] [${entry}]` };
+    }
+  }
+  if (!edit) return undefined;
+  return {
+    id: `mechanics:add-${kind}:${entry}`,
+    title: `Declare ${kind} ${entry} in Effect signature`,
+    confidence: "likely",
+    edits: [edit],
+  };
+}
+
 // ---------------------------------------------------------------------------
 // inferProgram
 // ---------------------------------------------------------------------------
+
+function effectAllowanceFromType(type: Type): EffectAllowance | undefined {
+  let cursor = type;
+  while (cursor._tag === "TFun") cursor = cursor.res;
+  const eff = extractOperationalEffect(cursor);
+  if (!eff) return undefined;
+  return {
+    errors: hasSetVariable(eff.errors) ? "unknown" : [...eff.errors.keys()].sort(),
+    requirements: hasSetVariable(eff.requirements) ? "unknown" : [...eff.requirements.keys()].sort(),
+  };
+}
 
 export interface InferProgramOptions {
   /**
@@ -532,6 +647,13 @@ export const inferProgram = (
     try {
       const ctx = yield* InferContext;
       let env: TypeEnv = new Map(initialEnv ?? []);
+      const importSet = new Set<string>();
+      for (const key of env.keys()) {
+        if (key.includes("__forma_")) importSet.add(key);
+      }
+      const moduleSet = new Set<string>();
+      yield* Ref.set(ctx.importNames, importSet);
+      yield* Ref.set(ctx.moduleNames, moduleSet);
       const knownServices = new Set<string>();
       let lastType: Type = tNil;
       // Closed successful components are reused only inside an analysis workspace,
@@ -542,9 +664,12 @@ export const inferProgram = (
         (yield* Ref.get(ctx.pendingConstraints)).length === 0
         ? session : undefined;
       if (session !== undefined && memo === undefined) session.cache.recordFallback();
-      // A name whose definition does not type is anything to its users.
+      // A name whose definition does not type is anything to its users,
+      // marked poisoned so it never pollutes downstream typed-hole candidates.
       const unknownScheme = Effect.map(ctx.freshTVar, (unknown) =>
-        unknown._tag === "TVar" ? Scheme([unknown.id], [], unknown) : mono(unknown),
+        unknown._tag === "TVar"
+          ? { ...Scheme([unknown.id], [], unknown), poisoned: true as const }
+          : { ...mono(unknown), poisoned: true as const },
       );
 
       // Track which raw expression corresponds to each CoreExpr
@@ -598,8 +723,10 @@ export const inferProgram = (
             if (_adtConstructorSchemes.size > 0) {
               const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
               for (const [name, scheme] of _adtConstructorSchemes) {
-                updatedEnv.set(name, scheme);
+                updatedEnv.set(name, { ...scheme, declaration: scheme.declaration ?? expr.span });
+                moduleSet.add(name);
               }
+              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
               env = updatedEnv;
               _adtConstructorSchemes.clear();
             }
@@ -611,8 +738,10 @@ export const inferProgram = (
             if (_classMethodSchemes.size > 0) {
               const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
               for (const [name, scheme] of _classMethodSchemes) {
-                updatedEnv.set(name, scheme);
+                updatedEnv.set(name, { ...scheme, declaration: scheme.declaration ?? expr.span });
+                moduleSet.add(name);
               }
+              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
               env = updatedEnv;
               _classMethodSchemes.clear();
             }
@@ -629,8 +758,10 @@ export const inferProgram = (
             if (serviceMethodSchemes.size > 0) {
               const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
               for (const [name, scheme] of serviceMethodSchemes) {
-                updatedEnv.set(name, scheme);
+                updatedEnv.set(name, { ...scheme, declaration: scheme.declaration ?? expr.span });
+                moduleSet.add(name);
               }
+              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
               env = updatedEnv;
               serviceMethodSchemes.clear();
             }
@@ -643,6 +774,8 @@ export const inferProgram = (
               declaration: expr.span,
               ...(expr.signature ? { annotation: expr.signature.span } : {}),
             });
+            moduleSet.add(expr.name);
+            yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
             env = updatedEnv;
             lastType = applyType(sAfter, layerT);
           } else if (expr._tag === "Def") {
@@ -716,11 +849,15 @@ export const inferProgram = (
               }
 
               const inferredDefs: Array<{ name: string; type: Type; pendingStart: number; annotation?: import("./core-expr.js").Span; declaration: import("./core-expr.js").Span }> = [];
+              for (const defExpr of component) moduleSet.add(defExpr.name);
+              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
               yield* Ref.set(ctx.globalNames, new Set(seedEnv.keys()));
               for (const defExpr of component) {
                 if (failedNames.includes(defExpr.name)) continue;
                 const pendingStart = (yield* Ref.get(ctx.pendingConstraints)).length;
                 const sigT = sigTypes.get(defExpr.name);
+                const prevAllowance = yield* Ref.get(ctx.effectAllowance);
+                yield* Ref.set(ctx.effectAllowance, sigT ? effectAllowanceFromType(sigT) : undefined);
                 const specialized = yield* specializeEffectPolyCalls(defExpr, seedEnv, sigT);
                 const rawInferDef = withAmbientEffectScope(inferExpr(specialized.env, specialized.expr));
                 const inferDef = sigT
@@ -740,12 +877,17 @@ export const inferProgram = (
                   : rawInferDef;
                 let defT: Type;
                 if (options.onFormError === undefined) {
-                  defT = (yield* inferDef).value;
+                  try {
+                    defT = (yield* inferDef).value;
+                  } finally {
+                    yield* Ref.set(ctx.effectAllowance, prevAllowance);
+                  }
                 } else {
                   // One definition that does not type leaves the rest of its group typed.
                   const substBefore = yield* Ref.get(ctx.subst);
                   const pendingBeforeDef = yield* Ref.get(ctx.pendingConstraints);
                   const attempt = yield* Effect.result(inferDef);
+                  yield* Ref.set(ctx.effectAllowance, prevAllowance);
                   if (attempt._tag === "Failure") {
                     yield* options.onFormError(attempt.failure);
                     yield* Ref.set(ctx.subst, substBefore);

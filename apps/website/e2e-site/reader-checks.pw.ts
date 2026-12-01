@@ -67,9 +67,12 @@ test("a checker failure ends Checking… and says why", async ({ page }) => {
   await page.goto(`/playground/custom${encodePreludeDemo(research)}`);
   await expect(page.locator(".rd-check")).toHaveText(/Types check/);
 
-  await page.evaluate(() => { (window as unknown as { __formaReadingTimeoutMs?: number }).__formaReadingTimeoutMs = 150; });
   for (const [mode, message] of [["answer", "Forced checker failure"], ["crash", "Forced worker crash"], ["hang", "timed out"]]) {
-    await page.evaluate(next => { (window as unknown as { failChecks?: string }).failChecks = next; }, mode);
+    await page.evaluate(next => {
+      const win = window as unknown as { failChecks?: string; __formaReadingTimeoutMs?: number };
+      win.failChecks = next;
+      win.__formaReadingTimeoutMs = next === "hang" ? 150 : undefined;
+    }, mode);
     await source(page).press("End");
     await source(page).pressSequentially(" ");
     await expect(page.getByRole("alert").filter({ hasText: "Could not check" })).toContainText(message!);
@@ -78,8 +81,9 @@ test("a checker failure ends Checking… and says why", async ({ page }) => {
 
   // The next edit after the failure checks again, with a new worker after the crash or timeout.
   await page.evaluate(() => {
-    (window as unknown as { failChecks?: string }).failChecks = undefined;
-    (window as unknown as { __formaReadingTimeoutMs?: number }).__formaReadingTimeoutMs = undefined;
+    const win = window as unknown as { failChecks?: string; __formaReadingTimeoutMs?: number };
+    win.failChecks = undefined;
+    win.__formaReadingTimeoutMs = undefined;
   });
   await source(page).pressSequentially(" ");
   await expect(page.locator(".rd-check")).toHaveText(/Types check/);

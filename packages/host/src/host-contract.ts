@@ -81,12 +81,22 @@ const evaluation = { ...session, variables, stepLimit, observe, resultProjection
 const artifact = { ...session, sourceId: optionalString, sourceIds: Schema.optionalKey(Schema.Array(id)), backend: optionalString };
 const span = Schema.Struct({ sourceId: Schema.String, startOffset: Schema.Number, endOffset: Schema.Number,
   startLine: Schema.optional(Schema.Number), startColumn: Schema.optional(Schema.Number), endLine: Schema.optional(Schema.Number), endColumn: Schema.optional(Schema.Number) }).annotate({ identifier: "Span" });
+const diagnosticEdit = Schema.Struct({ span, newText: Schema.String });
+const repairPlan = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  confidence: Schema.Literals(["safe", "likely", "speculative"]),
+  sourceDigest: Schema.optional(Schema.String),
+  edits: Schema.Array(diagnosticEdit),
+  obligations: Schema.optional(Schema.Array(Schema.String)),
+}).annotate({ identifier: "RepairPlan" });
 export const JsonDiagnostic = Schema.Struct({
   code: Schema.String, severity: Schema.Literals(["error", "warning", "info"]), message: Schema.String,
   phase: Schema.optional(Schema.String), span: Schema.optional(span), details: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   related: Schema.optional(Schema.Array(Schema.Struct({span,message:Schema.String}))),
   help: Schema.optional(Schema.String),
-  fix: Schema.optional(Schema.Array(Schema.Struct({span, newText:Schema.String}))),
+  fix: Schema.optional(Schema.Array(diagnosticEdit)),
+  repairs: Schema.optional(Schema.Array(repairPlan)),
 }).annotate({ identifier: "Diagnostic" });
 /** Payloads are operation-specific host projections or engine debug trees. */
 export const JsonResponse = Schema.Struct({

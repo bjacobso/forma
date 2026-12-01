@@ -46,7 +46,7 @@ export interface TypedSpan {
   readonly exprTag: string; // e.g., "Lam", "App", "Var", "Lit"
 }
 
-export interface LspError extends Pick<Diagnostic, "details" | "help" | "fix" | "related"> {
+export interface LspError extends Pick<Diagnostic, "details" | "help" | "fix" | "repairs" | "related"> {
   readonly message: string;
   readonly span?: Span | undefined;
   readonly code?: string | undefined;
@@ -214,13 +214,13 @@ export function analyzeLsp(
     let dslProvider = options?.dslProvider;
     try { dslProvider = unifiedFormProvider(analysisSource, authored, options?.dslProvider); }
     catch (e) { formErrors.push(asInferenceError(e)); }
-    let mechanicsInput: MechanicsAnalysisSource = {sourceId, expressions:authored};
+    let mechanicsInput: MechanicsAnalysisSource = {sourceId, source, expressions:authored};
     if (dslProvider?.descriptorPrelude && [mechanicsInput, ...(options?.mechanicsContext ?? [])].some(s => hasEffectDeclarations(s.expressions))) {
       try {
         const projected = elaborateSources([{sourceId, source:analysisSource}], {prelude:dslProvider.descriptorPrelude});
         const starts = new Set(projected.declarations.map(d => d.span.startOffset));
         const names = new Set(projected.declarations.flatMap(d => d.summary.name ? [d.summary.name] : []));
-        mechanicsInput = {sourceId, expressions:authored.filter(e => !starts.has(e.loc.start) &&
+        mechanicsInput = {sourceId, source, expressions:authored.filter(e => !starts.has(e.loc.start) &&
           !(e._tag === "List" && e.items[0]?._tag === "Sym" && [":", "define"].includes(e.items[0].name) &&
             e.items[1]?._tag === "Sym" && names.has(e.items[1].name)))};
       } catch {
@@ -252,7 +252,11 @@ export function analyzeLsp(
     // top-level form that does not type is reported, and the forms around it
     // are still typed.
     // The builder stays private; only projected typed spans escape this call.
-    const ctxService = yield* makeOwnedInferContext(options?.inferOptions);
+    const ctxService = yield* makeOwnedInferContext({
+      sourceId,
+      sourceText: source,
+      ...options?.inferOptions,
+    });
     const layer = Layer.succeed(InferContext, ctxService);
 
     formErrors.push(...lowered.errors);
@@ -280,12 +284,16 @@ export function analyzeLsp(
       ...(err.help ? {help:err.help} : {}),
       ...(err.related ? {related:err.related.map(note => ({...note,span:{...note.span,sourceId:note.span.sourceId || sourceId}}))} : {}),
       ...(err.fix ? {fix:err.fix.map(edit => ({...edit, span:{...edit.span, sourceId:edit.span.sourceId || sourceId}}))} : {}),
+      ...(err.repairs ? {repairs:err.repairs.map(plan => ({...plan, edits:plan.edits.map(edit => ({...edit, span:{...edit.span, sourceId:edit.span.sourceId || sourceId}}))}))} : {}),
       code: err.origin?.span ? extractCode(source, err.origin.span) : undefined,
     }))];
 
     if (mechanics) errors.push(...mechanics.diagnostics.filter(d => d.severity === "error" && (!d.span || d.span.sourceId === sourceId)).map(d => ({
       message: d.message, diagnosticCode: d.code,
       ...(d.details ? {details:d.details} : {}),
+      ...(d.help ? {help:d.help} : {}),
+      ...(d.fix ? {fix:d.fix} : {}),
+      ...(d.repairs ? {repairs:d.repairs} : {}),
       ...(d.span ? { span: { start: d.span.startOffset, end: d.span.endOffset } } : {}),
     })));
     const last = authored.at(-1);

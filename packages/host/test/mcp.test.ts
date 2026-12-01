@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -42,7 +43,7 @@ afterAll(async () => {
 
 test("advertises tools and embeds the edit script schema", async () => {
   const { tools } = await client.listTools();
-  expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining(["check", "run", "format", "explain", "describe_nodes", "edit", "repl"]));
+  expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining(["check", "run", "format", "apply_repair", "explain", "describe_nodes", "edit", "repl"]));
   const schema = tools.find(tool => tool.name === "edit")!.inputSchema;
   expect(schema.properties?.script).toEqual({ $ref: "#/$defs/EditScript" });
   expect(schema.$defs).toHaveProperty("EditOp");
@@ -439,3 +440,160 @@ test("repl :ir exports every declaration in the session as one document", async 
   expect(JSON.stringify(ir)).not.toContain('"span"');
   expect(JSON.parse(text)).toEqual(ir);
 }, 30_000);
+
+test("apply_repair enforces digests, edit bounds, confinement, safe writes, and rechecks", async () => {
+  const sha = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+  const broken = "(define total 40)\n(+ totl 2)";
+  const start = broken.indexOf("totl");
+  const end = start + "totl".length;
+  const goodPlan = {
+    id: "unbound:totl->total",
+    title: "Replace `totl` with `total`",
+    confidence: "safe",
+    sourceDigest: sha(broken),
+    edits: [{ span: { sourceId: "repair-inline.lisp", startOffset: start, endOffset: end }, newText: "total" }],
+  };
+
+  // Safe apply + recheck on inline source
+  const applied = await client.callTool({ name: "apply_repair", arguments: { source: broken, sourceId: "repair-inline.lisp", plan: goodPlan } });
+  expect(applied.isError).toBeUndefined();
+  expect(applied.structuredContent).toMatchObject({
+    ok: true,
+    applied: true,
+    written: false,
+    planId: "unbound:totl->total",
+    source: "(define total 40)\n(+ total 2)",
+    type: "Int",
+    diagnostics: [],
+  });
+
+  // Stale sourceDigest is refused without applying
+  const stale = await client.callTool({
+    name: "apply_repair",
+    arguments: { source: broken, plan: { ...goodPlan, sourceDigest: "0".repeat(64) } },
+  });
+  expect(stale.isError).toBe(true);
+  expect(stale.structuredContent).toMatchObject({
+    ok: false,
+    applied: false,
+    written: false,
+    source: broken,
+    diagnostics: [{ code: "repair/stale-source", severity: "error" }],
+  });
+
+  // Overlapping edits are refused
+  const overlapping = await client.callTool({
+    name: "apply_repair",
+    arguments: {
+      source: broken,
+      plan: {
+        id: "overlap",
+        title: "Overlap",
+        confidence: "likely",
+        edits: [
+          { span: { startOffset: start, endOffset: end }, newText: "total" },
+          { span: { startOffset: start + 1, endOffset: end }, newText: "total" },
+        ],
+      },
+    },
+  });
+  expect(overlapping.isError).toBe(true);
+  expect(overlapping.structuredContent).toMatchObject({
+    ok: false,
+    applied: false,
+    diagnostics: [{ code: "repair/overlapping-edits", severity: "error" }],
+  });
+
+  // Out-of-bounds edit is refused
+  const oob = await client.callTool({
+    name: "apply_repair",
+    arguments: {
+      source: broken,
+      plan: {
+        id: "oob",
+        title: "Out of bounds",
+        confidence: "likely",
+        edits: [{ span: { startOffset: 0, endOffset: broken.length + 5 }, newText: "1" }],
+      },
+    },
+  });
+  expect(oob.isError).toBe(true);
+  expect(oob.structuredContent).toMatchObject({
+    ok: false,
+    applied: false,
+    diagnostics: [{ code: "repair/out-of-bounds", severity: "error" }],
+  });
+
+  // File target: dry-run does not write, failing recheck does not write even with write: true, passing recheck with write: true writes
+  const repairFile = join(dir, "repair-target.lisp");
+  writeFileSync(repairFile, broken);
+  const filePlan = {
+    ...goodPlan,
+    edits: [{ span: { sourceId: repairFile, startOffset: start, endOffset: end }, newText: "total" }],
+  };
+  const dryRun = await call("apply_repair", { path: "repair-target.lisp", plan: filePlan });
+  expect(dryRun).toMatchObject({ ok: true, applied: true, written: false, source: "(define total 40)\n(+ total 2)" });
+  expect(readFileSync(repairFile, "utf8")).toBe(broken);
+
+  const stillBroken = await client.callTool({
+    name: "apply_repair",
+    arguments: {
+      path: "repair-target.lisp",
+      write: true,
+      plan: {
+        id: "bad-replacement",
+        title: "Replace with string",
+        confidence: "speculative",
+        sourceDigest: sha(broken),
+        edits: [{ span: { sourceId: repairFile, startOffset: start, endOffset: end }, newText: '"oops"' }],
+      },
+    },
+  });
+  expect(stillBroken.isError).toBe(true);
+  expect(stillBroken.structuredContent).toMatchObject({
+    ok: false,
+    applied: true,
+    written: false,
+    diagnostics: [expect.objectContaining({ severity: "error" })],
+  });
+  expect(readFileSync(repairFile, "utf8")).toBe(broken);
+
+  const written = await call("apply_repair", { path: "repair-target.lisp", write: true, plan: filePlan });
+  expect(written).toMatchObject({ ok: true, applied: true, written: true, diagnostics: [] });
+  expect(readFileSync(repairFile, "utf8")).toBe("(define total 40)\n(+ total 2)");
+
+  // Path confinement: rejects outside paths and symlinks escaping cwd
+  for (const escapePath of [join(outside, "secret.lisp"), "escape.lisp"]) {
+    const escaped = await client.callTool({
+      name: "apply_repair",
+      arguments: {
+        path: escapePath,
+        write: true,
+        plan: { id: "escape", title: "Escape", confidence: "safe", edits: [{ span: { startOffset: 0, endOffset: 2 }, newText: "99" }] },
+      },
+    });
+    expect(escaped.isError).toBe(true);
+    expect(escaped.structuredContent).toMatchObject({ ok: false });
+  }
+  expect(readFileSync(join(outside, "secret.lisp"), "utf8")).toBe("42");
+
+  // Edit targeting a different file is rejected
+  const mismatchedTarget = await client.callTool({
+    name: "apply_repair",
+    arguments: {
+      path: "repair-target.lisp",
+      plan: {
+        id: "wrong-file",
+        title: "Wrong file",
+        confidence: "safe",
+        edits: [{ span: { sourceId: join(dir, "main.lisp"), startOffset: 0, endOffset: 1 }, newText: "x" }],
+      },
+    },
+  });
+  expect(mismatchedTarget.isError).toBe(true);
+  expect(mismatchedTarget.structuredContent).toMatchObject({
+    ok: false,
+    applied: false,
+    diagnostics: [{ code: "repair/source-mismatch", severity: "error" }],
+  });
+});

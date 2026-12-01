@@ -131,7 +131,8 @@
       "message": "Operation log requires Console.print, but its signature declares no requirements.",
       "details": {
         "code": "mechanics/undeclared-requirement",
-        "message": "Operation log requires Console.print, but its signature declares no requirements."
+        "message": "Operation log requires Console.print, but its signature declares no requirements.",
+        "missing": "Console.print"
       },
       "span": {
         "sourceId": "log.lisp",
@@ -141,7 +142,28 @@
         "startColumn": 11,
         "endLine": 8,
         "endColumn": 34
-      }
+      },
+      "repairs": [
+        {
+          "id": "mechanics:add-requirement:Console",
+          "title": "Declare requirement Console in Effect signature",
+          "confidence": "likely",
+          "edits": [
+            {
+              "newText": "[Console]",
+              "span": {
+                "sourceId": "log.lisp",
+                "startOffset": 179,
+                "endOffset": 181,
+                "startLine": 6,
+                "startColumn": 53,
+                "endLine": 6,
+                "endColumn": 55
+              }
+            }
+          ]
+        }
+      ]
     },
     "edit": {
       "from": 180,

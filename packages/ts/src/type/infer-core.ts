@@ -529,7 +529,18 @@ const inferEffectDo = (
       const s = yield* Ref.get(ctx.subst);
       currentEnv = applyEnv(s, currentEnv);
       const bindingType = yield* inferExpr(currentEnv, binding.expr);
-      const resolvedBindingType = applyType(yield* Ref.get(ctx.subst), bindingType);
+      let resolvedBindingType = applyType(yield* Ref.get(ctx.subst), bindingType);
+      if (resolvedBindingType._tag === "TVar" && binding.expr._tag === "Var" && binding.expr.name.startsWith("?")) {
+        const stepSuccess = yield* ctx.freshTVar;
+        const allowance = yield* Ref.get(ctx.effectAllowance);
+        const effType = operationalEffectType(
+          stepSuccess,
+          (allowance && allowance.errors !== "unknown" ? allowance.errors : ["e"]).map(TCon),
+          (allowance && allowance.requirements !== "unknown" ? allowance.requirements : ["r"]).map(TCon),
+        );
+        yield* unify(resolvedBindingType, effType, originOf(binding.expr, "effect-bind"));
+        resolvedBindingType = applyType(yield* Ref.get(ctx.subst), bindingType);
+      }
       const parts = extractOperationalEffect(resolvedBindingType, binding.expr.span);
       if (!parts) {
         return yield* ctx.fail(
@@ -598,7 +609,14 @@ const inferVar = (
       if (previous) return previous.type;
       const type = yield* ctx.freshTVar;
       const globals = yield* Ref.get(ctx.globalNames);
-      yield* Ref.update(ctx.holes, holes => [...holes, { expr, type, env: new Map(env), globals }]);
+      const moduleNames = yield* Ref.get(ctx.moduleNames);
+      const importNames = yield* Ref.get(ctx.importNames);
+      const scopeNames = yield* Ref.get(ctx.scopeNames);
+      const effectAllowance = yield* Ref.get(ctx.effectAllowance);
+      yield* Ref.update(ctx.holes, holes => [
+        ...holes,
+        { expr, type, env: new Map(env), globals, moduleNames, importNames, scopeNames, effectAllowance },
+      ]);
       return type;
     }
     const scheme = env.get(expr.name);
@@ -613,14 +631,21 @@ const inferVar = (
       const root = segments[0]!;
       if (env.has(root)) {
         let current: CoreExpr = { ...expr, name: root };
+        const hasExactSpan = !expr.span.macroOrigins?.length && expr.span.end - expr.span.start === expr.name.length;
+        let segOffset = expr.span.start + root.length;
         for (let i = 1; i < segments.length; i++) {
+          const seg = segments[i]!;
+          const segStart = segOffset + 1;
+          const segEnd = segStart + seg.length;
           current = {
             _tag: "Get",
             id: `${expr.id}:dot:${i}`,
             span: expr.span,
             record: current,
-            label: `:${segments[i]!}`,
+            label: `:${seg}`,
+            ...(hasExactSpan ? { labelSpan: { start: segStart, end: segEnd, ...(expr.span.sourceId ? { sourceId: expr.span.sourceId } : {}) } } : {}),
           };
+          segOffset = segEnd;
         }
         return yield* inferGet(env, current as CoreExpr & { _tag: "Get" }, inferExpr);
       }
@@ -638,11 +663,24 @@ const inferVar = (
     const candidates = ranked.slice(0, 5).map(candidate => candidate.name);
     const suggestion = closestName(name, candidates);
     const unambiguous = suggestion && ranked[0]?.distance !== ranked[1]?.distance;
+    const closeCandidates = !expr.span.macroOrigins?.length
+      ? ranked.filter(candidate => candidate.distance <= Math.max(2, Math.floor(Math.max(name.length, candidate.name.length) / 3))).slice(0, 3)
+      : [];
+    const editSpan = { sourceId: expr.span.sourceId ?? "", startOffset: expr.span.start, endOffset: expr.span.end };
+    const repairs = closeCandidates.length > 0
+      ? closeCandidates.map(candidate => ({
+          id: `unbound-symbol:${name}->${candidate.name}`,
+          title: `Replace ${name} with ${candidate.name}`,
+          confidence: "likely" as const,
+          edits: [{ span: editSpan, newText: candidate.name }],
+        }))
+      : undefined;
     return yield* Effect.fail(new InferenceError({
       message: `Unbound variable: ${name}${suggestion ? ` (did you mean ${suggestion}?)` : ""}`,
       origin: originOf(expr, "var"),
       details: {code: "typecheck/unbound-symbol", name, candidates},
-      ...(unambiguous ? {fix: [{span: {sourceId: "", startOffset: expr.span.start, endOffset: expr.span.end}, newText: suggestion}]} : {}),
+      ...(unambiguous ? {fix: [{span: editSpan, newText: suggestion}]} : {}),
+      ...(repairs ? {repairs} : {}),
     }));
   });
 

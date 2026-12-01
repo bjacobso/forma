@@ -91,7 +91,7 @@ export function withPackages(table: PackageTable, resolver: ModuleResolver): Mod
   const errors = packageTableErrors(table);
   if (errors.length) throw new ModuleResolutionError("module/package-table", errors.join(" "));
   const packages = new Map(table.packages.map((pkg) => [pkg.name, pkg]));
-  return (specifier, importer) => {
+  const wrapped = (specifier: string, importer: string) => {
     const owner = packageOfModule(importer);
     if (specifier.startsWith("./") || specifier.startsWith("../")) {
       if (owner !== undefined && packageOfModule(relativeModuleId(specifier, importer)) !== owner)
@@ -120,6 +120,9 @@ export function withPackages(table: PackageTable, resolver: ModuleResolver): Mod
       );
     return resolver(`./${normalizeModuleId(file)}`, packageModuleId(pkg.name, ""));
   };
+  return resolver.listSiblings
+    ? Object.assign(wrapped, { listSiblings: resolver.listSiblings })
+    : wrapped;
 }
 
 /** Project settings that give each package's own modules its prelude. */

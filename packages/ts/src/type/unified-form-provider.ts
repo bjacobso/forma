@@ -24,7 +24,7 @@ export function unifiedFormProvider(
     return parent;
   const definitionErrors = checkDescriptors([{sourceId:"source",source}], {prelude:parent?.descriptorPrelude,checkReferences:false});
   const firstError = definitionErrors[0];
-  if (firstError) throw new InferenceError({message:firstError.message,details:{...firstError.details,code:firstError.code},help:firstError.help,fix:firstError.fix,origin:{nodeId:"descriptor",kind:"descriptor",span:{start:firstError.span!.startOffset,end:firstError.span!.endOffset}}});
+  if (firstError) throw new InferenceError({message:firstError.message,details:{...firstError.details,code:firstError.code},help:firstError.help,fix:firstError.fix,repairs:firstError.repairs,origin:{nodeId:"descriptor",kind:"descriptor",span:{start:firstError.span!.startOffset,end:firstError.span!.endOffset}}});
   const local = parent?.descriptorPrelude?.sourceInputs
     ? bootstrapFromSources([...parent.descriptorPrelude.sourceInputs, {sourceId:"source",source}])
     : bootstrapFromSources("", "", ...(parent?.descriptorPrelude?.sources ?? []), source);
@@ -110,6 +110,7 @@ export function unifiedFormProvider(
       details: { ...error.details, code: error.code },
       help: error.help,
       fix: error.fix,
+      repairs: error.repairs,
       ...(error.span
         ? {
             origin: {

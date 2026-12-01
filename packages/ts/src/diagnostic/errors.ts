@@ -128,6 +128,7 @@ export class InferenceError extends Error {
   readonly related: import("./diagnostic.js").Diagnostic["related"];
   readonly help: string | undefined;
   readonly fix: readonly import("./diagnostic.js").DiagnosticTextEdit[] | undefined;
+  readonly repairs: readonly import("./diagnostic.js").RepairPlan[] | undefined;
 
   constructor(opts: {
     message: string;
@@ -136,6 +137,7 @@ export class InferenceError extends Error {
     related?: import("./diagnostic.js").Diagnostic["related"];
     help?: string | undefined;
     fix?: readonly import("./diagnostic.js").DiagnosticTextEdit[] | undefined;
+    repairs?: readonly import("./diagnostic.js").RepairPlan[] | undefined;
   }) {
     super(opts.message);
     this.origin = opts.origin;
@@ -143,5 +145,6 @@ export class InferenceError extends Error {
     this.related = opts.related;
     this.help = opts.help;
     this.fix = opts.fix;
+    this.repairs = opts.repairs;
   }
 }
