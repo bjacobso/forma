@@ -7,6 +7,7 @@ import { coerceProgram } from "./coerce.js";
 import { lowerMembers, moduleBindings } from "./members.js";
 import type { SExpr } from "../reader/types.js";
 import { head, name, sym, list, vector } from "./effect.js";
+import { stripLatticeFormsForRuntime } from "../type/info-flow.js";
 
 const call = (e: SExpr, h: string, ...args: SExpr[]) => copySourceTrace(e, list(e, [sym(e, h), ...args]));
 
@@ -44,7 +45,8 @@ export function retiredSpellingError(e: SExpr): Error | undefined {
 }
 
 /** Surface sugar common to expansion, inference and evaluation. */
-export function normalizeCoreProgram(exprs: readonly SExpr[], coerce = true, contextTypes: readonly SExpr[] = []): readonly SExpr[] {
+export function normalizeCoreProgram(rawExprs: readonly SExpr[], coerce = true, contextTypes: readonly SExpr[] = []): readonly SExpr[] {
+  const exprs = stripLatticeFormsForRuntime(rawExprs);
   const resolved = resolveConstructors(exprs.map(e => {
     try { return normalizeCore(lowerMembers(e,moduleBindings(exprs)), true); }
     catch (error) { if (error instanceof Error && !("loc" in error)) Object.assign(error, {loc: e.loc}); throw error; }

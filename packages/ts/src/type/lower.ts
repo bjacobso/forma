@@ -28,6 +28,7 @@ import type { DSLTypeProvider } from "./dsl-provider.js";
 import { defaultBuiltins } from "../builtins/index.js";
 import { expandKernelExprsSync } from "../evaluator/frontend.js";
 import type { Env } from "../Env.js";
+import { stripLatticeFormsForRuntime } from "./info-flow.js";
 import {
   lower,
   setDslProvider,
@@ -85,10 +86,11 @@ export interface LowerProgramOptions {
 }
 
 export function lowerProgram(
-  exprs: readonly SExpr[],
+  rawExprs: readonly SExpr[],
   dslProvider?: DSLTypeProvider,
   options: LowerProgramOptions = {},
 ): CoreExpr[] {
+  const exprs = stripLatticeFormsForRuntime(rawExprs);
   if (options.effectMode) {
     for (const expr of exprs) validateCondOrder(expr);
   }

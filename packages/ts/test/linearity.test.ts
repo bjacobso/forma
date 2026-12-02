@@ -53,7 +53,8 @@ async function checkWithLinearity(
       );
       const nodeTypes = yield* Ref.get(ctxService.nodeTypes);
       const subst = yield* Ref.get(ctxService.subst);
-      const typeDiagnostics = yield* Ref.get(ctxService.diagnostics);
+      const allDiagnostics = yield* Ref.get(ctxService.diagnostics);
+      const typeDiagnostics = allDiagnostics.filter((d) => d.source !== "linear");
 
       const linearDiagnostics = checkProgramLinearity(coreExprs, typeEnv, {
         rawExprs,
