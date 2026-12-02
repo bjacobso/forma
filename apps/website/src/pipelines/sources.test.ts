@@ -9,6 +9,9 @@ import {
   contractType,
   defineEntityDescriptor,
   entitySchemaSource,
+  gadtExistentialListSource,
+  gadtInvalidTransitionSource,
+  gadtStateMachineSource,
   undeclaredCapabilitySource,
   undeclaredFailureSource,
 } from "./sources";
@@ -73,5 +76,34 @@ describe("contracts pipeline", () => {
       undeclaredCapabilitySource,
       undeclaredFailureSource,
     ]);
+  });
+});
+
+describe("gadt-state-machine pipeline", () => {
+  test("is a live pipeline with valid, invalid-transition, and existential variants", () => {
+    const pipeline = getPipeline("gadt-state-machine");
+
+    expect(pipeline.badge).toBe("live");
+    expect(pipeline.passes).toEqual(["parse", "expand", "typecheck", "evaluate"]);
+    expect(pipeline.variants?.map((variant) => variant.id)).toEqual([
+      "valid-pipeline",
+      "invalid-transition",
+      "existential-list",
+    ]);
+    expect(pipeline.variants?.map((variant) => variant.source)).toEqual([
+      gadtStateMachineSource,
+      gadtInvalidTransitionSource,
+      gadtExistentialListSource,
+    ]);
+  });
+
+  test.each([
+    ["valid-pipeline", gadtStateMachineSource],
+    ["invalid-transition", gadtInvalidTransitionSource],
+    ["existential-list", gadtExistentialListSource],
+  ])("reads the %s variant cleanly", (id, source) => {
+    const parsed = parse({ sourceId: `gadt-${id}`, source });
+
+    expect(parsed.diagnostics).toEqual([]);
   });
 });

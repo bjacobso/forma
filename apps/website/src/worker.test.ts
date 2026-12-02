@@ -287,6 +287,7 @@ describe("pipeline registry", () => {
       "domain:effect-schema",
       "core:full-pipeline",
       "core:types",
+      "core:gadt-state-machine",
       "core:pipes",
       "core:hello",
     ]);

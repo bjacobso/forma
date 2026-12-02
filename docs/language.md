@@ -163,6 +163,56 @@ have a discriminator derived from their name and may appear in Effect error sets
 (error Timeout)
 ```
 
+### Indexed constructors (GADTs) and existentials
+
+`Tagged` constructors may specify an explicit return type with `->` to index a
+parameterized type: `(Ctor Field1 ... -> ReturnType)` (including nullary
+constructors such as `(Empty -> (Vec Zero a))`).
+
+```lisp
+(type Draft (Tagged Draft))
+(type Paid (Tagged Paid))
+
+(type (Order s)
+  (Tagged
+    (DraftOrder {:id Int :total Int} -> (Order Draft))
+    (PaidOrder {:id Int :total Int :receipt String} -> (Order Paid))))
+
+(type (Action from to)
+  (Tagged
+    (Pay String -> (Action Draft Paid))))
+
+(: pay (-> (Order Draft) String (Order Paid)))
+(define pay [order receipt]
+  (match order
+    (DraftOrder d) (PaidOrder {:id d.id :total d.total :receipt receipt})))
+
+(: apply (-> (Order from) (Action from to) (Order to)))
+(define apply [order action]
+  (match action
+    (Pay receipt) (pay order receipt)))
+```
+
+Matching an indexed constructor refines the scrutinee's type parameters locally
+within that `match` arm without leaking equalities to sibling arms or outside
+the `match`. Constructors whose return type cannot unify with the scrutinee's
+type are pruned from exhaustiveness checks (so `pay` only matches `DraftOrder`),
+while polymorphic functions over `(Order s)` still must cover every constructor.
+
+A lowercase type variable that appears in a constructor's payload fields but not
+in its `ReturnType` is existentially quantified:
+
+```lisp
+(type SomeOrder
+  (Tagged
+    (PackOrder (Order s) -> SomeOrder)))
+```
+
+Unpacking `PackOrder` in a `match` introduces a fresh rigid type variable for
+`s` scoped to that arm; values of type `(Order s)` can be passed to polymorphic
+functions such as `order-id`, and returning the unpacked existential directly is
+rejected as skolem escape.
+
 ## Patterns
 
 `fn`, `define`, `let`, `match`, and `catch` share pattern conventions. Lowercase
