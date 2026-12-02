@@ -11,6 +11,7 @@ import { Context, Effect, Ref } from "effect";
 import { captureInferenceSnapshot, type InferenceSnapshot } from "./inference-snapshot.js";
 import type { Type, Row, ERow, Constraint } from "./types.js";
 import { TVar, RVar, EVar } from "./types.js";
+import { makeSkolem } from "./gadt.js";
 import type { Kind } from "./kind.js";
 import type { TypeExpr } from "./core-expr.js";
 import type { Subst } from "./substitution.js";
@@ -70,6 +71,23 @@ export interface PendingHole {
   readonly effectAllowance?: EffectAllowance | undefined;
 }
 
+/** GADT constructor signature metadata for local refinement and exhaustiveness pruning */
+export interface GADTConstructorInfo {
+  readonly name: string;
+  /** Quantified type variable IDs in this constructor's type */
+  readonly tvars: readonly string[];
+  /** Quantified row variable IDs in this constructor's type */
+  readonly rvars: readonly string[];
+  /** Existential type variable IDs (appear in fieldTypes but not in returnType) */
+  readonly existentials: readonly string[];
+  /** Optional map from internal tvar ID to authored variable name (for diagnostics) */
+  readonly tvarNames?: ReadonlyMap<string, string> | undefined;
+  /** Payload field types (referencing tvars/rvars) */
+  readonly fieldTypes: readonly Type[];
+  /** Explicit return type (referencing tvars/rvars) */
+  readonly returnType: Type;
+}
+
 /** Information about an algebraic data type */
 export interface ADTInfo {
   /** Type parameters (e.g., ["a"] for Option) */
@@ -80,6 +98,8 @@ export interface ADTInfo {
   readonly tagField?: string | undefined;
   /** Payload type per constructor for Tagged unions */
   readonly variantPayloads?: ReadonlyMap<string, Type | undefined> | undefined;
+  /** GADT constructor metadata (present when any constructor has an explicit return type) */
+  readonly gadtConstructors?: ReadonlyMap<string, GADTConstructorInfo> | undefined;
 }
 
 /** Information about a type class */
@@ -169,6 +189,8 @@ export interface InferContextService {
   readonly reserveSupply: (type: number, row: number, effect: number) => Effect.Effect<void>;
   /** Generate a fresh type variable (optionally with a kind) */
   readonly freshTVar: Effect.Effect<Type>;
+  /** Generate a fresh rigid skolem type constant */
+  readonly freshSkolem: (displayName: string) => Effect.Effect<Type>;
   /** Generate a fresh type variable with a specific kind */
   readonly freshTVarK: (kind: Kind) => Effect.Effect<Type>;
   /** Generate a fresh row variable */
@@ -299,6 +321,8 @@ function makeContext(
         }),
 
       freshTVar: Effect.sync(() => TVar(`t${tvarCounter++}`)),
+
+      freshSkolem: (displayName: string) => Effect.sync(() => makeSkolem(tvarCounter++, displayName)),
 
       freshTVarK: (kind: Kind) => Effect.sync(() => TVar(`t${tvarCounter++}`, kind)),
 

@@ -2475,7 +2475,7 @@ function typeJsonToSExpr(node: JsonValue | undefined, loc: Loc, top = false, str
         loc,
       );
     case "Numeric":
-      return typeJsonToSExpr(node["type"], loc);
+      return list([sym("Numeric", loc), typeJsonToSExpr(node["type"], loc)], loc);
     default:
       return sym("Unknown", loc);
   }

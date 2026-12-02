@@ -66,9 +66,21 @@ export function lowerTypeDef(span: Span, items: readonly SExpr[]): CoreExpr {
       if (!conName) {
         throw new InferenceError({ message: "type constructor must be (Name fields...)" });
       }
+      const conItems = asList(con, "__sum-type constructor");
+      const arrowIdx = conItems.findIndex((item, i) => i > 0 && trySym(item) === "->");
+      if (arrowIdx !== -1) {
+        if (arrowIdx !== conItems.length - 2) {
+          throw new InferenceError({ message: "GADT constructor must end with -> ReturnType" });
+        }
+        return {
+          name: conName,
+          fields: conItems.slice(1, arrowIdx).map(parseTypeExpr),
+          returnType: parseTypeExpr(conItems[arrowIdx + 1]!),
+        };
+      }
       return {
         name: conName,
-        fields: asList(con, "__sum-type constructor").slice(1).map(parseTypeExpr),
+        fields: conItems.slice(1).map(parseTypeExpr),
       };
     });
 

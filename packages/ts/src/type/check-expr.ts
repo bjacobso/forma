@@ -11,6 +11,7 @@ import { InferContext } from "./context.js";
 import { InferenceError } from "./errors.js";
 import { assignType, literalBase } from "./assign.js";
 import { inferExpr, inferLam, originOf } from "./infer-core.js";
+import { inferLet } from "./infer-binding.js";
 import { inferMatch } from "./infer-control.js";
 import { EFFECT_COMBINATORS, inferEffectCombinator } from "./infer-effect.js";
 
@@ -133,8 +134,19 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
     yield* checkExpr(env,expr.else_,target);
     return target;
   }
+  if (expr._tag === "Let" && target._tag !== "TVar") {
+    const bodyT = yield* inferLet(env, expr, inferExpr, target);
+    yield* ctx.recordType(expr.id, bodyT);
+    return target;
+  }
   if (expr._tag === "Match" && target._tag !== "TVar") {
-    const matched = yield* inferMatch(env, expr, inferExpr, (armEnv, body) => checkExpr(armEnv, body, target));
+    const matched = yield* inferMatch(
+      env,
+      expr,
+      inferExpr,
+      (armEnv, body, armExpected) => checkExpr(armEnv, body, armExpected),
+      target,
+    );
     yield* assignType(matched, target, originOf(expr, "match-check"));
     yield* ctx.recordType(expr.id, matched);
     return target;

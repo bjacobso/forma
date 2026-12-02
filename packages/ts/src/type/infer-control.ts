@@ -4,20 +4,30 @@ import { isFloatLiteral } from "../reader/types.js";
  * Inference for control flow: if (with type narrowing) and match (with exhaustiveness).
  */
 import { Effect, Ref } from "effect";
-import type { Type, Scheme } from "./types.js";
+import type { Type, Scheme, Row } from "./types.js";
 import { TApp, TCon, TRow, REmpty, RExtend, tNil, tStr, tNum, tBool, mono, showType } from "./types.js";
 import { BUILTIN_EFFECT_ERRORS } from "./infer-effect.js";
 import { buildOperationalEffect, effectSetOf } from "./effect-sets.js";
 import { applyType, applyEnv, type TypeEnv } from "./substitution.js";
 import { assignType, joinType } from "./assign.js";
 import { unify } from "./unify.js";
-import { InferContext } from "./context.js";
+import { InferContext, type ADTInfo, type GADTConstructorInfo } from "./context.js";
 import { InferenceError } from "./errors.js";
 import type { CoreExpr } from "./core-expr.js";
 import { TESym } from "./core-expr.js";
 import { originOf, detectTypeNarrowing, typeExprToType, formatTypeSuggestion } from "./infer-core.js";
 import { instantiate } from "./scheme-ops.js";
 import type { InferFn } from "./infer-binding.js";
+import {
+  applyLocalRefinement,
+  applyLocalRefinementEnv,
+  emptyLocalRefinement,
+  isLocalRefinementEmpty,
+  skolemsInEnv,
+  skolemsInType,
+  unifyGadt,
+  type LocalRefinement,
+} from "./gadt.js";
 
 // ---------------------------------------------------------------------------
 // If
@@ -394,11 +404,82 @@ function totalConstructorPattern(p: import("./core-expr.js").Pattern): boolean {
 
 const catchAllPattern = (p: import("./core-expr.js").Pattern): boolean => p._tag === "PWild" || p._tag === "PData" && p.syntax._tag === "Sym" && /^[a-z_$]/.test(p.syntax.name) && p.syntax.name !== "nil";
 
+const lookupGadtConstructor = (
+  conName: string,
+  scrut: Type,
+): Effect.Effect<
+  { readonly adtName: string; readonly adtInfo: ADTInfo; readonly gadtCon: GADTConstructorInfo } | undefined,
+  never,
+  InferContext
+> =>
+  Effect.gen(function* () {
+    const ctx = yield* InferContext;
+    const adtRegistry = yield* Ref.get(ctx.adtRegistry);
+    const ctorToType = yield* Ref.get(ctx.constructorToType);
+    const bareName = conName.includes(".") ? conName.slice(conName.lastIndexOf(".") + 1) : conName;
+    const scrutTypeName =
+      scrut._tag === "TCon"
+        ? scrut.name
+        : scrut._tag === "TApp" && scrut.con._tag === "TCon"
+          ? scrut.con.name
+          : undefined;
+    const qualifiedPrefix = conName.includes(".") ? conName.slice(0, conName.lastIndexOf(".")) : undefined;
+    const adtName =
+      (scrutTypeName && adtRegistry.get(scrutTypeName)?.gadtConstructors?.has(bareName) ? scrutTypeName : undefined) ??
+      (qualifiedPrefix && adtRegistry.get(qualifiedPrefix)?.gadtConstructors?.has(bareName) ? qualifiedPrefix : undefined) ??
+      ctorToType.get(conName) ??
+      ctorToType.get(bareName);
+    if (!adtName) return undefined;
+    const adtInfo = adtRegistry.get(adtName);
+    const gadtCon = adtInfo?.gadtConstructors?.get(bareName);
+    if (!adtInfo || !gadtCon) return undefined;
+    return { adtName, adtInfo, gadtCon };
+  });
+
+const instantiateGadtPattern = (
+  gadtCon: GADTConstructorInfo,
+): Effect.Effect<
+  {
+    readonly fieldTypes: readonly Type[];
+    readonly returnType: Type;
+    readonly existentialSkolems: ReadonlyMap<string, string>;
+  },
+  never,
+  InferContext
+> =>
+  Effect.gen(function* () {
+    const ctx = yield* InferContext;
+    const existentialSet = new Set(gadtCon.existentials);
+    const tSub = new Map<string, Type>();
+    const rSub = new Map<string, Row>();
+    const existentialSkolems = new Map<string, string>();
+    for (const v of gadtCon.tvars) {
+      if (existentialSet.has(v)) {
+        const displayName = gadtCon.tvarNames?.get(v) ?? v;
+        const sk = yield* ctx.freshSkolem(displayName);
+        tSub.set(v, sk);
+        if (sk._tag === "TCon") existentialSkolems.set(sk.name, displayName);
+      } else {
+        tSub.set(v, yield* ctx.freshTVar);
+      }
+    }
+    for (const rv of gadtCon.rvars) {
+      rSub.set(rv, yield* ctx.freshRowVar);
+    }
+    const sub = { tvars: tSub, rvars: rSub, evars: new Map() };
+    return {
+      fieldTypes: gadtCon.fieldTypes.map((ft) => applyType(sub, ft)),
+      returnType: applyType(sub, gadtCon.returnType),
+      existentialSkolems,
+    };
+  });
+
 export const inferMatch = (
   env: TypeEnv,
   expr: CoreExpr & { _tag: "Match" },
   inferExpr: InferFn,
-  checkArm?: InferFn,
+  checkArm?: (armEnv: TypeEnv, body: CoreExpr, expected: Type) => Effect.Effect<Type, InferenceError, InferContext>,
+  expectedType?: Type,
 ): Effect.Effect<Type, InferenceError, InferContext> =>
   Effect.gen(function* () {
     const ctx = yield* InferContext;
@@ -415,12 +496,50 @@ export const inferMatch = (
     for (const arm of expr.arms) {
       const s = yield* Ref.get(ctx.subst);
       const envN = applyEnv(s, env);
-      const scrut = applyType(s, scrutT);
+      let scrut = applyType(s, scrutT);
 
       let armEnv: Map<string, Scheme>;
+      let localRefinement: LocalRefinement = emptyLocalRefinement;
+      let armExistentialSkolems: ReadonlyMap<string, string> = new Map();
 
       if (arm.pattern._tag === "PData") {
-        armEnv = yield* inferDataPattern(envN, arm.pattern.syntax, scrut, expr);
+        const pCtor = patternConstructor(arm.pattern);
+        const gadtMatch = pCtor ? yield* lookupGadtConstructor(pCtor, scrut) : undefined;
+        if (gadtMatch) {
+          const { adtName, adtInfo, gadtCon } = gadtMatch;
+          const patArgs = arm.pattern.syntax._tag === "List" ? arm.pattern.syntax.items.slice(1) : [];
+          if (patArgs.length !== gadtCon.fieldTypes.length) {
+            return yield* ctx.fail(originOf(expr, "match"), {
+              code: "typecheck/pattern-arity",
+              message: `Constructor ${pCtor} expects ${gadtCon.fieldTypes.length} field(s) but pattern has ${patArgs.length}`,
+            });
+          }
+          if (scrut._tag === "TVar") {
+            const generalType =
+              adtInfo.typeParams.length > 0
+                ? TApp(
+                    TCon(adtName),
+                    yield* Effect.forEach(adtInfo.typeParams, () => ctx.freshTVar),
+                  )
+                : TCon(adtName);
+            yield* unify(generalType, scrut, originOf(expr, "match-pattern"));
+            scrut = applyType(yield* Ref.get(ctx.subst), scrutT);
+          }
+          const inst = yield* instantiateGadtPattern(gadtCon);
+          const ref = unifyGadt(scrut, inst.returnType, yield* Ref.get(ctx.subst));
+          if (!ref) {
+            return yield* ctx.fail(originOf(expr, "match-pattern"), typeMismatch(scrut, inst.returnType));
+          }
+          localRefinement = ref;
+          armExistentialSkolems = inst.existentialSkolems;
+          armEnv = applyLocalRefinementEnv(ref, applyEnv(yield* Ref.get(ctx.subst), envN));
+          for (let i = 0; i < patArgs.length; i++) {
+            const refinedFieldT = applyLocalRefinement(ref, inst.fieldTypes[i]!);
+            armEnv = yield* inferDataPattern(armEnv, patArgs[i]!, refinedFieldT, expr);
+          }
+        } else {
+          armEnv = yield* inferDataPattern(envN, arm.pattern.syntax, scrut, expr);
+        }
       } else if (arm.pattern._tag === "PWild") {
         armEnv = new Map(envN);
       } else if (arm.pattern.name.startsWith(":") && arm.pattern.vars.length === 0) {
@@ -445,6 +564,45 @@ export const inferMatch = (
               code: "typecheck/pattern-arity",
               message: `Error pattern ${conName} expects at most 1 binding, got ${arm.pattern.vars.length}`,
             });
+          }
+        } else {
+        const gadtMatch = yield* lookupGadtConstructor(conName, scrut);
+        if (gadtMatch) {
+          const { adtName, adtInfo, gadtCon } = gadtMatch;
+          const allowNullaryEmptyRecord =
+            arm.pattern.vars.length === 0 &&
+            gadtCon.fieldTypes.length === 1 &&
+            gadtCon.fieldTypes[0]!._tag === "TRow" &&
+            gadtCon.fieldTypes[0]!.row._tag === "REmpty";
+          if (!allowNullaryEmptyRecord && arm.pattern.vars.length !== gadtCon.fieldTypes.length) {
+            return yield* ctx.fail(originOf(expr, "match"), {
+              code: "typecheck/pattern-arity",
+              message: `Constructor ${conName} expects ${gadtCon.fieldTypes.length} field(s) but pattern has ${arm.pattern.vars.length}`,
+            });
+          }
+          if (scrut._tag === "TVar") {
+            const generalType =
+              adtInfo.typeParams.length > 0
+                ? TApp(
+                    TCon(adtName),
+                    yield* Effect.forEach(adtInfo.typeParams, () => ctx.freshTVar),
+                  )
+                : TCon(adtName);
+            yield* unify(generalType, scrut, originOf(expr, "match-pattern"));
+            scrut = applyType(yield* Ref.get(ctx.subst), scrutT);
+          }
+          const inst = yield* instantiateGadtPattern(gadtCon);
+          const ref = unifyGadt(scrut, inst.returnType, yield* Ref.get(ctx.subst));
+          if (!ref) {
+            return yield* ctx.fail(originOf(expr, "match-pattern"), typeMismatch(scrut, inst.returnType));
+          }
+          localRefinement = ref;
+          armExistentialSkolems = inst.existentialSkolems;
+          armEnv = applyLocalRefinementEnv(ref, applyEnv(yield* Ref.get(ctx.subst), envN));
+          for (let i = 0; i < arm.pattern.vars.length; i++) {
+            const varName = arm.pattern.vars[i]!;
+            const refinedFieldT = applyLocalRefinement(ref, inst.fieldTypes[i]!);
+            armEnv.set(varName, mono(refinedFieldT));
           }
         } else {
         // Look up constructor scheme in the environment, preferring the scrutinee's own qualified constructor
@@ -508,17 +666,51 @@ export const inferMatch = (
           }
         }
         }
+        }
       }
 
-      // Infer or check the arm body
+      // Infer or check the arm body (applying local GADT refinement to expectedType when checking)
       const bodyS = yield* Ref.get(ctx.subst);
-      const bodyEnv = applyEnv(bodyS, armEnv);
-      const bodyT = yield* (checkArm ?? inferExpr)(bodyEnv, arm.body);
-      const resolvedBodyT = applyType(yield* Ref.get(ctx.subst), bodyT);
+      const bodyEnv = applyLocalRefinementEnv(localRefinement, applyEnv(bodyS, armEnv));
+      const armExpected = expectedType
+        ? applyLocalRefinement(localRefinement, applyType(bodyS, expectedType))
+        : undefined;
+      const bodyT =
+        checkArm && armExpected
+          ? yield* checkArm(bodyEnv, arm.body, armExpected)
+          : yield* inferExpr(bodyEnv, arm.body);
+      const substAfterArm = yield* Ref.get(ctx.subst);
+      const resolvedBodyT = applyType(substAfterArm, bodyT);
+
+      // Reject existential skolem escape into the arm's result or outer environment
+      if (armExistentialSkolems.size > 0) {
+        const escapedInResult = skolemsInType(resolvedBodyT);
+        const escapedInOuterEnv = skolemsInEnv(applyEnv(substAfterArm, env));
+        for (const [skName, displayName] of armExistentialSkolems) {
+          if (escapedInResult.has(skName) || escapedInOuterEnv.has(skName)) {
+            return yield* ctx.fail(originOf(arm.body, "skolem-escape"), {
+              code: "typecheck/skolem-escape",
+              message: `Existential type variable '${displayName}' escapes its match arm`,
+            });
+          }
+        }
+      }
+
       const bodyEffect = operationalEffectParts(resolvedBodyT);
 
-      // Unify all arm result types
-      if (resultT === undefined) {
+      // If checking against an expected type refined by local GADT equalities,
+      // each arm was already verified against its refined expected type; do not
+      // force distinct refined arm types (e.g. Order<Draft> vs Order<Paid>) to join.
+      if (expectedType && !isLocalRefinementEmpty(localRefinement)) {
+        if (resultT === undefined) {
+          resultT = applyType(substAfterArm, expectedType);
+        }
+        if (bodyEffect) {
+          resultHasOperationalEffect = true;
+          accumulatedErrors = mergeTypeSets(accumulatedErrors, bodyEffect.errors);
+          accumulatedRequirements = mergeTypeSets(accumulatedRequirements, bodyEffect.requirements);
+        }
+      } else if (resultT === undefined) {
         if (bodyEffect) {
           resultT = bodyEffect.success;
           resultHasOperationalEffect = true;
@@ -607,13 +799,20 @@ export const inferMatch = (
           }
         }
 
-        // Exhaustiveness: check all constructors are covered
+        // Exhaustiveness: check all inhabited constructors are covered
         if (!hasWildcard) {
           const missing: string[] = [];
           for (const con of allConstructors) {
-            if (!matchedConstructors.has(con)) {
-              missing.push(con);
+            if (matchedConstructors.has(con)) continue;
+            // Prune uninhabited GADT constructors whose return type cannot unify with the scrutinee
+            const gadtCon = adtInfo.gadtConstructors?.get(con);
+            if (gadtCon) {
+              const { returnType } = yield* instantiateGadtPattern(gadtCon);
+              if (!unifyGadt(resolvedScrut, returnType, sFinal)) {
+                continue;
+              }
             }
+            missing.push(con);
           }
           if (missing.length > 0) {
             yield* ctx.addDiagnostic({
