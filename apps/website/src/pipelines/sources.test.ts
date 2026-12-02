@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { expand, parse, typecheck } from "@formalang/ts/engine";
+import { evaluate, expand, parse, typecheck } from "@formalang/ts/engine";
 import { getPipeline } from ".";
 import { schemaDeclarations } from "./canonicalIr";
 import {
@@ -105,5 +105,48 @@ describe("gadt-state-machine pipeline", () => {
     const parsed = parse({ sourceId: `gadt-${id}`, source });
 
     expect(parsed.diagnostics).toEqual([]);
+  });
+
+  test("valid-pipeline typechecks and evaluates to the shipped order", async () => {
+    const checked = typecheck({
+      sourceId: "gadt-valid-pipeline",
+      source: gadtStateMachineSource,
+    });
+    expect(checked.diagnostics).toEqual([]);
+
+    const evaluated = await evaluate({
+      sourceId: "gadt-valid-pipeline",
+      source: gadtStateMachineSource,
+    });
+    expect(evaluated.diagnostics).toEqual([]);
+    expect(evaluated.printed).toBe('{:id 1 :receipt "rcpt_42" :tracking "1Z999" :_tag "ShippedOrder"}');
+  });
+
+  test("invalid-transition is rejected at compile time with a type mismatch", () => {
+    const checked = typecheck({
+      sourceId: "gadt-invalid-transition",
+      source: gadtInvalidTransitionSource,
+    });
+    expect(checked.diagnostics.length).toBeGreaterThan(0);
+    expect(checked.diagnostics[0]).toMatchObject({
+      severity: "error",
+      phase: "typecheck",
+      code: "typecheck/type-mismatch",
+    });
+  });
+
+  test("existential-list typechecks and evaluates heterogeneous packed orders", async () => {
+    const checked = typecheck({
+      sourceId: "gadt-existential-list",
+      source: gadtExistentialListSource,
+    });
+    expect(checked.diagnostics).toEqual([]);
+
+    const evaluated = await evaluate({
+      sourceId: "gadt-existential-list",
+      source: gadtExistentialListSource,
+    });
+    expect(evaluated.diagnostics).toEqual([]);
+    expect(evaluated.printed).toBe("[1 2]");
   });
 });
