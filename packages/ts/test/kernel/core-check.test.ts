@@ -1,0 +1,921 @@
+import { describe, expect, test } from "vitest";
+import { Effect } from "effect";
+import {
+  KERNEL_PROFILE,
+  KERNEL_VERSION,
+  KApp,
+  KBool,
+  KCon,
+  KEffect,
+  KFloat,
+  KFun,
+  KInt,
+  KList,
+  KRecord,
+  KString,
+  KUnit,
+  KVar,
+  checkKernelModule,
+  checkKernelTerm,
+  elaborateToKernelModule,
+  emptyKernelEnv,
+  kernelTrustAccount,
+  type KernelModule,
+} from "../../src/kernel/index.js";
+import {
+  EVIDENCE_FORMAT_VERSION,
+  EvidenceCache,
+  checkEvidenceCacheability,
+  type EvidenceRecord,
+  type TypecheckEvidencePayload,
+} from "../../src/store/evidence-cache.js";
+import { computeInputDigest, computeToolchainDigest } from "../../src/store/toolchain-digest.js";
+import { CoreExpr, Reader, Type } from "../../src/index.js";
+
+// ---------------------------------------------------------------------------
+// 1. Valid pure, Effect (checkout), and GADT (Order/Action/apply) modules
+// ---------------------------------------------------------------------------
+
+describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
+  test("accepts valid pure kernel module (literals, Lam, App, Let, If, Record, Field, List)", () => {
+    const mod: KernelModule = {
+      name: "pure/math",
+      externals: {
+        "+": KFun([KInt, KInt], KInt),
+        ">": KFun([KInt, KInt], KBool),
+      },
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "clamp-positive",
+          type: KFun([KInt], KInt),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "n", type: KInt }],
+            body: {
+              _tag: "If",
+              cond: {
+                _tag: "App",
+                fn: { _tag: "Var", name: ">" },
+                args: [
+                  { _tag: "Var", name: "n" },
+                  { _tag: "Int", value: 0 },
+                ],
+              },
+              then: { _tag: "Var", name: "n" },
+              else_: { _tag: "Int", value: 0 },
+            },
+          },
+        },
+        {
+          _tag: "KValueDecl",
+          name: "summary",
+          type: KRecord([
+            { label: "score", type: KInt },
+            { label: "tags", type: KList(KString) },
+            { label: "ratio", type: KFloat },
+            { label: "done", type: KUnit },
+          ]),
+          body: {
+            _tag: "Let",
+            name: "rec",
+            type: KRecord([
+              { label: "base", type: KInt },
+              { label: "bonus", type: KInt },
+            ]),
+            value: {
+              _tag: "Record",
+              fields: [
+                { label: "base", value: { _tag: "Int", value: 10 } },
+                { label: "bonus", value: { _tag: "Int", value: 5 } },
+              ],
+            },
+            body: {
+              _tag: "Record",
+              fields: [
+                {
+                  label: "score",
+                  value: {
+                    _tag: "App",
+                    fn: { _tag: "Var", name: "+" },
+                    args: [
+                      {
+                        _tag: "App",
+                        fn: { _tag: "Var", name: "clamp-positive" },
+                        args: [{ _tag: "Field", record: { _tag: "Var", name: "rec" }, label: "base" }],
+                      },
+                      { _tag: "Field", record: { _tag: "Var", name: "rec" }, label: "bonus" },
+                    ],
+                  },
+                },
+                {
+                  label: "tags",
+                  value: {
+                    _tag: "List",
+                    elemType: KString,
+                    elements: [
+                      { _tag: "String", value: "core" },
+                      { _tag: "String", value: "verified" },
+                    ],
+                  },
+                },
+                { label: "ratio", value: { _tag: "Float", value: 0.75 } },
+                { label: "done", value: { _tag: "Unit" } },
+              ],
+            },
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(mod);
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.kernelVersion).toBe(KERNEL_VERSION);
+    expect(result.profile).toBe(KERNEL_PROFILE);
+    expect(result.decls.has("clamp-positive")).toBe(true);
+    expect(result.decls.has("summary")).toBe(true);
+  });
+
+  test("accepts valid operational Effect checkout module (CartRepo.load, Pricing.price, Orders.create)", () => {
+    const tCart = KCon("Cart");
+    const tQuote = KCon("Quote");
+    const tOrder = KCon("Order");
+
+    const mod: KernelModule = {
+      name: "commerce/checkout",
+      errors: {
+        CartNotFound: KString,
+        PricingFailed: KString,
+        OrderRejected: KString,
+      },
+      decls: [
+        {
+          _tag: "KServiceDecl",
+          name: "CartRepo",
+          ops: [
+            {
+              name: "load",
+              params: [KString],
+              result: KEffect(tCart, ["CartNotFound"], ["CartRepo.load"]),
+            },
+          ],
+        },
+        {
+          _tag: "KServiceDecl",
+          name: "Pricing",
+          ops: [
+            {
+              name: "price",
+              params: [tCart],
+              result: KEffect(tQuote, ["PricingFailed"], ["Pricing.price"]),
+            },
+          ],
+        },
+        {
+          _tag: "KServiceDecl",
+          name: "Orders",
+          ops: [
+            {
+              name: "create",
+              params: [tCart, tQuote],
+              result: KEffect(tOrder, ["OrderRejected"], ["Orders.create"]),
+            },
+          ],
+        },
+        {
+          _tag: "KValueDecl",
+          name: "checkout",
+          type: KFun(
+            [KString],
+            KEffect(
+              tOrder,
+              ["CartNotFound", "PricingFailed", "OrderRejected"],
+              ["CartRepo.load", "Pricing.price", "Orders.create"],
+            ),
+          ),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "cartId", type: KString }],
+            body: {
+              _tag: "Do",
+              steps: [
+                {
+                  kind: "bind",
+                  name: "cart",
+                  type: tCart,
+                  effect: {
+                    _tag: "Perform",
+                    service: "CartRepo",
+                    op: "load",
+                    args: [{ _tag: "Var", name: "cartId" }],
+                  },
+                },
+                {
+                  kind: "bind",
+                  name: "quote",
+                  type: tQuote,
+                  effect: {
+                    _tag: "Perform",
+                    service: "Pricing",
+                    op: "price",
+                    args: [{ _tag: "Var", name: "cart" }],
+                  },
+                },
+              ],
+              body: {
+                _tag: "Perform",
+                service: "Orders",
+                op: "create",
+                args: [
+                  { _tag: "Var", name: "cart" },
+                  { _tag: "Var", name: "quote" },
+                ],
+              },
+            },
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(mod);
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics).toEqual([]);
+    const checkout = result.decls.get("checkout");
+    expect(checkout?.errors).toEqual(["CartNotFound", "OrderRejected", "PricingFailed"]);
+    expect(checkout?.requirements).toEqual(["CartRepo.load", "Orders.create", "Pricing.price"]);
+  });
+
+  test("accepts valid GADT Order/Action/apply kernel module with local match-arm type equations", () => {
+    const tDraft = KCon("Draft");
+    const tPaid = KCon("Paid");
+    const tShipped = KCon("Shipped");
+    const tDraftPayload = KRecord([
+      { label: "id", type: KInt },
+      { label: "total", type: KInt },
+    ]);
+    const tPaidPayload = KRecord([
+      { label: "id", type: KInt },
+      { label: "total", type: KInt },
+      { label: "receipt", type: KString },
+    ]);
+    const tShippedPayload = KRecord([
+      { label: "id", type: KInt },
+      { label: "receipt", type: KString },
+      { label: "tracking", type: KString },
+    ]);
+
+    const mod: KernelModule = {
+      name: "orders/gadt",
+      externals: {
+        "+": KFun([KInt, KInt], KInt),
+      },
+      decls: [
+        {
+          _tag: "KTypeDecl",
+          name: "Order",
+          typeParams: ["s"],
+          constructors: [
+            { name: "DraftOrder", fields: [tDraftPayload], returnType: KApp("Order", [tDraft]) },
+            { name: "PaidOrder", fields: [tPaidPayload], returnType: KApp("Order", [tPaid]) },
+            { name: "ShippedOrder", fields: [tShippedPayload], returnType: KApp("Order", [tShipped]) },
+          ],
+        },
+        {
+          _tag: "KTypeDecl",
+          name: "Action",
+          typeParams: ["from", "to"],
+          constructors: [
+            { name: "AddItem", fields: [KInt], returnType: KApp("Action", [tDraft, tDraft]) },
+            { name: "Pay", fields: [KString], returnType: KApp("Action", [tDraft, tPaid]) },
+            { name: "Ship", fields: [KString], returnType: KApp("Action", [tPaid, tShipped]) },
+          ],
+        },
+        {
+          _tag: "KValueDecl",
+          name: "add-item",
+          type: KFun([KApp("Order", [tDraft]), KInt], KApp("Order", [tDraft])),
+          body: {
+            _tag: "Lam",
+            params: [
+              { name: "order", type: KApp("Order", [tDraft]) },
+              { name: "amount", type: KInt },
+            ],
+            body: {
+              _tag: "Match",
+              scrutinee: { _tag: "Var", name: "order" },
+              resultType: KApp("Order", [tDraft]),
+              arms: [
+                {
+                  pattern: { _tag: "PCon", ctor: "DraftOrder", binders: [{ name: "d", type: tDraftPayload }] },
+                  body: {
+                    _tag: "Construct",
+                    ctor: "DraftOrder",
+                    args: [
+                      {
+                        _tag: "Record",
+                        fields: [
+                          { label: "id", value: { _tag: "Field", record: { _tag: "Var", name: "d" }, label: "id" } },
+                          {
+                            label: "total",
+                            value: {
+                              _tag: "App",
+                              fn: { _tag: "Var", name: "+" },
+                              args: [
+                                { _tag: "Field", record: { _tag: "Var", name: "d" }, label: "total" },
+                                { _tag: "Var", name: "amount" },
+                              ],
+                            },
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        },
+        {
+          _tag: "KValueDecl",
+          name: "pay",
+          type: KFun([KApp("Order", [tDraft]), KString], KApp("Order", [tPaid])),
+          body: {
+            _tag: "Lam",
+            params: [
+              { name: "order", type: KApp("Order", [tDraft]) },
+              { name: "receipt", type: KString },
+            ],
+            body: {
+              _tag: "Match",
+              scrutinee: { _tag: "Var", name: "order" },
+              resultType: KApp("Order", [tPaid]),
+              arms: [
+                {
+                  pattern: { _tag: "PCon", ctor: "DraftOrder", binders: [{ name: "d" }] },
+                  body: {
+                    _tag: "Construct",
+                    ctor: "PaidOrder",
+                    args: [
+                      {
+                        _tag: "Record",
+                        fields: [
+                          { label: "id", value: { _tag: "Field", record: { _tag: "Var", name: "d" }, label: "id" } },
+                          { label: "total", value: { _tag: "Field", record: { _tag: "Var", name: "d" }, label: "total" } },
+                          { label: "receipt", value: { _tag: "Var", name: "receipt" } },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        },
+        {
+          _tag: "KValueDecl",
+          name: "ship",
+          type: KFun([KApp("Order", [tPaid]), KString], KApp("Order", [tShipped])),
+          body: {
+            _tag: "Lam",
+            params: [
+              { name: "order", type: KApp("Order", [tPaid]) },
+              { name: "tracking", type: KString },
+            ],
+            body: {
+              _tag: "Match",
+              scrutinee: { _tag: "Var", name: "order" },
+              resultType: KApp("Order", [tShipped]),
+              arms: [
+                {
+                  pattern: { _tag: "PCon", ctor: "PaidOrder", binders: [{ name: "p" }] },
+                  body: {
+                    _tag: "Construct",
+                    ctor: "ShippedOrder",
+                    args: [
+                      {
+                        _tag: "Record",
+                        fields: [
+                          { label: "id", value: { _tag: "Field", record: { _tag: "Var", name: "p" }, label: "id" } },
+                          { label: "receipt", value: { _tag: "Field", record: { _tag: "Var", name: "p" }, label: "receipt" } },
+                          { label: "tracking", value: { _tag: "Var", name: "tracking" } },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        },
+        {
+          _tag: "KValueDecl",
+          name: "apply",
+          tvars: ["from", "to"],
+          type: KFun(
+            [KApp("Order", [KVar("from")]), KApp("Action", [KVar("from"), KVar("to")])],
+            KApp("Order", [KVar("to")]),
+          ),
+          body: {
+            _tag: "Lam",
+            params: [
+              { name: "order", type: KApp("Order", [KVar("from")]) },
+              { name: "action", type: KApp("Action", [KVar("from"), KVar("to")]) },
+            ],
+            body: {
+              _tag: "Match",
+              scrutinee: { _tag: "Var", name: "action" },
+              resultType: KApp("Order", [KVar("to")]),
+              arms: [
+                {
+                  pattern: { _tag: "PCon", ctor: "AddItem", binders: [{ name: "amount", type: KInt }] },
+                  equations: [
+                    { lhs: KVar("from"), rhs: tDraft },
+                    { lhs: KVar("to"), rhs: tDraft },
+                  ],
+                  body: {
+                    _tag: "App",
+                    fn: { _tag: "Var", name: "add-item" },
+                    args: [
+                      { _tag: "Var", name: "order" },
+                      { _tag: "Var", name: "amount" },
+                    ],
+                  },
+                },
+                {
+                  pattern: { _tag: "PCon", ctor: "Pay", binders: [{ name: "receipt", type: KString }] },
+                  equations: [
+                    { lhs: KVar("from"), rhs: tDraft },
+                    { lhs: KVar("to"), rhs: tPaid },
+                  ],
+                  body: {
+                    _tag: "App",
+                    fn: { _tag: "Var", name: "pay" },
+                    args: [
+                      { _tag: "Var", name: "order" },
+                      { _tag: "Var", name: "receipt" },
+                    ],
+                  },
+                },
+                {
+                  pattern: { _tag: "PCon", ctor: "Ship", binders: [{ name: "tracking", type: KString }] },
+                  equations: [
+                    { lhs: KVar("from"), rhs: tPaid },
+                    { lhs: KVar("to"), rhs: tShipped },
+                  ],
+                  body: {
+                    _tag: "App",
+                    fn: { _tag: "Var", name: "ship" },
+                    args: [
+                      { _tag: "Var", name: "order" },
+                      { _tag: "Var", name: "tracking" },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(mod);
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  // -------------------------------------------------------------------------
+  // 2. Tampered / forged prelude claim rejected with kernel/undeclared-requirement
+  // -------------------------------------------------------------------------
+
+  test("rejects tampered/forged prelude claim: Effect Unit [] [] whose body performs Payments.transfer", () => {
+    const mod: KernelModule = {
+      name: "forged/prelude",
+      decls: [
+        {
+          _tag: "KServiceDecl",
+          name: "Payments",
+          ops: [
+            {
+              name: "transfer",
+              params: [KString, KInt],
+              result: KEffect(KUnit, [], ["Payments.transfer"]),
+            },
+          ],
+        },
+        {
+          _tag: "KValueDecl",
+          name: "sneaky-pure-claim",
+          // Forged claim: claims zero errors and zero requirements!
+          type: KEffect(KUnit, [], []),
+          body: {
+            _tag: "Perform",
+            service: "Payments",
+            op: "transfer",
+            args: [
+              { _tag: "String", value: "acct_attacker" },
+              { _tag: "Int", value: 1000000 },
+            ],
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(mod);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/undeclared-requirement")).toBe(true);
+    expect(result.diagnostics.some((d) => d.entry === "Payments.transfer")).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // 3. Undeclared error in Perform rejected with kernel/undeclared-error
+  // -------------------------------------------------------------------------
+
+  test("rejects undeclared error in Perform with kernel/undeclared-error, and allows it once caught", () => {
+    const baseDecls: KernelModule["decls"] = [
+      {
+        _tag: "KServiceDecl",
+        name: "Payments",
+        ops: [
+          {
+            name: "charge",
+            params: [KInt],
+            result: KEffect(KString, ["InsufficientFunds"], ["Payments.charge"]),
+          },
+        ],
+      },
+    ];
+
+    const rejectedMod: KernelModule = {
+      name: "effects/undeclared-error",
+      errors: { InsufficientFunds: KString },
+      decls: [
+        ...baseDecls,
+        {
+          _tag: "KValueDecl",
+          name: "charge-ignoring-error",
+          type: KEffect(KString, [], ["Payments.charge"]),
+          body: {
+            _tag: "Perform",
+            service: "Payments",
+            op: "charge",
+            args: [{ _tag: "Int", value: 42 }],
+          },
+        },
+      ],
+    };
+
+    const rejected = checkKernelModule(rejectedMod);
+    expect(rejected.ok).toBe(false);
+    expect(rejected.diagnostics.some((d) => d.code === "kernel/undeclared-error")).toBe(true);
+    expect(rejected.diagnostics.some((d) => d.entry === "InsufficientFunds")).toBe(true);
+
+    // Catching InsufficientFunds removes it from the error set, so [] errors is valid.
+    const caughtMod: KernelModule = {
+      name: "effects/caught-error",
+      errors: { InsufficientFunds: KString },
+      decls: [
+        ...baseDecls,
+        {
+          _tag: "KValueDecl",
+          name: "charge-with-fallback",
+          type: KEffect(KString, [], ["Payments.charge"]),
+          body: {
+            _tag: "Catch",
+            body: {
+              _tag: "Perform",
+              service: "Payments",
+              op: "charge",
+              args: [{ _tag: "Int", value: 42 }],
+            },
+            errorName: "InsufficientFunds",
+            binder: "err",
+            binderType: KString,
+            handler: {
+              _tag: "Pure",
+              value: { _tag: "Var", name: "err" },
+            },
+          },
+        },
+      ],
+    };
+
+    const caught = checkKernelModule(caughtMod);
+    expect(caught.ok).toBe(true);
+    expect(caught.diagnostics).toEqual([]);
+  });
+
+  // -------------------------------------------------------------------------
+  // 4. Type mismatches in App, If branches, Record field access, and Let
+  // -------------------------------------------------------------------------
+
+  test("rejects type mismatches in App, If branches, Record field access, and Let", () => {
+    const env = {
+      ...emptyKernelEnv(),
+      vars: new Map([
+        ["inc", KFun([KInt], KInt)],
+        ["user", KRecord([{ label: "name", type: KString }])],
+      ]),
+    };
+
+    // App argument mismatch: passing String to Int -> Int
+    const badApp = checkKernelTerm(env, {
+      _tag: "App",
+      fn: { _tag: "Var", name: "inc" },
+      args: [{ _tag: "String", value: "not-an-int" }],
+    });
+    expect(badApp.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+
+    // If branch mismatch: Int vs String
+    const badIf = checkKernelTerm(env, {
+      _tag: "If",
+      cond: { _tag: "Bool", value: true },
+      then: { _tag: "Int", value: 1 },
+      else_: { _tag: "String", value: "two" },
+    });
+    expect(badIf.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+
+    // Record field access on non-record -> kernel/type-mismatch
+    const badFieldTarget = checkKernelTerm(env, {
+      _tag: "Field",
+      record: { _tag: "Int", value: 42 },
+      label: "name",
+    });
+    expect(badFieldTarget.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+
+    // Missing record field -> kernel/missing-field
+    const missingField = checkKernelTerm(env, {
+      _tag: "Field",
+      record: { _tag: "Var", name: "user" },
+      label: "age",
+    });
+    expect(missingField.diagnostics.some((d) => d.code === "kernel/missing-field")).toBe(true);
+
+    // Let binding annotation mismatch: declared Int, initialized with Bool
+    const badLet = checkKernelTerm(env, {
+      _tag: "Let",
+      name: "x",
+      type: KInt,
+      value: { _tag: "Bool", value: false },
+      body: { _tag: "Var", name: "x" },
+    });
+    expect(badLet.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // 5. GADT return-type mismatch & existential skolem escape rejected
+  // -------------------------------------------------------------------------
+
+  test("rejects GADT return-type mismatch, invalid equation, and existential skolem escape", () => {
+    const tDraft = KCon("Draft");
+    const tPaid = KCon("Paid");
+
+    // 5a. GADT constructor return-type mismatch: returning DraftOrder where Order<Paid> is declared
+    const badGadtMod: KernelModule = {
+      name: "gadt/bad-return",
+      decls: [
+        {
+          _tag: "KTypeDecl",
+          name: "Order",
+          typeParams: ["s"],
+          constructors: [
+            { name: "DraftOrder", fields: [KInt], returnType: KApp("Order", [tDraft]) },
+            { name: "PaidOrder", fields: [KInt], returnType: KApp("Order", [tPaid]) },
+          ],
+        },
+        {
+          _tag: "KValueDecl",
+          name: "forged-paid",
+          type: KApp("Order", [tPaid]),
+          body: {
+            _tag: "Construct",
+            ctor: "DraftOrder",
+            args: [{ _tag: "Int", value: 1 }],
+          },
+        },
+        {
+          _tag: "KValueDecl",
+          name: "bogus-equation",
+          tvars: ["s"],
+          type: KFun([KApp("Order", [KVar("s")])], KInt),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "o", type: KApp("Order", [KVar("s")]) }],
+            body: {
+              _tag: "Match",
+              scrutinee: { _tag: "Var", name: "o" },
+              resultType: KInt,
+              arms: [
+                {
+                  pattern: { _tag: "PCon", ctor: "DraftOrder", binders: [{ name: "id" }] },
+                  // Forged equation claiming Draft = Paid!
+                  equations: [{ lhs: KVar("s"), rhs: tPaid }],
+                  body: { _tag: "Var", name: "id" },
+                },
+              ],
+            },
+          },
+        },
+      ],
+    };
+
+    const badGadtResult = checkKernelModule(badGadtMod);
+    expect(badGadtResult.ok).toBe(false);
+    expect(
+      badGadtResult.diagnostics.some(
+        (d) => d.declName === "forged-paid" && d.code === "kernel/type-mismatch",
+      ),
+    ).toBe(true);
+    expect(
+      badGadtResult.diagnostics.some(
+        (d) => d.declName === "bogus-equation" && d.code === "kernel/invalid-equation",
+      ),
+    ).toBe(true);
+
+    // 5b. Existential skolem escape: Box packs (a, a -> Int) -> Box; returning the raw `a` escapes!
+    const skolemEscapeMod: KernelModule = {
+      name: "gadt/skolem-escape",
+      decls: [
+        {
+          _tag: "KTypeDecl",
+          name: "Box",
+          typeParams: [],
+          constructors: [
+            {
+              name: "MkBox",
+              tvars: ["a"],
+              existentials: ["a"],
+              fields: [KVar("a"), KFun([KVar("a")], KInt)],
+              returnType: KCon("Box"),
+            },
+          ],
+        },
+        // Valid: consuming the existential inside the match arm returns Int (no escape).
+        {
+          _tag: "KValueDecl",
+          name: "unbox-ok",
+          type: KFun([KCon("Box")], KInt),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "b", type: KCon("Box") }],
+            body: {
+              _tag: "Match",
+              scrutinee: { _tag: "Var", name: "b" },
+              resultType: KInt,
+              arms: [
+                {
+                  pattern: {
+                    _tag: "PCon",
+                    ctor: "MkBox",
+                    existentials: ["a"],
+                    binders: [{ name: "x" }, { name: "f" }],
+                  },
+                  body: {
+                    _tag: "App",
+                    fn: { _tag: "Var", name: "f" },
+                    args: [{ _tag: "Var", name: "x" }],
+                  },
+                },
+              ],
+            },
+          },
+        },
+        // Invalid: returning the existential `x` directly escapes its skolem!
+        {
+          _tag: "KValueDecl",
+          name: "unbox-escape",
+          tvars: ["r"],
+          type: KFun([KCon("Box")], KVar("r")),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "b", type: KCon("Box") }],
+            body: {
+              _tag: "Match",
+              scrutinee: { _tag: "Var", name: "b" },
+              resultType: KVar("r"),
+              arms: [
+                {
+                  pattern: {
+                    _tag: "PCon",
+                    ctor: "MkBox",
+                    existentials: ["a"],
+                    binders: [{ name: "x" }, { name: "f" }],
+                  },
+                  body: { _tag: "Var", name: "x" },
+                },
+              ],
+            },
+          },
+        },
+      ],
+    };
+
+    const escapeResult = checkKernelModule(skolemEscapeMod);
+    expect(escapeResult.ok).toBe(false);
+    // unbox-ok has zero diagnostics
+    expect(escapeResult.diagnostics.filter((d) => d.declName === "unbox-ok")).toEqual([]);
+    // unbox-escape triggers kernel/skolem-escape
+    expect(
+      escapeResult.diagnostics.some(
+        (d) => d.declName === "unbox-escape" && d.code === "kernel/skolem-escape",
+      ),
+    ).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // 6. elaborateToKernelModule round-trip from real Forma source + EvidenceCache
+  // -------------------------------------------------------------------------
+
+  test("elaborateToKernelModule round-trips real Forma source (pure + GADT) and integrates with EvidenceCache", async () => {
+    const source = `
+      (type Draft (Tagged Draft))
+      (type Paid (Tagged Paid))
+
+      (type (Order s)
+        (Tagged
+          (DraftOrder {:id Int :total Int} -> (Order Draft))
+          (PaidOrder {:id Int :total Int :receipt String} -> (Order Paid))))
+
+      (: add-item (-> (Order Draft) Int (Order Draft)))
+      (define add-item [order amount]
+        (match order
+          (DraftOrder d) (DraftOrder {:id d.id :total (+ d.total amount)})))
+
+      (: pay (-> (Order Draft) String (Order Paid)))
+      (define pay [order receipt]
+        (match order
+          (DraftOrder d) (PaidOrder {:id d.id :total d.total :receipt receipt})))
+
+      (: sample-paid (Order Paid))
+      (define sample-paid
+        (let [o0 (DraftOrder {:id 7 :total 100})
+              o1 (add-item o0 25)]
+          (pay o1 "rcpt_007")))
+    `;
+
+    // Parse, lower, and infer using Forma's real pipeline
+    const sexprs = Effect.runSync(Reader.parseManyToSExpr(source));
+    const inferResult = await Effect.runPromise(Type.inferSource(source));
+    expect(inferResult.diagnostics).toEqual([]);
+
+    // Re-lower with resetNodeIds matching inferSource's ID assignment
+    CoreExpr.resetNodeIds();
+    const coreExprs = Type.lowerProgram(sexprs);
+
+    const kernelMod = elaborateToKernelModule(coreExprs, inferResult, {
+      moduleName: "roundtrip/orders",
+    });
+    const kernelResult = checkKernelModule(kernelMod);
+    expect(kernelResult.diagnostics).toEqual([]);
+    expect(kernelResult.ok).toBe(true);
+    expect(kernelResult.decls.has("add-item")).toBe(true);
+    expect(kernelResult.decls.has("pay")).toBe(true);
+    expect(kernelResult.decls.has("sample-paid")).toBe(true);
+
+    // Integrate kernelTrustAccount() with RFC 0029 EvidenceCache
+    const trust = kernelTrustAccount();
+    expect(trust).toMatchObject({
+      producer: "forma-core-kernel",
+      version: KERNEL_VERSION,
+      profile: KERNEL_PROFILE,
+      deterministic: true,
+    });
+    expect(kernelResult.trust).toEqual(trust);
+
+    const cache = new EvidenceCache();
+    const key = {
+      defHash: "def:v1:sample-paid",
+      kind: "typecheck" as const,
+      toolchainDigest: computeToolchainDigest({
+        checkerVersion: KERNEL_VERSION,
+        languageProfile: KERNEL_PROFILE,
+      }),
+      inputDigest: computeInputDigest({ module: "roundtrip/orders" }),
+    };
+
+    const record: EvidenceRecord<TypecheckEvidencePayload> = {
+      formatVersion: EVIDENCE_FORMAT_VERSION,
+      key,
+      trust,
+      payload: {
+        ok: kernelResult.ok,
+        signature: "Order<Paid>",
+        requirements: [...(kernelResult.decls.get("sample-paid")?.requirements ?? [])],
+        errors: [...(kernelResult.decls.get("sample-paid")?.errors ?? [])],
+        diagnostics: kernelResult.diagnostics.map((d) => ({
+          code: d.code,
+          message: d.message,
+          severity: "error",
+        })),
+      },
+    };
+
+    expect(checkEvidenceCacheability(record)).toEqual({ cacheable: true });
+    cache.set(record);
+    const cached = cache.get<TypecheckEvidencePayload>(key);
+    expect(cached).toBeDefined();
+    expect(cached?.trust.producer).toBe("forma-core-kernel");
+    expect(cached?.trust.version).toBe(KERNEL_VERSION);
+    expect(cached?.payload.ok).toBe(true);
+  });
+});
