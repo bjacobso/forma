@@ -39,7 +39,7 @@ export const inferTypeDef = (
     // Type alias
     if (expr.typeExpr) {
       const selfScope = new Map<string, Type>([[`__resolvingAlias:${expr.name}`, TCon(expr.name)]]);
-      const typeOpts = { strictUnknownTypes: true, extraKnownTypes: getProgramTypeNames() };
+      const typeOpts = { extraKnownTypes: getProgramTypeNames() };
       if (expr.source === "error" || expr.source === "class") {
         const fields = yield* typeExprToType(expr.typeExpr, selfScope, new Map(), typeOpts);
         if (fields._tag !== "TRow") return yield* ctx.fail(originOf(expr, "named-record"), {code: "typecheck/named-record", message: "Named record types require record fields"});
@@ -105,7 +105,7 @@ export const inferTypeDef = (
             tvarMap.set(p, TVar(`__adt_${expr.name}_${p}`));
           }
           const fieldTypes: Type[] = [];
-          const typeOpts = { strictUnknownTypes: true, extraKnownTypes: getProgramTypeNames() };
+          const typeOpts = { extraKnownTypes: getProgramTypeNames() };
           for (const field of con.fields) {
             fieldTypes.push(yield* typeExprToType(field, tvarMap, rvarMap, typeOpts));
           }

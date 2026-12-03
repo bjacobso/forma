@@ -9,11 +9,12 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from "@model
 import { JsonAbi } from "@formalang/host/json-abi";
 import { createRepl, replTool, type ReplReply, type ReplSnapshot } from "@formalang/host/repl";
 import { engineVersion } from "@formalang/ts/engine";
+import { runEffectProgram } from "@formalang/ts/mechanics";
 
 const MAX_INPUT = 20_000;
 const MAX_SNAPSHOT = 1_000_000;
 const IDLE_MS = 24 * 60 * 60 * 1000;
-const RUN_UNAVAILABLE = "The hosted server at forma-lang.com/mcp checks, infers, expands and generates Effect programs, but does not execute Effect :run. Run `forma mcp` locally to use :run; see https://forma-lang.com/mcp.";
+const RUN_NOTE = "Effect :run executes in-memory against layers defined in the program, with no host filesystem or network access and with step and time limits.";
 
 interface DurableObjectStub { fetch(input: string, init?: RequestInit): Promise<Response> }
 interface DurableObjectNamespace { idFromName(name: string): unknown; get(id: unknown): DurableObjectStub }
@@ -71,7 +72,7 @@ export async function handleMcp(request: Request, env: McpEnv): Promise<Response
 
   const server = new Server({ name: "forma", version: engineVersion }, {
     capabilities: { tools: {} },
-    instructions: "Explore the Forma language with the repl tool: send :help first, then :outline and :doc <name>. Sessions keep definitions between calls and start domain-neutral (no default domain prelude): bring any domain vocabulary via :prelude <name> <src> (or :load <prelude.lisp>) and export declarations via :ir. Pure Forma evaluates normally here; Effect programs are checked, inferred, expanded, and compiled to TypeScript (Effect :run is unavailable on the hosted server).",
+    instructions: "Explore the Forma language with the repl tool: send :help first, then :outline and :doc <name>. Sessions keep definitions between calls and start domain-neutral (no default domain prelude): bring any domain vocabulary via :prelude <name> <src> (or :load <prelude.lisp>) and export declarations via :ir. Pure Forma evaluates normally here, and Effect :run executes in-memory against layers defined in the program (no host filesystem or network access, with step and time limits).",
   });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [replTool as unknown as Tool] }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
@@ -109,8 +110,10 @@ export class ReplSession {
 
   async #ensureSession(name: string): Promise<void> {
     if (!this.#repl) {
-      // To enable Worker-safe Effect :run with mock layers, pass `runProgram` here.
-      this.#repl = createRepl(new JsonAbi(), { runUnavailable: RUN_UNAVAILABLE, runNote: RUN_UNAVAILABLE });
+      this.#repl = createRepl(new JsonAbi(), {
+        runProgram: (program, entry) => runEffectProgram(program, { entry }),
+        runNote: RUN_NOTE,
+      });
     }
     if (this.#restored.has(name)) return;
     const saved = await this.#storage.get<ReplSnapshot>(`session:${name}`);

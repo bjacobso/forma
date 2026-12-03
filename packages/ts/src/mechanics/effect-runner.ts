@@ -1014,7 +1014,7 @@ class EffectInterpreter {
     if (name === "nil") return undefined;
     if (name === "true") return true;
     if (name === "false") return false;
-    if (name === "None") return Option.none();
+    if (name === "None" || name === "none") return Option.none();
     if (name.startsWith(":")) return name.slice(1);
     if (env.has(name)) return env.get(name);
     if (this.valueDefs.has(name)) return this.evalTopLevelValue(name);
