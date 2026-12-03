@@ -15,7 +15,7 @@ import { InferContext } from "./context.js";
 import { InferenceError } from "./errors.js";
 import type { CoreExpr } from "./core-expr.js";
 import { TESym } from "./core-expr.js";
-import { originOf, detectTypeNarrowing, typeExprToType } from "./infer-core.js";
+import { originOf, detectTypeNarrowing, typeExprToType, formatTypeSuggestion } from "./infer-core.js";
 import { instantiate } from "./scheme-ops.js";
 import type { InferFn } from "./infer-binding.js";
 
@@ -162,8 +162,12 @@ export const inferEffectFail = (
       });
     }
     if (!errorTypes.has(expr.errorName)) {
+      const { suggestion, candidates } = formatTypeSuggestion(expr.errorName, [...errorTypes]);
       return yield* ctx.fail(originOf(expr, "effect-fail"), {
-        code: "typecheck/unknown-type", message: `Unknown error type ${expr.errorName}. Define it with error before using fail.`,
+        code: "typecheck/unknown-type",
+        message: `Unknown error type ${expr.errorName}${suggestion ? ` (did you mean ${suggestion}?)` : ""}. Define it with error before using fail.`,
+        name: expr.errorName,
+        candidates,
       });
     }
     const payloadType = yield* inferExpr(env, expr.payload);
@@ -233,9 +237,12 @@ export const inferEffectCatch = (
       }
 
       if (!errorTypes.has(arm.errorName) && !BUILTIN_EFFECT_ERRORS.has(arm.errorName)) {
+        const { suggestion, candidates } = formatTypeSuggestion(arm.errorName, [...errorTypes, ...BUILTIN_EFFECT_ERRORS]);
         return yield* ctx.fail(originOf(expr, "effect-catch"), {
           code: "typecheck/unknown-type",
-          message: `Unknown error type ${arm.errorName}. Define it with error before using catch.`,
+          message: `Unknown error type ${arm.errorName}${suggestion ? ` (did you mean ${suggestion}?)` : ""}. Define it with error before using catch.`,
+          name: arm.errorName,
+          candidates,
         });
       }
 

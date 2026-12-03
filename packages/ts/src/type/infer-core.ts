@@ -159,6 +159,67 @@ export function isTypeVar(name: string): boolean {
   return firstChar >= "a" && firstChar <= "z";
 }
 
+const BUILTIN_TYPE_NAMES: ReadonlySet<string> = new Set([
+  "Int", "Float", "String", "Str", "Bool", "Boolean", "Unit", "Nil", "Null", "Void",
+  "Any", "Unknown", "Never", "Bytes", "DateTime", "Duration", "Json", "Keyword",
+  "Symbol", "Syntax", "RuntimeExpr", "Expr", "Type", "Declaration", "FormDescriptor",
+  "List", "Vector", "Set", "Map", "Record", "Option", "Result", "Tuple", "Union",
+  "Tagged", "TaggedUnion", "Id", "Brand", "Ref", "RefCell", "Refers", "Declares", "Numeric", "Row",
+  "Effect", "Stream", "Fiber", "Layer", "Scope", "Action", "View", "Handler",
+  "ErrorSet", "RequirementSet", "OntologyRuntime",
+]);
+
+function uppercaseInitial(name: string): boolean {
+  if (name.length === 0) return false;
+  const first = name[0]!;
+  return first.toUpperCase() === first && first.toLowerCase() !== first;
+}
+
+export const collectKnownTypeNames = (
+  ctx: import("./context.js").InferContextService,
+  extra: readonly string[] = [],
+): Effect.Effect<readonly string[]> =>
+  Effect.gen(function* () {
+    const aliases = yield* Ref.get(ctx.typeAliases);
+    const adts = yield* Ref.get(ctx.adtRegistry);
+    const nominals = yield* Ref.get(ctx.nominalRecords);
+    const errors = yield* Ref.get(ctx.errorTypes);
+    const services = yield* Ref.get(ctx.serviceRegistry);
+    const classes = yield* Ref.get(ctx.classRegistry);
+    return [
+      ...new Set([
+        ...BUILTIN_TYPE_NAMES,
+        ...aliases.keys(),
+        ...adts.keys(),
+        ...nominals.keys(),
+        ...errors,
+        ...services.keys(),
+        ...classes.keys(),
+        ...extra,
+      ]),
+    ].filter(n => !n.startsWith("__"));
+  });
+
+export function formatTypeSuggestion(name: string, known: readonly string[]): {
+  readonly suggestion: string | undefined;
+  readonly candidates: readonly string[];
+  readonly unambiguous: boolean;
+  readonly distance: number | undefined;
+} {
+  const ranked = nearestNames(name, known);
+  const candidates = ranked.slice(0, 5).map(c => c.name);
+  const suggestion = closestName(name, candidates);
+  const unambiguous = Boolean(suggestion && ranked[0]?.distance !== ranked[1]?.distance);
+  return { suggestion, candidates, unambiguous, distance: ranked[0]?.distance };
+}
+
+export interface TypeExprOptions {
+  /** Reject any unknown uppercase type constructor, not just close typos of known types. */
+  readonly strictUnknownTypes?: boolean | undefined;
+  /** Additional type names declared in the same program (e.g. mutually recursive types). */
+  readonly extraKnownTypes?: ReadonlySet<string> | undefined;
+}
+
 /**
  * Convert a TypeExpr (parsed type annotation) to an internal Type.
  *
@@ -171,6 +232,7 @@ export const typeExprToType = (
   texpr: TypeExpr,
   tvarMap: Map<string, Type>,
   rvarMap: Map<string, Row>,
+  options?: TypeExprOptions,
 ): Effect.Effect<Type, InferenceError, InferContext> =>
   Effect.gen(function* () {
     const ctx = yield* InferContext;
@@ -183,7 +245,7 @@ export const typeExprToType = (
         );
         const operands: Map<string, Type>[] = [];
         for (const operand of texpr.operands) {
-          const type = applyType(yield* Ref.get(ctx.subst), yield* typeExprToType(operand, tvarMap, rvarMap));
+          const type = applyType(yield* Ref.get(ctx.subst), yield* typeExprToType(operand, tvarMap, rvarMap, options));
           if (type._tag === "TVar") return yield* fail(`${texpr.op} requires a known closed record shape; unresolved row operations are not supported`, operand.span);
           if (type._tag !== "TRow") return yield* fail(`${texpr.op} expects a record type`, operand.span);
           const { fields, tail } = flattenRow(type.row);
@@ -251,7 +313,52 @@ export const typeExprToType = (
               }
               return yield* typeExprToType(alias, new Map(tvarMap).set(`__resolvingAlias:${name}`, TCon(name)), rvarMap);
             }
-            // Treat as a type constructor (e.g., custom types in the future)
+            if (
+              BUILTIN_TYPE_NAMES.has(name) ||
+              tvarMap.has(`__resolvingAlias:${name}`) ||
+              options?.extraKnownTypes?.has(name) ||
+              name.startsWith('"') ||
+              name.startsWith(":") ||
+              name.startsWith("__") ||
+              /^-?\d+(\.\d+)?$/.test(name)
+            ) {
+              return TCon(name);
+            }
+            const adts = yield* Ref.get(ctx.adtRegistry);
+            const nominals = yield* Ref.get(ctx.nominalRecords);
+            const errors = yield* Ref.get(ctx.errorTypes);
+            const services = yield* Ref.get(ctx.serviceRegistry);
+            const classes = yield* Ref.get(ctx.classRegistry);
+            if (
+              adts.has(name) ||
+              nominals.has(name) ||
+              errors.has(name) ||
+              services.has(name) ||
+              classes.has(name)
+            ) {
+              return TCon(name);
+            }
+            if (uppercaseInitial(name) && !ctx.effectMode) {
+              const known = yield* collectKnownTypeNames(
+                ctx,
+                options?.extraKnownTypes ? [...options.extraKnownTypes] : [],
+              );
+              const { suggestion, candidates, unambiguous, distance } = formatTypeSuggestion(name, known);
+              const isCloseTypo = Boolean(suggestion && distance !== undefined && distance <= 1);
+              if (options?.strictUnknownTypes || isCloseTypo) {
+                const editSpan = { sourceId: texpr.span.sourceId ?? "", startOffset: texpr.span.start, endOffset: texpr.span.end };
+                return yield* ctx.fail(
+                  { nodeId: `type:${texpr.span.start}`, span: texpr.span, kind: "type-expression" },
+                  {
+                    code: "typecheck/unknown-type",
+                    message: `Unknown type: ${name}${suggestion ? ` (did you mean ${suggestion}?)` : ""}`,
+                    name,
+                    candidates,
+                    ...(unambiguous && suggestion ? { fix: [{ span: editSpan, newText: suggestion }] } : {}),
+                  },
+                );
+              }
+            }
             return TCon(name);
           }
         }
@@ -261,23 +368,23 @@ export const typeExprToType = (
         // (-> A B C) means A -> B -> C
         const paramTypes: Type[] = [];
         for (const param of texpr.params) {
-          paramTypes.push(yield* typeExprToType(param, tvarMap, rvarMap));
+          paramTypes.push(yield* typeExprToType(param, tvarMap, rvarMap, options));
         }
-        const retType = yield* typeExprToType(texpr.ret, tvarMap, rvarMap);
+        const retType = yield* typeExprToType(texpr.ret, tvarMap, rvarMap, options);
 
         return fnType(paramTypes, retType);
       }
 
       case "TEApp": {
         if (texpr.con._tag === "TESym" && texpr.con.name === "Numeric" && texpr.args.length === 1) {
-          return yield* typeExprToType(texpr.args[0]!, tvarMap, rvarMap);
+          return yield* typeExprToType(texpr.args[0]!, tvarMap, rvarMap, options);
         }
         const splitMeta = splitTypeExprMetadata(texpr);
         if (splitMeta) {
           const baseExpr: TypeExpr = splitMeta.args.length === 0
             ? texpr.con
             : { ...texpr, args: splitMeta.args };
-          const baseType = yield* typeExprToType(baseExpr, tvarMap, rvarMap);
+          const baseType = yield* typeExprToType(baseExpr, tvarMap, rvarMap, options);
           const refine = parseRefinementMetadata(splitMeta.metadata);
           return refine ? withTypeRefinement(baseType, refine) : baseType;
         }
@@ -286,16 +393,16 @@ export const typeExprToType = (
           const params = (yield* Ref.get(ctx.typeAliasParams)).get(texpr.con.name);
           if (alias && params) {
             if (params.length !== texpr.args.length) return yield* ctx.fail({nodeId:`alias:${texpr.span.start}`,span:texpr.span,kind:"type-application"}, {code: "typecheck/kind-mismatch", message:`${texpr.con.name} expects ${params.length} type arguments`});
-            if (tvarMap.has(`__resolvingAlias:${texpr.con.name}`)) return TApp(TCon(texpr.con.name), yield* Effect.forEach(texpr.args, arg => typeExprToType(arg, tvarMap, rvarMap)));
+            if (tvarMap.has(`__resolvingAlias:${texpr.con.name}`)) return TApp(TCon(texpr.con.name), yield* Effect.forEach(texpr.args, arg => typeExprToType(arg, tvarMap, rvarMap, options)));
             const variables = new Map(tvarMap).set(`__resolvingAlias:${texpr.con.name}`, TCon(texpr.con.name));
-            for (let i = 0; i < params.length; i++) variables.set(params[i]!, yield* typeExprToType(texpr.args[i]!, tvarMap, rvarMap));
+            for (let i = 0; i < params.length; i++) variables.set(params[i]!, yield* typeExprToType(texpr.args[i]!, tvarMap, rvarMap, options));
             return yield* typeExprToType(alias, variables, new Map());
           }
         }
         if (texpr.con._tag === "TESym" && texpr.con.name === "Brand" && texpr.args.length === 2) {
           const nominal = texpr.args[0]!;
           if (nominal._tag !== "TESym") return yield* ctx.fail({nodeId: `brand:${texpr.span.start}`, span: texpr.span, kind: "Brand"}, {code: "typecheck/type-parameters", message: "Brand name must be a symbol"});
-          return TApp(TCon("Brand"), [TCon(nominal.name), yield* typeExprToType(texpr.args[1]!, tvarMap, rvarMap)]);
+          return TApp(TCon("Brand"), [TCon(nominal.name), yield* typeExprToType(texpr.args[1]!, tvarMap, rvarMap, options)]);
         }
 
         if (
@@ -313,10 +420,10 @@ export const typeExprToType = (
           if (arity !== undefined && arity !== texpr.args.length) return yield* ctx.fail({nodeId:`kind:${texpr.span.start}`,span:texpr.span,kind:"type-application"}, {code: "typecheck/kind-mismatch", message:`${texpr.con.name} expects ${arity} type arguments`});
         }
         // (List Num), (Map Str Num)
-        const con = yield* typeExprToType(texpr.con, tvarMap, rvarMap);
+        const con = yield* typeExprToType(texpr.con, tvarMap, rvarMap, options);
         const args: Type[] = [];
         for (const arg of texpr.args) {
-          args.push(yield* typeExprToType(arg, tvarMap, rvarMap));
+          args.push(yield* typeExprToType(arg, tvarMap, rvarMap, options));
         }
         if (con._tag === "TCon" && con.name === "Map" && !validMapKey(args[0]!)) return yield* ctx.fail({nodeId:`map:${texpr.span.start}`,span:texpr.span,kind:"map-key"}, {code: "typecheck/map-key", message:"Map keys must be String, a String brand, or a union of keyword or string literals"});
         return TApp(con, args);
@@ -344,7 +451,7 @@ export const typeExprToType = (
         let row: Row = tail;
         for (let i = texpr.fields.length - 1; i >= 0; i--) {
           const field = texpr.fields[i]!;
-          const fieldType = yield* typeExprToType(field.type, tvarMap, rvarMap);
+          const fieldType = yield* typeExprToType(field.type, tvarMap, rvarMap, options);
           row = RExtend(field.label, fieldType, row);
         }
 
