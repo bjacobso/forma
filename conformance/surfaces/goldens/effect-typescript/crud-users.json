@@ -84,7 +84,7 @@
               },
               "kind": "Succeed",
               "span": {
-                "endOffset": 2946,
+                "endOffset": 2945,
                 "sourceId": "surfaces/effect-typescript/crud-users",
                 "startOffset": 2856
               },
@@ -201,18 +201,21 @@
                                 }
                               },
                               {
-                                "kind": "Literal",
+                                "kind": "Expr",
+                                "source": {
+                                  "kind": "Symbol",
+                                  "name": ":admin"
+                                },
                                 "span": {
-                                  "endOffset": 2935,
+                                  "endOffset": 2934,
                                   "sourceId": "surfaces/effect-typescript/crud-users",
                                   "startOffset": 2928
-                                },
-                                "value": "admin"
+                                }
                               }
                             ],
                             "kind": "List",
                             "span": {
-                              "endOffset": 2936,
+                              "endOffset": 2935,
                               "sourceId": "surfaces/effect-typescript/crud-users",
                               "startOffset": 2908
                             }
@@ -220,7 +223,7 @@
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 2937,
+                          "endOffset": 2936,
                           "sourceId": "surfaces/effect-typescript/crud-users",
                           "startOffset": 2897
                         }
@@ -229,15 +232,15 @@
                         "kind": "Var",
                         "name": "users",
                         "span": {
-                          "endOffset": 2943,
+                          "endOffset": 2942,
                           "sourceId": "surfaces/effect-typescript/crud-users",
-                          "startOffset": 2938
+                          "startOffset": 2937
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 2944,
+                      "endOffset": 2943,
                       "sourceId": "surfaces/effect-typescript/crud-users",
                       "startOffset": 2889
                     }
@@ -245,7 +248,7 @@
                 ],
                 "kind": "List",
                 "span": {
-                  "endOffset": 2945,
+                  "endOffset": 2944,
                   "sourceId": "surfaces/effect-typescript/crud-users",
                   "startOffset": 2871
                 }
@@ -277,7 +280,7 @@
             },
             "kind": "Do",
             "span": {
-              "endOffset": 2947,
+              "endOffset": 2946,
               "sourceId": "surfaces/effect-typescript/crud-users",
               "startOffset": 2822
             }
@@ -313,7 +316,7 @@
         },
         "sourceId": "surfaces/effect-typescript/crud-users",
         "span": {
-          "endOffset": 2948,
+          "endOffset": 2947,
           "sourceId": "surfaces/effect-typescript/crud-users",
           "startOffset": 2798
         }
@@ -1416,9 +1419,9 @@
                 {
                   "name": "user",
                   "span": {
-                    "endOffset": 3102,
+                    "endOffset": 3101,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3089
+                    "startOffset": 3088
                   },
                   "value": {
                     "args": [
@@ -1426,9 +1429,9 @@
                         "kind": "Var",
                         "name": "id",
                         "span": {
-                          "endOffset": 3101,
+                          "endOffset": 3100,
                           "sourceId": "surfaces/effect-typescript/crud-users",
-                          "startOffset": 3099
+                          "startOffset": 3098
                         }
                       }
                     ],
@@ -1458,9 +1461,9 @@
                     "kind": "OperationCall",
                     "operation": "get-user",
                     "span": {
-                      "endOffset": 3102,
+                      "endOffset": 3101,
                       "sourceId": "surfaces/effect-typescript/crud-users",
-                      "startOffset": 3089
+                      "startOffset": 3088
                     }
                   }
                 }
@@ -1473,25 +1476,25 @@
                     "UserRepo.find"
                   ],
                   "span": {
-                    "endOffset": 3020,
+                    "endOffset": 3019,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 2986
+                    "startOffset": 2985
                   },
                   "success": {
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 3000,
+                      "endOffset": 2999,
                       "sourceId": "surfaces/effect-typescript/crud-users",
-                      "startOffset": 2994
+                      "startOffset": 2993
                     }
                   }
                 },
                 "kind": "Succeed",
                 "span": {
-                  "endOffset": 3130,
+                  "endOffset": 3129,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 3104
+                  "startOffset": 3103
                 },
                 "value": {
                   "items": [
@@ -1499,18 +1502,18 @@
                       "kind": "Var",
                       "name": "get",
                       "span": {
-                        "endOffset": 3117,
+                        "endOffset": 3116,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3114
+                        "startOffset": 3113
                       }
                     },
                     {
                       "kind": "Var",
                       "name": "user",
                       "span": {
-                        "endOffset": 3122,
+                        "endOffset": 3121,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3118
+                        "startOffset": 3117
                       }
                     },
                     {
@@ -1520,17 +1523,17 @@
                         "name": ":name"
                       },
                       "span": {
-                        "endOffset": 3128,
+                        "endOffset": 3127,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3123
+                        "startOffset": 3122
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 3129,
+                    "endOffset": 3128,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3113
+                    "startOffset": 3112
                   }
                 }
               },
@@ -1541,25 +1544,25 @@
                   "UserRepo.find"
                 ],
                 "span": {
-                  "endOffset": 3020,
+                  "endOffset": 3019,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 2986
+                  "startOffset": 2985
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "String",
                   "span": {
-                    "endOffset": 3000,
+                    "endOffset": 2999,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 2994
+                    "startOffset": 2993
                   }
                 }
               },
               "kind": "Do",
               "span": {
-                "endOffset": 3131,
+                "endOffset": 3130,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3078
+                "startOffset": 3077
               }
             },
             "effect": {
@@ -1569,17 +1572,17 @@
                 "UserRepo.find"
               ],
               "span": {
-                "endOffset": 3020,
+                "endOffset": 3019,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 2986
+                "startOffset": 2985
               },
               "success": {
                 "kind": "Primitive",
                 "name": "String",
                 "span": {
-                  "endOffset": 3000,
+                  "endOffset": 2999,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 2994
+                  "startOffset": 2993
                 }
               }
             },
@@ -1592,41 +1595,41 @@
                   "UserRepo.find"
                 ],
                 "span": {
-                  "endOffset": 3020,
+                  "endOffset": 3019,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 2986
+                  "startOffset": 2985
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "String",
                   "span": {
-                    "endOffset": 3000,
+                    "endOffset": 2999,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 2994
+                    "startOffset": 2993
                   }
                 }
               },
               "kind": "Succeed",
               "span": {
-                "endOffset": 3175,
+                "endOffset": 3174,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3157
+                "startOffset": 3156
               },
               "value": {
                 "kind": "Var",
                 "name": "fallback",
                 "span": {
-                  "endOffset": 3174,
+                  "endOffset": 3173,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 3166
+                  "startOffset": 3165
                 }
               }
             },
             "kind": "Catch",
             "span": {
-              "endOffset": 3176,
+              "endOffset": 3175,
               "sourceId": "surfaces/effect-typescript/crud-users",
-              "startOffset": 3067
+              "startOffset": 3066
             }
           },
           "effect": {
@@ -1636,17 +1639,17 @@
               "UserRepo.find"
             ],
             "span": {
-              "endOffset": 3020,
+              "endOffset": 3019,
               "sourceId": "surfaces/effect-typescript/crud-users",
-              "startOffset": 2986
+              "startOffset": 2985
             },
             "success": {
               "kind": "Primitive",
               "name": "String",
               "span": {
-                "endOffset": 3000,
+                "endOffset": 2999,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 2994
+                "startOffset": 2993
               }
             }
           },
@@ -1659,9 +1662,9 @@
                 "kind": "Ref",
                 "name": "UserId",
                 "span": {
-                  "endOffset": 2978,
+                  "endOffset": 2977,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 2972
+                  "startOffset": 2971
                 }
               }
             },
@@ -1671,9 +1674,9 @@
                 "kind": "Primitive",
                 "name": "String",
                 "span": {
-                  "endOffset": 2985,
+                  "endOffset": 2984,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 2979
+                  "startOffset": 2978
                 }
               }
             }
@@ -1681,9 +1684,9 @@
         },
         "sourceId": "surfaces/effect-typescript/crud-users",
         "span": {
-          "endOffset": 3177,
+          "endOffset": 3176,
           "sourceId": "surfaces/effect-typescript/crud-users",
-          "startOffset": 3023
+          "startOffset": 3022
         }
       },
       {
@@ -3369,9 +3372,9 @@
                     {
                       "name": "users",
                       "span": {
-                        "endOffset": 3327,
+                        "endOffset": 3326,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3312
+                        "startOffset": 3311
                       },
                       "value": {
                         "args": [
@@ -3379,9 +3382,9 @@
                             "kind": "Var",
                             "name": "store",
                             "span": {
-                              "endOffset": 3326,
+                              "endOffset": 3325,
                               "sourceId": "surfaces/effect-typescript/crud-users",
-                              "startOffset": 3321
+                              "startOffset": 3320
                             }
                           }
                         ],
@@ -3412,9 +3415,9 @@
                         "kind": "Combinator",
                         "name": "ref-get",
                         "span": {
-                          "endOffset": 3327,
+                          "endOffset": 3326,
                           "sourceId": "surfaces/effect-typescript/crud-users",
-                          "startOffset": 3312
+                          "startOffset": 3311
                         }
                       }
                     }
@@ -3446,9 +3449,9 @@
                     },
                     "kind": "Succeed",
                     "span": {
-                      "endOffset": 3353,
+                      "endOffset": 3352,
                       "sourceId": "surfaces/effect-typescript/crud-users",
-                      "startOffset": 3329
+                      "startOffset": 3328
                     },
                     "value": {
                       "items": [
@@ -3456,35 +3459,35 @@
                           "kind": "Var",
                           "name": "get",
                           "span": {
-                            "endOffset": 3342,
+                            "endOffset": 3341,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3339
+                            "startOffset": 3338
                           }
                         },
                         {
                           "kind": "Var",
                           "name": "users",
                           "span": {
-                            "endOffset": 3348,
+                            "endOffset": 3347,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3343
+                            "startOffset": 3342
                           }
                         },
                         {
                           "kind": "Var",
                           "name": "id",
                           "span": {
-                            "endOffset": 3351,
+                            "endOffset": 3350,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3349
+                            "startOffset": 3348
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 3352,
+                        "endOffset": 3351,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3338
+                        "startOffset": 3337
                       }
                     }
                   },
@@ -3514,9 +3517,9 @@
                   },
                   "kind": "Do",
                   "span": {
-                    "endOffset": 3354,
+                    "endOffset": 3353,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3300
+                    "startOffset": 3299
                   }
                 },
                 "name": "find",
@@ -3524,9 +3527,9 @@
                   "id"
                 ],
                 "span": {
-                  "endOffset": 3355,
+                  "endOffset": 3354,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 3282
+                  "startOffset": 3281
                 }
               },
               {
@@ -3535,9 +3538,9 @@
                     {
                       "name": "users",
                       "span": {
-                        "endOffset": 3433,
+                        "endOffset": 3432,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3418
+                        "startOffset": 3417
                       },
                       "value": {
                         "args": [
@@ -3545,9 +3548,9 @@
                             "kind": "Var",
                             "name": "store",
                             "span": {
-                              "endOffset": 3432,
+                              "endOffset": 3431,
                               "sourceId": "surfaces/effect-typescript/crud-users",
-                              "startOffset": 3427
+                              "startOffset": 3426
                             }
                           }
                         ],
@@ -3578,9 +3581,9 @@
                         "kind": "Combinator",
                         "name": "ref-get",
                         "span": {
-                          "endOffset": 3433,
+                          "endOffset": 3432,
                           "sourceId": "surfaces/effect-typescript/crud-users",
-                          "startOffset": 3418
+                          "startOffset": 3417
                         }
                       }
                     }
@@ -3612,9 +3615,9 @@
                     },
                     "kind": "Succeed",
                     "span": {
-                      "endOffset": 3510,
+                      "endOffset": 3509,
                       "sourceId": "surfaces/effect-typescript/crud-users",
-                      "startOffset": 3441
+                      "startOffset": 3440
                     },
                     "value": {
                       "items": [
@@ -3622,9 +3625,9 @@
                           "kind": "Var",
                           "name": "find",
                           "span": {
-                            "endOffset": 3455,
+                            "endOffset": 3454,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3451
+                            "startOffset": 3450
                           }
                         },
                         {
@@ -3633,9 +3636,9 @@
                               "kind": "Var",
                               "name": "fn",
                               "span": {
-                                "endOffset": 3459,
+                                "endOffset": 3458,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3457
+                                "startOffset": 3456
                               }
                             },
                             {
@@ -3644,17 +3647,17 @@
                                   "kind": "Var",
                                   "name": "user",
                                   "span": {
-                                    "endOffset": 3465,
+                                    "endOffset": 3464,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3461
+                                    "startOffset": 3460
                                   }
                                 }
                               ],
                               "kind": "Vector",
                               "span": {
-                                "endOffset": 3466,
+                                "endOffset": 3465,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3460
+                                "startOffset": 3459
                               }
                             },
                             {
@@ -3663,9 +3666,9 @@
                                   "kind": "Var",
                                   "name": "=",
                                   "span": {
-                                    "endOffset": 3469,
+                                    "endOffset": 3468,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3468
+                                    "startOffset": 3467
                                   }
                                 },
                                 {
@@ -3674,18 +3677,18 @@
                                       "kind": "Var",
                                       "name": "get",
                                       "span": {
-                                        "endOffset": 3474,
+                                        "endOffset": 3473,
                                         "sourceId": "surfaces/effect-typescript/crud-users",
-                                        "startOffset": 3471
+                                        "startOffset": 3470
                                       }
                                     },
                                     {
                                       "kind": "Var",
                                       "name": "user",
                                       "span": {
-                                        "endOffset": 3479,
+                                        "endOffset": 3478,
                                         "sourceId": "surfaces/effect-typescript/crud-users",
-                                        "startOffset": 3475
+                                        "startOffset": 3474
                                       }
                                     },
                                     {
@@ -3695,42 +3698,42 @@
                                         "name": ":email"
                                       },
                                       "span": {
-                                        "endOffset": 3486,
+                                        "endOffset": 3485,
                                         "sourceId": "surfaces/effect-typescript/crud-users",
-                                        "startOffset": 3480
+                                        "startOffset": 3479
                                       }
                                     }
                                   ],
                                   "kind": "List",
                                   "span": {
-                                    "endOffset": 3487,
+                                    "endOffset": 3486,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3470
+                                    "startOffset": 3469
                                   }
                                 },
                                 {
                                   "kind": "Var",
                                   "name": "email",
                                   "span": {
-                                    "endOffset": 3493,
+                                    "endOffset": 3492,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3488
+                                    "startOffset": 3487
                                   }
                                 }
                               ],
                               "kind": "List",
                               "span": {
-                                "endOffset": 3494,
+                                "endOffset": 3493,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3467
+                                "startOffset": 3466
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 3495,
+                            "endOffset": 3494,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3456
+                            "startOffset": 3455
                           }
                         },
                         {
@@ -3739,34 +3742,34 @@
                               "kind": "Var",
                               "name": "vals",
                               "span": {
-                                "endOffset": 3501,
+                                "endOffset": 3500,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3497
+                                "startOffset": 3496
                               }
                             },
                             {
                               "kind": "Var",
                               "name": "users",
                               "span": {
-                                "endOffset": 3507,
+                                "endOffset": 3506,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3502
+                                "startOffset": 3501
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 3508,
+                            "endOffset": 3507,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3496
+                            "startOffset": 3495
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 3509,
+                        "endOffset": 3508,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3450
+                        "startOffset": 3449
                       }
                     }
                   },
@@ -3796,9 +3799,9 @@
                   },
                   "kind": "Do",
                   "span": {
-                    "endOffset": 3511,
+                    "endOffset": 3510,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3400
+                    "startOffset": 3399
                   }
                 },
                 "name": "find-by-email",
@@ -3806,9 +3809,9 @@
                   "email"
                 ],
                 "span": {
-                  "endOffset": 3512,
+                  "endOffset": 3511,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 3358
+                  "startOffset": 3357
                 }
               },
               {
@@ -3818,9 +3821,9 @@
                       "kind": "Var",
                       "name": "store",
                       "span": {
-                        "endOffset": 3564,
+                        "endOffset": 3563,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3559
+                        "startOffset": 3558
                       }
                     },
                     {
@@ -3829,9 +3832,9 @@
                           "kind": "Var",
                           "name": "fn",
                           "span": {
-                            "endOffset": 3568,
+                            "endOffset": 3567,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3566
+                            "startOffset": 3565
                           }
                         },
                         {
@@ -3840,17 +3843,17 @@
                               "kind": "Var",
                               "name": "users",
                               "span": {
-                                "endOffset": 3575,
+                                "endOffset": 3574,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3570
+                                "startOffset": 3569
                               }
                             }
                           ],
                           "kind": "Vector",
                           "span": {
-                            "endOffset": 3576,
+                            "endOffset": 3575,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3569
+                            "startOffset": 3568
                           }
                         },
                         {
@@ -3859,18 +3862,18 @@
                               "kind": "Var",
                               "name": "assoc",
                               "span": {
-                                "endOffset": 3583,
+                                "endOffset": 3582,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3578
+                                "startOffset": 3577
                               }
                             },
                             {
                               "kind": "Var",
                               "name": "users",
                               "span": {
-                                "endOffset": 3589,
+                                "endOffset": 3588,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3584
+                                "startOffset": 3583
                               }
                             },
                             {
@@ -3879,18 +3882,18 @@
                                   "kind": "Var",
                                   "name": "get",
                                   "span": {
-                                    "endOffset": 3594,
+                                    "endOffset": 3593,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3591
+                                    "startOffset": 3590
                                   }
                                 },
                                 {
                                   "kind": "Var",
                                   "name": "user",
                                   "span": {
-                                    "endOffset": 3599,
+                                    "endOffset": 3598,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3595
+                                    "startOffset": 3594
                                   }
                                 },
                                 {
@@ -3900,42 +3903,42 @@
                                     "name": ":id"
                                   },
                                   "span": {
-                                    "endOffset": 3603,
+                                    "endOffset": 3602,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3600
+                                    "startOffset": 3599
                                   }
                                 }
                               ],
                               "kind": "List",
                               "span": {
-                                "endOffset": 3604,
+                                "endOffset": 3603,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3590
+                                "startOffset": 3589
                               }
                             },
                             {
                               "kind": "Var",
                               "name": "user",
                               "span": {
-                                "endOffset": 3609,
+                                "endOffset": 3608,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3605
+                                "startOffset": 3604
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 3610,
+                            "endOffset": 3609,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3577
+                            "startOffset": 3576
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 3611,
+                        "endOffset": 3610,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3565
+                        "startOffset": 3564
                       }
                     }
                   ],
@@ -3963,9 +3966,9 @@
                   "kind": "Combinator",
                   "name": "ref-update",
                   "span": {
-                    "endOffset": 3612,
+                    "endOffset": 3611,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3547
+                    "startOffset": 3546
                   }
                 },
                 "name": "save",
@@ -3973,9 +3976,9 @@
                   "user"
                 ],
                 "span": {
-                  "endOffset": 3613,
+                  "endOffset": 3612,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 3515
+                  "startOffset": 3514
                 }
               },
               {
@@ -3984,9 +3987,9 @@
                     {
                       "name": "users",
                       "span": {
-                        "endOffset": 3681,
+                        "endOffset": 3680,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3666
+                        "startOffset": 3665
                       },
                       "value": {
                         "args": [
@@ -3994,9 +3997,9 @@
                             "kind": "Var",
                             "name": "store",
                             "span": {
-                              "endOffset": 3680,
+                              "endOffset": 3679,
                               "sourceId": "surfaces/effect-typescript/crud-users",
-                              "startOffset": 3675
+                              "startOffset": 3674
                             }
                           }
                         ],
@@ -4024,18 +4027,18 @@
                         "kind": "Combinator",
                         "name": "ref-get",
                         "span": {
-                          "endOffset": 3681,
+                          "endOffset": 3680,
                           "sourceId": "surfaces/effect-typescript/crud-users",
-                          "startOffset": 3666
+                          "startOffset": 3665
                         }
                       }
                     },
                     {
                       "name": "_",
                       "span": {
-                        "endOffset": 3717,
+                        "endOffset": 3716,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3684
+                        "startOffset": 3683
                       },
                       "value": {
                         "args": [
@@ -4043,9 +4046,9 @@
                             "kind": "Var",
                             "name": "store",
                             "span": {
-                              "endOffset": 3698,
+                              "endOffset": 3697,
                               "sourceId": "surfaces/effect-typescript/crud-users",
-                              "startOffset": 3693
+                              "startOffset": 3692
                             }
                           },
                           {
@@ -4054,35 +4057,35 @@
                                 "kind": "Var",
                                 "name": "dissoc",
                                 "span": {
-                                  "endOffset": 3706,
+                                  "endOffset": 3705,
                                   "sourceId": "surfaces/effect-typescript/crud-users",
-                                  "startOffset": 3700
+                                  "startOffset": 3699
                                 }
                               },
                               {
                                 "kind": "Var",
                                 "name": "users",
                                 "span": {
-                                  "endOffset": 3712,
+                                  "endOffset": 3711,
                                   "sourceId": "surfaces/effect-typescript/crud-users",
-                                  "startOffset": 3707
+                                  "startOffset": 3706
                                 }
                               },
                               {
                                 "kind": "Var",
                                 "name": "id",
                                 "span": {
-                                  "endOffset": 3715,
+                                  "endOffset": 3714,
                                   "sourceId": "surfaces/effect-typescript/crud-users",
-                                  "startOffset": 3713
+                                  "startOffset": 3712
                                 }
                               }
                             ],
                             "kind": "List",
                             "span": {
-                              "endOffset": 3716,
+                              "endOffset": 3715,
                               "sourceId": "surfaces/effect-typescript/crud-users",
-                              "startOffset": 3699
+                              "startOffset": 3698
                             }
                           }
                         ],
@@ -4110,9 +4113,9 @@
                         "kind": "Combinator",
                         "name": "ref-set",
                         "span": {
-                          "endOffset": 3717,
+                          "endOffset": 3716,
                           "sourceId": "surfaces/effect-typescript/crud-users",
-                          "startOffset": 3684
+                          "startOffset": 3683
                         }
                       }
                     }
@@ -4141,9 +4144,9 @@
                     },
                     "kind": "Succeed",
                     "span": {
-                      "endOffset": 3754,
+                      "endOffset": 3753,
                       "sourceId": "surfaces/effect-typescript/crud-users",
-                      "startOffset": 3725
+                      "startOffset": 3724
                     },
                     "value": {
                       "items": [
@@ -4151,35 +4154,35 @@
                           "kind": "Var",
                           "name": "has-key?",
                           "span": {
-                            "endOffset": 3743,
+                            "endOffset": 3742,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3735
+                            "startOffset": 3734
                           }
                         },
                         {
                           "kind": "Var",
                           "name": "users",
                           "span": {
-                            "endOffset": 3749,
+                            "endOffset": 3748,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3744
+                            "startOffset": 3743
                           }
                         },
                         {
                           "kind": "Var",
                           "name": "id",
                           "span": {
-                            "endOffset": 3752,
+                            "endOffset": 3751,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3750
+                            "startOffset": 3749
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 3753,
+                        "endOffset": 3752,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3734
+                        "startOffset": 3733
                       }
                     }
                   },
@@ -4206,9 +4209,9 @@
                   },
                   "kind": "Do",
                   "span": {
-                    "endOffset": 3755,
+                    "endOffset": 3754,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3648
+                    "startOffset": 3647
                   }
                 },
                 "name": "remove",
@@ -4216,9 +4219,9 @@
                   "id"
                 ],
                 "span": {
-                  "endOffset": 3756,
+                  "endOffset": 3755,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 3616
+                  "startOffset": 3615
                 }
               },
               {
@@ -4227,9 +4230,9 @@
                     {
                       "name": "users",
                       "span": {
-                        "endOffset": 3801,
+                        "endOffset": 3800,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3786
+                        "startOffset": 3785
                       },
                       "value": {
                         "args": [
@@ -4237,9 +4240,9 @@
                             "kind": "Var",
                             "name": "store",
                             "span": {
-                              "endOffset": 3800,
+                              "endOffset": 3799,
                               "sourceId": "surfaces/effect-typescript/crud-users",
-                              "startOffset": 3795
+                              "startOffset": 3794
                             }
                           }
                         ],
@@ -4270,9 +4273,9 @@
                         "kind": "Combinator",
                         "name": "ref-get",
                         "span": {
-                          "endOffset": 3801,
+                          "endOffset": 3800,
                           "sourceId": "surfaces/effect-typescript/crud-users",
-                          "startOffset": 3786
+                          "startOffset": 3785
                         }
                       }
                     }
@@ -4304,9 +4307,9 @@
                     },
                     "kind": "Succeed",
                     "span": {
-                      "endOffset": 3825,
+                      "endOffset": 3824,
                       "sourceId": "surfaces/effect-typescript/crud-users",
-                      "startOffset": 3803
+                      "startOffset": 3802
                     },
                     "value": {
                       "items": [
@@ -4314,26 +4317,26 @@
                           "kind": "Var",
                           "name": "vals",
                           "span": {
-                            "endOffset": 3817,
+                            "endOffset": 3816,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3813
+                            "startOffset": 3812
                           }
                         },
                         {
                           "kind": "Var",
                           "name": "users",
                           "span": {
-                            "endOffset": 3823,
+                            "endOffset": 3822,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3818
+                            "startOffset": 3817
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 3824,
+                        "endOffset": 3823,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3812
+                        "startOffset": 3811
                       }
                     }
                   },
@@ -4363,17 +4366,17 @@
                   },
                   "kind": "Do",
                   "span": {
-                    "endOffset": 3826,
+                    "endOffset": 3825,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3774
+                    "startOffset": 3773
                   }
                 },
                 "name": "all",
                 "params": [],
                 "span": {
-                  "endOffset": 3827,
+                  "endOffset": 3826,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 3759
+                  "startOffset": 3758
                 }
               }
             ],
@@ -4382,9 +4385,9 @@
               {
                 "name": "store",
                 "span": {
-                  "endOffset": 3278,
+                  "endOffset": 3277,
                   "sourceId": "surfaces/effect-typescript/crud-users",
-                  "startOffset": 3243
+                  "startOffset": 3242
                 },
                 "value": {
                   "args": [
@@ -4397,18 +4400,18 @@
                             "name": ":"
                           },
                           "span": {
-                            "endOffset": 3277,
+                            "endOffset": 3276,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3253
+                            "startOffset": 3252
                           }
                         },
                         {
                           "entries": [],
                           "kind": "Record",
                           "span": {
-                            "endOffset": 3258,
+                            "endOffset": 3257,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3256
+                            "startOffset": 3255
                           }
                         },
                         {
@@ -4417,18 +4420,18 @@
                               "kind": "Var",
                               "name": "Map",
                               "span": {
-                                "endOffset": 3276,
+                                "endOffset": 3275,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3259
+                                "startOffset": 3258
                               }
                             },
                             {
                               "kind": "Var",
                               "name": "User",
                               "span": {
-                                "endOffset": 3275,
+                                "endOffset": 3274,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3271
+                                "startOffset": 3270
                               }
                             },
                             {
@@ -4438,34 +4441,34 @@
                                 "name": ":key"
                               },
                               "span": {
-                                "endOffset": 3270,
+                                "endOffset": 3269,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3264
+                                "startOffset": 3263
                               }
                             },
                             {
                               "kind": "Var",
                               "name": "String",
                               "span": {
-                                "endOffset": 3270,
+                                "endOffset": 3269,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3264
+                                "startOffset": 3263
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 3276,
+                            "endOffset": 3275,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3259
+                            "startOffset": 3258
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 3277,
+                        "endOffset": 3276,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3253
+                        "startOffset": 3252
                       }
                     }
                   ],
@@ -4481,9 +4484,9 @@
                   "kind": "Combinator",
                   "name": "ref-make",
                   "span": {
-                    "endOffset": 3278,
+                    "endOffset": 3277,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3243
+                    "startOffset": 3242
                   }
                 }
               }
@@ -4494,9 +4497,9 @@
         },
         "sourceId": "surfaces/effect-typescript/crud-users",
         "span": {
-          "endOffset": 3828,
+          "endOffset": 3827,
           "sourceId": "surfaces/effect-typescript/crud-users",
-          "startOffset": 3178
+          "startOffset": 3177
         }
       },
       {
@@ -9285,18 +9288,18 @@
                                       }
                                     },
                                     {
-                                      "kind": "string",
+                                      "kind": "keyword",
                                       "span": {
-                                        "endOffset": 2935,
+                                        "endOffset": 2934,
                                         "sourceId": "surfaces/effect-typescript/crud-users",
                                         "startOffset": 2928
                                       },
-                                      "value": "admin"
+                                      "value": ":admin"
                                     }
                                   ],
                                   "kind": "list",
                                   "span": {
-                                    "endOffset": 2936,
+                                    "endOffset": 2935,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
                                     "startOffset": 2908
                                   }
@@ -9304,7 +9307,7 @@
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 2937,
+                                "endOffset": 2936,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
                                 "startOffset": 2897
                               }
@@ -9312,16 +9315,16 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 2943,
+                                "endOffset": 2942,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 2938
+                                "startOffset": 2937
                               },
                               "value": "users"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 2944,
+                            "endOffset": 2943,
                             "sourceId": "surfaces/effect-typescript/crud-users",
                             "startOffset": 2889
                           }
@@ -9329,7 +9332,7 @@
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 2945,
+                        "endOffset": 2944,
                         "sourceId": "surfaces/effect-typescript/crud-users",
                         "startOffset": 2871
                       }
@@ -9337,7 +9340,7 @@
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 2946,
+                    "endOffset": 2945,
                     "sourceId": "surfaces/effect-typescript/crud-users",
                     "startOffset": 2856
                   }
@@ -9345,7 +9348,7 @@
               ],
               "kind": "list",
               "span": {
-                "endOffset": 2947,
+                "endOffset": 2946,
                 "sourceId": "surfaces/effect-typescript/crud-users",
                 "startOffset": 2822
               }
@@ -9353,7 +9356,7 @@
           ],
           "kind": "list",
           "span": {
-            "endOffset": 2948,
+            "endOffset": 2947,
             "sourceId": "surfaces/effect-typescript/crud-users",
             "startOffset": 2798
           }
@@ -9363,18 +9366,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 2951,
+                "endOffset": 2950,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 2950
+                "startOffset": 2949
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 2967,
+                "endOffset": 2966,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 2952
+                "startOffset": 2951
               },
               "value": "find-or-default"
             },
@@ -9383,27 +9386,27 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 2971,
+                    "endOffset": 2970,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 2969
+                    "startOffset": 2968
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 2978,
+                    "endOffset": 2977,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 2972
+                    "startOffset": 2971
                   },
                   "value": "UserId"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 2985,
+                    "endOffset": 2984,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 2979
+                    "startOffset": 2978
                   },
                   "value": "String"
                 },
@@ -9412,18 +9415,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 2993,
+                        "endOffset": 2992,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 2987
+                        "startOffset": 2986
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3000,
+                        "endOffset": 2999,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 2994
+                        "startOffset": 2993
                       },
                       "value": "String"
                     },
@@ -9431,9 +9434,9 @@
                       "items": [],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 3003,
+                        "endOffset": 3002,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3001
+                        "startOffset": 3000
                       }
                     },
                     {
@@ -9441,42 +9444,42 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3018,
+                            "endOffset": 3017,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3005
+                            "startOffset": 3004
                           },
                           "value": "UserRepo.find"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 3019,
+                        "endOffset": 3018,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3004
+                        "startOffset": 3003
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 3020,
+                    "endOffset": 3019,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 2986
+                    "startOffset": 2985
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 3021,
+                "endOffset": 3020,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 2968
+                "startOffset": 2967
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 3022,
+            "endOffset": 3021,
             "sourceId": "surfaces/effect-typescript/crud-users",
-            "startOffset": 2949
+            "startOffset": 2948
           }
         },
         {
@@ -9484,18 +9487,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 3030,
+                "endOffset": 3029,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3024
+                "startOffset": 3023
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 3048,
+                "endOffset": 3047,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3033
+                "startOffset": 3032
               },
               "value": "find-or-default"
             },
@@ -9504,27 +9507,27 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3054,
+                    "endOffset": 3053,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3052
+                    "startOffset": 3051
                   },
                   "value": "id"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3063,
+                    "endOffset": 3062,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3055
+                    "startOffset": 3054
                   },
                   "value": "fallback"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 3064,
+                "endOffset": 3063,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3051
+                "startOffset": 3050
               }
             },
             {
@@ -9532,9 +9535,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3073,
+                    "endOffset": 3072,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3068
+                    "startOffset": 3067
                   },
                   "value": "catch"
                 },
@@ -9543,9 +9546,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3082,
+                        "endOffset": 3081,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3079
+                        "startOffset": 3078
                       },
                       "value": "do!"
                     },
@@ -9554,9 +9557,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3088,
+                            "endOffset": 3087,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3084
+                            "startOffset": 3083
                           },
                           "value": "user"
                         },
@@ -9565,35 +9568,35 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3098,
+                                "endOffset": 3097,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3090
+                                "startOffset": 3089
                               },
                               "value": "get-user"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3101,
+                                "endOffset": 3100,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3099
+                                "startOffset": 3098
                               },
                               "value": "id"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3102,
+                            "endOffset": 3101,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3089
+                            "startOffset": 3088
                           }
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 3103,
+                        "endOffset": 3102,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3083
+                        "startOffset": 3082
                       }
                     },
                     {
@@ -9601,9 +9604,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3112,
+                            "endOffset": 3111,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3105
+                            "startOffset": 3104
                           },
                           "value": "succeed"
                         },
@@ -9612,52 +9615,52 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3117,
+                                "endOffset": 3116,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3114
+                                "startOffset": 3113
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3122,
+                                "endOffset": 3121,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3118
+                                "startOffset": 3117
                               },
                               "value": "user"
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 3128,
+                                "endOffset": 3127,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3123
+                                "startOffset": 3122
                               },
                               "value": ":name"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3129,
+                            "endOffset": 3128,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3113
+                            "startOffset": 3112
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 3130,
+                        "endOffset": 3129,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3104
+                        "startOffset": 3103
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 3131,
+                    "endOffset": 3130,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3078
+                    "startOffset": 3077
                   }
                 },
                 {
@@ -9665,27 +9668,27 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3149,
+                        "endOffset": 3148,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3137
+                        "startOffset": 3136
                       },
                       "value": "UserNotFound"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3151,
+                        "endOffset": 3150,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3150
+                        "startOffset": 3149
                       },
                       "value": "_"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 3152,
+                    "endOffset": 3151,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3136
+                    "startOffset": 3135
                   }
                 },
                 {
@@ -9693,43 +9696,43 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3165,
+                        "endOffset": 3164,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3158
+                        "startOffset": 3157
                       },
                       "value": "succeed"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3174,
+                        "endOffset": 3173,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3166
+                        "startOffset": 3165
                       },
                       "value": "fallback"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 3175,
+                    "endOffset": 3174,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3157
+                    "startOffset": 3156
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 3176,
+                "endOffset": 3175,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3067
+                "startOffset": 3066
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 3177,
+            "endOffset": 3176,
             "sourceId": "surfaces/effect-typescript/crud-users",
-            "startOffset": 3023
+            "startOffset": 3022
           }
         },
         {
@@ -9737,45 +9740,45 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 3184,
+                "endOffset": 3183,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3179
+                "startOffset": 3178
               },
               "value": "layer"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 3201,
+                "endOffset": 3200,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3187
+                "startOffset": 3186
               },
               "value": "UserRepoMemory"
             },
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 3213,
+                "endOffset": 3212,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3204
+                "startOffset": 3203
               },
               "value": ":provides"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 3224,
+                "endOffset": 3223,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3216
+                "startOffset": 3215
               },
               "value": "UserRepo"
             },
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 3233,
+                "endOffset": 3232,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3227
+                "startOffset": 3226
               },
               "value": ":setup"
             },
@@ -9784,9 +9787,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3242,
+                    "endOffset": 3241,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3237
+                    "startOffset": 3236
                   },
                   "value": "store"
                 },
@@ -9795,9 +9798,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3252,
+                        "endOffset": 3251,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3244
+                        "startOffset": 3243
                       },
                       "value": "ref-make"
                     },
@@ -9806,9 +9809,9 @@
                         {
                           "kind": "keyword",
                           "span": {
-                            "endOffset": 3255,
+                            "endOffset": 3254,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3254
+                            "startOffset": 3253
                           },
                           "value": ":"
                         },
@@ -9816,9 +9819,9 @@
                           "entries": [],
                           "kind": "map",
                           "span": {
-                            "endOffset": 3258,
+                            "endOffset": 3257,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3256
+                            "startOffset": 3255
                           }
                         },
                         {
@@ -9826,60 +9829,60 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3263,
+                                "endOffset": 3262,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3260
+                                "startOffset": 3259
                               },
                               "value": "Map"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3270,
+                                "endOffset": 3269,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3264
+                                "startOffset": 3263
                               },
                               "value": "String"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3275,
+                                "endOffset": 3274,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3271
+                                "startOffset": 3270
                               },
                               "value": "User"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3276,
+                            "endOffset": 3275,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3259
+                            "startOffset": 3258
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 3277,
+                        "endOffset": 3276,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3253
+                        "startOffset": 3252
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 3278,
+                    "endOffset": 3277,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3243
+                    "startOffset": 3242
                   }
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 3279,
+                "endOffset": 3278,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3236
+                "startOffset": 3235
               }
             },
             {
@@ -9887,18 +9890,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3289,
+                    "endOffset": 3288,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3283
+                    "startOffset": 3282
                   },
                   "value": "define"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3294,
+                    "endOffset": 3293,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3290
+                    "startOffset": 3289
                   },
                   "value": "find"
                 },
@@ -9907,18 +9910,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3298,
+                        "endOffset": 3297,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3296
+                        "startOffset": 3295
                       },
                       "value": "id"
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 3299,
+                    "endOffset": 3298,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3295
+                    "startOffset": 3294
                   }
                 },
                 {
@@ -9926,9 +9929,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3304,
+                        "endOffset": 3303,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3301
+                        "startOffset": 3300
                       },
                       "value": "do!"
                     },
@@ -9937,9 +9940,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3311,
+                            "endOffset": 3310,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3306
+                            "startOffset": 3305
                           },
                           "value": "users"
                         },
@@ -9948,35 +9951,35 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3320,
+                                "endOffset": 3319,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3313
+                                "startOffset": 3312
                               },
                               "value": "ref-get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3326,
+                                "endOffset": 3325,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3321
+                                "startOffset": 3320
                               },
                               "value": "store"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3327,
+                            "endOffset": 3326,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3312
+                            "startOffset": 3311
                           }
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 3328,
+                        "endOffset": 3327,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3305
+                        "startOffset": 3304
                       }
                     },
                     {
@@ -9984,9 +9987,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3337,
+                            "endOffset": 3336,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3330
+                            "startOffset": 3329
                           },
                           "value": "succeed"
                         },
@@ -9995,60 +9998,60 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3342,
+                                "endOffset": 3341,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3339
+                                "startOffset": 3338
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3348,
+                                "endOffset": 3347,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3343
+                                "startOffset": 3342
                               },
                               "value": "users"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3351,
+                                "endOffset": 3350,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3349
+                                "startOffset": 3348
                               },
                               "value": "id"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3352,
+                            "endOffset": 3351,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3338
+                            "startOffset": 3337
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 3353,
+                        "endOffset": 3352,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3329
+                        "startOffset": 3328
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 3354,
+                    "endOffset": 3353,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3300
+                    "startOffset": 3299
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 3355,
+                "endOffset": 3354,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3282
+                "startOffset": 3281
               }
             },
             {
@@ -10056,18 +10059,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3365,
+                    "endOffset": 3364,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3359
+                    "startOffset": 3358
                   },
                   "value": "define"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3383,
+                    "endOffset": 3382,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3370
+                    "startOffset": 3369
                   },
                   "value": "find-by-email"
                 },
@@ -10076,18 +10079,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3394,
+                        "endOffset": 3393,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3389
+                        "startOffset": 3388
                       },
                       "value": "email"
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 3395,
+                    "endOffset": 3394,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3388
+                    "startOffset": 3387
                   }
                 },
                 {
@@ -10095,9 +10098,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3404,
+                        "endOffset": 3403,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3401
+                        "startOffset": 3400
                       },
                       "value": "do!"
                     },
@@ -10106,9 +10109,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3417,
+                            "endOffset": 3416,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3412
+                            "startOffset": 3411
                           },
                           "value": "users"
                         },
@@ -10117,35 +10120,35 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3426,
+                                "endOffset": 3425,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3419
+                                "startOffset": 3418
                               },
                               "value": "ref-get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3432,
+                                "endOffset": 3431,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3427
+                                "startOffset": 3426
                               },
                               "value": "store"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3433,
+                            "endOffset": 3432,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3418
+                            "startOffset": 3417
                           }
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 3434,
+                        "endOffset": 3433,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3411
+                        "startOffset": 3410
                       }
                     },
                     {
@@ -10153,9 +10156,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3449,
+                            "endOffset": 3448,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3442
+                            "startOffset": 3441
                           },
                           "value": "succeed"
                         },
@@ -10164,9 +10167,9 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3455,
+                                "endOffset": 3454,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3451
+                                "startOffset": 3450
                               },
                               "value": "find"
                             },
@@ -10175,9 +10178,9 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 3459,
+                                    "endOffset": 3458,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3457
+                                    "startOffset": 3456
                                   },
                                   "value": "fn"
                                 },
@@ -10186,18 +10189,18 @@
                                     {
                                       "kind": "symbol",
                                       "span": {
-                                        "endOffset": 3465,
+                                        "endOffset": 3464,
                                         "sourceId": "surfaces/effect-typescript/crud-users",
-                                        "startOffset": 3461
+                                        "startOffset": 3460
                                       },
                                       "value": "user"
                                     }
                                   ],
                                   "kind": "vector",
                                   "span": {
-                                    "endOffset": 3466,
+                                    "endOffset": 3465,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3460
+                                    "startOffset": 3459
                                   }
                                 },
                                 {
@@ -10205,9 +10208,9 @@
                                     {
                                       "kind": "symbol",
                                       "span": {
-                                        "endOffset": 3469,
+                                        "endOffset": 3468,
                                         "sourceId": "surfaces/effect-typescript/crud-users",
-                                        "startOffset": 3468
+                                        "startOffset": 3467
                                       },
                                       "value": "="
                                     },
@@ -10216,61 +10219,61 @@
                                         {
                                           "kind": "symbol",
                                           "span": {
-                                            "endOffset": 3474,
+                                            "endOffset": 3473,
                                             "sourceId": "surfaces/effect-typescript/crud-users",
-                                            "startOffset": 3471
+                                            "startOffset": 3470
                                           },
                                           "value": "get"
                                         },
                                         {
                                           "kind": "symbol",
                                           "span": {
-                                            "endOffset": 3479,
+                                            "endOffset": 3478,
                                             "sourceId": "surfaces/effect-typescript/crud-users",
-                                            "startOffset": 3475
+                                            "startOffset": 3474
                                           },
                                           "value": "user"
                                         },
                                         {
                                           "kind": "keyword",
                                           "span": {
-                                            "endOffset": 3486,
+                                            "endOffset": 3485,
                                             "sourceId": "surfaces/effect-typescript/crud-users",
-                                            "startOffset": 3480
+                                            "startOffset": 3479
                                           },
                                           "value": ":email"
                                         }
                                       ],
                                       "kind": "list",
                                       "span": {
-                                        "endOffset": 3487,
+                                        "endOffset": 3486,
                                         "sourceId": "surfaces/effect-typescript/crud-users",
-                                        "startOffset": 3470
+                                        "startOffset": 3469
                                       }
                                     },
                                     {
                                       "kind": "symbol",
                                       "span": {
-                                        "endOffset": 3493,
+                                        "endOffset": 3492,
                                         "sourceId": "surfaces/effect-typescript/crud-users",
-                                        "startOffset": 3488
+                                        "startOffset": 3487
                                       },
                                       "value": "email"
                                     }
                                   ],
                                   "kind": "list",
                                   "span": {
-                                    "endOffset": 3494,
+                                    "endOffset": 3493,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3467
+                                    "startOffset": 3466
                                   }
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 3495,
+                                "endOffset": 3494,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3456
+                                "startOffset": 3455
                               }
                             },
                             {
@@ -10278,59 +10281,59 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 3501,
+                                    "endOffset": 3500,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3497
+                                    "startOffset": 3496
                                   },
                                   "value": "vals"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 3507,
+                                    "endOffset": 3506,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3502
+                                    "startOffset": 3501
                                   },
                                   "value": "users"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 3508,
+                                "endOffset": 3507,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3496
+                                "startOffset": 3495
                               }
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3509,
+                            "endOffset": 3508,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3450
+                            "startOffset": 3449
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 3510,
+                        "endOffset": 3509,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3441
+                        "startOffset": 3440
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 3511,
+                    "endOffset": 3510,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3400
+                    "startOffset": 3399
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 3512,
+                "endOffset": 3511,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3358
+                "startOffset": 3357
               }
             },
             {
@@ -10338,18 +10341,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3522,
+                    "endOffset": 3521,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3516
+                    "startOffset": 3515
                   },
                   "value": "define"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3531,
+                    "endOffset": 3530,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3527
+                    "startOffset": 3526
                   },
                   "value": "save"
                 },
@@ -10358,18 +10361,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3541,
+                        "endOffset": 3540,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3537
+                        "startOffset": 3536
                       },
                       "value": "user"
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 3542,
+                    "endOffset": 3541,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3536
+                    "startOffset": 3535
                   }
                 },
                 {
@@ -10377,18 +10380,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3558,
+                        "endOffset": 3557,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3548
+                        "startOffset": 3547
                       },
                       "value": "ref-update"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3564,
+                        "endOffset": 3563,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3559
+                        "startOffset": 3558
                       },
                       "value": "store"
                     },
@@ -10397,9 +10400,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3568,
+                            "endOffset": 3567,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3566
+                            "startOffset": 3565
                           },
                           "value": "fn"
                         },
@@ -10408,18 +10411,18 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3575,
+                                "endOffset": 3574,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3570
+                                "startOffset": 3569
                               },
                               "value": "users"
                             }
                           ],
                           "kind": "vector",
                           "span": {
-                            "endOffset": 3576,
+                            "endOffset": 3575,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3569
+                            "startOffset": 3568
                           }
                         },
                         {
@@ -10427,18 +10430,18 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3583,
+                                "endOffset": 3582,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3578
+                                "startOffset": 3577
                               },
                               "value": "assoc"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3589,
+                                "endOffset": 3588,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3584
+                                "startOffset": 3583
                               },
                               "value": "users"
                             },
@@ -10447,77 +10450,77 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 3594,
+                                    "endOffset": 3593,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3591
+                                    "startOffset": 3590
                                   },
                                   "value": "get"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 3599,
+                                    "endOffset": 3598,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3595
+                                    "startOffset": 3594
                                   },
                                   "value": "user"
                                 },
                                 {
                                   "kind": "keyword",
                                   "span": {
-                                    "endOffset": 3603,
+                                    "endOffset": 3602,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3600
+                                    "startOffset": 3599
                                   },
                                   "value": ":id"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 3604,
+                                "endOffset": 3603,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3590
+                                "startOffset": 3589
                               }
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3609,
+                                "endOffset": 3608,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3605
+                                "startOffset": 3604
                               },
                               "value": "user"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3610,
+                            "endOffset": 3609,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3577
+                            "startOffset": 3576
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 3611,
+                        "endOffset": 3610,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3565
+                        "startOffset": 3564
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 3612,
+                    "endOffset": 3611,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3547
+                    "startOffset": 3546
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 3613,
+                "endOffset": 3612,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3515
+                "startOffset": 3514
               }
             },
             {
@@ -10525,18 +10528,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3623,
+                    "endOffset": 3622,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3617
+                    "startOffset": 3616
                   },
                   "value": "define"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3634,
+                    "endOffset": 3633,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3628
+                    "startOffset": 3627
                   },
                   "value": "remove"
                 },
@@ -10545,18 +10548,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3642,
+                        "endOffset": 3641,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3640
+                        "startOffset": 3639
                       },
                       "value": "id"
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 3643,
+                    "endOffset": 3642,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3639
+                    "startOffset": 3638
                   }
                 },
                 {
@@ -10564,9 +10567,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3652,
+                        "endOffset": 3651,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3649
+                        "startOffset": 3648
                       },
                       "value": "do!"
                     },
@@ -10575,9 +10578,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3665,
+                            "endOffset": 3664,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3660
+                            "startOffset": 3659
                           },
                           "value": "users"
                         },
@@ -10586,35 +10589,35 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3674,
+                                "endOffset": 3673,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3667
+                                "startOffset": 3666
                               },
                               "value": "ref-get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3680,
+                                "endOffset": 3679,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3675
+                                "startOffset": 3674
                               },
                               "value": "store"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3681,
+                            "endOffset": 3680,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3666
+                            "startOffset": 3665
                           }
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3683,
+                            "endOffset": 3682,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3682
+                            "startOffset": 3681
                           },
                           "value": "_"
                         },
@@ -10623,18 +10626,18 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3692,
+                                "endOffset": 3691,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3685
+                                "startOffset": 3684
                               },
                               "value": "ref-set"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3698,
+                                "endOffset": 3697,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3693
+                                "startOffset": 3692
                               },
                               "value": "store"
                             },
@@ -10643,52 +10646,52 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 3706,
+                                    "endOffset": 3705,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3700
+                                    "startOffset": 3699
                                   },
                                   "value": "dissoc"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 3712,
+                                    "endOffset": 3711,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3707
+                                    "startOffset": 3706
                                   },
                                   "value": "users"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 3715,
+                                    "endOffset": 3714,
                                     "sourceId": "surfaces/effect-typescript/crud-users",
-                                    "startOffset": 3713
+                                    "startOffset": 3712
                                   },
                                   "value": "id"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 3716,
+                                "endOffset": 3715,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3699
+                                "startOffset": 3698
                               }
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3717,
+                            "endOffset": 3716,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3684
+                            "startOffset": 3683
                           }
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 3718,
+                        "endOffset": 3717,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3659
+                        "startOffset": 3658
                       }
                     },
                     {
@@ -10696,9 +10699,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3733,
+                            "endOffset": 3732,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3726
+                            "startOffset": 3725
                           },
                           "value": "succeed"
                         },
@@ -10707,60 +10710,60 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3743,
+                                "endOffset": 3742,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3735
+                                "startOffset": 3734
                               },
                               "value": "has-key?"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3749,
+                                "endOffset": 3748,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3744
+                                "startOffset": 3743
                               },
                               "value": "users"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3752,
+                                "endOffset": 3751,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3750
+                                "startOffset": 3749
                               },
                               "value": "id"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3753,
+                            "endOffset": 3752,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3734
+                            "startOffset": 3733
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 3754,
+                        "endOffset": 3753,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3725
+                        "startOffset": 3724
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 3755,
+                    "endOffset": 3754,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3648
+                    "startOffset": 3647
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 3756,
+                "endOffset": 3755,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3616
+                "startOffset": 3615
               }
             },
             {
@@ -10768,18 +10771,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3766,
+                    "endOffset": 3765,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3760
+                    "startOffset": 3759
                   },
                   "value": "define"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 3770,
+                    "endOffset": 3769,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3767
+                    "startOffset": 3766
                   },
                   "value": "all"
                 },
@@ -10787,9 +10790,9 @@
                   "items": [],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 3773,
+                    "endOffset": 3772,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3771
+                    "startOffset": 3770
                   }
                 },
                 {
@@ -10797,9 +10800,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 3778,
+                        "endOffset": 3777,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3775
+                        "startOffset": 3774
                       },
                       "value": "do!"
                     },
@@ -10808,9 +10811,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3785,
+                            "endOffset": 3784,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3780
+                            "startOffset": 3779
                           },
                           "value": "users"
                         },
@@ -10819,35 +10822,35 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3794,
+                                "endOffset": 3793,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3787
+                                "startOffset": 3786
                               },
                               "value": "ref-get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3800,
+                                "endOffset": 3799,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3795
+                                "startOffset": 3794
                               },
                               "value": "store"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3801,
+                            "endOffset": 3800,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3786
+                            "startOffset": 3785
                           }
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 3802,
+                        "endOffset": 3801,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3779
+                        "startOffset": 3778
                       }
                     },
                     {
@@ -10855,9 +10858,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 3811,
+                            "endOffset": 3810,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3804
+                            "startOffset": 3803
                           },
                           "value": "succeed"
                         },
@@ -10866,59 +10869,59 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3817,
+                                "endOffset": 3816,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3813
+                                "startOffset": 3812
                               },
                               "value": "vals"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 3823,
+                                "endOffset": 3822,
                                 "sourceId": "surfaces/effect-typescript/crud-users",
-                                "startOffset": 3818
+                                "startOffset": 3817
                               },
                               "value": "users"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 3824,
+                            "endOffset": 3823,
                             "sourceId": "surfaces/effect-typescript/crud-users",
-                            "startOffset": 3812
+                            "startOffset": 3811
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 3825,
+                        "endOffset": 3824,
                         "sourceId": "surfaces/effect-typescript/crud-users",
-                        "startOffset": 3803
+                        "startOffset": 3802
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 3826,
+                    "endOffset": 3825,
                     "sourceId": "surfaces/effect-typescript/crud-users",
-                    "startOffset": 3774
+                    "startOffset": 3773
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 3827,
+                "endOffset": 3826,
                 "sourceId": "surfaces/effect-typescript/crud-users",
-                "startOffset": 3759
+                "startOffset": 3758
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 3828,
+            "endOffset": 3827,
             "sourceId": "surfaces/effect-typescript/crud-users",
-            "startOffset": 3178
+            "startOffset": 3177
           }
         }
       ],
