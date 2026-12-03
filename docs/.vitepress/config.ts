@@ -161,6 +161,7 @@ export default defineConfig({
             { text: "Language services", link: "/language-services" },
             { text: "Embedding Forma", link: "/embedding" },
             { text: "File modules", link: "/modules" },
+            { text: "Literate Markdown", link: "/literate-markdown" },
           ],
         },
         {

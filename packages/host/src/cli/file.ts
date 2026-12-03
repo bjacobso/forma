@@ -1,11 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { readModuleGraph, readNodePackages, type NodePackages } from "@formalang/ts/node";
+import type { NodePackages } from "@formalang/ts/node";
 import { moduleMechanicsDeclarations, type ModuleGraph } from "@formalang/ts/modules";
 import { isKFloat, isKKeyword, isKSymbol, mapKeyValue, type KValue } from "@formalang/ts/evaluator";
 import { JsonAbi, type JsonResponse } from "../json-abi.js";
 import { authorNames } from "@formalang/ts/diagnostic";
 import { parseJournalJsonl, serializeJournalJsonl, type HostCallJournal, type JournalRequest } from "../journal.js";
 import type { EvaluationState } from "../types.js";
+import { readCliModuleGraph, remapDiagnosticsForMarkdown, remapResponseForMarkdown } from "./markdown.js";
 
 /** Plain JSON for elaborated IR: records become objects keyed without the leading ':'. */
 function plain(value: KValue): unknown {
@@ -69,9 +70,8 @@ export async function file(
       };
     }
   }
-  const graph = readModuleGraph(path);
-  const packages = readNodePackages(path);
-  return withFileSession(abi, graph, packages, async (sessionId) => {
+  const { graph, packages, markdownPrograms } = readCliModuleGraph(path);
+  const response = await withFileSession(abi, graph, packages, async (sessionId) => {
     const request = { sessionId, sourceId: graph.entry };
     if (operation === "typecheck") return await abi.handleJson(JSON.stringify({ op: "typecheck", ...request }));
     if (operation === "evaluate") {
@@ -101,22 +101,24 @@ export async function file(
         : options.recordPath
           ? { mode: "record" }
           : undefined;
-      const response = await abi.handleJson(
+      const evalResponse = await abi.handleJson(
         JSON.stringify({ op: "evaluateInSession", ...request, ...(journal ? { journal } : {}) }),
       );
-      if (options.recordPath && response.value && typeof response.value === "object") {
-        const state = response.value as EvaluationState;
+      if (options.recordPath && evalResponse.value && typeof evalResponse.value === "object") {
+        const state = evalResponse.value as EvaluationState;
         if ((state.status === "completed" || state.status === "failed") && state.journal) {
           writeFileSync(options.recordPath, serializeJournalJsonl(state.journal), "utf8");
         }
       }
-      return response;
+      return evalResponse;
     }
     if (operation === "interface") return await abi.handleJson(JSON.stringify({ op: "moduleGraph", ...request }));
     const result = moduleMechanicsDeclarations(graph);
-    const ok = !result.diagnostics.some(d => d.severity === "error");
-    return { ok, value: ok ? [...result.declarations, ...formApplications(graph)] : result.declarations, diagnostics: result.diagnostics };
+    const diagnostics = remapDiagnosticsForMarkdown(result.diagnostics, markdownPrograms);
+    const ok = !diagnostics.some(d => d.severity === "error");
+    return { ok, value: ok ? [...result.declarations, ...formApplications(graph)] : result.declarations, diagnostics };
   });
+  return remapResponseForMarkdown(response, markdownPrograms);
 }
 
 /** Share module loading and guaranteed session cleanup across CLI transports. */

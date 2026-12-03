@@ -30,6 +30,12 @@ import { retiredExtensionDiagnostic } from "./retired-extension.js";
 import { bootstrapPreludes } from "../Preludes.js";
 import { effectLibraries, isEffectLibrary } from "../effect-system/libraries.js";
 import { bundledModuleSources } from "./sources.generated.js";
+import {
+  extractMarkdownProgram,
+  isMarkdownPath,
+  remapMarkdownLoc,
+  remapMarkdownSpan,
+} from "../source/markdown.js";
 
 /** A resolver is supplied by the host. IDs identify file instances, not contents. */
 export interface ModuleSource {
@@ -165,7 +171,7 @@ export function sourceModuleResolver(
         for (const id of files.keys()) {
           if (id === normalizedImporter || !id.startsWith(dir)) continue;
           const rest = id.slice(dir.length);
-          if (!rest.includes("/") && rest.endsWith(".lisp")) siblings.push(`${prefix}${rest}`);
+          if (!rest.includes("/") && (rest.endsWith(".lisp") || isMarkdownPath(rest))) siblings.push(`${prefix}${rest}`);
         }
         return siblings.sort();
       },
@@ -397,7 +403,10 @@ function resolveModuleGraphUnlocated(
       const id = normalizeModuleId(source.id);
       if (closure.has(id)) return;
       closure.add(id);
-      const parsed = parse(source.source);
+      const parseSource = isMarkdownPath(id)
+        ? extractMarkdownProgram(source.source, id).code
+        : source.source;
+      const parsed = parse(parseSource);
       if (parsed.errors.length) return;
       for (const e of toSExprMany(parsed.redTree)) {
         if (
@@ -440,21 +449,28 @@ function resolveModuleGraphUnlocated(
       return library;
     }
     active.push(id);
-    const parsed = parse(input.source);
-    if (parsed.errors.length)
+    const markdownProgram = isMarkdownPath(id)
+      ? extractMarkdownProgram(input.source, id)
+      : undefined;
+    const parsed = parse(markdownProgram ? markdownProgram.code : input.source);
+    if (parsed.errors.length) {
+      const rawSpan: Span = {
+        sourceId: id,
+        startOffset: parsed.errors[0]!.loc?.start ?? 0,
+        endOffset: parsed.errors[0]!.loc?.end ?? 0,
+      };
       throw new ModuleError({
         code: "read/syntax",
         message: parsed.errors[0]!.message,
         severity: "error",
         phase: "parse",
-        span: {
-          sourceId: id,
-          startOffset: parsed.errors[0]!.loc?.start ?? 0,
-          endOffset: parsed.errors[0]!.loc?.end ?? 0,
-        },
+        span: markdownProgram ? remapMarkdownSpan(markdownProgram, rawSpan) : rawSpan,
       });
+    }
     const located = (e: SExpr): SExpr => {
-      const loc = { ...e.loc, sourceId: id };
+      const loc = markdownProgram
+        ? remapMarkdownLoc(markdownProgram, e.loc)
+        : { ...e.loc, sourceId: id };
       if (e._tag === "Map")
         return {
           ...e,

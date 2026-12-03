@@ -37,6 +37,7 @@ A fresh clone uses
 - [Structure and Interpretation of Forma Programs](https://raw.githubusercontent.com/bjacobso/forma/main/docs/structure-and-interpretation.md): SICP-style introduction covering functions, processes, data abstraction, symbolic data, effects, streams, an interpreter, macros, and typed forms, with examples run on the current engine.
 - [Domain modeling in Forma](https://raw.githubusercontent.com/bjacobso/forma/main/docs/domain-modeling.md): A wholesale ordering workflow designed in the style of *Domain Modeling Made Functional*, with brands, refinements, tagged choices, typed errors, and service requirements, compiled to Effect TypeScript; lists current modeling limits.
 - [File modules](https://raw.githubusercontent.com/bjacobso/forma/main/docs/modules.md): Explicit imports, exports, compile-time form libraries, project preludes, and offline package imports through `forma.json`, verified `forma.lock`, committed vendor sources, and explicit add/update/verify/vendor commands.
+- [Literate Markdown & ontology export](https://raw.githubusercontent.com/bjacobso/forma/main/docs/literate-markdown.md): First-class `.md` / `.forma.md` authoring, exact Markdown diagnostic remapping, lossless fence formatting, LSP support, and transactional store Markdown projection (`forma store export --format md`).
 
 ## For agents
 

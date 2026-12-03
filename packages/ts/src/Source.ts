@@ -11,3 +11,23 @@ export {
   type SourceInput,
   type SourceOrigin,
 } from "./source/source.js";
+
+export {
+  isMarkdownPath,
+  extractMarkdownBlocks,
+  extractMarkdownProgram,
+  remapMarkdownOffset,
+  markdownOffsetToVirtualOffset,
+  markdownPositionToVirtualOffset,
+  remapMarkdownLoc,
+  remapMarkdownSpan,
+  remapMarkdownDiagnostic,
+  remapMarkdownDiagnostics,
+  spliceMarkdownBlocks,
+  type MarkdownFenceOrigin,
+  type ExtractedMarkdownBlock,
+  type MarkdownBlockMapping,
+  type ExtractedMarkdownProgram,
+  type RemappedMarkdownPosition,
+  type MarkdownBlockUpdate,
+} from "./source/markdown.js";
