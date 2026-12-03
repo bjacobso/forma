@@ -21,6 +21,11 @@ import { formatSExpr, type LispFormatOptions } from "../Formatter.js";
 import { parse, toSExprMany, type SExpr } from "../reader/index.js";
 import { headSym } from "../reader/types.js";
 import {
+  extractMarkdownBlocks,
+  extractMarkdownProgram,
+  isMarkdownPath,
+} from "../source/markdown.js";
+import {
   importSourcesAsTransaction,
   type ImportSourcesOptions,
   type ProjectionSnapshot,
@@ -110,172 +115,14 @@ export interface ImportMarkdownOptions extends ImportSourcesOptions {
   readonly extractCode?: ((markdown: string, fileId?: string) => string) | undefined;
 }
 
-// ---------------------------------------------------------------------------
-// Browser-safe fenced Markdown scanner (mirrors packages/ts/src/source/markdown.ts)
-// ---------------------------------------------------------------------------
-
-interface ScannedFenceBlock {
-  readonly blockIndex: number;
-  readonly language: "forma" | "lisp";
-  readonly fenceChar: "`" | "~";
-  readonly fenceLength: number;
-  readonly fenceIndent: string;
-  readonly code: string;
-  readonly fenceStartOffset: number;
-  readonly contentStartOffset: number;
-  readonly contentEndOffset: number;
-  readonly fenceEndOffset: number;
-  readonly eol: "\n" | "\r\n";
-}
-
-const SKIP_FENCE_FLAGS = new Set(["ignore", "no-check", "skip"]);
-
 function detectEol(text: string): "\n" | "\r\n" {
   const idx = text.indexOf("\n");
   if (idx > 0 && text[idx - 1] === "\r") return "\r\n";
   return "\n";
 }
 
-function scanFormaFenceBlocks(markdown: string): ScannedFenceBlock[] {
-  const blocks: ScannedFenceBlock[] = [];
-  const len = markdown.length;
-  const defaultEol = detectEol(markdown);
-
-  let pos = 0;
-  let openFence:
-    | {
-        readonly isForma: boolean;
-        readonly language: "forma" | "lisp";
-        readonly fenceChar: "`" | "~";
-        readonly fenceLength: number;
-        readonly fenceIndent: string;
-        readonly fenceStartOffset: number;
-        readonly contentStartOffset: number;
-        readonly eol: "\n" | "\r\n";
-      }
-    | undefined;
-
-  while (pos <= len) {
-    const lineStart = pos;
-    let nlIdx = markdown.indexOf("\n", pos);
-    const hasNl = nlIdx !== -1;
-    const lineEndNoNl = hasNl
-      ? nlIdx > lineStart && markdown[nlIdx - 1] === "\r"
-        ? nlIdx - 1
-        : nlIdx
-      : len;
-    const lineEol: "\n" | "\r\n" =
-      hasNl && nlIdx > lineStart && markdown[nlIdx - 1] === "\r" ? "\r\n" : "\n";
-    const nextPos = hasNl ? nlIdx + 1 : len + 1;
-    const line = markdown.slice(lineStart, lineEndNoNl);
-
-    if (openFence) {
-      // Check for closing fence: 0-3 spaces, same char repeated >= fenceLength, only trailing spaces/tabs.
-      const closeMatch = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
-      if (
-        closeMatch &&
-        closeMatch[1]![0] === openFence.fenceChar &&
-        closeMatch[1]!.length >= openFence.fenceLength
-      ) {
-        if (openFence.isForma) {
-          let contentEndOffset = lineStart;
-          if (contentEndOffset > openFence.contentStartOffset) {
-            if (markdown[contentEndOffset - 1] === "\n") {
-              contentEndOffset -= 1;
-              if (
-                contentEndOffset > openFence.contentStartOffset &&
-                markdown[contentEndOffset - 1] === "\r"
-              ) {
-                contentEndOffset -= 1;
-              }
-            }
-          }
-          const fenceEndOffset = hasNl ? nlIdx + 1 : len;
-          blocks.push({
-            blockIndex: blocks.length,
-            language: openFence.language,
-            fenceChar: openFence.fenceChar,
-            fenceLength: openFence.fenceLength,
-            fenceIndent: openFence.fenceIndent,
-            code: markdown.slice(openFence.contentStartOffset, contentEndOffset),
-            fenceStartOffset: openFence.fenceStartOffset,
-            contentStartOffset: openFence.contentStartOffset,
-            contentEndOffset,
-            fenceEndOffset,
-            eol: openFence.eol,
-          });
-        }
-        openFence = undefined;
-      }
-    } else {
-      const openMatch = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
-      if (openMatch) {
-        const fenceIndent = openMatch[1]!;
-        const fenceRun = openMatch[2]!;
-        const fenceChar = fenceRun[0] as "`" | "~";
-        const infoRaw = openMatch[3]!.trim();
-        // CommonMark: backtick info strings cannot contain backticks.
-        if (!(fenceChar === "`" && infoRaw.includes("`"))) {
-          const tokens = infoRaw
-            .split(/\s+/)
-            .map((t) => t.trim().toLowerCase())
-            .filter(Boolean);
-          const langToken = tokens[0];
-          const isFormaLang = langToken === "forma" || langToken === "lisp";
-          const isSkipped = tokens.slice(1).some((t) => SKIP_FENCE_FLAGS.has(t));
-          const isForma = isFormaLang && !isSkipped;
-          openFence = {
-            isForma,
-            language: langToken === "lisp" ? "lisp" : "forma",
-            fenceChar,
-            fenceLength: fenceRun.length,
-            fenceIndent,
-            fenceStartOffset: lineStart,
-            contentStartOffset: hasNl ? nlIdx + 1 : len,
-            eol: hasNl ? lineEol : defaultEol,
-          };
-        }
-      }
-    }
-
-    if (!hasNl) break;
-    pos = nextPos;
-  }
-
-  // Handle unclosed Forma fence at EOF defensively.
-  if (openFence && openFence.isForma) {
-    let contentEndOffset = len;
-    if (contentEndOffset > openFence.contentStartOffset && markdown[contentEndOffset - 1] === "\n") {
-      contentEndOffset -= 1;
-      if (
-        contentEndOffset > openFence.contentStartOffset &&
-        markdown[contentEndOffset - 1] === "\r"
-      ) {
-        contentEndOffset -= 1;
-      }
-    }
-    blocks.push({
-      blockIndex: blocks.length,
-      language: openFence.language,
-      fenceChar: openFence.fenceChar,
-      fenceLength: openFence.fenceLength,
-      fenceIndent: openFence.fenceIndent,
-      code: markdown.slice(openFence.contentStartOffset, contentEndOffset),
-      fenceStartOffset: openFence.fenceStartOffset,
-      contentStartOffset: openFence.contentStartOffset,
-      contentEndOffset,
-      fenceEndOffset: len,
-      eol: openFence.eol,
-    });
-  }
-
-  return blocks;
-}
-
-function extractFormaCodeFromMarkdown(markdown: string): string {
-  const blocks = scanFormaFenceBlocks(markdown);
-  if (blocks.length === 0) return "";
-  return blocks.map((b) => b.code).join("\n\n");
+function extractFormaCodeFromMarkdown(markdown: string, fileId?: string): string {
+  return extractMarkdownProgram(markdown, fileId).code;
 }
 
 // ---------------------------------------------------------------------------
@@ -284,10 +131,10 @@ function extractFormaCodeFromMarkdown(markdown: string): string {
 
 /** Convert a snapshot `moduleId` to its canonical Markdown output path. */
 export function moduleIdToMarkdownPath(moduleId: string): string {
-  const lower = moduleId.toLowerCase();
-  if (lower.endsWith(".md") || lower.endsWith(".markdown")) {
+  if (isMarkdownPath(moduleId)) {
     return moduleId;
   }
+  const lower = moduleId.toLowerCase();
   if (lower.endsWith(".lisp")) {
     return `${moduleId.slice(0, -5)}.md`;
   }
@@ -1109,7 +956,7 @@ function projectModuleWithOriginalMarkdown(
     readonly emitDocstringsAsProse: boolean;
   },
 ): string {
-  const blocks = scanFormaFenceBlocks(origMarkdown);
+  const blocks = extractMarkdownBlocks(origMarkdown, moduleId);
   const eol = detectEol(origMarkdown);
 
   const entryByLocalName = new Map<string, ExportEntry>();

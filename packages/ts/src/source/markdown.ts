@@ -78,9 +78,10 @@ const CLOSING_FENCE_RE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
 const ATX_HEADING_RE = /^[ \t]{0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
 const OPT_OUT_TOKENS = new Set(["ignore", "no-check", "skip"]);
 
-/** Returns true when a file path or module ID refers to a Markdown document (`.md`, `.markdown`, `.forma.md`). */
+/** Returns true when a file path, module ID, or URI refers to a Markdown document (`.md`, `.markdown`, `.forma.md`). */
 export function isMarkdownPath(path: string): boolean {
-  return MARKDOWN_PATH_RE.test(path);
+  const clean = path.split(/[?#]/, 1)[0] ?? path;
+  return MARKDOWN_PATH_RE.test(clean);
 }
 
 function scanLines(text: string): LineInfo[] {
@@ -406,6 +407,22 @@ export function remapMarkdownOffset(
 }
 
 /**
+ * Map a 0-based character offset in `program.markdown` to the corresponding
+ * 0-based character offset in `program.code`, or `undefined` if outside Forma fences.
+ */
+export function markdownOffsetToVirtualOffset(
+  program: ExtractedMarkdownProgram,
+  mdOffset: number,
+): number | undefined {
+  for (const m of program.mappings) {
+    if (mdOffset >= m.contentStartOffset && mdOffset <= m.contentEndOffset) {
+      return m.virtualStartOffset + (mdOffset - m.contentStartOffset);
+    }
+  }
+  return undefined;
+}
+
+/**
  * Map a 1-based `(line, column)` position in `program.markdown` to the corresponding
  * 0-based character offset in `program.code`, or `undefined` if outside Forma fences.
  */
@@ -420,13 +437,7 @@ export function markdownPositionToVirtualOffset(
   const lineStart = starts[line - 1]!;
   const nextLineStart = line < starts.length ? starts[line]! : program.markdown.length;
   const mdOffset = Math.min(lineStart + (column - 1), nextLineStart);
-
-  for (const m of program.mappings) {
-    if (mdOffset >= m.contentStartOffset && mdOffset <= m.contentEndOffset) {
-      return m.virtualStartOffset + (mdOffset - m.contentStartOffset);
-    }
-  }
-  return undefined;
+  return markdownOffsetToVirtualOffset(program, mdOffset);
 }
 
 /** Remap a reader `Loc` from `program.code` coordinates to `program.markdown` coordinates. */

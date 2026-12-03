@@ -17,6 +17,7 @@ export {
   extractMarkdownBlocks,
   extractMarkdownProgram,
   remapMarkdownOffset,
+  markdownOffsetToVirtualOffset,
   markdownPositionToVirtualOffset,
   remapMarkdownLoc,
   remapMarkdownSpan,
