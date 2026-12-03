@@ -38,6 +38,17 @@ import {
   type ModuleAnalysis,
   type ProjectContext,
 } from "./modules.js";
+import {
+  extractMarkdownProgram,
+  isMarkdownPath,
+  markdownOffsetToVirtualOffset,
+  remapMarkdownDiagnostics,
+  remapMarkdownOffset,
+  remapMarkdownSpan,
+  spliceMarkdownBlocks,
+  type ExtractedMarkdownProgram,
+  type MarkdownBlockUpdate,
+} from "./markdown.js";
 
 export interface FormaWorkspaceOptions {
   readonly workspaceRoot?: string;
@@ -72,6 +83,7 @@ export class FormaWorkspace {
     { readonly stamp: string; readonly project?: ProjectContext; readonly error?: ModuleError }
   >();
   readonly #symbolCache = createSymbolIndexCache();
+  readonly #markdownPrograms = new Map<string, ExtractedMarkdownProgram>();
   #loading: Promise<void> | undefined;
 
   constructor(options: FormaWorkspaceOptions = {}) {
@@ -112,12 +124,22 @@ export class FormaWorkspace {
     this.#moduleIdToUri.set(moduleId, document.uri);
 
     if (this.isPrelude(document.uri)) {
+      this.#markdownPrograms.delete(document.uri);
       this.analysis.setPrelude(document.uri, document.getText());
       this.#moduleAnalyses.clear();
       return [...this.documents.values()];
     }
 
-    this.analysis.setDocument(document.uri, document.getText());
+    let analysisText = document.getText();
+    if (this.#isMarkdownDocument(document)) {
+      const program = extractMarkdownProgram(analysisText, document.uri);
+      this.#markdownPrograms.set(document.uri, program);
+      analysisText = program.code;
+    } else {
+      this.#markdownPrograms.delete(document.uri);
+    }
+
+    this.analysis.setDocument(document.uri, analysisText);
 
     const affected = new Map<string, TextDocument>([[document.uri, document]]);
     const impactedModuleIds = this.#collectReverseDependents(moduleId);
@@ -142,7 +164,7 @@ export class FormaWorkspace {
 
     // Eagerly refresh dependency graph edges for module documents so future
     // edits in imported files propagate invalidation back to this document.
-    if (this.#isModuleDocument(document.uri, moduleId, document.getText())) {
+    if (this.#isModuleDocument(document.uri, moduleId, analysisText)) {
       this.#getModuleAnalysis(document.uri);
     }
 
@@ -152,6 +174,7 @@ export class FormaWorkspace {
   /** Forget a closed document. A closed prelude or imported module reverts to disk and invalidates dependents. */
   async close(uri: string): Promise<readonly TextDocument[]> {
     this.documents.delete(uri);
+    this.#markdownPrograms.delete(uri);
     const moduleId = uriToModuleId(uri);
     this.#openByModuleId.delete(moduleId);
 
@@ -210,21 +233,33 @@ export class FormaWorkspace {
   // ---------------------------------------------------------------------------
 
   diagnostics(uri: string): readonly Diagnostic[] {
+    const program = this.#markdownPrograms.get(uri);
+    if (program && program.blocks.length === 0) return [];
     const mod = this.#getModuleAnalysisIfModule(uri);
-    if (mod) return diagnosticsForEntry(mod);
-    return this.analysis.diagnostics(uri);
+    const raw = mod ? diagnosticsForEntry(mod) : this.analysis.diagnostics(uri);
+    return program ? remapMarkdownDiagnostics(program, raw) : raw;
   }
 
   hover(uri: string, offset: number): Hover | undefined {
+    const virtualOffset = this.#toVirtualOffset(uri, offset);
+    if (virtualOffset === undefined) return undefined;
     const mod = this.#getModuleAnalysisIfModule(uri);
-    if (mod) return moduleHover(mod, offset, moduleDefinition(mod, offset));
-    return this.analysis.hover(uri, offset);
+    const result = mod
+      ? moduleHover(mod, virtualOffset, moduleDefinition(mod, virtualOffset))
+      : this.analysis.hover(uri, virtualOffset);
+    if (!result) return undefined;
+    return { ...result, span: this.#remapSpan(result.span) };
   }
 
   definition(uri: string, offset: number): SymbolDefinition | undefined {
+    const virtualOffset = this.#toVirtualOffset(uri, offset);
+    if (virtualOffset === undefined) return undefined;
     const mod = this.#getModuleAnalysisIfModule(uri);
-    if (mod) return moduleDefinition(mod, offset);
-    return this.analysis.definition(uri, offset);
+    const result = mod
+      ? moduleDefinition(mod, virtualOffset)
+      : this.analysis.definition(uri, virtualOffset);
+    if (!result) return undefined;
+    return { ...result, span: this.#remapRangeOffsets(result.sourceId, result.span) };
   }
 
   references(
@@ -232,37 +267,69 @@ export class FormaWorkspace {
     offset: number,
     options: { readonly includeDeclaration?: boolean } = {},
   ): readonly Span[] {
+    const virtualOffset = this.#toVirtualOffset(uri, offset);
+    if (virtualOffset === undefined) return [];
     const mod = this.#getModuleAnalysisIfModule(uri);
+    let raw: readonly Span[];
     if (mod) {
       const openModuleAnalyses: ModuleAnalysis[] = [];
       for (const [openUri, openDoc] of this.documents) {
         const openId = uriToModuleId(openUri);
-        if (this.#isModuleDocument(openUri, openId, openDoc.getText())) {
+        const openText = this.#markdownPrograms.get(openUri)?.code ?? openDoc.getText();
+        if (this.#isModuleDocument(openUri, openId, openText)) {
           const analysis = this.#getModuleAnalysis(openUri);
           if (analysis) openModuleAnalyses.push(analysis);
         }
       }
-      return moduleReferences(mod, offset, openModuleAnalyses, options);
+      raw = moduleReferences(mod, virtualOffset, openModuleAnalyses, options);
+    } else {
+      raw = this.analysis.references(uri, virtualOffset, options);
     }
-    return this.analysis.references(uri, offset, options);
+    return raw.map((span) => this.#remapSpan(span));
   }
 
   completions(uri: string, offset: number): readonly CompletionItem[] {
+    const virtualOffset = this.#toVirtualOffset(uri, offset);
+    if (virtualOffset === undefined) return [];
     const mod = this.#getModuleAnalysisIfModule(uri);
-    if (mod) return moduleCompletions(mod, offset);
-    return this.analysis.completions(uri, offset);
+    const raw = mod
+      ? moduleCompletions(mod, virtualOffset)
+      : this.analysis.completions(uri, virtualOffset);
+    if (!this.#markdownPrograms.has(uri)) return raw;
+    return raw.map((item) => ({
+      ...item,
+      replace: this.#remapRangeOffsets(uri, item.replace),
+    }));
   }
 
   documentSymbols(uri: string): readonly DocumentSymbol[] {
-    return this.analysis.documentSymbols(uri);
+    const program = this.#markdownPrograms.get(uri);
+    if (program && program.blocks.length === 0) return [];
+    const raw = this.analysis.documentSymbols(uri);
+    return program ? raw.map((sym) => this.#remapDocumentSymbol(program, sym)) : raw;
   }
 
   prepareRename(uri: string, offset: number): Span | undefined {
-    return this.analysis.prepareRename(uri, offset);
+    const virtualOffset = this.#toVirtualOffset(uri, offset);
+    if (virtualOffset === undefined) return undefined;
+    const span = this.analysis.prepareRename(uri, virtualOffset);
+    return span ? this.#remapSpan(span) : undefined;
   }
 
   rename(uri: string, offset: number, newName: string): RenameResult {
-    return this.analysis.rename(uri, offset, newName);
+    const virtualOffset = this.#toVirtualOffset(uri, offset);
+    if (virtualOffset === undefined) {
+      return { ok: false, message: "Cannot rename outside a Forma code block." };
+    }
+    const result = this.analysis.rename(uri, virtualOffset, newName);
+    if (!result.ok) return result;
+    return {
+      ...result,
+      edits: result.edits.map((edit) => ({
+        ...edit,
+        span: this.#remapSpan(edit.span),
+      })),
+    };
   }
 
   semanticTokens(uri: string): SemanticTokens {
@@ -270,7 +337,23 @@ export class FormaWorkspace {
   }
 
   format(uri: string): string | undefined {
-    return this.analysis.format(uri);
+    const program = this.#markdownPrograms.get(uri);
+    if (!program) return this.analysis.format(uri);
+    if (program.blocks.length === 0) return program.markdown;
+    const formatter = new AnalysisWorkspace();
+    const updates: MarkdownBlockUpdate[] = [];
+    for (const block of program.blocks) {
+      const blockUri = `${uri}#forma-block-${block.blockIndex}`;
+      formatter.setDocument(blockUri, block.code);
+      const formattedBlock = formatter.format(blockUri);
+      formatter.removeDocument(blockUri);
+      if (formattedBlock === undefined) continue;
+      const trimmed = formattedBlock.replace(/\r?\n$/, "");
+      if (trimmed !== block.code) {
+        updates.push({ blockIndex: block.blockIndex, code: trimmed });
+      }
+    }
+    return spliceMarkdownBlocks(program.markdown, updates);
   }
 
   search(query: SearchQuery): readonly SearchResult[] {
@@ -280,6 +363,40 @@ export class FormaWorkspace {
   // ---------------------------------------------------------------------------
   // Internals
   // ---------------------------------------------------------------------------
+
+  #isMarkdownDocument(document: TextDocument): boolean {
+    return isMarkdownPath(document.uri) || document.languageId === "markdown";
+  }
+
+  #toVirtualOffset(uri: string, offset: number): number | undefined {
+    const program = this.#markdownPrograms.get(uri);
+    if (!program) return offset;
+    return markdownOffsetToVirtualOffset(program, offset);
+  }
+
+  #remapSpan(span: Span): Span {
+    const program = this.#markdownPrograms.get(span.sourceId);
+    return program ? remapMarkdownSpan(program, span) : span;
+  }
+
+  #remapRangeOffsets(
+    uri: string,
+    range: { readonly start: number; readonly end: number },
+  ): { readonly start: number; readonly end: number } {
+    const program = this.#markdownPrograms.get(uri);
+    if (!program) return range;
+    const start = remapMarkdownOffset(program, range.start)?.offset ?? range.start;
+    const end = remapMarkdownOffset(program, Math.max(range.start, range.end))?.offset ?? range.end;
+    return { start, end: Math.max(start, end) };
+  }
+
+  #remapDocumentSymbol(program: ExtractedMarkdownProgram, symbol: DocumentSymbol): DocumentSymbol {
+    return {
+      ...symbol,
+      span: remapMarkdownSpan(program, symbol.span),
+      selectionSpan: remapMarkdownSpan(program, symbol.selectionSpan),
+    };
+  }
 
   #isModuleDocument(uri: string, moduleId: string, text: string): boolean {
     if (this.isPrelude(uri)) return false;
@@ -298,7 +415,8 @@ export class FormaWorkspace {
     const doc = this.documents.get(uri);
     if (!doc) return undefined;
     const moduleId = uriToModuleId(uri);
-    if (!this.#isModuleDocument(uri, moduleId, doc.getText())) return undefined;
+    const analysisText = this.#markdownPrograms.get(uri)?.code ?? doc.getText();
+    if (!this.#isModuleDocument(uri, moduleId, analysisText)) return undefined;
     return this.#getModuleAnalysis(uri);
   }
 
@@ -311,9 +429,13 @@ export class FormaWorkspace {
       return cached;
     }
 
-    const analysis = analyzeModuleDocument(uri, moduleId, doc.getText(), {
+    const entryText = this.#markdownPrograms.get(uri)?.code ?? doc.getText();
+    const analysis = analyzeModuleDocument(uri, moduleId, entryText, {
       workspaceRoot: this.workspaceRoot,
-      getOpenText: (id) => this.#openByModuleId.get(id)?.getText(),
+      getOpenText: (id) => {
+        const open = this.#openByModuleId.get(id);
+        return open ? (this.#markdownPrograms.get(open.uri)?.code ?? open.getText()) : undefined;
+      },
       getOpenUri: (id) => this.#openByModuleId.get(id)?.uri,
       getProject: (entryPath) => this.#getProject(entryPath),
       inferOptions: this.#analysisOptions?.inferOptions,

@@ -1,19 +1,20 @@
 export const usage = `Usage: forma <command>
 
 Human commands:
-  check <entry.lisp> [--json]          Typecheck a module graph.
-  run <entry.lisp> [--unchecked] [--record <file>] [--replay <file>] [--allow-program-mismatch] [--json]
+  check <entry.lisp|entry.md> [--json] Typecheck a module graph (.lisp or literate .md).
+  run <entry.lisp|entry.md> [--unchecked] [--record <file>] [--replay <file>] [--allow-program-mismatch] [--json]
                                       Check, then print the evaluated value.
   test [paths...] [--json] [--filter <substring>]
                                       Check and run independent Forma tests.
-  fmt <files...> [--check] [--json]    Format in place, or list files that would change.
+  fmt <files...> [--check] [--json]    Format in place (.lisp or fenced blocks in .md).
   repl [--prelude <file>]...          Start a typed, stateful REPL.
                                       :quit, :type <expr>, :reset
-  describe <entry.lisp | --prelude path> [--format md|json]
+  describe <entry.lisp|entry.md | --prelude path> [--format md|json]
                                       Describe forms, functions, and types.
   explain <code> [--json]             Explain a diagnostic offline.
   store <init|status|branches|query|diff|export|import> ...
                                       Manage the content-addressed transactional store (.forma/store/).
+                                      export supports --format lisp|md.
   help                                Print this help.
 
 Machine commands (JSON):

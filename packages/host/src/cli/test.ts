@@ -1,10 +1,15 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
-import { readModuleGraph, readNodePackages } from "@formalang/ts/node";
 import { ModuleError } from "@formalang/ts/modules";
 import { TsLanguageHost } from "../ts-host.js";
 import type { AstNode, Diagnostic, Span } from "../types.js";
 import { displayPath, renderDiagnostics } from "./output.js";
+import {
+  isMarkdownPath,
+  readCliModuleGraph,
+  remapDiagnosticsForMarkdown,
+  remapMarkdownSpan,
+} from "./markdown.js";
 
 const STEP_LIMIT = 50_000;
 const ignored = new Set(["node_modules", ".git", ".context", "dist", "dist-ts"]);
@@ -15,7 +20,13 @@ function discover(paths: readonly string[]): string[] {
   function visit(path: string, explicit: boolean, inTest = false) {
     const canonical = realpathSync(path);
     if (statSync(canonical).isFile()) {
-      if (explicit || canonical.endsWith("-test.lisp") || (inTest && canonical.endsWith(".lisp"))) files.add(canonical);
+      if (
+        explicit ||
+        canonical.endsWith("-test.lisp") ||
+        canonical.endsWith("-test.md") ||
+        canonical.endsWith("-test.forma.md") ||
+        (inTest && (canonical.endsWith(".lisp") || canonical.endsWith(".forma.md")))
+      ) files.add(canonical);
       return;
     }
     if (visited.has(canonical)) return;
@@ -64,31 +75,37 @@ export async function testFiles(args: readonly string[]): Promise<boolean> {
   const results: TestResult[] = [], files: FileResult[] = [];
   for (const module of discover(paths.length ? paths : ["."])) {
     try {
-      const graph = readModuleGraph(module);
-      const packages = readNodePackages(module);
-      const source = readFileSync(module, "utf8");
+      const { graph, packages, markdownPrograms } = readCliModuleGraph(module);
+      const entryProgram = markdownPrograms.get(graph.entry);
+      const source = entryProgram ? entryProgram.code : readFileSync(module, "utf8");
       async function session<T>(text: string, action: (host: TsLanguageHost, sessionId: string) => Promise<T>): Promise<T> {
         const host = new TsLanguageHost();
         const { sessionId } = await host.openSession();
         try {
           if (packages) await host.configureSession({ sessionId, packages: packages.table });
           const loaded = await host.loadSourceBundle({ sessionId, sources: graph.modules.map(m => ({ kind: "source" as const, sourceId: m.id, source: m.id === graph.entry ? text : m.source })) });
-          if (loaded.diagnostics.some(d => d.severity === "error")) throw new ModuleError(loaded.diagnostics[0]!, loaded.diagnostics.slice(1));
+          if (loaded.diagnostics.some(d => d.severity === "error")) {
+            const remapped = remapDiagnosticsForMarkdown(loaded.diagnostics, markdownPrograms);
+            throw new ModuleError(remapped[0]!, remapped.slice(1));
+          }
           return await action(host, sessionId);
         } finally { await host.closeSession({ sessionId }); }
       }
       const checked = await session(source, (host, sessionId) => host.typecheck({ sessionId, sourceId: graph.entry }));
-      if (checked.diagnostics.some(d => d.severity === "error")) {
-        files.push({ module, status: "failed", diagnostics: checked.diagnostics });
+      const checkedDiagnostics = remapDiagnosticsForMarkdown(checked.diagnostics, markdownPrograms);
+      if (checkedDiagnostics.some(d => d.severity === "error")) {
+        files.push({ module, status: "failed", diagnostics: checkedDiagnostics });
         continue;
       }
       const parsed = await new TsLanguageHost().parse({ sourceId: module, source });
       const tests = cases(parsed.ast);
-      files.push({ module, status: "passed", diagnostics: checked.diagnostics });
+      files.push({ module, status: "passed", diagnostics: checkedDiagnostics });
       for (const test of tests.filter(test => test.name.includes(filter))) {
         const state = await session(selectedSource(source, test), (host, sessionId) => host.evaluateInSession({ sessionId, sourceId: graph.entry, stepLimit: STEP_LIMIT }));
-        const diagnostics = state.status === "failed" ? state.diagnostics : state.status === "completed" ? state.result.diagnostics : [];
-        results.push({ module, name: test.name, span: test.span, status: state.status === "completed" && !diagnostics.some(d => d.severity === "error") ? "passed" : "failed", diagnostics });
+        const rawDiagnostics = state.status === "failed" ? state.diagnostics : state.status === "completed" ? state.result.diagnostics : [];
+        const diagnostics = remapDiagnosticsForMarkdown(rawDiagnostics, markdownPrograms);
+        const span = entryProgram && isMarkdownPath(module) ? remapMarkdownSpan(entryProgram, test.span) : test.span;
+        results.push({ module, name: test.name, span, status: state.status === "completed" && !diagnostics.some(d => d.severity === "error") ? "passed" : "failed", diagnostics });
       }
     } catch (error) {
       files.push({ module, status: "failed", diagnostics: error instanceof ModuleError ? error.diagnostics : [{ severity: "error", code: "io/error", message: String(error) }] });

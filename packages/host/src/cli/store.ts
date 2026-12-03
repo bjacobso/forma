@@ -30,6 +30,14 @@ import {
 } from "@formalang/ts/store-queries";
 import type { JsonResponse } from "../json-abi.js";
 import { printJson } from "./output.js";
+import {
+  exportSnapshotToMarkdown,
+  extractMarkdownBlocks,
+  extractMarkdownProgram,
+  importMarkdownAsTransaction,
+  isMarkdownPath,
+  moduleIdToMarkdownPath,
+} from "./markdown.js";
 
 const DEFAULT_BRANCH = "main";
 const IGNORED_DIRS = new Set([".forma", ".git", "node_modules", "dist"]);
@@ -52,7 +60,7 @@ const QUERY_KINDS: readonly QueryKind[] = [
 ];
 
 function isFormaSourceFile(name: string): boolean {
-  return name.endsWith(".lisp") || name.endsWith(".forma");
+  return name.endsWith(".lisp") || name.endsWith(".forma") || isMarkdownPath(name);
 }
 
 function toPosixPath(path: string): string {
@@ -74,7 +82,11 @@ function collectFilesInDir(dir: string, baseDir: string, out: DefinitionIndexSou
     } else if (entry.isFile() && isFormaSourceFile(entry.name)) {
       const fullPath = resolve(dir, entry.name);
       const id = toPosixPath(relative(baseDir, fullPath));
-      out.push({ id, source: readFileSync(fullPath, "utf8") });
+      const raw = readFileSync(fullPath, "utf8");
+      if (isMarkdownPath(entry.name) && extractMarkdownBlocks(raw, id).length === 0) {
+        continue;
+      }
+      out.push({ id, source: raw });
     }
   }
 }
@@ -88,13 +100,24 @@ function resolveFileModuleId(
   const absRoot = resolve(rootDir);
   const rel = relative(absRoot, absFile);
   if (rel && !rel.startsWith("..") && !rel.startsWith(sep)) {
-    return toPosixPath(rel);
+    const relPosix = toPosixPath(rel);
+    if (existingModuleIds && !existingModuleIds.has(relPosix) && isMarkdownPath(relPosix)) {
+      for (const moduleId of existingModuleIds) {
+        if (moduleIdToMarkdownPath(moduleId) === relPosix) return moduleId;
+      }
+    }
+    return relPosix;
   }
   const normalized = toPosixPath(absFile);
   if (existingModuleIds) {
     let bestMatch: string | undefined;
     for (const moduleId of existingModuleIds) {
-      if (normalized === moduleId || normalized.endsWith(`/${moduleId}`)) {
+      const mdPath = moduleIdToMarkdownPath(moduleId);
+      if (
+        normalized === moduleId ||
+        normalized.endsWith(`/${moduleId}`) ||
+        (isMarkdownPath(normalized) && (normalized === mdPath || normalized.endsWith(`/${mdPath}`)))
+      ) {
         if (!bestMatch || moduleId.length > bestMatch.length) {
           bestMatch = moduleId;
         }
@@ -264,7 +287,12 @@ function handleInit(args: readonly string[]): boolean {
     return true;
   }
 
-  const { sources } = collectSourcesFromInputs(files, rootDir);
+  const { sources: rawSources } = collectSourcesFromInputs(files, rootDir);
+  const sources = rawSources.map((src) =>
+    isMarkdownPath(src.id)
+      ? { id: src.id, source: extractMarkdownProgram(src.source, src.id).code }
+      : src,
+  );
   const snapshot = store.createBranchFromSources(branch, sources, {
     policy: DEFAULT_INIT_POLICY,
     message: message ?? "Initial snapshot",
@@ -621,6 +649,7 @@ function handleExport(args: readonly string[]): boolean {
   let rootDir = process.cwd();
   let branch = DEFAULT_BRANCH;
   let outDir: string | undefined;
+  let format: "lisp" | "md" = "lisp";
   let json = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -644,6 +673,13 @@ function handleExport(args: readonly string[]): boolean {
       const value = parseOptionValue(args, i);
       if (!value) return false;
       outDir = resolve(value);
+      i++;
+      continue;
+    }
+    if (arg === "--format") {
+      const value = parseOptionValue(args, i);
+      if (value !== "lisp" && value !== "md") return false;
+      format = value;
       i++;
       continue;
     }
@@ -673,31 +709,70 @@ function handleExport(args: readonly string[]): boolean {
     return true;
   }
 
-  const projected = exportSnapshotToSources(snapshot, index);
   mkdirSync(outDir, { recursive: true });
   const absOut = resolve(outDir);
   const written: string[] = [];
 
-  for (const mod of projected) {
-    const targetPath = resolve(absOut, mod.id);
-    if (targetPath !== absOut && !targetPath.startsWith(absOut + sep)) {
-      emitResult(
-        json,
-        errorResponse("store/invalid-export-path", `Module path '${mod.id}' escapes output directory '${outDir}'.`),
-        () => "",
-      );
-      return true;
+  if (format === "md") {
+    const existingMarkdown = new Map<string, string>();
+    const moduleIds = new Set<string>();
+    for (const record of index.definitions.values()) {
+      moduleIds.add(record.moduleId);
     }
-    mkdirSync(dirname(targetPath), { recursive: true });
-    writeFileSync(targetPath, mod.source, "utf8");
-    written.push(mod.id);
+    for (const moduleId of moduleIds) {
+      const relMdPath = moduleIdToMarkdownPath(moduleId);
+      const existingPath = resolve(absOut, relMdPath);
+      if (
+        (existingPath === absOut || existingPath.startsWith(absOut + sep)) &&
+        existsSync(existingPath) &&
+        statSync(existingPath).isFile()
+      ) {
+        existingMarkdown.set(moduleId, readFileSync(existingPath, "utf8"));
+      }
+    }
+
+    const projectedMd = exportSnapshotToMarkdown(snapshot, index, {
+      branch,
+      ...(existingMarkdown.size > 0 ? { originalMarkdown: existingMarkdown } : {}),
+    });
+
+    for (const mod of projectedMd) {
+      const targetPath = resolve(absOut, mod.path);
+      if (targetPath !== absOut && !targetPath.startsWith(absOut + sep)) {
+        emitResult(
+          json,
+          errorResponse("store/invalid-export-path", `Module path '${mod.path}' escapes output directory '${outDir}'.`),
+          () => "",
+        );
+        return true;
+      }
+      mkdirSync(dirname(targetPath), { recursive: true });
+      writeFileSync(targetPath, mod.markdown, "utf8");
+      written.push(mod.path);
+    }
+  } else {
+    const projected = exportSnapshotToSources(snapshot, index);
+    for (const mod of projected) {
+      const targetPath = resolve(absOut, mod.id);
+      if (targetPath !== absOut && !targetPath.startsWith(absOut + sep)) {
+        emitResult(
+          json,
+          errorResponse("store/invalid-export-path", `Module path '${mod.id}' escapes output directory '${outDir}'.`),
+          () => "",
+        );
+        return true;
+      }
+      mkdirSync(dirname(targetPath), { recursive: true });
+      writeFileSync(targetPath, mod.source, "utf8");
+      written.push(mod.id);
+    }
   }
 
   emitResult(
     json,
     {
       ok: true,
-      value: { branch, snapshotHash: snapshot.hash, outDir: absOut, files: written },
+      value: { branch, snapshotHash: snapshot.hash, outDir: absOut, format, files: written },
       diagnostics: [],
     },
     () =>
@@ -799,23 +874,60 @@ function handleImport(args: readonly string[]): boolean {
     existingModuleIds,
   );
 
-  let editedSources: readonly DefinitionIndexSource[] = importedSources;
-  if (!hasDirectoryInput && existingModuleIds.size > 0) {
-    const importedIds = new Set(importedSources.map((s) => s.id));
-    const untouched = exportSnapshotToSources(snapshot, index).filter(
-      (mod) => !importedIds.has(mod.id),
-    );
-    editedSources = [...untouched, ...importedSources].sort((a, b) =>
-      compareStrings(a.id, b.id),
-    );
-  }
-
-  const proposal = importSourcesAsTransaction(snapshot, index, editedSources, {
+  const importOptions = {
     branch,
     ...(operationClass !== undefined ? { operationClass } : {}),
     ...(approveRequirementEdit ? { approvedRequirementEdit: true } : {}),
     ...(message !== undefined ? { message } : {}),
-  });
+  };
+
+  const allInputsMarkdown =
+    importedSources.length > 0 &&
+    (importedSources.every((s) => isMarkdownPath(s.id)) ||
+      inputs.every((input) => {
+        const full = resolve(input);
+        return statSync(full).isFile() && isMarkdownPath(full);
+      }));
+
+  const untouched =
+    !hasDirectoryInput && existingModuleIds.size > 0
+      ? exportSnapshotToSources(snapshot, index).filter((mod) => {
+          const importedIds = new Set(importedSources.map((s) => s.id));
+          return !importedIds.has(mod.id) && !importedIds.has(moduleIdToMarkdownPath(mod.id));
+        })
+      : [];
+
+  let proposal;
+  if (allInputsMarkdown && untouched.length === 0) {
+    proposal = importMarkdownAsTransaction(
+      snapshot,
+      index,
+      importedSources.map((s) => ({ id: s.id, markdown: s.source })),
+      importOptions,
+    );
+  } else {
+    const existingByMdPath = new Map<string, string>();
+    for (const moduleId of existingModuleIds) {
+      existingByMdPath.set(moduleIdToMarkdownPath(moduleId), moduleId);
+    }
+    const normalizedImported = importedSources.map((s) => {
+      const resolvedId = existingModuleIds.has(s.id)
+        ? s.id
+        : (existingByMdPath.get(s.id) ?? s.id);
+      const isMd =
+        isMarkdownPath(s.id) ||
+        allInputsMarkdown ||
+        extractMarkdownBlocks(s.source, s.id).length > 0;
+      return {
+        id: resolvedId,
+        source: isMd ? extractMarkdownProgram(s.source, s.id).code : s.source,
+      };
+    });
+    const editedSources = [...untouched, ...normalizedImported].sort((a, b) =>
+      compareStrings(a.id, b.id),
+    );
+    proposal = importSourcesAsTransaction(snapshot, index, editedSources, importOptions);
+  }
 
   if (proposal.operations.length === 0) {
     emitResult(
