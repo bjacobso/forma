@@ -12,9 +12,13 @@ claude mcp add --transport http forma https://forma-lang.com/mcp
 Other clients that support remote MCP servers take the same URL. Ask the model
 to send `:help` to the `repl` tool. The hosted server keeps each MCP session's
 REPL (definitions, session preludes and the Effect program) for a day after its
-last call. It checks, infers, expands and generates Effect programs, but `:run`
-is available only in a local `forma mcp`; `:help` and a session's first reply
-say so. It has none of the file tools below. Calls are rate limited per client address.
+last call. Sessions start domain-neutral (no default domain prelude): bring any
+domain vocabulary via `:prelude <name> <src>` (or `:load <prelude.lisp>`) and
+export declarations via `:ir`. Pure Forma expressions evaluate normally on the
+hosted server; Effect programs are checked, inferred, expanded and compiled to
+TypeScript, while Effect `:run` is available only in a local `forma mcp` (`:help`
+and a session's first reply say so once per session). It has none of the file
+tools below. Calls are rate limited per client address.
 
 ## Local server
 

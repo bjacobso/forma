@@ -13,7 +13,7 @@ import { engineVersion } from "@formalang/ts/engine";
 const MAX_INPUT = 20_000;
 const MAX_SNAPSHOT = 1_000_000;
 const IDLE_MS = 24 * 60 * 60 * 1000;
-const RUN_UNAVAILABLE = "The hosted server at forma-lang.com/mcp checks, infers, expands and generates Effect programs but does not run them. Run `forma mcp` locally to use :run; see https://forma-lang.com/mcp.";
+const RUN_UNAVAILABLE = "The hosted server at forma-lang.com/mcp checks, infers, expands and generates Effect programs, but does not execute Effect :run. Run `forma mcp` locally to use :run; see https://forma-lang.com/mcp.";
 
 interface DurableObjectStub { fetch(input: string, init?: RequestInit): Promise<Response> }
 interface DurableObjectNamespace { idFromName(name: string): unknown; get(id: unknown): DurableObjectStub }
@@ -71,7 +71,7 @@ export async function handleMcp(request: Request, env: McpEnv): Promise<Response
 
   const server = new Server({ name: "forma", version: engineVersion }, {
     capabilities: { tools: {} },
-    instructions: "Explore the Forma language with the repl tool: send :help first, then :outline and :doc <name>. Sessions keep definitions between calls. This server checks, infers and generates Effect programs but cannot run them (:run is unavailable).",
+    instructions: "Explore the Forma language with the repl tool: send :help first, then :outline and :doc <name>. Sessions keep definitions between calls and start domain-neutral (no default domain prelude): bring any domain vocabulary via :prelude <name> <src> (or :load <prelude.lisp>) and export declarations via :ir. Pure Forma evaluates normally here; Effect programs are checked, inferred, expanded, and compiled to TypeScript (Effect :run is unavailable on the hosted server).",
   });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [replTool as unknown as Tool] }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
@@ -95,22 +95,30 @@ export async function handleMcp(request: Request, env: McpEnv): Promise<Response
   return withHeaders(response, { ...corsHeaders, "mcp-session-id": sessionId });
 }
 
-/** One MCP session's REPL. It saves each named REPL session after every call and forgets them after a day idle. */
+/** One MCP session's REPL. It saves each named REPL session when durable state changes and forgets them after a day idle. */
 export class ReplSession {
   readonly #storage: DurableObjectStorage;
   #repl: ReturnType<typeof createRepl> | undefined;
-  #ready: Promise<void> | undefined;
+  #restored = new Set<string>();
+  #savedRevisions = new Map<string, number>();
   #queue: Promise<unknown> = Promise.resolve();
 
   constructor(state: { readonly storage: DurableObjectStorage }) {
     this.#storage = state.storage;
   }
 
-  async #load(): Promise<void> {
-    this.#repl = createRepl(new JsonAbi(), { runUnavailable: RUN_UNAVAILABLE, runNote: RUN_UNAVAILABLE });
-    for (const [key, saved] of await this.#storage.list<ReplSnapshot>({ prefix: "session:" })) {
-      await this.#repl.restore(key.slice("session:".length), saved);
+  async #ensureSession(name: string): Promise<void> {
+    if (!this.#repl) {
+      // To enable Worker-safe Effect :run with mock layers, pass `runProgram` here.
+      this.#repl = createRepl(new JsonAbi(), { runUnavailable: RUN_UNAVAILABLE, runNote: RUN_UNAVAILABLE });
     }
+    if (this.#restored.has(name)) return;
+    const saved = await this.#storage.get<ReplSnapshot>(`session:${name}`);
+    if (saved) {
+      await this.#repl.restore(name, saved);
+      this.#savedRevisions.set(name, this.#repl.revision(name));
+    }
+    this.#restored.add(name);
   }
 
   fetch(request: Request): Promise<Response> {
@@ -124,26 +132,37 @@ export class ReplSession {
     if (new URL(request.url).pathname === "/delete") {
       await this.#storage.deleteAll();
       this.#repl = undefined;
-      this.#ready = undefined;
+      this.#restored.clear();
+      this.#savedRevisions.clear();
       return new Response(null, { status: 204 });
     }
-    this.#ready ??= this.#load();
-    await this.#ready;
     const args = await request.json() as { input: string; session?: string };
     const name = args.session ?? "default";
+    await this.#ensureSession(name);
     const reply = await this.#repl!.call(args);
     const saved = this.#repl!.snapshot(name);
+    const rev = this.#repl!.revision(name);
     let text = reply.text;
-    if (!saved) await this.#storage.delete(`session:${name}`);
-    else if (JSON.stringify(saved).length > MAX_SNAPSHOT) text += "\n(This session is too large to save; it lasts only while the server keeps it in memory. :reset starts over.)";
-    else await this.#storage.put(`session:${name}`, saved);
-    await this.#storage.setAlarm(Date.now() + IDLE_MS);
+    const writes: Promise<unknown>[] = [this.#storage.setAlarm(Date.now() + IDLE_MS)];
+    if (!saved) {
+      this.#savedRevisions.delete(name);
+      writes.push(this.#storage.delete(`session:${name}`));
+    } else if (this.#savedRevisions.get(name) !== rev) {
+      if (JSON.stringify(saved).length > MAX_SNAPSHOT) {
+        text += "\n(This session is too large to save; it lasts only while the server keeps it in memory. :reset starts over.)";
+      } else {
+        this.#savedRevisions.set(name, rev);
+        writes.push(this.#storage.put(`session:${name}`, saved));
+      }
+    }
+    await Promise.all(writes);
     return Response.json({ ...reply, text });
   }
 
   async alarm(): Promise<void> {
     await this.#storage.deleteAll();
     this.#repl = undefined;
-    this.#ready = undefined;
+    this.#restored.clear();
+    this.#savedRevisions.clear();
   }
 }
