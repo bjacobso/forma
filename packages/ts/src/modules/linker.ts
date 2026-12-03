@@ -154,7 +154,9 @@ const isJsonObject = (v: JsonValue): v is Readonly<Record<string, JsonValue>> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 
 const defaultJsonOutputPath = (id: string): string =>
-  id.endsWith(".lisp") && !id.includes(":") ? id.replace(/\.lisp$/, ".json") : `${id}.json`;
+  !id.includes(":") && /\.(?:lisp|forma\.md|md|markdown)$/i.test(id)
+    ? id.replace(/\.(?:lisp|forma\.md|md|markdown)$/i, ".json")
+    : `${id}.json`;
 
 /** File-module adapter for descriptor `form` libraries declaring `:emit` and/or `:graph` hooks. */
 export const descriptorFormAdapter: LibraryAdapter<JsonValue> = {
