@@ -11,6 +11,7 @@ import type { Origin } from "./errors.js";
 import { InferenceError } from "./errors.js";
 import { unify } from "./unify.js";
 import { TCon } from "./types.js";
+import { functionInputTypeVars } from "./numeric.js";
 
 // ---------------------------------------------------------------------------
 // Generalize & instantiate
@@ -54,14 +55,7 @@ export const generalizeBinding = (
     const ctx = yield* InferContext;
     // Only numeric variables supplied by a reusable function's inputs may
     // generalize. An otherwise ambiguous numeric value defaults to Int.
-    const inputs = new Set<string>();
-    let cursor = t;
-    while (cursor._tag === "TFun") {
-      ftvType(cursor.arg, inputs);
-      if (cursor.rest) ftvType(cursor.rest, inputs);
-      cursor = cursor.res;
-    }
-    if (cursor._tag === "TVariadic") ftvType(cursor.rest, inputs);
+    const inputs = functionInputTypeVars(t);
     const envVars = freeVarsEnv(env).tvars;
     for (const pc of (yield* Ref.get(ctx.pendingConstraints)).slice(pendingStart)) {
       if (pc.constraint.className !== "$Numeric") continue;

@@ -128,6 +128,17 @@ export const effectKeywordDocs: readonly KeywordDoc[] = [
 export interface BuiltinDoc { readonly name: string; readonly usage: string; readonly summary: string; readonly example: string }
 const builtin = (name: string, usage: string, summary: string, example: string): BuiltinDoc => ({ name, usage, summary, example });
 
+/** Core Forma syntax topics that have no function binding (e.g. list literals). */
+export interface SyntaxDoc { readonly name: string; readonly usage: string; readonly summary: string; readonly example: string }
+export const syntaxDocs: readonly SyntaxDoc[] = [
+  {
+    name: "list",
+    usage: "[x y z]",
+    summary: "Forma has no (list ...) function; write list/vector literals with square brackets [...], e.g. [1 2 3].",
+    example: "[1 2 3]",
+  },
+];
+
 export const builtinDocs: readonly BuiltinDoc[] = [
   builtin("map", "(map f xs)", "Applies f to each element of a list and returns the new list.", "(map (fn [x] (* x 2)) [1 2 3])"),
   builtin("filter", "(filter pred xs)", "Keeps the elements for which pred is true.", "(filter (fn [x] (> x 1)) [1 2 3])"),

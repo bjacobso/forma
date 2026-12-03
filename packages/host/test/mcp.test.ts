@@ -168,7 +168,7 @@ test("repl keeps pure definitions per session and grants no capabilities", async
   expect(mapped).toMatchObject({ ok: true, printed: "[1 4 9]", type: "List<Int>", text: "[1 4 9] : List<Int>" });
   // The printed value is the value; no second copy as the ABI's JSON tree.
   expect(mapped).not.toHaveProperty("value");
-  expect(await repl(":type sq", "pure")).toMatchObject({ ok: true, type: "Int -> Int" });
+  expect(await repl(":type sq", "pure")).toMatchObject({ ok: true, type: expect.stringMatching(/^(t\d+) -> \1$/u) });
   expect(await repl("(sq 2)", "other")).toMatchObject({ ok: false, isError: true, diagnostics: [{ code: "typecheck/unbound-symbol" }] });
   expect(await repl('(read-file "secret.lisp")', "pure")).toMatchObject({ ok: false, diagnostics: [{ code: "typecheck/unbound-symbol" }] });
   expect(await repl("(define spin (fn [n] (spin (+ n 1))))\n(spin 0)", "pure")).toMatchObject({ ok: false, diagnostics: [expect.any(Object)] });

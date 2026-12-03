@@ -12,9 +12,13 @@ claude mcp add --transport http forma https://forma-lang.com/mcp
 Other clients that support remote MCP servers take the same URL. Ask the model
 to send `:help` to the `repl` tool. The hosted server keeps each MCP session's
 REPL (definitions, session preludes and the Effect program) for a day after its
-last call. It checks, infers, expands and generates Effect programs, but `:run`
-is available only in a local `forma mcp`; `:help` and a session's first reply
-say so. It has none of the file tools below. Calls are rate limited per client address.
+last call. Sessions start domain-neutral (no default domain prelude): bring any
+domain vocabulary via `:prelude <name> <src>` (or `:load <prelude.lisp>`) and
+export declarations via `:ir`. Pure Forma expressions evaluate normally on the
+hosted server, and Effect `:run` executes in-memory against layers defined in
+the program (with no host filesystem or network access, and with step and time
+limits), alongside checking, inference, expansion and TypeScript generation. It
+has none of the file tools below. Calls are rate limited per client address.
 
 ## Local server
 
@@ -205,7 +209,10 @@ can only reach what it declares: services are those of layers written in the
 session, `Config` reads see no variables (use `:default`), `log` output is
 returned in `logs`, and `sleep` waits within the time limit. On Node 25 and
 later the permission model also denies network access; Node 24's does not, but
-generated Forma code has no network operations. A run refuses an effect with unprovided requirements;
+generated Forma code has no network operations. On the hosted server
+(`forma-lang.com/mcp`), `:run` executes in-memory against layers defined in the
+program with no host filesystem or network access and with step and time limits.
+A run refuses an effect with unprovided requirements;
 wrap it in `(provide expr Layer)`.
 
 ### Example REPL session

@@ -107,7 +107,7 @@
   (do!
     [users UserRepo.all]
     (succeed
-      (map display-name (filter (fn [user] (= (get user :role) "admin")) users)))))
+      (map display-name (filter (fn [user] (= (get user :role) :admin)) users)))))
 (: find-or-default (-> UserId String (Effect String [] [UserRepo.find])))
 (define
   find-or-default

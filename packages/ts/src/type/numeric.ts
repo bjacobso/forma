@@ -1,10 +1,23 @@
 import { Effect, Ref } from "effect";
 import { InferContext } from "./context.js";
 import { applyType } from "./substitution.js";
-import { TCon, type Type } from "./types.js";
+import { TCon, ftvType, type Type } from "./types.js";
 import { typeMismatch } from "./diagnostic-types.js";
 import { type Origin, InferenceError } from "./errors.js";
 import { unify } from "./unify.js";
+
+/** Type variables supplied by a reusable function's inputs. */
+export function functionInputTypeVars(t: Type): Set<string> {
+  const inputs = new Set<string>();
+  let cursor = t;
+  while (cursor._tag === "TFun") {
+    ftvType(cursor.arg, inputs);
+    if (cursor.rest) ftvType(cursor.rest, inputs);
+    cursor = cursor.res;
+  }
+  if (cursor._tag === "TVariadic") ftvType(cursor.rest, inputs);
+  return inputs;
+}
 
 const isNumericType = (type: Type): boolean =>
   (type._tag === "TCon" && ["Int", "Float", "Unknown"].includes(type.name)) ||
@@ -42,13 +55,16 @@ export const numericResult = (types: readonly Type[], origin: Origin): Effect.Ef
   return variables[0]!;
 });
 
-export const solveNumeric = (defaultUnresolved = false): Effect.Effect<void, InferenceError, InferContext> => Effect.gen(function* () {
+export const solveNumeric = (
+  defaultUnresolved = false,
+  protectedVars: ReadonlySet<string> = new Set(),
+): Effect.Effect<void, InferenceError, InferContext> => Effect.gen(function* () {
   const ctx = yield* InferContext;
   for (const pending of yield* Ref.get(ctx.pendingConstraints)) {
     if (pending.constraint.className !== "$Numeric") continue;
     const actual = applyType(yield* Ref.get(ctx.subst), pending.constraint.args[0]!);
     if (actual._tag === "TVar") {
-      if (defaultUnresolved) yield* unify(actual, TCon("Int"), pending.origin);
+      if (defaultUnresolved && !protectedVars.has(actual.id)) yield* unify(actual, TCon("Int"), pending.origin);
     } else yield* requireNumeric(actual, pending.origin);
   }
 });

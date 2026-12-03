@@ -91,18 +91,46 @@ function pairLines(
   softWrap: number,
   indentSize: number,
   patterns: ReadonlyMap<string, readonly SExpr[]>,
+  options?: { readonly formatLetVector?: boolean },
 ): string[] {
   const result: string[] = [];
-  const width = Math.max(0, ...items.filter((_, i) => i % 2 === 0).map(item => flat(item).length));
+  const keyLengths = items.filter((_, i) => i % 2 === 0).map(item => flat(item).length);
+  const alignedKeyLengths = keyLengths.filter(len => len <= 20);
+  const width = Math.max(0, ...(alignedKeyLengths.length ? alignedKeyLengths : keyLengths));
   for (let i = 0; i < items.length; i += 2) {
     const key = items[i]!, value = items[i + 1];
     if (!value) {
       result.push(...lines(key, indent, softWrap, indentSize, patterns));
       continue;
     }
-    const inline = `${" ".repeat(indent)}${flat(key).padEnd(width)} ${flat(value)}`;
-    if (inline.length <= softWrap) result.push(inline);
-    else {
+    const keyFlat = flat(key);
+    const paddedKey = keyFlat.length <= width ? keyFlat.padEnd(width) : keyFlat;
+    const prefix = `${" ".repeat(indent)}${paddedKey}`;
+    const inline = `${prefix} ${flat(value)}`;
+    if (inline.length <= softWrap) {
+      result.push(inline);
+    } else if (options?.formatLetVector && key._tag === "Sym" && key.name === ":let" && value._tag === "Vector") {
+      const innerIndent = prefix.length + 2;
+      const innerPairs = pairLines(value.items, innerIndent, softWrap, indentSize, patterns);
+      if (innerPairs.length) {
+        result.push(`${prefix} [${innerPairs[0]!.slice(innerIndent)}`);
+        result.push(...innerPairs.slice(1));
+        result[result.length - 1] += "]";
+      } else {
+        result.push(`${prefix} []`);
+      }
+    } else {
+      const valueIndent = prefix.length + 1;
+      const canAttach = keyFlat.length <= 20 && valueIndent + 20 <= softWrap;
+      if (canAttach) {
+        const valueLines = lines(value, valueIndent, softWrap, indentSize, patterns);
+        const valuePad = " ".repeat(valueIndent);
+        if (valueLines.length > 1 && valueLines[0]!.length <= softWrap && valueLines[0]!.startsWith(valuePad)) {
+          result.push(`${prefix} ${valueLines[0]!.slice(valueIndent)}`);
+          result.push(...valueLines.slice(1));
+          continue;
+        }
+      }
       result.push(...lines(key, indent, softWrap, indentSize, patterns));
       result.push(...lines(value, indent + indentSize, softWrap, indentSize, patterns));
     }
@@ -188,11 +216,14 @@ function lines(
       if (["let", "loop", "do!"].includes(name) && expr.items[1]?._tag === "Vector") {
         const bindings = expr.items[1];
         const inline = flat(bindings);
-        if (header.length + 1 + inline.length <= softWrap) result[0] += ` ${inline}`;
+        const keepInline = header.length + 1 + inline.length <= softWrap && !(name === "do!" && bindings.items.length > 2);
+        if (keepInline) result[0] += ` ${inline}`;
         else {
           // Start the vector beside the head and align subsequent binding names.
           const bindingIndent = header.length + 2;
-          const pairs = pairLines(bindings.items, bindingIndent, softWrap, indentSize, patterns);
+          const pairs = pairLines(bindings.items, bindingIndent, softWrap, indentSize, patterns, {
+            formatLetVector: name === "do!",
+          });
           if (pairs.length) {
             result[0] += ` [${pairs[0]!.slice(bindingIndent)}`;
             result.push(...pairs.slice(1));

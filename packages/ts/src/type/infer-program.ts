@@ -26,7 +26,7 @@ import {
   solveEffectCall,
   validateEffectSignature,
 } from "./effect-sets.js";
-import { solveNumeric } from "./numeric.js";
+import { functionInputTypeVars, solveNumeric } from "./numeric.js";
 import { withAmbientEffectScope } from "./effect-helpers.js";
 import { findRawExprForDSLForm } from "./infer-dsl.js";
 import {
@@ -34,6 +34,8 @@ import {
   setInferDslProvider,
   getInferRawExprs,
   setInferRawExprs,
+  getProgramTypeNames,
+  setProgramTypeNames,
   getAdtConstructorSchemes,
   getClassMethodSchemes,
   getServiceMethodSchemes,
@@ -641,8 +643,10 @@ export const inferProgram = (
     // Set module-level provider for use by inferDSLForm
     const prevProvider = getInferDslProvider();
     const prevRawExprs = getInferRawExprs();
+    const prevProgramTypeNames = getProgramTypeNames();
     setInferDslProvider(dslProvider);
     setInferRawExprs(rawExprs);
+    setProgramTypeNames(new Set(exprs.flatMap(e => e._tag === "TypeDef" ? [e.name] : [])));
 
     try {
       const ctx = yield* InferContext;
@@ -1008,7 +1012,12 @@ export const inferProgram = (
 
       yield* checkPendingTypedMacros();
 
-      yield* solveNumeric(true);
+      const lastExpr = exprs.at(-1);
+      const sBeforeNumeric = yield* Ref.get(ctx.subst);
+      const protectedVars = lastExpr?._tag === "Var"
+        ? functionInputTypeVars(applyType(sBeforeNumeric, lastType))
+        : new Set<string>();
+      yield* solveNumeric(true, protectedVars);
       // Discharge pending type class constraints
       const pending = yield* Ref.get(ctx.pendingConstraints);
       if (pending.length > 0) {
@@ -1043,6 +1052,7 @@ export const inferProgram = (
     } finally {
       setInferDslProvider(prevProvider);
       setInferRawExprs(prevRawExprs);
+      setProgramTypeNames(prevProgramTypeNames);
     }
   });
 
@@ -1064,8 +1074,10 @@ export const inferProgramAll = (
     // Set module-level provider for use by inferDSLForm
     const prevProvider = getInferDslProvider();
     const prevRawExprs = getInferRawExprs();
+    const prevProgramTypeNames = getProgramTypeNames();
     setInferDslProvider(dslProvider);
     setInferRawExprs(rawExprs);
+    setProgramTypeNames(new Set(exprs.flatMap(e => e._tag === "TypeDef" ? [e.name] : [])));
 
     try {
       const ctx = yield* InferContext;
@@ -1227,12 +1239,20 @@ export const inferProgramAll = (
 
       yield* checkPendingTypedMacros();
 
-      yield* solveNumeric(true);
+      const sBeforeNumeric = yield* Ref.get(ctx.subst);
+      const protectedVars = new Set<string>();
+      for (let i = 0; i < exprs.length; i++) {
+        if (exprs[i]?._tag === "Var" && types[i]) {
+          for (const v of functionInputTypeVars(applyType(sBeforeNumeric, types[i]!))) protectedVars.add(v);
+        }
+      }
+      yield* solveNumeric(true, protectedVars);
       yield* reportHoles;
       const finalSubst = yield* Ref.get(ctx.subst);
       return types.map(type => applyType(finalSubst, type));
     } finally {
       setInferDslProvider(prevProvider);
       setInferRawExprs(prevRawExprs);
+      setProgramTypeNames(prevProgramTypeNames);
     }
   });

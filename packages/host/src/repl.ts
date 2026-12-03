@@ -19,7 +19,7 @@ import { Effect } from "effect";
 import type { JsonAbi } from "./json-abi.js";
 import type { Diagnostic } from "./types.js";
 import { effectExamples } from "./cli/examples.generated.js";
-import { allBundledDocs, builtinDocs, bundledSources, effectKeywordDocs, effectSignatures, firstSentence, outlineSource, sourceDocs, type SourceDoc } from "./repl-docs.js";
+import { allBundledDocs, builtinDocs, bundledSources, effectKeywordDocs, effectSignatures, firstSentence, outlineSource, sourceDocs, syntaxDocs, type SourceDoc } from "./repl-docs.js";
 import { formatDiagnostics } from "./cli/diagnostic-text.js";
 
 const STEP_LIMIT = 1_000_000;
@@ -32,12 +32,12 @@ const PAGE_CHARS = 8_000;
 
 const helpText = (runNote: string, unavailable: string | undefined) => `Forma REPL. Send Forma code, or one command per call.
 ${unavailable ? `
-This server cannot run programs: :run is unavailable. ${unavailable}
+Pure Forma evaluates normally here; Effect :run is unavailable. ${unavailable}
 ` : ""}
 Start here:
   :outline [name]        What the session provides, or a map of a bundled module or prelude.
   :doc <name>            Signature, options and an example for a form, macro, Effect keyword,
-                         builtin, definition or diagnostic code.
+                         builtin, syntax topic (e.g. :doc list), definition or diagnostic code.
   :examples [filter]     Effect conformance programs; :example <name> shows one.
 
 Long results come in pages of ${PAGE_CHARS / 1000}K characters; :more shows the next page, :more all the rest.
@@ -47,18 +47,18 @@ Pure Forma (definitions persist in the session):
   :type <expr>           Type of an expression without running it.
   :load <prelude.lisp>   Load a bundled prelude into the pure session.
 
-Evolving the language (pure session):
-  :prelude <name> <src>  Define or replace a session prelude: macros, forms, types and
-                         functions. The session reloads its preludes in order and
-                         replays earlier inputs; inputs that no longer check are dropped.
+Domain vocabularies & evolving the language (sessions start domain-neutral):
+  :prelude <name> <src>  Bring any domain vocabulary into the session: macros, forms,
+                         types and functions. The session reloads its preludes in order
+                         and replays earlier inputs; inputs that no longer check are dropped.
   :prelude [name]        List session preludes, or show one.  :unload <name>  Remove one.
   :describe [name]       Forms, functions and types the session's preludes provide, or one
                          of them in full, with its examples.
   <form applications>    Input made only of session prelude forms is declared, not run:
                          it elaborates to IR, is kept, and later declarations can refer
                          to it. Redeclaring a name replaces it.
-  :ir                    Every declaration in the session (form applications and the
-                         Effect program) as one JSON document. :export is the same.
+  :ir                    Export every declaration in the session (form applications and
+                         the Effect program) as one JSON document. :export is the same.
 
 Effect programs (a separate, declarations-only program in the same session):
   :effect <forms>        Add or replace declarations (type, error, service, signature,
@@ -66,7 +66,7 @@ Effect programs (a separate, declarations-only program in the same session):
                          checked; a cell with errors is not kept. Reports each
                          definition's declared and inferred type.
   :infer <expr>          Inferred type of an expression, e.g. (Effect User [NotFound] [Users.find]).
-  :run <expr>            ${unavailable ? "Not available on this server." : `Run an effect, such as (provide (find-user "u-1") UsersLive).
+  :run <expr>            ${unavailable ? "Not available on this server (local `forma mcp` only)." : `Run an effect, such as (provide (find-user "u-1") UsersLive).
                          Requirements must be provided by layers defined in the program.`}
   :ts                    The generated Effect TypeScript module.
   :expand <forms>        Expand forma:effect macros (do, bind, pure, service, error).
@@ -82,7 +82,7 @@ Pure evaluation has no host capabilities and a step limit.${unavailable ? "" : `
 /** The MCP tool definition, as plain JSON so this module needs no MCP SDK. */
 export const replTool = {
   name: "repl",
-  description: "Code-mode Forma REPL. Send Forma code to evaluate it in a persistent session, or a :command (start with :help). Discover the language with :outline, :doc, :modules, :source and :examples; build Effect programs with :effect, :infer, :ts and :expand, and :run them where the server can run effects (:help says whether it can); export declarations with :ir.",
+  description: "Code-mode Forma REPL. Send Forma code to evaluate it in a persistent session, or a :command (start with :help). Sessions start domain-neutral: bring any domain vocabulary via :prelude <name> <src> (or :load <prelude.lisp>) and export declarations with :ir. Discover the language with :outline, :doc, :modules, :source and :examples; build Effect programs with :effect, :infer, :ts and :expand, and :run them where Effect execution is available (:help says whether it is).",
   inputSchema: {
     type: "object",
     properties: {
@@ -96,9 +96,13 @@ export const replTool = {
 
 /** Runs a generated Effect module whose `__repl` export is the effect; returns the Exit as JSON. */
 export type EffectRunner = (code: string) => Promise<Record<string, unknown>>;
+/** Runs an Effect Forma program in-process given its source and entry binding name; returns the Exit as JSON. */
+export type ProgramRunner = (program: string, entry: string) => Promise<Record<string, unknown>>;
 export interface ReplOptions {
-  /** Runs generated Effect code for :run; without it, :run reports `runUnavailable`. */
+  /** Runs generated Effect code for :run; without it (and without `runProgram`), :run reports `runUnavailable`. */
   readonly run?: EffectRunner;
+  /** Runs an Effect Forma program in-process for :run (e.g. a browser/Worker-safe mock-layer runner). */
+  readonly runProgram?: ProgramRunner;
   /** What running can touch, for :help. */
   readonly runNote?: string;
   /** Why :run is unavailable. */
@@ -111,6 +115,8 @@ export interface ReplSnapshot {
   readonly history: readonly { readonly sourceId: string; readonly source: string }[];
   readonly effect: readonly EffectForm[];
   readonly declarations: readonly EffectForm[];
+  readonly bannerShown?: boolean;
+  readonly rejectedEffectNames?: readonly string[];
 }
 
 interface EffectForm { readonly key: string; readonly sourceId: string; readonly cell: string; readonly start: number; readonly end: number }
@@ -127,6 +133,12 @@ interface Session {
   forms: ReadonlySet<string>;
   /** Accepted form applications, elaborated together so later ones can refer to earlier ones. */
   declarations: EffectForm[];
+  /** Whether the hosted capability banner has been shown in this session. */
+  bannerShown: boolean;
+  /** Declaration names discarded by rejected :effect cells, for unbound-name hints. */
+  rejectedEffectNames: Set<string>;
+  /** Monotonic counter incremented when durable session state changes. */
+  revision: number;
   /** The rest of a paged result, for :more. */
   more?: Paged | undefined;
 }
@@ -343,6 +355,12 @@ function renderDoc(d: any): string {
       if (d.summary) out.push(d.summary);
       if (d.example) example([d.example]);
       break;
+    case "syntax":
+      out.push(`${d.name} — Forma syntax`);
+      if (d.usage) out.push(indent(d.usage));
+      if (d.summary) out.push(d.summary);
+      if (d.example) example([d.example]);
+      break;
     default:
       out.push(`${d.name} — ${d.kind} in ${d.source}, line ${d.line}; ${d.use}`, indent(d.signature));
       if (d.summary) out.push(d.summary);
@@ -368,8 +386,37 @@ function describeForm(f: any): string {
   return out.join("\n");
 }
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+function annotateDiagnostics(state: Session, diagnostics: readonly Diagnostic[]): Diagnostic[] {
+  return diagnostics.map(d => {
+    if (d.severity !== "error") return d;
+    const hints: string[] = [];
+    if (/(?:unbound|unknown)\s+(?:symbol|variable)\b[^.\n]*\blist\b/iu.test(d.message)) {
+      hints.push("Forma uses square brackets [...] for list literals rather than (list ...), e.g. [1 2 3].");
+    }
+    if (state.rejectedEffectNames.size > 0 && /(?:unbound|unknown|undefined|not found)/iu.test(d.message)) {
+      const hits: string[] = [];
+      for (const name of state.rejectedEffectNames) {
+        const pattern = new RegExp(`(?:^|[^A-Za-z0-9_-])${escapeRegExp(name)}(?:\\.[A-Za-z0-9_-]+)?(?=$|[^A-Za-z0-9_-])`, "u");
+        if (pattern.test(d.message)) hits.push(name);
+      }
+      if (hits.length === 1) {
+        hints.push(`${hits[0]} was declared in a rejected :effect cell above and was not kept.`);
+      } else if (hits.length > 1) {
+        hints.push(`${hits.join(", ")} were declared in a rejected :effect cell above and were not kept.`);
+      }
+    }
+    if (!hints.length) return d;
+    const suffix = hints.join(" ");
+    const help = d.help ? (d.help.includes(suffix) ? d.help : `${d.help} ${suffix}`) : suffix;
+    return { ...d, help };
+  });
+}
+
 export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
-  const unavailable = options.run ? undefined : options.runUnavailable ?? "This server cannot run effects.";
+  const canRun = Boolean(options.run || options.runProgram);
+  const unavailable = canRun ? undefined : options.runUnavailable ?? "This server cannot run effects.";
   const help = helpText(options.runNote ?? "", unavailable);
   const sessions = new Map<string, Session>();
 
@@ -381,7 +428,19 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       sessions.delete(oldest);
       await abi.host.closeSession({ sessionId: state.sessionId });
     }
-    const created: Session = { sessionId: (await abi.host.openSession()).sessionId, inputs: 0, effect: [], sources: new Map(), preludes: new Map(), history: [], forms: new Set(), declarations: [] };
+    const created: Session = {
+      sessionId: (await abi.host.openSession()).sessionId,
+      inputs: 0,
+      effect: [],
+      sources: new Map(),
+      preludes: new Map(),
+      history: [],
+      forms: new Set(),
+      declarations: [],
+      bannerShown: false,
+      rejectedEffectNames: new Set(),
+      revision: 0,
+    };
     sessions.set(name, created);
     return created;
   }
@@ -461,7 +520,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       diagnostics.push(...failures.map(d => ({ ...d, severity: "warning" as const, message: `${input.sourceId} no longer checks and was dropped: ${d.message}` })));
     }
     await abi.host.closeSession({ sessionId: state.sessionId });
-    const forms = new Set((await abi.host.describe({ sessionId })).forms.map(form => form.name));
+    const forms = preludes.size ? new Set((await abi.host.describe({ sessionId })).forms.map(form => form.name)) : new Set<string>();
     Object.assign(state, { sessionId, preludes, history: kept, forms });
     const orphaned = state.declarations.filter(f => !forms.has(f.key.split(" ")[0]!));
     for (const f of orphaned) {
@@ -480,6 +539,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         diagnostics.push(...checked.diagnostics.map(d => ({ ...d, severity: "warning" as const, message: `A declaration no longer checks and was dropped: ${d.message}` })));
       }
     }
+    state.revision++;
     return { ok: true, diagnostics, dropped };
   }
 
@@ -540,7 +600,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       if (index >= 0) next[index] = entry; else next.push(entry);
     }
     const checked = await elaborateDeclarations(state, next);
-    if (checked.ok) state.declarations = next;
+    if (checked.ok) { state.declarations = next; state.revision++; }
     // Report the declarations this input made, in the order the program lists them.
     const { text } = assemble(next);
     const mine = new Set(read.map(f => input.slice(f.loc.start, f.loc.end)));
@@ -560,9 +620,10 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       await abi.host.abortEvaluation({ sessionId: state.sessionId, evaluationId: submitted.call.evaluationId, reason: "no host capabilities" });
       return { ok: false, kind: "value", diagnostics: [error("abi/invalid-request", "REPL evaluation does not grant host capabilities.")] };
     }
-    if (submitted.status === "failed") return { ok: false, kind: "value", diagnostics: submitted.diagnostics };
-    const { printed, type, diagnostics } = submitted.result;
-    if (!hasErrors(diagnostics)) state.history.push({ sourceId, source: input });
+    if (submitted.status === "failed") return { ok: false, kind: "value", diagnostics: annotateDiagnostics(state, submitted.diagnostics) };
+    const { printed, type } = submitted.result;
+    const diagnostics = annotateDiagnostics(state, submitted.result.diagnostics);
+    if (!hasErrors(diagnostics)) { state.history.push({ sourceId, source: input }); state.revision++; }
     // The printed value is the value; the ABI's tagged JSON tree would repeat it.
     return { ok: !hasErrors(diagnostics), kind: "value", printed: printed ?? null, type: type?.display ?? null, diagnostics };
   }
@@ -577,11 +638,27 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       }
       case "type": {
         const checked = await abi.host.typecheck({ sessionId: state.sessionId, sourceId, source: rest });
-        return { ok: !hasErrors(checked.diagnostics), kind: "type", type: checked.type?.display ?? checked.display ?? null, diagnostics: checked.diagnostics };
+        const diagnostics = annotateDiagnostics(state, checked.diagnostics);
+        const ok = !hasErrors(diagnostics);
+        return { ok, kind: "type", type: ok ? (checked.type?.display ?? checked.display ?? null) : null, diagnostics };
       }
       case "load": {
         const source = (preludeSources as Record<string, string>)[rest];
         if (source === undefined) return { ok: false, kind: "load", diagnostics: [error("repl/unknown-prelude", `No bundled prelude ${rest}. Bundled preludes: ${Object.keys(preludeSources).join(", ")}.`)] };
+        if (state.preludes.get(rest) === source) {
+          return { ok: true, kind: "prelude", prelude: rest, changed: "loaded", dropped: [], diagnostics: [] };
+        }
+        // Fast path: appending a new bundled prelude when no pure history or declarations need replay.
+        if (!state.preludes.has(rest) && state.history.length === 0 && state.declarations.length === 0) {
+          state.sources.set(rest, source);
+          const loaded = await abi.host.loadSource({ sessionId: state.sessionId, sourceId: rest, source, kind: "prelude" });
+          if (!hasErrors(loaded.diagnostics)) {
+            state.preludes.set(rest, source);
+            state.forms = new Set((await abi.host.describe({ sessionId: state.sessionId })).forms.map(form => form.name));
+            state.revision++;
+            return { ok: true, kind: "prelude", prelude: rest, changed: "loaded", dropped: [], diagnostics: loaded.diagnostics };
+          }
+        }
         const rebuilt = await rebuild(state, new Map([...state.preludes, [rest, source]]));
         return { ok: rebuilt.ok, kind: "prelude", prelude: rest, changed: rebuilt.ok ? "loaded" : "rejected", dropped: rebuilt.dropped, diagnostics: rebuilt.diagnostics };
       }
@@ -637,31 +714,63 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
           const index = next.findIndex(f => f.key === entry.key);
           if (index >= 0) { next[index] = entry; replaced.push(entry.key); } else { next.push(entry); added.push(entry.key); }
         }
-        const { elaboration, diagnostics } = elaborate(next);
+        const { elaboration, diagnostics: rawDiagnostics } = elaborate(next);
+        const diagnostics = annotateDiagnostics(state, rawDiagnostics);
         const ok = !hasErrors(diagnostics);
-        if (ok) state.effect = next;
-        const names = new Set(read.forms.flatMap(f => f._tag === "List" && symbol(f.items[1]) ? [symbol(f.items[1])!] : []));
-        return { ok, kind: "effect", kept: ok, added, replaced, contracts: contracts(elaboration, names), diagnostics };
+        const declaredNames = [...new Set(read.forms.flatMap(f => f._tag === "List" && symbol(f.items[1]) ? [symbol(f.items[1])!] : []))];
+        const names = new Set(declaredNames);
+        if (ok) {
+          state.effect = next;
+          for (const n of declaredNames) state.rejectedEffectNames.delete(n);
+          state.revision++;
+        } else {
+          let changed = false;
+          for (const n of declaredNames) {
+            if (!state.effect.some(f => f.key.endsWith(` ${n}`)) && !state.rejectedEffectNames.has(n)) {
+              state.rejectedEffectNames.add(n);
+              changed = true;
+            }
+          }
+          if (changed) state.revision++;
+        }
+        return {
+          ok,
+          kind: "effect",
+          kept: ok,
+          added,
+          replaced,
+          ...(ok ? {} : { discarded: declaredNames }),
+          contracts: contracts(elaboration, names),
+          diagnostics,
+        };
       }
       case "infer": {
         const inferred = inferExpression(state, sourceId, rest);
-        return { ok: !hasErrors(inferred.diagnostics) && inferred.type !== undefined, kind: "infer", type: inferred.type ? showMechanicsType(inferred.type) : null, diagnostics: inferred.diagnostics };
+        const diagnostics = annotateDiagnostics(state, inferred.diagnostics);
+        const ok = !hasErrors(diagnostics) && inferred.type !== undefined;
+        return { ok, kind: "infer", type: ok ? showMechanicsType(inferred.type!) : null, diagnostics };
       }
       case "run": {
         // Fail before checking: building a program and its layers only to learn it cannot run wastes the work.
-        if (!options.run) return { ok: false, kind: "run", diagnostics: [error("repl/run-unavailable", unavailable!)] };
+        if (!canRun) return { ok: false, kind: "run", diagnostics: [error("repl/run-unavailable", unavailable!)] };
         const inferred = inferExpression(state, sourceId, rest);
+        const diagnostics = annotateDiagnostics(state, inferred.diagnostics);
         const type = inferred.type ? showMechanicsType(inferred.type) : null;
-        if (hasErrors(inferred.diagnostics) || !inferred.type) return { ok: false, kind: "run", type, diagnostics: inferred.diagnostics };
+        if (hasErrors(diagnostics) || !inferred.type) return { ok: false, kind: "run", type: null, diagnostics };
         if (!inferred.signature) return { ok: false, kind: "run", type, diagnostics: [error("repl/unnamed-type", `Cannot write the type ${type} as a signature. Bind the expression in a typed definition with :effect and run its name.`)] };
         const requirements = inferred.type.kind === "effect" || inferred.type.kind === "stream" ? [...inferred.type.requirements.keys()] : [];
         if (requirements.length) {
           const layers = state.effect.filter(f => f.key.startsWith("declaration ") && /^\(layer\s/u.test(f.cell.slice(f.start, f.end))).map(f => f.key.slice("declaration ".length));
           return { ok: false, kind: "run", type, diagnostics: [{ ...error("repl/unprovided-requirements", `This effect requires ${requirements.join(", ")}. Provide them with a layer, as in (provide ${rest.trim()} SomeLayer).`), help: layers.length ? `Layers in this session: ${layers.join(", ")}.` : "Define a layer with :effect (layer Name :provides Service (define method [args] ...))." }] };
         }
-        const generated = generateEffectProgram(inferred.program!, { sourceId: "<program>" });
-        if (!generated.code) return { ok: false, kind: "run", type, diagnostics: generated.diagnostics.map(({ phase: _phase, span: _span, ...d }) => d) };
-        const run = await options.run(generated.code);
+        let run: Record<string, unknown>;
+        if (options.runProgram) {
+          run = await options.runProgram(inferred.program!, ENTRY);
+        } else {
+          const generated = generateEffectProgram(inferred.program!, { sourceId: "<program>" });
+          if (!generated.code) return { ok: false, kind: "run", type, diagnostics: generated.diagnostics.map(({ phase: _phase, span: _span, ...d }) => d) };
+          run = await options.run!(generated.code);
+        }
         return { ok: run.exit === "success", kind: "run", type, ...run, diagnostics: [] };
       }
       case "ts": {
@@ -692,6 +801,8 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         docs.push(...sourced.filter(d => d.name === rest).map(d => ({ ...d })));
         const keyword = effectKeywordDocs.find(k => k.name === rest);
         if (keyword) docs.push({ kind: "effect", ...keyword, try: /^\((type|class|error|service|:|define|layer|import)\s/u.test(keyword.example) ? ":effect" : ":infer" });
+        const syntax = syntaxDocs.find(s => s.name === rest);
+        if (syntax) docs.push({ kind: "syntax", ...syntax });
         const declared = state.effect.filter(f => f.key.endsWith(` ${rest}`));
         if (declared.length) docs.push({ kind: "effect-program", source: declared.map(f => f.cell.slice(f.start, f.end)).join("\n") });
         let type: string | undefined;
@@ -709,6 +820,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
           ...sourced.filter(d => d.kind === "form" || d.kind === "macro").map(d => ({ name: d.name, kind: d.kind, source: d.source, summary: d.summary ?? "" })),
           ...effectKeywordDocs.map(k => ({ name: k.name, kind: "effect", source: "Effect programs", summary: k.summary })),
           ...builtinDocs.map(b => ({ name: b.name, kind: "builtin", source: "builtins", summary: b.summary })),
+          ...syntaxDocs.map(s => ({ name: s.name, kind: "syntax", source: "syntax", summary: s.summary })),
         ].filter(d => d.name.includes(rest) || d.summary.toLowerCase().includes(word)).slice(0, 10);
         return { ok: false, kind: "doc", name: rest, docs, related, diagnostics: [error("repl/no-docs", `No docs for ${rest}.${related.length ? ` Related: ${related.map(d => d.name).join(", ")}.` : ""} Try :outline, :modules, or :examples ${rest}.`)] };
       }
@@ -745,9 +857,11 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
     switch (r.kind) {
       case "help": lines.push(r.help); break;
       case "value": if (result.ok) lines.push(`${r.printed ?? "nil"} : ${r.type ?? "?"}`); break;
-      case "type": case "infer": if (r.type) lines.push(r.type); break;
+      case "type": case "infer": if (result.ok && r.type) lines.push(r.type); break;
       case "effect":
-        lines.push(r.kept ? `Kept. ${[...r.added.map((k: string) => `+ ${k}`), ...r.replaced.map((k: string) => `~ ${k}`)].join(", ")}` : "Not kept: the program has errors.");
+        lines.push(r.kept
+          ? `Kept. ${[...r.added.map((k: string) => `+ ${k}`), ...r.replaced.map((k: string) => `~ ${k}`)].join(", ")}`
+          : `Not kept: the program has errors${r.discarded?.length ? ` (discarded: ${r.discarded.join(", ")})` : ""}.`);
         for (const c of r.contracts) lines.push(`${c.name}\n  declared ${c.declared}${c.inferred ? `\n  inferred ${c.inferred}` : ""}`);
         break;
       case "run":
@@ -768,9 +882,9 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         lines.push("Modules (import in file modules; forma:effect also in :effect):", ...r.modules.map((m: any) => `  ${m.name} [${m.exports.join(" ")}] ${m.summary}`));
         lines.push("Preludes (:load in the pure session):", ...r.preludes.map((p: any) => `  ${p.name} ${p.summary}`));
         break;
-      case "examples": lines.push(...r.examples.map((e: any) => `${e.name} (${e.outcome}) ${e.summary}`)); break;
+      case "examples": lines.push(...r.examples.map((e: any) => `${e.name} (${e.outcome === "runs" && unavailable ? "checks" : e.outcome}) ${e.summary}`)); break;
       case "example":
-        lines.push(`;; ${r.name}: ${r.outcome === "runs" ? "checks, generates and runs" : "rejected by the checker"}`, r.program);
+        lines.push(`;; ${r.name}: ${r.outcome === "runs" ? (unavailable ? "checks and generates TypeScript (:run is local-only)" : "checks, generates and runs") : "rejected by the checker"}`, r.program);
         for (const d of r.diagnostics ?? []) lines.push(`expected ${d.code} at ${d.line}:${d.column}: ${d.message}`);
         break;
       case "prelude":
@@ -822,9 +936,12 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       state.more = { result, pages, lines, next: 1, command: input.length > 60 ? `${input.slice(0, 57)}...` : input };
       reply = page(state.more, 0);
     }
-    // A session's first reply says up front that this server cannot run programs.
-    if (state.inputs !== 1 || !unavailable || result.kind === "help") return reply;
-    const notice = `This server cannot run programs: :run is unavailable. ${unavailable}`;
+    // A session's first reply says up front (once per session) that Effect :run is unavailable.
+    if (!unavailable || state.bannerShown) return reply;
+    state.bannerShown = true;
+    state.revision++;
+    if (result.kind === "help") return reply;
+    const notice = `Pure Forma evaluates normally here; Effect :run is unavailable. ${unavailable}`;
     return { result: { ...reply.result, notice }, text: `${notice}\n\n${reply.text}` };
   }
 
@@ -846,17 +963,38 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
 
   function snapshot(name = "default"): ReplSnapshot | undefined {
     const state = sessions.get(name);
-    return state && { inputs: state.inputs, preludes: [...state.preludes], history: state.history, effect: state.effect, declarations: state.declarations };
+    return state && {
+      inputs: state.inputs,
+      preludes: [...state.preludes],
+      history: state.history,
+      effect: state.effect,
+      declarations: state.declarations,
+      bannerShown: state.bannerShown,
+      ...(state.rejectedEffectNames.size ? { rejectedEffectNames: [...state.rejectedEffectNames] } : {}),
+    };
+  }
+
+  function revision(name = "default"): number {
+    return sessions.get(name)?.revision ?? -1;
   }
 
   /** Rebuild a session from a snapshot, replaying its preludes, inputs and declarations. */
   async function restore(name: string, saved: ReplSnapshot): Promise<void> {
     const state = await session(name);
-    Object.assign(state, { inputs: saved.inputs, history: [...saved.history], effect: [...saved.effect], declarations: [...saved.declarations] });
+    Object.assign(state, {
+      inputs: saved.inputs,
+      history: [...saved.history],
+      effect: [...saved.effect],
+      declarations: [...saved.declarations],
+      bannerShown: saved.bannerShown ?? saved.inputs > 0,
+      rejectedEffectNames: new Set(saved.rejectedEffectNames ?? []),
+    });
     for (const form of [...saved.effect, ...saved.declarations]) state.sources.set(form.sourceId, form.cell);
     for (const input of saved.history) state.sources.set(input.sourceId, input.source);
-    await rebuild(state, new Map(saved.preludes));
+    if (saved.preludes.length || saved.history.length || saved.declarations.length) {
+      await rebuild(state, new Map(saved.preludes));
+    }
   }
 
-  return { call, snapshot, restore };
+  return { call, snapshot, restore, revision };
 }
