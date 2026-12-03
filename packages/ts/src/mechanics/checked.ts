@@ -462,8 +462,16 @@ class IrAnnotator {
         const resolved = typeFromJson(inner, this.env);
         const unwrapped = resolve(resolved, this.env);
         const meta = schema["metadata"];
-        if (meta["pattern"] !== undefined && !(unwrapped.kind === "prim" && unwrapped.name === "String")) {
-          this.error(span, "mechanics/refinement", ":pattern applies to String.");
+        if (meta["pattern"] !== undefined) {
+          if (!(unwrapped.kind === "prim" && unwrapped.name === "String")) {
+            this.error(span, "mechanics/refinement", ":pattern applies to String.");
+          } else if (typeof meta["pattern"] !== "string") {
+            this.error(span, "mechanics/refinement", ":pattern metadata expects String.");
+          } else {
+            try { new RegExp(meta["pattern"], "u"); } catch {
+              this.error(span, "mechanics/refinement", `:pattern metadata is not a valid regular expression (RegExp "u" flag).`);
+            }
+          }
         }
         if (
           (meta["min-length"] !== undefined || meta["max-length"] !== undefined) &&
@@ -474,14 +482,17 @@ class IrAnnotator {
           this.error(span, "mechanics/refinement", `${key} applies to String and List.`);
         }
         if (
-          (meta["min"] !== undefined || meta["max"] !== undefined) &&
+          (meta["min"] !== undefined || meta["max"] !== undefined || meta["gt"] !== undefined || meta["lt"] !== undefined) &&
           !(unwrapped.kind === "prim" && (unwrapped.name === "Int" || unwrapped.name === "Float"))
         ) {
-          const key = meta["min"] !== undefined ? ":min" : ":max";
+          const key = meta["min"] !== undefined ? ":min" : meta["max"] !== undefined ? ":max" : meta["gt"] !== undefined ? ":gt" : ":lt";
           this.error(span, "mechanics/refinement", `${key} applies to Int and Float.`);
         }
         if (meta["finite"] !== undefined && !(unwrapped.kind === "prim" && unwrapped.name === "Float")) {
           this.error(span, "mechanics/refinement", ":finite applies to Float.");
+        }
+        if (meta["unique"] !== undefined && unwrapped.kind !== "array") {
+          this.error(span, "mechanics/refinement", ":unique applies to List.");
         }
         visit(inner, span);
         return;

@@ -1264,7 +1264,7 @@ function validMapKey(type: Type): boolean {
   if (type._tag === "TVar") return true;
   if (type._tag === "TCon") return type.name === "String" || type.name.startsWith(":") || type.name.startsWith('"');
   if (type._tag === "TApp" && type.con._tag === "TCon") {
-    if (type.con.name === "Brand") return type.args[1]?._tag === "TCon" && type.args[1].name === "String";
+    if (type.con.name === "Brand") return type.args[1] !== undefined && validMapKey(type.args[1]);
     if (type.con.name === "Union") return type.args.length > 0 && type.args.every(value => value._tag === "TCon" && (value.name.startsWith(":") || value.name.startsWith('"')));
   }
   return false;
@@ -1273,13 +1273,17 @@ function validMapKey(type: Type): boolean {
 const TYPE_METADATA_KEYS = new Set([
   ":indexed",
   ":doc",
+  ":description",
   ":default",
   ":pattern",
   ":min",
   ":max",
+  ":gt",
+  ":lt",
   ":min-length",
   ":max-length",
   ":finite",
+  ":unique",
   ":format",
   ":title",
   ":identifier",
@@ -1319,11 +1323,13 @@ function parseRefinementMetadata(
   const refine: { -readonly [K in keyof DataRefinement]: DataRefinement[K] } = {};
   for (const [key, value] of metadata) {
     if (value._tag !== "TESym") continue;
-    if (key === ":min" || key === ":max") {
+    if (key === ":min" || key === ":max" || key === ":gt" || key === ":lt") {
       const parsed = Number(value.name);
       if (Number.isFinite(parsed)) {
         if (key === ":min") refine.min = parsed;
-        else refine.max = parsed;
+        else if (key === ":max") refine.max = parsed;
+        else if (key === ":gt") refine.gt = parsed;
+        else refine.lt = parsed;
       }
     } else if (key === ":min-length" || key === ":max-length") {
       const parsed = Number(value.name);
@@ -1340,6 +1346,8 @@ function parseRefinementMetadata(
       }
     } else if (key === ":finite" && value.name === "true") {
       refine.finite = true;
+    } else if (key === ":unique" && value.name === "true") {
+      refine.unique = true;
     }
   }
   return Object.keys(refine).length > 0 ? refine : undefined;
@@ -1352,6 +1360,10 @@ function withTypeRefinement(type: Type, refine: DataRefinement): Type {
   }
   if (type._tag === "TApp" && type.con._tag === "TCon" && type.con.name === "Brand" && type.args.length === 2) {
     return TApp(type.con, [type.args[0]!, withTypeRefinement(type.args[1]!, refine)]);
+  }
+  if (type._tag === "TApp" && type.con._tag === "TCon" && type.con.name === "List") {
+    const existing = getRefinement(type);
+    return attachRefinement(TApp(type.con, type.args), existing ? { ...existing, ...refine } : refine);
   }
   return type;
 }

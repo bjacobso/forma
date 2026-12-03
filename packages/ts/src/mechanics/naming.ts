@@ -68,7 +68,8 @@ export function typeName(name: string): string {
     .filter(Boolean)
     .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
     .join("");
-  return /^[A-Za-z]/.test(normalized) ? normalized : `Generated${normalized}`;
+  const candidate = /^[A-Za-z]/.test(normalized) ? normalized : `Generated${normalized}`;
+  return reservedTypeNames.has(candidate) ? `${candidate}_` : candidate;
 }
 
 export function camelIdentifier(name: string): string {
@@ -137,3 +138,5 @@ export const generatedGlobals: readonly string[] = [
   "console",
   "globalThis",
 ];
+
+const reservedTypeNames = new Set<string>([...effectModules, ...generatedGlobals]);

@@ -94,15 +94,23 @@ function wireSchema(node: JsonValue, names: ReadonlySet<string>, field = false):
   if (kind === "Ref" && !names.has(String(node["name"]))) unsupported(`Unknown schema type ${node["name"]}.`);
   if (kind === "Option" || kind === "Optional" && !field) unsupported("Option is supported only as an optional record field.");
   if (kind && !["Struct","Array","Optional","Map","Ref","Brand","Literal","Tuple","Union","TaggedUnion","Annotated"].includes(String(kind))) unsupported(`No JSON data encoding for ${kind}.`);
-  if (kind === "Map" && node["key"] && !(Predicate.isObject(node["key"]) && node["key"]["kind"] === "Primitive" && node["key"]["name"] === "String")) unsupported("Data schema maps require String keys.");
+  const isStringMapKey = (key: JsonValue): boolean => {
+    if (!Predicate.isObject(key)) return false;
+    if (key["kind"] === "Primitive" && key["name"] === "String") return true;
+    if (key["kind"] === "Annotated" || key["kind"] === "Brand") return isStringMapKey(key["schema"]!);
+    if (key["kind"] === "Ref" && names.has(String(key["name"]))) return true;
+    return false;
+  };
+  if (kind === "Map" && node["key"] && !isStringMapKey(node["key"])) unsupported("Data schema maps require String keys.");
   if (kind === "Annotated" && Predicate.isObject(node["metadata"])) {
     for (const [key,value] of Object.entries(node["metadata"])) {
-      if (!["doc","description","title","identifier","pattern","finite","min","max","min-length","max-length"].includes(key)) unsupported(`Unsupported schema refinement :${key}.`);
-      if (["min","max","min-length","max-length"].includes(key) && (typeof value !== "number" || !Number.isFinite(value))) unsupported(`:${key} requires a finite number.`);
+      if (!["doc","description","title","identifier","pattern","finite","unique","min","max","gt","lt","min-length","max-length"].includes(key)) unsupported(`Unsupported schema refinement :${key}.`);
+      if (["min","max","gt","lt","min-length","max-length"].includes(key) && (typeof value !== "number" || !Number.isFinite(value))) unsupported(`:${key} requires a finite number.`);
       if (["min-length","max-length"].includes(key) && (Number(value) < 0 || !Number.isSafeInteger(value))) unsupported(`:${key} requires a nonnegative integer.`);
+      if (key === "unique" && value !== true) unsupported(":unique requires true.");
       if (key === "pattern") {
         if (typeof value !== "string") unsupported(":pattern requires a string.");
-        try { new RegExp(String(value)); } catch { unsupported("Invalid :pattern regular expression."); }
+        try { new RegExp(String(value), "u"); } catch { unsupported("Invalid :pattern regular expression (must be valid with the \"u\" flag)."); }
       }
     }
   }
@@ -155,6 +163,18 @@ function jsonSchema(node: JsonValue, definitions: ReadonlyMap<string,JsonValue>)
       return {...body,properties:{...body["properties"] as object,[tag]:{const:variant["tag"]!}},required:[tag,...body["required"] as readonly JsonValue[]]};
     })};
     case "Map": {
+      const findPattern = (key: JsonValue | undefined, seen = new Set<string>()): string | undefined => {
+        if (!Predicate.isObject(key)) return undefined;
+        if (key["kind"] === "Annotated" && Predicate.isObject(key["metadata"]) && typeof key["metadata"]["pattern"] === "string") return key["metadata"]["pattern"];
+        if (key["kind"] === "Annotated" || key["kind"] === "Brand") return findPattern(key["schema"], seen);
+        if (key["kind"] === "Ref" && !seen.has(String(key["name"]))) {
+          seen.add(String(key["name"]));
+          return findPattern(definitions.get(String(key["name"])), seen);
+        }
+        return undefined;
+      };
+      const pattern = findPattern(node["key"]);
+      if (pattern !== undefined) return {type:"object",patternProperties:{[pattern]:emit(node["value"]!)},additionalProperties:true};
       return {type:"object",additionalProperties:emit(node["value"]!)};
     }
     case "Annotated": {
@@ -171,7 +191,7 @@ function jsonSchema(node: JsonValue, definitions: ReadonlyMap<string,JsonValue>)
         } else break;
       }
       const array = Predicate.isObject(base) && base["kind"] === "Array";
-      const keys: Record<string,string> = {doc:"description",description:"description",title:"title",pattern:"pattern",min:"minimum",max:"maximum","min-length":array ? "minItems" : "minLength","max-length":array ? "maxItems" : "maxLength"};
+      const keys: Record<string,string> = {doc:"description",description:"description",title:"title",pattern:"pattern",min:"minimum",max:"maximum",gt:"exclusiveMinimum",lt:"exclusiveMaximum",unique:"uniqueItems","min-length":array ? "minItems" : "minLength","max-length":array ? "maxItems" : "maxLength"};
       const annotations = Object.fromEntries(Object.entries(metadata).filter(([key]) => keys[key]).map(([key,value]) => [keys[key]!,value]));
       if (Predicate.isObject(result)) {
         if (typeof result["minimum"] === "number" && typeof annotations["minimum"] === "number") annotations["minimum"] = Math.max(result["minimum"],annotations["minimum"]);

@@ -115,7 +115,7 @@ export function refinementErrors(value: KValue, metadata: readonly (readonly [SE
     const limit = setting._tag === "Num" ? setting.value : undefined;
     switch (name(key)) {
       case ":pattern":
-        if (setting._tag === "Str" && typeof value === "string" && !new RegExp(setting.value).test(value)) errors.push(`${path} must match the pattern ${setting.value}`);
+        if (setting._tag === "Str" && typeof value === "string" && !new RegExp(setting.value, "u").test(value)) errors.push(`${path} must match the pattern ${setting.value}`);
         break;
       case ":min-length":
         if (limit !== undefined && size !== undefined && size < limit) errors.push(`${path} must have at least ${limit} ${units(limit)}`);
@@ -131,6 +131,22 @@ export function refinementErrors(value: KValue, metadata: readonly (readonly [SE
         break;
       case ":max":
         if (limit !== undefined && number !== undefined && number > limit) errors.push(`${path} must be at most ${limit}`);
+        break;
+      case ":gt":
+        if (limit !== undefined && number !== undefined && !(number > limit)) errors.push(`${path} must be greater than ${limit}`);
+        break;
+      case ":lt":
+        if (limit !== undefined && number !== undefined && !(number < limit)) errors.push(`${path} must be less than ${limit}`);
+        break;
+      case ":unique":
+        if (setting._tag === "Bool" && setting.value && Array.isArray(value)) {
+          for (let i = 0; i < value.length; i++) {
+            if (value.slice(0, i).some(prev => kEquals(prev, value[i]!))) {
+              errors.push(`${path} items must be unique`);
+              break;
+            }
+          }
+        }
         break;
     }
   }

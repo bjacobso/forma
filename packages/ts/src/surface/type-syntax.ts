@@ -3,10 +3,10 @@ import { head, name } from "./effect.js";
 import { splitTypeMetadata } from "./domain.js";
 
 const legacy = new Map(Object.entries({Str:"String",Nil:"Unit",Boolean:"Bool",Array:"List",Vector:"List",Optional:"Option",Uint8Array:"Bytes",string:"String",integer:"Int",number:"Float",boolean:"Bool"}));
-export const schemaMetadata = new Set([":doc", ":pattern", ":title", ":identifier", ":min-length", ":max-length", ":min", ":max", ":finite"]);
-const fieldMetadata = new Set([":indexed", ":doc", ":default"]);
+export const schemaMetadata = new Set([":doc", ":description", ":pattern", ":title", ":identifier", ":min-length", ":max-length", ":min", ":max", ":gt", ":lt", ":finite", ":unique"]);
+const fieldMetadata = new Set([":indexed", ":doc", ":description", ":title", ":default"]);
 /** Value refinements that constrain String, Int, Float, and List values. */
-export const refinementMetadata = new Set([":pattern", ":min-length", ":max-length", ":min", ":max", ":finite"]);
+export const refinementMetadata = new Set([":pattern", ":min-length", ":max-length", ":min", ":max", ":gt", ":lt", ":finite", ":unique"]);
 /** A form's Type hole accepts field metadata and value refinements. */
 export const typeHoleMetadata = new Set([...fieldMetadata, ...refinementMetadata]);
 
@@ -37,7 +37,8 @@ export function refinementTargetErrors(expression: SExpr, lookup: (name: string)
         const message = key === ":pattern" && !text ? ":pattern applies to String."
           : (key === ":min-length" || key === ":max-length") && !(text || array) ? `${key} applies to String and List.`
           : key === ":finite" && n !== "Float" ? ":finite applies to Float."
-          : (key === ":min" || key === ":max") && !number ? `${key} applies to Int and Float.`
+          : key === ":unique" && !array ? ":unique applies to List."
+          : (key === ":min" || key === ":max" || key === ":gt" || key === ":lt") && !number ? `${key} applies to Int and Float.`
           : undefined;
         if (message) errors.push({ message, expression: at });
       }
@@ -82,7 +83,7 @@ export function taggedPayloadProblem(expression: SExpr): { expression: SExpr; me
 }
 
 function validPattern(pattern: string): boolean {
-  try { new RegExp(pattern); return true; } catch { return false; }
+  try { new RegExp(pattern, "u"); return true; } catch { return false; }
 }
 
 /** Syntax holes keep types as syntax; checking them must not evaluate authored code. */
@@ -96,11 +97,12 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
       const n = name(key)!;
       if (!allowedMetadata.has(n)) errors.push(`Unknown type metadata ${n}`);
       else if (n === ":indexed" && value._tag !== "Bool") errors.push(":indexed metadata expects Bool");
-      else if ([":doc",":pattern",":title",":identifier"].includes(n) && value._tag !== "Str") errors.push(`${n} metadata expects String`);
-      else if (n === ":pattern" && value._tag === "Str" && !validPattern(value.value)) errors.push(`:pattern metadata is not a valid regular expression`);
+      else if ([":doc",":description",":pattern",":title",":identifier"].includes(n) && value._tag !== "Str") errors.push(`${n} metadata expects String`);
+      else if (n === ":pattern" && value._tag === "Str" && !validPattern(value.value)) errors.push(`:pattern metadata is not a valid regular expression (RegExp "u" flag)`);
       else if ([":min-length",":max-length"].includes(n) && !(value._tag === "Num" && value.numericKind !== "float" && Number.isSafeInteger(value.value) && value.value >= 0)) errors.push(`${n} metadata expects a non-negative Int`);
-      else if ([":min",":max"].includes(n) && value._tag !== "Num") errors.push(`${n} metadata expects a number`);
+      else if ([":min",":max",":gt",":lt"].includes(n) && value._tag !== "Num") errors.push(`${n} metadata expects a number`);
       else if (n === ":finite" && !(value._tag === "Bool" && value.value)) errors.push(":finite metadata expects true");
+      else if (n === ":unique" && !(value._tag === "Bool" && value.value)) errors.push(":unique metadata expects true");
     }
   } catch (error) { return [error instanceof Error ? error.message : String(error)]; }
   const n = name(type);
