@@ -12,10 +12,11 @@ import { InferenceError } from "./errors.js";
 import type { CoreExpr, TypeExpr } from "./core-expr.js";
 import type { Kind } from "./kind.js";
 import { KStar, KArrow } from "./kind.js";
-import { isTypeVar, originOf, typeExprToType } from "./infer-core.js";
+import { collectKnownTypeNames, formatTypeSuggestion, isTypeVar, originOf, typeExprToType } from "./infer-core.js";
 import {
   getAdtConstructorSchemes,
   getClassMethodSchemes,
+  getProgramTypeNames,
   getServiceMethodSchemes,
 } from "./infer-state.js";
 import type { InferFn } from "./infer-binding.js";
@@ -37,8 +38,10 @@ export const inferTypeDef = (
 
     // Type alias
     if (expr.typeExpr) {
+      const selfScope = new Map<string, Type>([[`__resolvingAlias:${expr.name}`, TCon(expr.name)]]);
+      const typeOpts = { strictUnknownTypes: true, extraKnownTypes: getProgramTypeNames() };
       if (expr.source === "error" || expr.source === "class") {
-        const fields = yield* typeExprToType(expr.typeExpr, new Map(), new Map());
+        const fields = yield* typeExprToType(expr.typeExpr, selfScope, new Map(), typeOpts);
         if (fields._tag !== "TRow") return yield* ctx.fail(originOf(expr, "named-record"), {code: "typecheck/named-record", message: "Named record types require record fields"});
         const nominal = TCon(expr.name);
         const shape = expr.source === "error" ? TRow(RExtend(":_tag", TCon(JSON.stringify(expr.name)), fields.row)) : fields;
@@ -49,11 +52,11 @@ export const inferTypeDef = (
         if (expr.source === "error") yield* Ref.update(ctx.errorTypes, errors => new Set(errors).add(expr.name));
         return tNil;
       }
-      yield* typeExprToType(expr.typeExpr, new Map(), new Map());
-      yield* Ref.update(ctx.typeAliasParams, params => new Map(params).set(expr.name, expr.typeParams ?? []));
       if (expr.source === "schema") {
         yield* validateMechanicsTypeRefs(expr.name, expr.typeExpr);
       }
+      yield* typeExprToType(expr.typeExpr, selfScope, new Map(), typeOpts);
+      yield* Ref.update(ctx.typeAliasParams, params => new Map(params).set(expr.name, expr.typeParams ?? []));
       yield* Ref.update(ctx.typeAliases, (m) => {
         const next = new Map(m);
         next.set(expr.name, expr.typeExpr!);
@@ -96,14 +99,15 @@ export const inferTypeDef = (
           conType = resultType;
           variantPayloads.set(con.name, undefined);
         } else {
-          const tvarMap = new Map<string, Type>();
+          const tvarMap = new Map<string, Type>([[`__resolvingAlias:${expr.name}`, typeCon]]);
           const rvarMap = new Map<string, import("./types.js").Row>();
           for (const p of typeParams) {
             tvarMap.set(p, TVar(`__adt_${expr.name}_${p}`));
           }
           const fieldTypes: Type[] = [];
+          const typeOpts = { strictUnknownTypes: true, extraKnownTypes: getProgramTypeNames() };
           for (const field of con.fields) {
-            fieldTypes.push(yield* typeExprToType(field, tvarMap, rvarMap));
+            fieldTypes.push(yield* typeExprToType(field, tvarMap, rvarMap, typeOpts));
           }
           conType = fnType(fieldTypes, resultType);
           variantPayloads.set(con.name, fieldTypes.length === 1 ? fieldTypes[0] : undefined);
@@ -200,9 +204,16 @@ const validateMechanicsTypeRefs = (
               return;
             }
             if (uppercaseInitial(name)) {
+              const known = yield* collectKnownTypeNames(ctx, [ownerName, ...mechanicsBuiltinTypes]);
+              const { suggestion, candidates } = formatTypeSuggestion(name, known);
               return yield* ctx.fail(
                 { nodeId: `mechanics-schema-ref:${name}`, span: expr.span, kind: "__schema" },
-                { code: "typecheck/unknown-type", message: `Unknown schema reference: ${name}` },
+                {
+                  code: "typecheck/unknown-type",
+                  message: `Unknown schema reference: ${name}${suggestion ? ` (did you mean ${suggestion}?)` : ""}`,
+                  name,
+                  candidates,
+                },
               );
             }
             return;
@@ -345,8 +356,12 @@ export const inferInstance = (
     const classReg = yield* Ref.get(ctx.classRegistry);
     const classInfo = classReg.get(expr.className);
     if (!classInfo) {
+      const { suggestion, candidates } = formatTypeSuggestion(expr.className, [...classReg.keys()]);
       return yield* ctx.fail(originOf(expr, "instance"), {
-        code: "typecheck/unknown-typeclass", message: `Unknown type class: ${expr.className}`,
+        code: "typecheck/unknown-typeclass",
+        message: `Unknown type class: ${expr.className}${suggestion ? ` (did you mean ${suggestion}?)` : ""}`,
+        name: expr.className,
+        candidates,
       });
     }
 

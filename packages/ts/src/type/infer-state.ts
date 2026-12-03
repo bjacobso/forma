@@ -14,6 +14,14 @@ import type { SExpr } from "../reader/index.js";
 
 let _inferDslProvider: DSLTypeProvider | undefined;
 let _inferRawExprs: readonly SExpr[] | undefined;
+let _programTypeNames: ReadonlySet<string> | undefined;
+
+export function getProgramTypeNames(): ReadonlySet<string> | undefined {
+  return _programTypeNames;
+}
+export function setProgramTypeNames(names: ReadonlySet<string> | undefined): void {
+  _programTypeNames = names;
+}
 
 export function getInferDslProvider(): DSLTypeProvider | undefined {
   return _inferDslProvider;
