@@ -78,3 +78,12 @@ export {
 export { showType as showMechanicsType, type MType as MechanicsType } from "./mechanics/types.js";
 
 export { checkMechanicsProgram, type CheckedMechanicsDeclarations, type MechanicsTypedSpan } from "./mechanics/checked.js";
+
+export {
+  runEffectProgram,
+  runElaboratedEffectProgram,
+  type EffectRunExit,
+  type EffectServiceMock,
+  type EffectServiceMockMethod,
+  type RunEffectProgramOptions,
+} from "./mechanics/effect-runner.js";
