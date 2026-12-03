@@ -38,6 +38,16 @@ export {
 } from "./store/projection.js";
 
 export {
+  exportSnapshotToMarkdown,
+  importMarkdownAsTransaction,
+  moduleIdToMarkdownPath,
+  type ExportMarkdownOptions,
+  type ImportMarkdownOptions,
+  type MarkdownDocumentInput,
+  type ProjectedMarkdownModule,
+} from "./store/markdown-projection.js";
+
+export {
   EVIDENCE_FORMAT_VERSION,
   EVIDENCE_KEY_VERSION,
   EvidenceCache,
