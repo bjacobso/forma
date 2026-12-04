@@ -3,9 +3,12 @@
  *
  * Keys immutable verification and build outputs (`typecheck`, `artifact`,
  * deterministic `test`, bounded `verification`) by
- * `(defHash, kind, toolchainDigest, inputDigest)`, records an explicit trust
- * account on every entry, and rejects caching of non-deterministic or
- * requirement-bearing test evidence.
+ * `(defHash, kind, toolchainDigest, inputDigest)` — or, when `executableHash`
+ * is provided for `artifact` evidence, by
+ * `(executableHash, "artifact", toolchainDigest, inputDigest)` so contract-only
+ * edits preserve compiled artifacts while invalidating `typecheck` and
+ * `verification` evidence. Records an explicit trust account on every entry,
+ * and rejects caching of non-deterministic or requirement-bearing test evidence.
  *
  * Browser-safe: contains no Node-only imports. Node filesystem persistence is
  * provided via `FileEvidenceBackend` in `../node/evidence-store.ts`.
@@ -30,6 +33,7 @@ import {
   type EvidenceRecord,
   type EvidenceSummary,
   type EvidenceTrustAccount,
+  type ExecutableHash,
   type TestEvidencePayload,
   type TrustAccount,
   type TypecheckEvidencePayload,
@@ -46,6 +50,7 @@ export {
   type EvidenceRecord,
   type EvidenceSummary,
   type EvidenceTrustAccount,
+  type ExecutableHash,
   type TestEvidencePayload,
   type TrustAccount,
   type TypecheckEvidencePayload,
@@ -58,8 +63,28 @@ export {
 
 export const EVIDENCE_KEY_VERSION = "evidence-key:v1" as const;
 
-/** Canonical JSON representation of an `EvidenceKey`. */
+function usesExecutableHashKey(key: EvidenceKey): boolean {
+  return key.kind === "artifact" && key.executableHash !== undefined;
+}
+
+/**
+ * Canonical JSON representation of an `EvidenceKey`.
+ *
+ * - For `kind: "artifact"` with `executableHash` set, keys by `executableHash`
+ *   (excluding `defHash`) so contract-only changes reuse cached artifacts.
+ * - For all other keys (`typecheck`, `verification`, `test`, or legacy `artifact`
+ *   keys without `executableHash`), keys by full `defHash`.
+ */
 export function serializeEvidenceKey(key: EvidenceKey): string {
+  if (usesExecutableHashKey(key)) {
+    return canonicalJson({
+      version: EVIDENCE_KEY_VERSION,
+      executableHash: key.executableHash!,
+      kind: key.kind,
+      toolchainDigest: key.toolchainDigest,
+      inputDigest: key.inputDigest,
+    });
+  }
   return canonicalJson({
     version: EVIDENCE_KEY_VERSION,
     defHash: key.defHash,
@@ -75,12 +100,67 @@ export function hashEvidenceKey(key: EvidenceKey): string {
 }
 
 function keysEqual(a: EvidenceKey, b: EvidenceKey): boolean {
-  return (
-    a.defHash === b.defHash &&
-    a.kind === b.kind &&
-    a.toolchainDigest === b.toolchainDigest &&
-    a.inputDigest === b.inputDigest
-  );
+  if (
+    a.kind !== b.kind ||
+    a.toolchainDigest !== b.toolchainDigest ||
+    a.inputDigest !== b.inputDigest
+  ) {
+    return false;
+  }
+  const aUsesExec = usesExecutableHashKey(a);
+  const bUsesExec = usesExecutableHashKey(b);
+  if (aUsesExec || bUsesExec) {
+    return aUsesExec && bUsesExec && a.executableHash === b.executableHash;
+  }
+  return a.defHash === b.defHash;
+}
+
+/** Build an `EvidenceKey` for `artifact` evidence, optionally keyed by `executableHash`. */
+export function createArtifactEvidenceKey(
+  params: (
+    | { readonly defHash: DefHash; readonly executableHash?: ExecutableHash | undefined }
+    | { readonly defHash?: DefHash | undefined; readonly executableHash: ExecutableHash }
+  ) & {
+    readonly toolchainDigest: ToolchainDigest;
+    readonly inputDigest: InputDigest;
+  },
+): EvidenceKey {
+  const defHash = params.defHash ?? params.executableHash!;
+  return {
+    defHash,
+    ...(params.executableHash !== undefined ? { executableHash: params.executableHash } : {}),
+    kind: "artifact",
+    toolchainDigest: params.toolchainDigest,
+    inputDigest: params.inputDigest,
+  };
+}
+
+/** Build an `EvidenceKey` for `typecheck` evidence (always keyed by full `defHash`). */
+export function createTypecheckEvidenceKey(params: {
+  readonly defHash: DefHash;
+  readonly toolchainDigest: ToolchainDigest;
+  readonly inputDigest: InputDigest;
+}): EvidenceKey {
+  return {
+    defHash: params.defHash,
+    kind: "typecheck",
+    toolchainDigest: params.toolchainDigest,
+    inputDigest: params.inputDigest,
+  };
+}
+
+/** Build an `EvidenceKey` for `verification` evidence (always keyed by full `defHash`). */
+export function createVerificationEvidenceKey(params: {
+  readonly defHash: DefHash;
+  readonly toolchainDigest: ToolchainDigest;
+  readonly inputDigest: InputDigest;
+}): EvidenceKey {
+  return {
+    defHash: params.defHash,
+    kind: "verification",
+    toolchainDigest: params.toolchainDigest,
+    inputDigest: params.inputDigest,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -226,6 +306,7 @@ export interface EvidenceStoreBackend {
   has(keyHash: string): boolean;
   delete(keyHash: string): boolean;
   listByDefHash(defHash: DefHash): readonly EvidenceRecord[];
+  listByExecutableHash?(executableHash: ExecutableHash): readonly EvidenceRecord[];
   clear(): void;
   size(): number;
 }
@@ -234,6 +315,7 @@ export interface EvidenceStoreBackend {
 export class InMemoryEvidenceBackend implements EvidenceStoreBackend {
   readonly #records = new Map<string, EvidenceRecord>();
   readonly #byDefHash = new Map<DefHash, Set<string>>();
+  readonly #byExecutableHash = new Map<ExecutableHash, Set<string>>();
 
   get(keyHash: string): EvidenceRecord | undefined {
     return this.#records.get(keyHash);
@@ -247,6 +329,14 @@ export class InMemoryEvidenceBackend implements EvidenceStoreBackend {
       this.#byDefHash.set(record.key.defHash, keys);
     }
     keys.add(keyHash);
+    if (record.key.executableHash !== undefined) {
+      let execKeys = this.#byExecutableHash.get(record.key.executableHash);
+      if (!execKeys) {
+        execKeys = new Set<string>();
+        this.#byExecutableHash.set(record.key.executableHash, execKeys);
+      }
+      execKeys.add(keyHash);
+    }
   }
 
   has(keyHash: string): boolean {
@@ -262,6 +352,13 @@ export class InMemoryEvidenceBackend implements EvidenceStoreBackend {
       keys.delete(keyHash);
       if (keys.size === 0) this.#byDefHash.delete(existing.key.defHash);
     }
+    if (existing.key.executableHash !== undefined) {
+      const execKeys = this.#byExecutableHash.get(existing.key.executableHash);
+      if (execKeys) {
+        execKeys.delete(keyHash);
+        if (execKeys.size === 0) this.#byExecutableHash.delete(existing.key.executableHash);
+      }
+    }
     return true;
   }
 
@@ -276,9 +373,21 @@ export class InMemoryEvidenceBackend implements EvidenceStoreBackend {
     return results.sort(compareEvidenceRecords);
   }
 
+  listByExecutableHash(executableHash: ExecutableHash): readonly EvidenceRecord[] {
+    const keys = this.#byExecutableHash.get(executableHash);
+    if (!keys) return [];
+    const results: EvidenceRecord[] = [];
+    for (const keyHash of keys) {
+      const record = this.#records.get(keyHash);
+      if (record) results.push(record);
+    }
+    return results.sort(compareEvidenceRecords);
+  }
+
   clear(): void {
     this.#records.clear();
     this.#byDefHash.clear();
+    this.#byExecutableHash.clear();
   }
 
   size(): number {
@@ -400,6 +509,14 @@ export class EvidenceCache {
     return { defHash, kinds, records };
   }
 
+  /** Return all cached evidence records indexed under an `ExecutableHash`. */
+  listByExecutableHash(executableHash: ExecutableHash): readonly EvidenceRecord[] {
+    if (this.#backend.listByExecutableHash) {
+      return this.#backend.listByExecutableHash(executableHash);
+    }
+    return this.#backend.listByDefHash(executableHash);
+  }
+
   /**
    * Look up cached evidence for `key`; on miss, invoke `compute()`, validate
    * cacheability, store when cacheable, and return the record with hit metadata.
@@ -508,35 +625,50 @@ export function cachedTypecheck(
   }));
 }
 
-export interface CachedArtifactOptions {
-  readonly defHash: DefHash;
+export type CachedArtifactOptions = (
+  | { readonly defHash: DefHash; readonly executableHash?: ExecutableHash | undefined }
+  | { readonly defHash?: DefHash | undefined; readonly executableHash: ExecutableHash }
+) & {
   readonly format: "canonical-ir" | "effect-ts";
   readonly toolchainDigest: ToolchainDigest;
   readonly input?: JsonValue | undefined;
   readonly inputDigest?: InputDigest | undefined;
   readonly trust?: Partial<TrustAccount> | undefined;
   readonly emit: () => string;
-}
+};
 
 /**
  * Reuse cached `artifact` evidence (canonical IR or Effect TypeScript) for
- * `(defHash, toolchainDigest, inputDigest)`, invoking `emit` only on cache miss.
+ * `(executableHash ?? defHash, toolchainDigest, inputDigest)`, invoking `emit`
+ * only on cache miss.
+ *
+ * When `executableHash` is supplied, the cache entry is keyed by `executableHash`
+ * so contract-only/law/annotation edits that leave executable semantics unchanged
+ * hit the cached artifact without re-emission.
  */
 export function cachedArtifact(
   cache: EvidenceCache,
   options: CachedArtifactOptions,
 ): GetOrComputeResult<ArtifactEvidencePayload> {
-  const key: EvidenceKey = {
-    defHash: options.defHash,
-    kind: "artifact",
-    toolchainDigest: options.toolchainDigest,
-    inputDigest:
-      options.inputDigest ??
-      computeInputDigest({
-        format: options.format,
-        ...(options.input !== undefined ? { input: options.input } : {}),
-      }),
-  };
+  const inputDigest =
+    options.inputDigest ??
+    computeInputDigest({
+      format: options.format,
+      ...(options.input !== undefined ? { input: options.input } : {}),
+    });
+  const key: EvidenceKey =
+    options.executableHash !== undefined
+      ? createArtifactEvidenceKey({
+          defHash: options.defHash,
+          executableHash: options.executableHash,
+          toolchainDigest: options.toolchainDigest,
+          inputDigest,
+        })
+      : createArtifactEvidenceKey({
+          defHash: options.defHash!,
+          toolchainDigest: options.toolchainDigest,
+          inputDigest,
+        });
   return cache.getOrCompute<ArtifactEvidencePayload>(key, () => {
     const content = options.emit();
     return {
