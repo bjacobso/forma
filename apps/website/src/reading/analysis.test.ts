@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { analyze, definition, inScope, inspect, references, rename, symbols } from "./analysis";
+import { analyze, definition, dispose, generated, inScope, inspect, references, rename, symbols } from "./analysis";
+import { getSandboxTemplate, SANDBOX_TEMPLATES } from "../sandbox/templates";
 
 const domain = `(export Order Missing)
 (type Order {:id String})
@@ -107,5 +108,125 @@ describe("how a selected form lowers", () => {
   test("other forms expand one macro at a time, with the file's own macros in scope", () => {
     const source = `(macro (twice x) \`(do ~x ~x))\n(define f [x] (twice (when x (println "a"))))`;
     expect(steps(source, "(twice (when")).toEqual(["macro twice", "macro when", "macro when"]);
+  });
+});
+
+describe("sandbox templates, package files, and effect-ui generation", () => {
+  test("defines valid effect and effect-ui sandbox templates", () => {
+    expect(SANDBOX_TEMPLATES.map(t => t.id)).toEqual(["effect", "effect-ui"]);
+    expect(getSandboxTemplate("unknown")).toBeUndefined();
+
+    for (const template of SANDBOX_TEMPLATES) {
+      expect(getSandboxTemplate(template.id)).toBe(template);
+      const manifest = JSON.parse(template.formaJson) as { name: string; exports: Record<string, string>; dependencies: Record<string, string> };
+      expect(manifest.name).toBeTruthy();
+      expect(manifest.exports["."]).toBe(`./${template.defaultFile}`);
+      for (const pkgName of Object.keys(template.packages)) {
+        expect(manifest.dependencies[pkgName]).toBeTruthy();
+      }
+      expect(template.files.some(f => f.id === template.defaultFile)).toBe(true);
+    }
+
+    expect(getSandboxTemplate("effect")!.hasPreviewPortal).toBe(false);
+    expect(getSandboxTemplate("effect-ui")!.hasPreviewPortal).toBe(true);
+  });
+
+  test("resolves go-to-definition into mounted package preludes and supports copy-on-write overrides", () => {
+    const effectTemplate = getSandboxTemplate("effect")!;
+    const rpcSample = `(rpc-group Orders (rpc "Get" :payload {:id String} :success String))`;
+    const scopeId = "sandbox-pkg-test";
+    inScope(scopeId, { preludes: effectTemplate.preludes, packages: effectTemplate.packages, emitter: "effect" });
+    try {
+      const files = [{ id: "src/rpc.lisp", source: rpcSample }];
+      expect(analyze(files, "src/rpc.lisp").diagnostics).toEqual([]);
+
+      // Go-to-definition on a prelude form head lands in the mounted package file.
+      const loc = definition(files, "src/rpc.lisp", rpcSample.indexOf("(rpc \"Get\"") + 1);
+      expect(loc?.file).toBe("pkg:@forma/effect/rpc.lisp");
+      expect(loc?.source?.slice(loc.formFrom, loc.formFrom + 11)).toBe("(form (rpc ");
+
+      // Opening and inspecting the package file directly works cleanly.
+      const pkgAnalysis = analyze(files, "pkg:@forma/effect/rpc.lisp");
+      expect(pkgAnalysis.source).toBe(effectTemplate.packages["@forma/effect"]!["rpc.lisp"]);
+      expect(pkgAnalysis.typed.length).toBeGreaterThan(0);
+
+      // Copy-on-write override: adding a custom form to the package file takes effect immediately.
+      const customForm = `\n(type PingIR {:kind "Ping" :name Symbol})\n(form (ping name) :types {:name Symbol} :ir PingIR {:kind "Ping" :name name})\n`;
+      const overriddenPackages = {
+        ...effectTemplate.packages,
+        "@forma/effect": {
+          ...effectTemplate.packages["@forma/effect"],
+          "rpc.lisp": `${effectTemplate.packages["@forma/effect"]!["rpc.lisp"]}${customForm}`,
+        },
+      };
+      inScope(scopeId, { preludes: effectTemplate.preludes, packages: overriddenPackages, emitter: "effect" });
+      const withCustom = [{ id: "src/rpc.lisp", source: `${rpcSample}\n(ping health)` }];
+      const afterOverride = analyze(withCustom, "src/rpc.lisp");
+      expect(afterOverride.diagnostics).toEqual([]);
+      expect(afterOverride.declarations.some(d => d.name === "health")).toBe(true);
+
+      const pingLoc = definition(withCustom, "src/rpc.lisp", withCustom[0]!.source.indexOf("(ping health)") + 1);
+      expect(pingLoc?.file).toBe("pkg:@forma/effect/rpc.lisp");
+      expect(pingLoc?.source?.slice(pingLoc.from, pingLoc.to)).toBe("ping");
+    } finally {
+      dispose(scopeId);
+      inScope("");
+    }
+  });
+
+  test("resolves imports and go-to-definition into library package files", () => {
+    const scopeId = "sandbox-lib-pkg-test";
+    const packages = {
+      "@acme/money": {
+        "index.lisp": `(export Money)\n(type Money {:cents Int :currency String})`,
+      },
+    };
+    const appSource = `(import "@acme/money" [Money])\n(: total (-> Money Int))\n(define total [m] (get m :cents))`;
+    inScope(scopeId, { preludes: "effect", packages, emitter: "effect" });
+    try {
+      const files = [{ id: "src/app.lisp", source: appSource }];
+      expect(analyze(files, "src/app.lisp").diagnostics).toEqual([]);
+
+      const loc = definition(files, "src/app.lisp", appSource.indexOf("Money Int"));
+      expect(loc?.file).toBe("pkg:@acme/money/index.lisp");
+      expect(loc?.source?.slice(loc.from, loc.to)).toBe("Money");
+
+      // Importing an unexported name from a mounted package reports module/private-export.
+      const badImport = appSource.replace("[Money]", "[Money Secret]");
+      const codes = analyze([{ id: "src/app.lisp", source: badImport }], "src/app.lisp").diagnostics.map(d => d.code);
+      expect(codes).toContain("module/private-export");
+    } finally {
+      dispose(scopeId);
+      inScope("");
+    }
+  });
+
+  test("analyzes and generates real TypeScript for the effect-ui template", () => {
+    const uiTemplate = getSandboxTemplate("effect-ui")!;
+    const scopeId = "sandbox-effect-ui-test";
+    inScope(scopeId, { preludes: uiTemplate.preludes, packages: uiTemplate.packages, emitter: "effect-ui" });
+    try {
+      const analysis = analyze(uiTemplate.files, uiTemplate.defaultFile);
+      expect(analysis.diagnostics).toEqual([]);
+
+      // Go-to-definition on an Elm form head lands in pkg:@forma/effect-ui/elm.lisp.
+      const counterText = uiTemplate.files[0]!.source;
+      const loc = definition(uiTemplate.files, uiTemplate.defaultFile, counterText.indexOf("(view [model]") + 1);
+      expect(loc?.file).toBe("pkg:@forma/effect-ui/elm.lisp");
+      expect(loc?.source?.slice(loc.formFrom, loc.formFrom + 12)).toBe("(form (view ");
+
+      // generated() produces real Foldkit / Effect TypeScript.
+      const out = generated(uiTemplate.files, uiTemplate.defaultFile);
+      expect(out.ok).toBe(true);
+      expect(out.code).toContain('import * as Command from "foldkit/command"');
+      expect(out.code).toContain("export const init");
+      expect(out.code).toContain("export const update");
+      expect(out.code).toContain("export const view");
+      expect(out.code).toContain("export const Counter");
+      expect(out.chunks.length).toBeGreaterThan(0);
+    } finally {
+      dispose(scopeId);
+      inScope("");
+    }
   });
 });

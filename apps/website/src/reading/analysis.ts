@@ -9,19 +9,92 @@ import { AnalysisWorkspace } from "@formalang/ts/analysis";
 import { formSlots } from "@formalang/ts/editor";
 import { defaultBuiltins } from "@formalang/ts/builtins";
 import { generateEffectSystem } from "@formalang/ts/effect-system";
+import { generateElmProgram } from "@formalang/ts/elm";
+import { generateEmailProgram } from "@formalang/ts/email";
 import { expandMacroOnce, expandProgramSync } from "@formalang/ts/expander";
 import { formatSExpr, formatSExprMany } from "@formalang/ts/formatter";
-import { ModuleError, relativeModuleId, resolveModuleGraph, sourceModuleResolver } from "@formalang/ts/modules";
+import {
+  ModuleError,
+  packageModuleId,
+  relativeModuleId,
+  resolveModuleGraph,
+  sourceModuleResolver,
+  splitPackageSpecifier,
+  withPackages,
+  type ModulePackage,
+  type ModuleResolver,
+  type PackageTable,
+} from "@formalang/ts/modules";
 import { preludeSources } from "@formalang/ts/preludes";
 import { parse as read, toSExprMany } from "@formalang/ts/reader";
-import { EARLIER_FILE, PRELUDE_STACKS } from "./protocol";
+import { EARLIER_FILE, isPackageFile, PRELUDE_STACKS } from "./protocol";
 import type {
-  Analysis, CompletionEntry, Completions, ExpansionStep, FileSymbol, FormInfo, Generated, GeneratedChunk, GeneratedDeclaration, Inspection, Location, Occurrence, PreludeStack, Problems, ReaderSetup, ReadingDiagnostic, References, RenameEdits, SnippetEntry, SourceFile,
+  Analysis, CompletionEntry, Completions, ExpansionStep, FileSymbol, FormInfo, Generated, GeneratedChunk, GeneratedDeclaration, Inspection, Location, Occurrence, Problems, ReaderSetup, ReadingDiagnostic, ReadingEmitter, References, RenameEdits, SnippetEntry, SourceFile,
 } from "./protocol";
 
 const isPrelude = (id: string) => id.startsWith("forma:");
-export const preludeText = (id: string): string => id === EARLIER_FILE ? setup.before ?? "" : (preludeSources as Readonly<Record<string, string>>)[id.slice("forma:".length)] ?? "";
-const fileLabel = (id: string) => id.replace(/^forma:/, "");
+const isPackage = isPackageFile;
+const fileLabel = (id: string) => id.replace(/^(?:forma:|pkg:)/, "");
+
+/** Flatten `setup.packages` (and any `pkg:` entries in `files`) into canonical `pkg:<name>/<path>` -> source. */
+function packageMap(files: readonly SourceFile[] = []): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const [pkgName, entries] of Object.entries(setup.packages ?? {})) {
+    for (const [relPath, source] of Object.entries(entries)) {
+      map.set(packageModuleId(pkgName, relPath), source);
+    }
+  }
+  for (const file of files) {
+    if (isPackage(file.id)) map.set(file.id, file.source);
+  }
+  return map;
+}
+
+export const preludeText = (id: string): string => {
+  if (id === EARLIER_FILE) return setup.before ?? "";
+  if (isPackage(id)) return packageMap().get(id) ?? "";
+  return (preludeSources as Readonly<Record<string, string>>)[id.slice("forma:".length)] ?? "";
+};
+
+/** The active prelude stack for the current setup, substituting mounted package files by filename. */
+function activePreludes(packages: ReadonlyMap<string, string>): readonly { readonly id: string; readonly name: string; readonly source: string }[] {
+  return PRELUDE_STACKS[setup.preludes].map(name => {
+    for (const [pkgId, source] of packages) {
+      if (pkgId.endsWith(`/${name}`)) return { id: pkgId, name, source };
+    }
+    return { id: `forma:${name}`, name, source: preludeSources[name] };
+  });
+}
+
+function buildPackageTable(packages: ReadonlyMap<string, string>): PackageTable | undefined {
+  if (!packages.size) return undefined;
+  const byPkg = new Map<string, Record<string, string>>();
+  for (const pkgId of packages.keys()) {
+    const withoutPrefix = pkgId.slice("pkg:".length);
+    const parts = withoutPrefix.split("/");
+    const size = withoutPrefix.startsWith("@") ? 2 : 1;
+    if (parts.length <= size) continue;
+    const pkgName = parts.slice(0, size).join("/");
+    const relPath = parts.slice(size).join("/");
+    const exports = byPkg.get(pkgName) ?? {};
+    if (relPath === "index.lisp") exports["."] = `./${relPath}`;
+    exports[`./${relPath}`] = `./${relPath}`;
+    if (relPath.endsWith(".lisp")) exports[`./${relPath.slice(0, -".lisp".length)}`] = `./${relPath}`;
+    byPkg.set(pkgName, exports);
+  }
+  const list: ModulePackage[] = [...byPkg.entries()].map(([name, exports]) => ({ name, exports }));
+  return list.length ? { packages: list } : undefined;
+}
+
+function moduleResolverFor(files: readonly SourceFile[], packages: ReadonlyMap<string, string>): ModuleResolver {
+  const sources: SourceFile[] = [
+    ...files.filter(f => !isPrelude(f.id) && !isPackage(f.id)),
+    ...[...packages.entries()].map(([id, source]) => ({ id, source })),
+  ];
+  const base = sourceModuleResolver(sources);
+  const table = buildPackageTable(packages);
+  return table ? withPackages(table, base) : base;
+}
 
 /** Kernel forms whose second element is the name they define. */
 const DEFINING = new Set(["define", "type", "error", "service", "class", "macro", "typeclass", "instance", "layer", ":"]);
@@ -61,20 +134,29 @@ function withoutModuleForms(source: string): string {
   return out;
 }
 
-function importsOf(file: SourceFile): string[] {
+function importsOf(file: SourceFile, resolver?: ModuleResolver): string[] {
   return topLevel(file.source).flatMap(expr => {
     const specifier = expr.items?.[1];
-    return headOf(expr) === "import" && specifier?._tag === "Str" && typeof specifier.value === "string" && /^\.\.?\//.test(specifier.value)
-      ? [relativeModuleId(specifier.value, file.id)] : [];
+    if (headOf(expr) !== "import" || specifier?._tag !== "Str" || typeof specifier.value !== "string") return [];
+    if (/^\.\.?\//.test(specifier.value)) return [relativeModuleId(specifier.value, file.id)];
+    if (resolver && splitPackageSpecifier(specifier.value)) {
+      try {
+        const resolved = resolver(specifier.value, file.id);
+        return resolved ? [resolved.id] : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
   });
 }
 
 /** The files `id` imports, directly or not, dependencies first. */
-function dependencies(files: ReadonlyMap<string, SourceFile>, id: string): string[] {
+function dependencies(files: ReadonlyMap<string, SourceFile>, id: string, resolver?: ModuleResolver): string[] {
   const order: string[] = [];
   const seen = new Set<string>([id]);
   const visit = (file: SourceFile) => {
-    for (const dep of importsOf(file)) {
+    for (const dep of importsOf(file, resolver)) {
       const target = files.get(dep);
       if (!target || seen.has(dep)) continue;
       seen.add(dep);
@@ -102,31 +184,46 @@ export function inScope(name: string, reader: ReaderSetup = { preludes: "effect"
 /** The earlier code each workspace has loaded, which a reader can change. */
 const earlier = new WeakMap<AnalysisWorkspace, string>();
 
-function bundledWorkspace(): AnalysisWorkspace {
-  const workspace = new AnalysisWorkspace();
-  for (const name of PRELUDE_STACKS[setup.preludes]) workspace.setPrelude(`forma:${name}`, preludeSources[name]);
-  return workspace;
-}
-
 /** The workspace that analyzes `file` with its imports in scope. */
-function open(files: readonly SourceFile[], file: string): { readonly ws: AnalysisWorkspace; readonly text: string } {
+function open(files: readonly SourceFile[], file: string): { readonly ws: AnalysisWorkspace; readonly text: string; readonly packages: ReadonlyMap<string, string>; readonly stackIds: ReadonlySet<string> } {
+  const packages = packageMap(files);
+  const stack = activePreludes(packages);
+  const stackIds = new Set(stack.map(entry => entry.id));
   // Rebuilding the preludes is the slow part (a second or so for the larger stacks); setting a
-  // document is fast. So readers with the same preludes and no earlier code, such as a docs
-  // page's blocks, share a workspace per file id: each request sets the file and its imports.
-  const key = setup.before ? `${scope}\0${file}` : `\0${setup.preludes}\0${isPrelude(file) ? "" : file}`;
+  // document is fast. So readers with the same preludes and no earlier code or custom packages,
+  // such as a docs page's blocks, share a workspace per file id: each request sets the file and its imports.
+  const isolated = Boolean(setup.before || setup.packages);
+  const key = isolated ? `${scope}\0${file}` : `\0${setup.preludes}\0${isPrelude(file) ? "" : file}`;
   let ws = workspaces.get(key);
-  if (!ws) { ws = bundledWorkspace(); workspaces.set(key, ws); }
+  if (!ws) {
+    ws = new AnalysisWorkspace();
+    for (const entry of stack) ws.setPrelude(entry.id, entry.source);
+    workspaces.set(key, ws);
+  } else if (isolated) {
+    const currentStack = ws.preludeIds.filter(id => id !== EARLIER_FILE && (isPrelude(id) || stackIds.has(id)));
+    if (currentStack.join("\0") !== stack.map(entry => entry.id).join("\0")) {
+      for (const id of [...ws.preludeIds]) ws.removePrelude(id);
+      earlier.delete(ws);
+    }
+    for (const entry of stack) ws.setPrelude(entry.id, entry.source);
+  }
   if (setup.before && earlier.get(ws) !== setup.before) { ws.setPrelude(EARLIER_FILE, setup.before); earlier.set(ws, setup.before); }
-  if (isPrelude(file)) return { ws, text: preludeText(file) };
-  const byId = new Map(files.filter(f => !isPrelude(f.id)).map(f => [f.id, f] as const));
-  const imported = dependencies(byId, file);
-  const deps = [...(setup.implicit ?? []).filter(id => id !== file && byId.has(id) && !imported.includes(id)), ...imported];
-  const current = ws.preludeIds.filter(id => !isPrelude(id));
+  if (isPrelude(file)) return { ws, text: preludeText(file), packages, stackIds };
+  if (stackIds.has(file)) {
+    for (const id of ws.preludeIds.filter(id => id !== EARLIER_FILE && !isPrelude(id) && !stackIds.has(id))) ws.removePrelude(id);
+    return { ws, text: packages.get(file) ?? "", packages, stackIds };
+  }
+  const byId = new Map<string, SourceFile>(files.filter(f => !isPrelude(f.id)).map(f => [f.id, f] as const));
+  for (const [pkgId, source] of packages) if (!byId.has(pkgId)) byId.set(pkgId, { id: pkgId, source });
+  const resolver = moduleResolverFor(files, packages);
+  const imported = dependencies(byId, file, resolver).filter(id => !stackIds.has(id));
+  const deps = [...(setup.implicit ?? []).filter(id => id !== file && byId.has(id) && !imported.includes(id) && !stackIds.has(id)), ...imported];
+  const current = ws.preludeIds.filter(id => id !== EARLIER_FILE && !isPrelude(id) && !stackIds.has(id));
   if (current.join("\0") !== deps.join("\0")) for (const id of current) ws.removePrelude(id);
   for (const id of deps) ws.setPrelude(id, withoutModuleForms(byId.get(id)!.source));
   const text = byId.get(file)?.source ?? "";
   ws.setDocument(file, withoutModuleForms(text));
-  return { ws, text };
+  return { ws, text, packages, stackIds };
 }
 
 const descriptorsOf = (ws: AnalysisWorkspace) => ws.preludeScopes().scope.prelude?.descriptions.list() ?? [];
@@ -135,10 +232,10 @@ const descriptorsOf = (ws: AnalysisWorkspace) => ws.preludeScopes().scope.prelud
 // Queries
 // ---------------------------------------------------------------------------
 
-function moduleDiagnostics(files: readonly SourceFile[], file: string, text: string): ReadingDiagnostic[] {
+function moduleDiagnostics(files: readonly SourceFile[], file: string, text: string, packages: ReadonlyMap<string, string>): ReadingDiagnostic[] {
   if (isPrelude(file) || !topLevel(text).some(e => headOf(e) === "import" || headOf(e) === "export")) return [];
   try {
-    resolveModuleGraph({ id: file, source: text }, sourceModuleResolver(files.filter(f => !isPrelude(f.id))));
+    resolveModuleGraph({ id: file, source: text }, moduleResolverFor(files, packages));
     return [];
   } catch (error) {
     if (!(error instanceof ModuleError)) return [];
@@ -151,11 +248,11 @@ function moduleDiagnostics(files: readonly SourceFile[], file: string, text: str
 
 export function analyze(files: readonly SourceFile[], file: string): Analysis {
   const started = performance.now();
-  const { ws, text } = open(files, file);
+  const { ws, text, packages, stackIds } = open(files, file);
   const analysis = ws.analysis(file);
   // Hole candidates: helpers the bundled preludes define for themselves are not useful fills.
-  const bundledOnly = new Set(ws.symbols().definitions.filter(d => d.scope === "global" && isPrelude(d.sourceId) && d.sourceId !== EARLIER_FILE).map(d => d.name));
-  for (const d of ws.symbols().definitions) if (!isPrelude(d.sourceId)) bundledOnly.delete(d.name);
+  const bundledOnly = new Set(ws.symbols().definitions.filter(d => d.scope === "global" && (isPrelude(d.sourceId) || stackIds.has(d.sourceId)) && d.sourceId !== EARLIER_FILE).map(d => d.name));
+  for (const d of ws.symbols().definitions) if (!isPrelude(d.sourceId) && !stackIds.has(d.sourceId)) bundledOnly.delete(d.name);
   const diagnostics = analysis.diagnostics.map((d): ReadingDiagnostic => {
     const details = (d.details ?? {}) as Record<string, unknown>;
     const from = d.span?.startOffset ?? 0;
@@ -175,7 +272,7 @@ export function analyze(files: readonly SourceFile[], file: string): Analysis {
   // Bundled preludes are checked by `pnpm check:preludes`; analyzed in the workspace that already
   // loads them, they would report their own forms as declared twice.
   if (isPrelude(file)) diagnostics.length = 0;
-  for (const extra of moduleDiagnostics(files, file, text)) {
+  for (const extra of moduleDiagnostics(files, file, text, packages)) {
     if (!diagnostics.some(d => d.from === extra.from && d.message === extra.message)) diagnostics.push(extra);
   }
   return {
@@ -183,7 +280,7 @@ export function analyze(files: readonly SourceFile[], file: string): Analysis {
     source: text,
     typed: analysis.typedSpans.map(span => ({ from: span.start, to: span.end, type: span.type, tag: span.exprTag })),
     diagnostics,
-    declarations: isPrelude(file) ? [] : analysis.declarations.map(d => ({
+    declarations: isPrelude(file) || stackIds.has(file) ? [] : analysis.declarations.map(d => ({
       name: d.summary.name ?? d.formName,
       ...(d.summary.resultType ? { resultType: d.summary.resultType } : {}),
       payload: d.payload,
@@ -203,7 +300,7 @@ export function problems(files: readonly SourceFile[]): Problems {
 }
 
 export function inspect(files: readonly SourceFile[], file: string, from: number, to: number): Inspection {
-  const { ws, text: source } = open(files, file);
+  const { ws, text: source, packages } = open(files, file);
   const all = descriptorsOf(ws);
   let form: Inspection["form"];
   const slots = formSlots({ source, offset: from, descriptors: all, descriptorSources: [] });
@@ -211,9 +308,10 @@ export function inspect(files: readonly SourceFile[], file: string, from: number
     const descriptor = all.find(candidate => candidate.name === slots.form.name);
     const holes = descriptor?.surface?.holes;
     const pattern = descriptor?.surface ? `(${[slots.form.name, ...descriptor.surface.pattern.map(item => formatSExpr(item).trim())].join(" ")})`.replace(/\s+/g, " ") : undefined;
+    const formSource = formSourceOf(slots.form.name, packages);
     form = {
       name: slots.form.name,
-      ...(preludeOf(slots.form.name) ? { prelude: preludeOf(slots.form.name) } : {}),
+      ...(formSource ? { prelude: formSource.label } : {}),
       from: slots.form.span.start,
       to: slots.form.span.end,
       ...(slots.form.doc ? { doc: tidy(slots.form.doc) } : {}),
@@ -279,32 +377,32 @@ export function inspect(files: readonly SourceFile[], file: string, from: number
   return { ...(form ? { form } : {}), ...(definition ? { definition } : {}), ...(steps.length ? { steps } : {}) };
 }
 
-/** Where the name at `offset` is defined: a workspace definition, or the prelude `form` that declares a form head. */
+/** Where the name at `offset` is defined: a workspace/package definition, or the prelude/package `form` that declares a form head. */
 export function definition(files: readonly SourceFile[], file: string, offset: number): Location | null {
-  const { ws, text } = open(files, file);
+  const { ws, text, packages } = open(files, file);
   const found = ws.definition(file, offset);
   const located = (target: string, from: number, to: number): Location => {
     const syntax = ws.syntax(target);
     const node = syntax.at(from);
     const top = node ? syntax.ancestors(node.id).at(-1) ?? node : undefined;
-    return { file: target, from, to, formFrom: top?.span.start ?? from, formTo: top?.span.end ?? to, ...(isPrelude(target) ? { source: preludeText(target) } : {}) };
+    const source = isPrelude(target) ? preludeText(target) : isPackage(target) ? packages.get(target) : undefined;
+    return { file: target, from, to, formFrom: top?.span.start ?? from, formTo: top?.span.end ?? to, ...(source !== undefined ? { source } : {}) };
   };
   if (found) return located(found.sourceId, found.span.start, found.span.end);
   const node = ws.syntax(file).at(offset);
   if (node?.kind !== "Symbol") return null;
   const name = text.slice(node.span.start, node.span.end);
-  const prelude = preludeOf(name);
-  if (!prelude) return null;
-  const source = preludeSources[prelude];
-  const start = source.search(new RegExp(`\\(form \\(${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s)]`));
+  const formSource = formSourceOf(name, packages);
+  if (!formSource) return null;
+  const start = formSource.source.search(new RegExp(`\\(form \\(${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s)]`));
   if (start < 0) return null;
   const from = start + "(form (".length;
-  return located(`forma:${prelude}`, from, from + name.length);
+  return located(formSource.id, from, from + name.length);
 }
 
 export function complete(files: readonly SourceFile[], file: string, offset: number): Completions | null {
   if (isPrelude(file)) return null;
-  const { ws, text } = open(files, file);
+  const { ws, text, packages } = open(files, file);
   const items = ws.completions(file, offset);
   if (!items.length) return null;
   const from = items[0]!.replace.start;
@@ -315,7 +413,7 @@ export function complete(files: readonly SourceFile[], file: string, offset: num
     const descriptor = item.kind === "form" ? all.find(d => d.name === item.label) : undefined;
     const isType = item.kind === "form" && /^[A-Z]/.test(item.label);
     const template = descriptor && !isType ? formTemplate(descriptor) : KERNEL_SNIPPETS[item.label];
-    const prelude = descriptor && !isType ? preludeOf(item.label) : undefined;
+    const prelude = descriptor && !isType ? formSourceOf(item.label, packages)?.label : undefined;
     return {
       label: item.label,
       kind: isType ? "type" : item.kind,
@@ -330,9 +428,9 @@ export function complete(files: readonly SourceFile[], file: string, offset: num
 
 /** Templates for every prelude form in scope, then the kernel forms. */
 export function snippets(files: readonly SourceFile[], file: string): SnippetEntry[] {
-  const { ws } = open(files, file);
+  const { ws, packages } = open(files, file);
   const forms = descriptorsOf(ws).flatMap((descriptor): SnippetEntry[] => {
-    const group = preludeOf(descriptor.name);
+    const group = formSourceOf(descriptor.name, packages)?.label;
     const template = group ? formTemplate(descriptor) : undefined;
     return group && group !== "compiler.lisp" && template
       ? [{ label: descriptor.name, group, template, ...(descriptor.doc ? { doc: tidy(descriptor.doc).split(/(?<=[.!?])\s/)[0] } : {}) }]
@@ -374,7 +472,7 @@ function formTemplate(descriptor: Descriptor): string | undefined {
 const projectFiles = (files: readonly SourceFile[]) => files.filter(f => !isPrelude(f.id));
 
 function occurrence(files: readonly SourceFile[], file: string, from: number, to: number, role: Occurrence["role"]): Occurrence {
-  const text = files.find(f => f.id === file)?.source ?? (isPrelude(file) ? preludeText(file) : "");
+  const text = files.find(f => f.id === file)?.source ?? (isPrelude(file) || isPackage(file) ? preludeText(file) : "");
   const lineStart = text.lastIndexOf("\n", from - 1) + 1;
   const lineEnd = text.indexOf("\n", from);
   return {
@@ -408,7 +506,7 @@ function moduleMentions(files: readonly SourceFile[], defFile: string, name: str
  * builtin, or unresolved name is matched by name and resolution.
  */
 export function references(files: readonly SourceFile[], file: string, offset: number): References {
-  const { ws, text } = open(files, file);
+  const { ws, text, packages } = open(files, file);
   const node = ws.syntax(file).at(offset);
   if (node?.kind !== "Symbol") return { name: "", kind: "none", occurrences: [], renamable: false };
   const name = text.slice(node.span.start, node.span.end);
@@ -426,7 +524,7 @@ export function references(files: readonly SourceFile[], file: string, offset: n
         if (span.sourceId === target.id) push(occurrence(files, target.id, span.startOffset, span.endOffset, "use"));
       }
     }
-  } else if (preludeOf(name)) {
+  } else if (formSourceOf(name, packages)) {
     // Form heads are not in the symbol index: find the lists they start.
     const walk = (target: string, expr: Expr) => {
       if (expr._tag !== "List" && expr._tag !== "Vector" && expr._tag !== "Map") return;
@@ -447,7 +545,7 @@ export function references(files: readonly SourceFile[], file: string, offset: n
   }
   const order = new Map(files.map((f, index) => [f.id, index] as const));
   out.sort((a, b) => (order.get(a.file) ?? 0) - (order.get(b.file) ?? 0) || a.from - b.from);
-  const kind = def ? "definition" : preludeOf(name) ? "form" : ws.symbols().references.some(r => r.name === name && r.resolution === "builtin") ? "builtin" : "none";
+  const kind = def ? "definition" : formSourceOf(name, packages) ? "form" : ws.symbols().references.some(r => r.name === name && r.resolution === "builtin") ? "builtin" : "none";
   return {
     name, kind, occurrences: out,
     renamable: Boolean(def && !isPrelude(def.sourceId)),
@@ -555,56 +653,103 @@ function macroSteps(ws: AnalysisWorkspace, text: string, from: number, to: numbe
 const EXPORTED = /^(?:export\s+)?(?:declare\s+)?(?:const|let|class|type|interface|function)\s+([A-Za-z_$][\w$]*)/;
 let lastGenerated: { readonly key: string; readonly value: Generated } | undefined;
 
+function effectiveEmitter(): ReadingEmitter {
+  if (setup.emitter) return setup.emitter;
+  if (setup.preludes === "elm") return "effect-ui";
+  if (setup.preludes === "email") return "email";
+  return "effect";
+}
+
+interface RawGeneratedDeclaration {
+  readonly sourceId: string;
+  readonly span?: { readonly startOffset: number; readonly endOffset: number } | undefined;
+  readonly summary: { readonly name?: string | undefined; readonly kind: string };
+  readonly payload: unknown;
+  readonly sourceMap?: readonly { readonly path: string; readonly span: { readonly sourceId: string; readonly startOffset: number; readonly endOffset: number } }[] | undefined;
+}
+
+function buildGenerated(code: string, file: string, rawDeclarations: readonly RawGeneratedDeclaration[]): Generated {
+  const declarations = rawDeclarations.filter(d => d.sourceId === file && d.span).map((d): GeneratedDeclaration => ({
+    name: (d.summary.name ?? "").split("__forma_")[0]!,
+    kind: d.summary.kind,
+    from: d.span!.startOffset,
+    to: d.span!.endOffset,
+    payload: d.payload,
+    sourceMap: (d.sourceMap ?? []).filter(entry => entry.span.sourceId === file).map(entry => ({ path: entry.path, from: entry.span.startOffset, to: entry.span.endOffset })),
+  }));
+  const chunks: GeneratedChunk[] = [];
+  let offset = 0;
+  for (const line of code.split("\n")) {
+    const name = EXPORTED.exec(line)?.[1];
+    if (name || line.startsWith("import ")) chunks.push({ from: offset, to: offset, name: name ?? "" });
+    if (chunks.length) chunks[chunks.length - 1] = { ...chunks.at(-1)!, to: offset + line.length };
+    offset += line.length + 1;
+  }
+  return {
+    ok: true, message: "", code, declarations,
+    chunks: chunks.map(chunk => {
+      let best = -1;
+      declarations.forEach((d, index) => {
+        if (d.name && chunk.name.toLowerCase().startsWith(d.name.toLowerCase()) && (best < 0 || d.name.length > declarations[best]!.name.length)) best = index;
+      });
+      return best < 0 ? chunk : { ...chunk, declaration: best };
+    }),
+  };
+}
+
 /**
- * The Effect TypeScript a file generates, split into top-level statements. Each
- * statement is attributed to the declaration whose name starts its exported name,
- * such as `Counter` for `CounterLive`; the emitters keep no finer source map.
+ * The TypeScript a file generates for the active emitter (`effect`, `effect-ui`, or `email`),
+ * split into top-level statements. Each statement is attributed to the declaration whose name
+ * starts its exported name, such as `Counter` for `CounterLive`; the emitters keep no finer source map.
  */
 export function generated(files: readonly SourceFile[], file: string): Generated {
   const none = (message: string): Generated => ({ ok: false, message, code: "", chunks: [], declarations: [] });
   if (isPrelude(file)) return none("A bundled prelude generates nothing by itself; the forms that use it do.");
+  const packages = packageMap(files);
+  const stackIds = new Set(activePreludes(packages).map(entry => entry.id));
+  if (stackIds.has(file)) return none("A package prelude generates nothing by itself; the forms that use it do.");
   const project = projectFiles(files);
-  const text = project.find(f => f.id === file)?.source ?? "";
-  const key = JSON.stringify([file, project]);
+  const text = project.find(f => f.id === file)?.source ?? packages.get(file) ?? "";
+  const emitter = effectiveEmitter();
+  const key = JSON.stringify([emitter, file, project, [...packages.entries()]]);
   if (lastGenerated?.key === key) return lastGenerated.value;
   let value: Generated;
   try {
-    const modular = topLevel(text).some(e => headOf(e) === "import" || headOf(e) === "export");
-    const input = modular ? resolveModuleGraph({ id: file, source: text }, sourceModuleResolver(project)) : text;
-    const result = generateEffectSystem(input, { sourceId: file });
-    const code = (result.modules ? (result.modules.find(m => m.moduleId === file) ?? result.modules.at(-1))?.code : result.code) ?? "";
-    if (!result.ok || !code) {
-      const first = result.diagnostics.find(d => d.severity === "error");
-      value = none(first
-        ? `Nothing is generated until the file checks. ${first.message}`
-        : "Only Effect declarations generate TypeScript: types, errors, services, effects, and the RPC, HTTP API, and Cluster forms.");
-    } else {
-      const declarations = result.declarations.filter(d => d.sourceId === file && d.span).map((d): GeneratedDeclaration => ({
-        name: (d.summary.name ?? "").split("__forma_")[0]!,
-        kind: d.summary.kind,
-        from: d.span!.startOffset,
-        to: d.span!.endOffset,
-        payload: d.payload,
-        sourceMap: (d.sourceMap ?? []).filter(entry => entry.span.sourceId === file).map(entry => ({ path: entry.path, from: entry.span.startOffset, to: entry.span.endOffset })),
-      }));
-      const chunks: GeneratedChunk[] = [];
-      let offset = 0;
-      for (const line of code.split("\n")) {
-        const name = EXPORTED.exec(line)?.[1];
-        if (name || line.startsWith("import ")) chunks.push({ from: offset, to: offset, name: name ?? "" });
-        if (chunks.length) chunks[chunks.length - 1] = { ...chunks.at(-1)!, to: offset + line.length };
-        offset += line.length + 1;
+    if (emitter === "effect-ui") {
+      const result = generateElmProgram(text, { sourceId: file });
+      const code = result.code ?? "";
+      if (!result.ok || !code) {
+        const first = result.diagnostics.find(d => d.severity === "error");
+        value = none(first
+          ? `Nothing is generated until the file checks. ${first.message}`
+          : "Only Effect UI declarations generate TypeScript: msg, command, update, view, and app.");
+      } else {
+        value = buildGenerated(code, file, result.declarations);
       }
-      value = {
-        ok: true, message: "", code, declarations,
-        chunks: chunks.map(chunk => {
-          let best = -1;
-          declarations.forEach((d, index) => {
-            if (d.name && chunk.name.toLowerCase().startsWith(d.name.toLowerCase()) && (best < 0 || d.name.length > declarations[best]!.name.length)) best = index;
-          });
-          return best < 0 ? chunk : { ...chunk, declaration: best };
-        }),
-      };
+    } else if (emitter === "email") {
+      const result = generateEmailProgram(text, { sourceId: file });
+      const code = result.code ?? "";
+      if (!result.ok || !code) {
+        const first = result.diagnostics.find(d => d.severity === "error");
+        value = none(first
+          ? `Nothing is generated until the file checks. ${first.message}`
+          : "Only email rule declarations generate TypeScript.");
+      } else {
+        value = buildGenerated(code, file, result.declarations);
+      }
+    } else {
+      const modular = topLevel(text).some(e => headOf(e) === "import" || headOf(e) === "export");
+      const input = modular ? resolveModuleGraph({ id: file, source: text }, moduleResolverFor(files, packages)) : text;
+      const result = generateEffectSystem(input, { sourceId: file });
+      const code = (result.modules ? (result.modules.find(m => m.moduleId === file) ?? result.modules.at(-1))?.code : result.code) ?? "";
+      if (!result.ok || !code) {
+        const first = result.diagnostics.find(d => d.severity === "error");
+        value = none(first
+          ? `Nothing is generated until the file checks. ${first.message}`
+          : "Only Effect declarations generate TypeScript: types, errors, services, effects, and the RPC, HTTP API, and Cluster forms.");
+      } else {
+        value = buildGenerated(code, file, result.declarations);
+      }
     }
   } catch (error) {
     value = none(error instanceof Error ? error.message : String(error));
@@ -677,9 +822,21 @@ function loweringSteps(files: readonly SourceFile[], file: string, source: strin
   ];
 }
 
-/** Which bundled prelude declares a form. */
-function preludeOf(name: string): (typeof PRELUDE_STACKS)[PreludeStack][number] | undefined {
-  return PRELUDE_STACKS[setup.preludes].find(prelude => preludeSources[prelude].includes(`(form (${name} `) || preludeSources[prelude].includes(`(form (${name})`));
+/** Which active prelude or mounted package file declares a form. */
+function formSourceOf(name: string, packages: ReadonlyMap<string, string>): { readonly id: string; readonly label: string; readonly source: string } | undefined {
+  const needle1 = `(form (${name} `;
+  const needle2 = `(form (${name})`;
+  for (const entry of activePreludes(packages)) {
+    if (entry.source.includes(needle1) || entry.source.includes(needle2)) {
+      return { id: entry.id, label: entry.name, source: entry.source };
+    }
+  }
+  for (const [id, source] of packages) {
+    if (source.includes(needle1) || source.includes(needle2)) {
+      return { id, label: fileLabel(id), source };
+    }
+  }
+  return undefined;
 }
 
 /** Docstrings keep their source indentation; reflow them into paragraphs. */

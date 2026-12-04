@@ -7,6 +7,7 @@ export interface SourceFile {
 }
 
 export const isPreludeFile = (id: string) => id.startsWith("forma:");
+export const isPackageFile = (id: string) => id.startsWith("pkg:");
 
 /**
  * The bundled preludes a reader loads, in order. Some stacks cannot share a
@@ -237,6 +238,12 @@ export interface FileSymbol {
   readonly uses: number;
 }
 
+/** Which TypeScript emitter `generated()` runs for a reader. */
+export type ReadingEmitter = "effect" | "effect-ui" | "email";
+
+/** Package files mounted in the workspace, keyed by package name then relative file path. */
+export type PackageFiles = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
 /** What a reader checks against besides its files; fixed for the reader's life. */
 export interface ReaderSetup {
   readonly preludes: PreludeStack;
@@ -250,6 +257,13 @@ export interface ReaderSetup {
    * playground's language definition for its program. Editable, unlike `before`.
    */
   readonly implicit?: readonly string[] | undefined;
+  /**
+   * Preloaded package files (and copy-on-write overrides when a user edits a package file),
+   * keyed by package name (e.g. `"@forma/effect"`) then relative file path (e.g. `"rpc.lisp"`).
+   */
+  readonly packages?: PackageFiles | undefined;
+  /** Which TypeScript emitter `generated()` runs for this reader (defaults to `"effect"`). */
+  readonly emitter?: ReadingEmitter | undefined;
 }
 
 export const EARLIER_FILE = "forma:earlier.lisp";
