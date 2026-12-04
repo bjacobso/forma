@@ -9,18 +9,17 @@
  */
 
 import {
-  OntologyPreludeLayer,
-  OntologyPreludeService,
   bootstrapOntologyPreludes,
   elaborateOntology,
   elaborateSources,
-  type ElaborateOntologySourcesOptions,
-  type OntologyPreludeServiceShape,
+} from "./elaborate-ontology.js";
+import {
+  OntologyPreludeLayer,
+  OntologyPreludeService,
 } from "./layer.js";
 import {
   ontologyBootstrapOrder,
   ontologySources,
-  type OntologyPreludeName,
 } from "./prelude-sources.js";
 
 export {
@@ -33,25 +32,28 @@ export {
   bootstrapOntologyPreludes,
   elaborateOntology,
   elaborateSources,
+  ontologyScalarTypes,
+  parseOntologyType,
+  runtimeLiteralsToStrings,
+  type ActionDeclaration,
+  type ElaborateOntologyOptions,
+  type ElaborateOntologyResult,
+  type ElaborateOntologySourcesOptions,
+  type EntityDeclaration,
+  type OntologyDeclaration,
+  type OntologyField,
+  type OntologyInput,
+  type OntologyModel,
+  type OntologyType,
+  type QueryDeclaration,
+  type RelationDeclaration,
+} from "./elaborate-ontology.js";
+
+export {
   OntologyPreludeService,
   OntologyPreludeLayer,
-  type ElaborateOntologySourcesOptions,
   type OntologyPreludeServiceShape,
 } from "./layer.js";
-
-export type {
-  ActionDeclaration,
-  ElaborateOntologyOptions,
-  ElaborateOntologyResult,
-  EntityDeclaration,
-  OntologyDeclaration,
-  OntologyField,
-  OntologyInput,
-  OntologyModel,
-  OntologyType,
-  QueryDeclaration,
-  RelationDeclaration,
-} from "@formalang/ts/ontology";
 
 export type {
   BootstrapOptions,
