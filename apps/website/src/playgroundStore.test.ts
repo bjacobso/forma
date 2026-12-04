@@ -81,3 +81,28 @@ test("the website serves saved titles as escaped social metadata and handles mis
   env.PLAYGROUNDS.get.mockRejectedValue(new Error("offline"));
   expect((await worker.fetch(new Request(`https://forma-lang.com${saved.path}`), website)).status).toBe(503);
 });
+
+test("stores and loads version 2 sandbox snapshots alongside version 1", async () => {
+  const { env, objects } = storage();
+  const snapshot = {
+    version: 2 as const,
+    title: "Counter sandbox",
+    template: "effect-ui",
+    files: { "src/counter.lisp": "(type Model {:count Int})" },
+    overrides: { "@forma/effect-ui": { "elm.lisp": "; local override" } },
+  };
+  const created = await save(env, snapshot);
+  expect(created.status).toBe(201);
+  const { id, path } = await created.json() as { id: string; path: string };
+  expect(path).toBe(`/playground/p/${id}`);
+  expect(objects.has(`v2/${id}.json`)).toBe(true);
+
+  const loaded = await playgroundApi(new Request(`https://forma-lang.com/playground/api/playgrounds/${id}`), env);
+  expect(loaded.status).toBe(200);
+  expect(await loaded.json()).toEqual(snapshot);
+
+  const website = { ...env, ASSETS: { fetch: vi.fn(async () => new Response('<title>Forma</title><meta property="og:title" content="Forma" />')) } };
+  const page = await worker.fetch(new Request(`https://forma-lang.com${path}`), website);
+  expect(page.status).toBe(200);
+  expect(await page.text()).toContain('<title>Counter sandbox - Forma</title>');
+});

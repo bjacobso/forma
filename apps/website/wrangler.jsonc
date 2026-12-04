@@ -22,6 +22,8 @@
       "/playground",
       "/playground/*",
       "/about",
+      "/elm",
+      "/elm/*",
       "/demo",
       "/demo/*",
       "/workbench/demo",

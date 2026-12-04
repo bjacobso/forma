@@ -43,6 +43,16 @@ export default {
     if (["/about", "/about/", "/playground/about", "/playground/about/"].includes(url.pathname)) {
       return Response.redirect(new URL("/language", url).toString(), 301);
     }
+    if (url.pathname === "/elm" || url.pathname === "/elm/") {
+      const destination = new URL("/effect-ui", url);
+      destination.search = url.search;
+      return Response.redirect(destination.toString(), 301);
+    }
+    if (url.pathname === "/elm/reference" || url.pathname === "/elm/reference/") {
+      const destination = new URL("/effect-ui/reference", url);
+      destination.search = url.search;
+      return Response.redirect(destination.toString(), 301);
+    }
     if (url.pathname === "/workbench/demo" || url.pathname === "/workbench/demo/") {
       const destination = new URL(FORMA_WORKBENCH_URL);
       destination.search = url.search;
@@ -91,6 +101,20 @@ function metaForPath(pathname: string): RouteMeta | null {
   }
   if (pathname === "/custom") {
     return { title: "Build and share a Forma DSL", description: "Define a prelude, try an example, and share your language in a live playground.", path: pathname };
+  }
+  if (pathname === "/sandbox/effect") {
+    return {
+      title: "Effect Sandbox - Forma",
+      description: "Edit checked Forma modules with @forma/effect packages and inspect generated Effect TypeScript in your browser.",
+      path: "/sandbox/effect",
+    };
+  }
+  if (pathname === "/sandbox/effect-ui") {
+    return {
+      title: "Effect UI Sandbox - Forma",
+      description: "Edit checked Elm Architecture modules on Effect and inspect generated TypeScript in your browser.",
+      path: "/sandbox/effect-ui",
+    };
   }
   if (pathname === "/") {
     return {

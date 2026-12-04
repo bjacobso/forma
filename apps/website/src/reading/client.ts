@@ -68,10 +68,15 @@ export class ReadingClient {
   readonly scope = `reader-${nextScope++}`;
   private disposed = false;
 
-  /** Sent with every request; a reader updates `before` when its earlier code changes. */
+  /** Sent with every request; a reader updates `before`, `packages`, or `emitter` when they change. */
   constructor(public setup: ReaderSetup = { preludes: "effect" }) {
     shared.readers++;
     worker();
+  }
+
+  /** Update the reader's setup (e.g. copy-on-write package overrides or emitter) for subsequent requests. */
+  updateSetup(patch: Partial<ReaderSetup>): void {
+    this.setup = { ...this.setup, ...patch };
   }
 
   private send(request: Request): Promise<ReadingResponse> {

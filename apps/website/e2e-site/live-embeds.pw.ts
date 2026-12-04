@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 const screenshots = resolve(import.meta.dirname, "../../../.context");
 
-for (const route of ["/effect", "/elm", "/email"]) {
+for (const route of ["/effect", "/effect-ui", "/email"]) {
   test(`${route} embeds a live compiler and follows the docs theme`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -21,19 +21,32 @@ for (const route of ["/effect", "/elm", "/email"]) {
     await expect(page.locator(".fh-hero__demo iframe")).toHaveCSS("height", `${reportedHeight}px`);
     await page.locator(".fh-hero__demo iframe").screenshot({ path: `${screenshots}/${route === "/" ? "homepage" : `${route.slice(1)}-page`}-embed.png` });
     await page.screenshot({ path: `${screenshots}/${route === "/" ? "homepage" : `${route.slice(1)}-page`}.png`, fullPage: true });
-    if (route === "/elm") {
+    if (route === "/effect-ui") {
       await frame.getByRole("button", { name: "Reset", exact: true }).click();
       await expect(frame.locator(".rd-check")).toContainText("Types check");
       for (const theme of ["light", "dark"] as const) {
         const isDark = await page.locator("html").evaluate(element => element.classList.contains("dark"));
         if (isDark !== (theme === "dark")) await page.getByRole("switch", { name: /Switch to (dark|light) theme/ }).click();
         await expect(frame.locator("html")).toHaveAttribute("data-theme", theme);
-        await page.screenshot({ path: `${screenshots}/elm-${theme}.png`, fullPage: true });
+        await page.screenshot({ path: `${screenshots}/effect-ui-${theme}.png`, fullPage: true });
       }
     }
     expect(errors).toEqual([]);
   });
 }
+
+test("/elm routes redirect permanently to /effect-ui", async ({ request }) => {
+  for (const [from, to] of [
+    ["/elm", "/effect-ui"],
+    ["/elm/", "/effect-ui"],
+    ["/elm/reference", "/effect-ui/reference"],
+    ["/elm/reference/", "/effect-ui/reference"],
+  ]) {
+    const response = await request.get(from, { maxRedirects: 0 });
+    expect(response.status()).toBe(301);
+    expect(new URL(response.headers().location ?? "", "https://forma-lang.com").pathname).toBe(to);
+  }
+});
 
 test("the homepage embeds the reader workbench and keeps the hero within its columns", async ({ page }) => {
   await page.goto("/");

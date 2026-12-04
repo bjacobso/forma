@@ -1,27 +1,28 @@
 ---
 layout: home
-title: Forma for Elm-style apps
-description: The Elm Architecture, checked from the database to the DOM. A prelude-defined Forma prototype generates Foldkit and Effect TypeScript, with exhaustive update, checked command recovery, and pure views.
+title: Forma for Effect UI
+description: The Elm Architecture on Effect, checked from the database to the DOM. A prelude-defined Forma prototype generates Effect UI TypeScript (targeting Foldkit, now merged into Effect), with exhaustive update, checked command recovery, and pure views.
 sidebar: false
 aside: false
-pageClass: forma-index forma-elm
+pageClass: forma-index forma-effect-ui
 ---
 
 <div class="forma-home">
 
 <header class="fh-hero" aria-labelledby="hero-title">
 <div class="fh-hero__copy">
-<p class="fh-eyebrow">Forma for Foldkit · pre-alpha prototype</p>
+<p class="fh-eyebrow">Forma for Effect UI · pre-alpha prototype</p>
 <h1 id="hero-title">The Elm Architecture, checked from the database to the DOM.</h1>
-<p class="fh-lead">A message arrives. Update chooses the next model and commands. View describes the screen. Forma gives that loop a small Lisp vocabulary and checks its contracts, then generates Foldkit on Effect 4. Exhaustive update, typed command recovery, and pure view work in the TypeScript prototype today. A single API contract from server to client is the next step.</p>
+<p class="fh-lead">A message arrives. Update chooses the next model and commands. View describes the screen. Forma gives that loop a small Lisp vocabulary and checks its contracts, then generates Effect UI TypeScript (targeting Foldkit, now merged into Effect, on Effect 4). Exhaustive update, typed command recovery, and pure view work in the TypeScript prototype today. A single API contract from server to client is the next step.</p>
 <div class="fh-actions">
-<a class="fh-button fh-button--primary" href="#live">Edit a command live <span aria-hidden="true">↓</span></a>
+<a class="fh-button fh-button--primary" href="/playground/sandbox/effect-ui" target="_self">Open Effect UI sandbox <span aria-hidden="true">→</span></a>
+<a class="fh-button" href="#live">Edit a command live <span aria-hidden="true">↓</span></a>
 <a class="fh-button" href="#what-you-give-up">Read the limits first</a>
 </div>
 </div>
 <div class="fh-hero__side">
 <div class="fh-window fh-window--art">
-<div class="fh-window__bar" aria-hidden="true"><span class="fh-window__dots"><i></i><i></i><i></i></span><span>counter.lisp → Foldkit + Effect</span></div>
+<div class="fh-window__bar" aria-hidden="true"><span class="fh-window__dots"><i></i><i></i><i></i></span><span>counter.lisp → Effect UI + Effect</span></div>
 <pre class="fh-ascii" v-pre aria-label="A message goes through pure update to model and commands. Commands map success and typed failures back to messages. The model goes through pure view to the DOM."><span class="fh-ascii__code">              message
                  │
                  ▼
@@ -36,7 +37,7 @@ pageClass: forma-index forma-elm
           DOM          │
                        └──→ message</span></pre>
 </div>
-<p class="fh-hero__note">Prelude-defined vocabulary · TypeScript engine only · <a href="/elm/reference">prototype reference</a></p>
+<p class="fh-hero__note">Prelude-defined vocabulary · TypeScript engine only · <a href="/effect-ui/reference">prototype reference</a></p>
 </div>
 </header>
 
@@ -46,14 +47,14 @@ pageClass: forma-index forma-elm
 <WorkbenchEmbed example="elm-command" file="counter-command.lisp" title="Live Effect workbench: counter command recovery" />
 
 </div>
-<p class="fh-caption">This embed runs the <strong>existing Effect dialect</strong>, showing the operation and recovery that underlie a command. Introduce an error to remove recovery and expose an unhandled typed failure, then restore it. The full <code>msg / command / update / view / app</code> prelude runs through <code>generateElmProgram</code> in a build script; it is not wired into the browser worker or language server.</p>
+<p class="fh-caption">This inline embed runs the <strong>core Effect dialect</strong>, showing the operation and recovery that underlie a command. Introduce an error to remove recovery and expose an unhandled typed failure, then restore it. To edit the full <code>msg / command / update / view / app</code> prelude and inspect generated TypeScript in your browser, open the <a href="/playground/sandbox/effect-ui" target="_self">Effect UI sandbox</a> (live DOM execution is planned; the language server does not yet support these forms).</p>
 </section>
 
 <section class="fh-section" aria-labelledby="problem-heading">
 <div class="fh-section__head">
 <p class="fh-label"><span>00</span> The problem</p>
 <h2 id="problem-heading">The loop is simple. Its TypeScript encoding isn't.</h2>
-<p>Foldkit brings the Elm Architecture to Effect: schema-backed models, messages, commands, and pure update. TypeScript expresses those through schemas, unions, factories, and function signatures. Exhaustiveness depends on how you write the matcher. Forma makes the decisions visible as application vocabulary, so mistakes can point to the source you authored.</p>
+<p>Foldkit (now merged into Effect) brings the Elm Architecture to Effect: schema-backed models, messages, commands, and pure update. TypeScript expresses those through schemas, unions, factories, and function signatures. Exhaustiveness depends on how you write the matcher. Forma makes the decisions visible as application vocabulary, so mistakes can point to the source you authored.</p>
 </div>
 <ol class="fh-xray" aria-label="TypeScript application encodings and Forma vocabulary">
 <li class="fh-xray__root" aria-hidden="true">counter/</li>
@@ -157,8 +158,8 @@ pageClass: forma-index forma-elm
 <section id="output" class="fh-section" aria-labelledby="output-heading">
 <div class="fh-section__head">
 <p class="fh-label"><span>05</span> The output</p>
-<h2 id="output-heading">Plain Foldkit. Plain Effect.</h2>
-<p>This is the complete generated module from the counter source above, checked against <code>foldkit@0.170.0</code> and <code>effect@4.1.1</code>. No Forma runtime is imported.</p>
+<h2 id="output-heading">Plain Effect UI. Plain Effect.</h2>
+<p>This is the complete generated module from the counter source above, checked against <code>foldkit@0.170.0</code> (merged into Effect) and <code>effect@4.1.1</code>. No Forma runtime is imported.</p>
 </div>
 <div class="fh-facts">
 <article><h3>Schema-backed data</h3><p>Model and Msg become Effect schemas and TypeScript types. Message tags and payload fields survive generation.</p></article>
@@ -201,7 +202,7 @@ pageClass: forma-index forma-elm
 </ul></div>
 <div class="fh-list fh-list--no"><h3>Missing today</h3><ul>
 <li><strong>Command arguments and lifecycle.</strong> Commands wrap zero-argument Effect values. Model-derived arguments, cancellation, subscriptions, and managed resources are not implemented.</li>
-<li><strong>Integration.</strong> One app and one message union per source. No module linking, CLI integration, editor routing, or browser worker support for these forms.</li>
+<li><strong>Integration.</strong> One app and one message union per source. No module linking, CLI integration, or language-server support for these forms; the browser sandbox checks the prelude and generates TypeScript, while live in-browser DOM preview is planned.</li>
 <li><strong>Production guarantees.</strong> No SSR, hydration, source maps, totality proof, or compatibility promise. Host service code remains trusted.</li>
 </ul></div>
 </div>
@@ -229,7 +230,7 @@ pageClass: forma-index forma-elm
 <div class="fh-columns">
 <div class="fh-list fh-list--yes"><h3>Worth trying</h3><ul>
 <li>Experiments in a typed Lisp for the Elm Architecture.</li>
-<li>Small new Foldkit widgets with a few service-backed commands.</li>
+<li>Small new Effect UI / Foldkit widgets with a few service-backed commands.</li>
 <li>Teams studying how to make error recovery and message coverage visible in review.</li>
 </ul></div>
 <div class="fh-list fh-list--no"><h3>Not yet</h3><ul>
@@ -244,7 +245,8 @@ pageClass: forma-index forma-elm
 <h2 id="closing-heading">Read the loop, then run its commands.</h2>
 <p>The reference documents the complete prototype surface. The fixture shows the generated module and the service layers that exercise it.</p>
 <div class="fh-actions">
-<a class="fh-button fh-button--primary" href="/elm/reference">Prototype reference</a>
+<a class="fh-button fh-button--primary" href="/playground/sandbox/effect-ui" target="_self">Open Effect UI sandbox <span aria-hidden="true">→</span></a>
+<a class="fh-button" href="/effect-ui/reference">Prototype reference</a>
 <a class="fh-button" href="https://github.com/bjacobso/forma/tree/main/conformance/effect-typescript/cases/elm-counter">Counter conformance</a>
 <a class="fh-button" href="/effect">Forma for Effect</a>
 </div>
