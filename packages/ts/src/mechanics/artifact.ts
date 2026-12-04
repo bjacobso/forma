@@ -150,6 +150,7 @@ function isSchemaProjectionExpr(expr: SExpr): boolean {
     head === "Literal" ||
     head === "Tuple" ||
     head === "Union" ||
+    head === "Intersect" ||
     head === "TaggedUnion" ||
     (head !== undefined &&
       !head.startsWith(":") &&
@@ -1925,6 +1926,19 @@ function typeExprToJson(sourceId: string, expr: SExpr): MechanicsJsonResult {
         if (!result.ok) return result;
         return { ok: true, value: { kind: "Function", params, result: result.value } };
       }
+      case "Intersect":
+      case "&": {
+        if (expr.items.length < 3) {
+          return failed(sourceId, expr, "artifact/type", "Intersect type expects at least two member types.");
+        }
+        const members: JsonValue[] = [];
+        for (const item of expr.items.slice(1)) {
+          const member = typeExprToJson(sourceId, item);
+          if (!member.ok) return member;
+          members.push(member.value);
+        }
+        return { ok: true, value: { kind: "Intersect", members, span: spanJson(sourceId, expr) } };
+      }
       case "Array":
       case "List": {
         if (expr.items.length !== 2) {
@@ -2414,6 +2428,49 @@ function schemaExprToJson(sourceId: string, expr: SExpr): MechanicsJsonResult {
         ),
       };
     }
+    case "Intersect": {
+      const split = splitTrailingSchemaMetadata(expr.items.slice(1));
+      if (!split.ok) {
+        return {
+          ok: false,
+          diagnostics: [
+            diagnostic(
+              sourceId,
+              expr,
+              "artifact/schema",
+              "Intersect schema metadata must be keyword/value pairs.",
+            ),
+          ],
+        };
+      }
+      if (split.schemas.length < 2) {
+        return {
+          ok: false,
+          diagnostics: [
+            diagnostic(
+              sourceId,
+              expr,
+              "artifact/schema",
+              "Intersect schema expects at least two member schemas.",
+            ),
+          ],
+        };
+      }
+      const members: JsonValue[] = [];
+      for (const member of split.schemas) {
+        const schema = schemaExprToJson(sourceId, member);
+        if (!schema.ok) return schema;
+        members.push(schema.value);
+      }
+      return {
+        ok: true,
+        value: applyMetadata(
+          { kind: "Intersect", members, span: spanJson(sourceId, expr) },
+          split.pairs,
+          spanJson(sourceId, expr),
+        ),
+      };
+    }
     case "TaggedUnion":
       return taggedUnionSchemaToJson(sourceId, expr);
     default: {
@@ -2658,6 +2715,9 @@ function canonicalSchemaHead(head: string | undefined): string | undefined {
       return "Tuple";
     case "union":
       return "Union";
+    case "&":
+    case "intersect":
+      return "Intersect";
     case "tagged-union":
     case "taggedUnion":
       return "TaggedUnion";

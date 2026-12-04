@@ -10,7 +10,38 @@ import { splitTypeMetadata } from "./domain.js";
 import { InferenceError } from "../diagnostic/errors.js";
 
 const optional = (t: SExpr) => head(t) === "Option" && t._tag === "List";
+const isIntersect = (t: SExpr): boolean =>
+  t._tag === "List" && (head(t) === "&" || head(t) === "Intersect");
 const field = (e: SExpr) => (name(e) ?? (e._tag === "Str" ? e.value : "")).replace(/^:/, "");
+
+function collectIntersectedRecordFields(
+  members: readonly SExpr[],
+  types: ReadonlyMap<string, SExpr>,
+  seen: ReadonlySet<string> = new Set(),
+): Map<string, { key: SExpr; types: SExpr[] }> | undefined {
+  const fields = new Map<string, { key: SExpr; types: SExpr[] }>();
+  const collect = (member: SExpr, visited: ReadonlySet<string>): boolean => {
+    let resolved = splitTypeMetadata(resolveTypeAlias(splitTypeMetadata(member).type, types)).type;
+    const n = name(resolved);
+    if (n && types.has(n) && !visited.has(n)) {
+      return collect(types.get(n)!, new Set([...visited, n]));
+    }
+    if (resolved._tag === "List" && isIntersect(resolved)) {
+      return resolved.items.slice(1).every(sub => collect(sub, visited));
+    }
+    if (resolved._tag !== "Map") return false;
+    for (const [k, v] of resolved.pairs) {
+      if (name(k) === "&") continue;
+      const ck = contractKey(k);
+      const existing = fields.get(ck);
+      if (existing) existing.types.push(v);
+      else fields.set(ck, { key: k, types: [v] });
+    }
+    return true;
+  };
+  return members.every(m => collect(m, seen)) ? fields : undefined;
+}
+
 export function protocolType(t: SExpr, types: ReadonlyMap<string, SExpr> = new Map()): DescriptorExtensionValue {
   t = splitTypeMetadata(t).type;
   if (t._tag === "List" && types.has(head(t) ?? "")) t = resolveTypeAlias(t, types);
@@ -32,6 +63,21 @@ export function protocolType(t: SExpr, types: ReadonlyMap<string, SExpr> = new M
     }
     if (head(t) === "Map" || head(t) === "Record") return {record:descend(t.items.at(-1)!)};
     if (head(t) === "Union") return {union:t.items.slice(1).map(descend)};
+    if (isIntersect(t)) {
+      const mergedFields = collectIntersectedRecordFields(t.items.slice(1), types);
+      if (mergedFields) {
+        return {
+          object: Object.fromEntries([...mergedFields.values()].map(({ key, types: fieldTypes }) => [
+            field(key),
+            {
+              ...(descend(fieldTypes.at(-1)!) as Record<string, DescriptorExtensionValue>),
+              required: fieldTypes.some(ft => !optionalType(ft, types)),
+            },
+          ])),
+        };
+      }
+      return { intersection: t.items.slice(1).map(descend) };
+    }
     if (head(t) === "Brand") return descend(t.items.at(-1)!);
   }
   return {type:"unknown"};
@@ -39,6 +85,12 @@ export function protocolType(t: SExpr, types: ReadonlyMap<string, SExpr> = new M
 export function typeDescriptor(n: string, t: SExpr, types: ReadonlyMap<string, SExpr> = new Map()): FormDescriptor {
   const base: FormDescriptor = {name:n,phase:"meta",identifiers:[],slots:[],bindings:{kind:"none"},validation:{kind:"none"},elaboration:{kind:"none"},resultType:{kind:"none"},produces:n};
   if (t._tag === "Map") return {...base,extensions:{"protocol/object":{name:n,fields:Object.fromEntries(t.pairs.map(([k,v])=>[field(k),{...(protocolType(v, types) as Record<string,DescriptorExtensionValue>),required:!optionalType(v,types)}]))}}};
+  if (isIntersect(t)) {
+    const pt = protocolType(t, types);
+    if (typeof pt === "object" && pt !== null && !Array.isArray(pt) && "object" in pt) {
+      return {...base, extensions:{"protocol/object":{name:n, fields:pt["object"]!}}};
+    }
+  }
   if (head(t) === "Union" && t._tag === "List") {
     const members = t.items.slice(1);
     const literals = members.map(member => member._tag === "Str" || member._tag === "Num" || member._tag === "Bool" ? member.value : name(member)?.startsWith(":") ? name(member)!.slice(1) : undefined);
@@ -88,6 +140,24 @@ export function contractErrors(value: KValue, t: SExpr, types: ReadonlyMap<strin
     const h = head(t);
     if (h === "List") return Array.isArray(value) ? value.flatMap((v,i)=>contractErrors(v,t.items[1]!,types,`${path}[${i}]`,seen)) : [`${path} must be a list`];
     if (h === "Union") return t.items.slice(1).some(a=>contractErrors(value,a,types,path,seen).length===0) ? [] : [`${path} does not match any Union member`];
+    if (isIntersect(t)) {
+      const merged = collectIntersectedRecordFields(t.items.slice(1), types);
+      if (merged) {
+        if (!(value instanceof Map)) return [`${path} must be a record`];
+        const errors: string[] = [];
+        for (const [ckey, { key, types: fieldTypes }] of merged) {
+          const fieldName = field(key), actual = value.get(ckey);
+          const allOptional = fieldTypes.every(ft => optionalType(ft, types));
+          if (actual === undefined && !allOptional) errors.push(`${path}.${fieldName} is required`);
+          else if (actual !== undefined) {
+            for (const ft of fieldTypes) errors.push(...contractErrors(actual, ft, types, `${path}.${fieldName}`, seen));
+          }
+        }
+        for (const key of value.keys()) if (!merged.has(key)) errors.push(`${path}.${String(mapKeyValue(key))} is not a declared field`);
+        return errors;
+      }
+      return t.items.slice(1).flatMap(member => contractErrors(value, member, types, path, seen));
+    }
     if (h === "Id") return typeof value === "string" ? [] : [`${path} must be an entity ID string`];
     if (h === "Brand") return contractErrors(value,t.items.at(-1)!,types,path,seen);
     if (h === "Map" || h === "Record") return value instanceof Map ? [...value].flatMap(([k,v])=>[
@@ -179,6 +249,27 @@ export function normalizeContractValue(value: KValue, t: SExpr, types: ReadonlyM
     const member = t.items.slice(1).find(member => contractErrors(value, member, types).length === 0);
     if (member) return normalizeContractValue(value, member, types, seen);
   }
+  if (t._tag === "List" && isIntersect(t)) {
+    const merged = value instanceof Map ? collectIntersectedRecordFields(t.items.slice(1), types) : undefined;
+    if (merged && value instanceof Map) {
+      const result = new Map(value);
+      for (const [key, { types: fieldTypes }] of merged) {
+        const item = value.get(key);
+        if (item !== undefined) {
+          const allOptional = fieldTypes.every(ft => optionalType(ft, types));
+          if (allOptional && (item === null || item instanceof Map && item.get(":_tag") === "None")) {
+            result.delete(key);
+          } else {
+            let normalized = item;
+            for (const ft of fieldTypes) normalized = normalizeContractValue(normalized, ft, types, seen);
+            result.set(key, normalized);
+          }
+        }
+      }
+      return result;
+    }
+    return t.items.slice(1).reduce((acc, member) => normalizeContractValue(acc, member, types, seen), value);
+  }
   if (head(t) === "List" && t._tag === "List" && Array.isArray(value)) return value.map(v=>normalizeContractValue(v,t.items[1]!,types,seen));
   return value;
 }
@@ -201,6 +292,16 @@ export function projectContractValue(value: KValue, t: SExpr, types: ReadonlyMap
     if ((head(t) === "Map" || head(t) === "Record") && value instanceof Map) return new Map([...value].map(([k,v])=>[k,projectContractValue(v,t.items.at(-1)!,types)]));
     if (head(t) === "Brand") return projectContractValue(value,t.items.at(-1)!,types);
     if (head(t) === "Union") { const member=t.items.slice(1).find(a=>contractErrors(value,a,types).length===0); if (member) return projectContractValue(value,member,types); }
+    if (isIntersect(t)) {
+      const merged = value instanceof Map ? collectIntersectedRecordFields(t.items.slice(1), types) : undefined;
+      if (merged && value instanceof Map) {
+        return new Map([...value].map(([key, item]) => {
+          const fieldTypes = merged.get(key)?.types;
+          return [key, fieldTypes ? fieldTypes.reduce((acc, ft) => projectContractValue(acc, ft, types), item) : item];
+        }));
+      }
+      return t.items.slice(1).reduce((acc, member) => projectContractValue(acc, member, types), value);
+    }
   }
   return value;
 }

@@ -2248,6 +2248,10 @@ function typeFromValueSyntax(node: JsonValue | undefined, env: TypeEnvironment):
       const members = args.map((a) => typeFromValueSyntax(a, env)).filter((t): t is MType => t !== undefined);
       return members.length === args.length ? { kind: "union", members } : undefined;
     }
+    if (name === "Intersect" || name === "&") {
+      const members = args.map((a) => typeFromValueSyntax(a, env)).filter((t): t is MType => t !== undefined);
+      return members.length === args.length ? { kind: "intersect", members } : undefined;
+    }
   }
   if (node["kind"] === "Record") {
     const fields: MField[] = [];
@@ -2541,6 +2545,8 @@ function typeJsonToSExpr(node: JsonValue | undefined, loc: Loc, top = false, str
       });
       return list([sym("match", loc), sym(param, loc), ...arms], loc);
     }
+    case "Intersect":
+      return list([sym("Intersect", loc), ...arrayItems(node["members"]).map((m) => typeJsonToSExpr(m, loc))], loc);
     case "TaggedUnion": {
       const disc = String(node["discriminator"] ?? "_tag");
       const variants = arrayItems(node["variants"])

@@ -170,6 +170,7 @@ export function typeSyntaxErrors(
     if (["Map", "Result"].includes(h ?? "") && args.length !== 2) errors.push(`${h} expects two type arguments`);
     if (h === "Brand") errors.push("Brand is only allowed as a type declaration body");
     if (h === "Union" && !args.length) errors.push("Union requires at least one member");
+    if ((h === "&" || h === "Intersect") && args.length < 2) errors.push(`${h} requires at least two members`);
     if (h === "->") {
       if (args.length < 1) {
         errors.push("Function types require a return type");
@@ -308,7 +309,7 @@ export function typeSyntaxErrors(
   return errors;
 }
 
-export const primitiveTypeNames = ["String", "Int", "Float", "Bool", "Unit", "Null", "Json", "Any", "Unknown", "Never", "Symbol", "Keyword", "Type", "Syntax", "RuntimeExpr", "Bytes", "DateTime", "Duration", "List", "Option", "Map", "Record", "Union", "Tagged", "Variant", "Id", "Brand", "Result", "->", "Effect", "Stream", "Layer", "Fiber", "Ref", "RefCell", "Scope", "OntologyRuntime"];
+export const primitiveTypeNames = ["String", "Int", "Float", "Bool", "Unit", "Null", "Json", "Any", "Unknown", "Never", "Symbol", "Keyword", "Type", "Syntax", "RuntimeExpr", "Bytes", "DateTime", "Duration", "List", "Option", "Map", "Record", "Union", "Intersect", "&", "Tagged", "Variant", "Id", "Brand", "Result", "->", "Effect", "Stream", "Layer", "Fiber", "Ref", "RefCell", "Scope", "OntologyRuntime"];
 
 /** Resolve names while retaining the exact offending syntax, not message fragments. */
 export function unknownTypeReferences(expression: SExpr, isKnown: (name: string) => boolean): readonly Extract<SExpr, { _tag: "Sym" }>[] {

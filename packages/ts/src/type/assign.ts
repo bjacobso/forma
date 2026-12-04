@@ -1,6 +1,6 @@
 import { Effect, Ref } from "effect";
 import type { Type } from "./types.js";
-import { TCon, TApp, TRow, RExtend, REmpty, type Row, flattenRow } from "./types.js";
+import { TCon, TApp, TRow, RExtend, REmpty, type Row, flattenRow, buildRow, showType } from "./types.js";
 import { InferContext } from "./context.js";
 import { applyType } from "./substitution.js";
 import { typeMismatch } from "./diagnostic-types.js";
@@ -10,6 +10,7 @@ import { InferenceError, type Origin } from "./errors.js";
 import { requireNumeric, numericResult } from "./numeric.js";
 import { piLiteralMatches, renamePiParam } from "./pi.js";
 import {
+  attachRefinement,
   decideDataRelation,
   formatDataLiteral,
   getRefinement,
@@ -20,6 +21,103 @@ import {
   showDataRefinement,
   type DataNode,
 } from "./data-relation.js";
+
+export function isIntersectType(type: Type): type is Type & { readonly _tag: "TApp"; readonly con: TCon & { readonly name: "Intersect" } } {
+  return type._tag === "TApp" && type.con._tag === "TCon" && type.con.name === "Intersect";
+}
+
+export function flattenIntersectMembers(members: readonly Type[]): readonly Type[] {
+  const flat: Type[] = [];
+  for (const m of members) {
+    if (isIntersectType(m)) flat.push(...flattenIntersectMembers(m.args));
+    else flat.push(m);
+  }
+  return flat;
+}
+
+const mergeCompatibleFieldType = (
+  label: string,
+  existing: Type,
+  incoming: Type,
+  origin: Origin,
+): Effect.Effect<Type, InferenceError, InferContext> =>
+  Effect.gen(function* () {
+    const ctx = yield* InferContext;
+    const subst = yield* Ref.get(ctx.subst);
+    const left = applyType(subst, existing);
+    const right = applyType(subst, incoming);
+
+    if (left._tag === "TVar") return right;
+    if (right._tag === "TVar") return left;
+
+    // Recursively merge nested record (or record-intersection) fields
+    const leftMembers = isIntersectType(left) ? left.args : left._tag === "TRow" ? [left] : undefined;
+    const rightMembers = isIntersectType(right) ? right.args : right._tag === "TRow" ? [right] : undefined;
+    if (leftMembers && rightMembers) {
+      const nested = yield* mergeIntersectRows([...leftMembers, ...rightMembers], origin);
+      if (nested) return nested;
+    }
+
+    // Merge refinements on identical primitive types
+    if (left._tag === "TCon" && right._tag === "TCon" && left.name === right.name) {
+      const r1 = getRefinement(left);
+      const r2 = getRefinement(right);
+      if (r1 || r2) return attachRefinement(TCon(left.name), { ...r1, ...r2 });
+      return left;
+    }
+
+    // Check directional assignability without mutating outer substitution
+    const snap1 = yield* Ref.get(ctx.subst);
+    const rToL = yield* assignType(right, left, origin).pipe(Effect.result);
+    yield* Ref.set(ctx.subst, snap1);
+    if (rToL._tag === "Success") return right;
+
+    const snap2 = yield* Ref.get(ctx.subst);
+    const lToR = yield* assignType(left, right, origin).pipe(Effect.result);
+    yield* Ref.set(ctx.subst, snap2);
+    if (lToR._tag === "Success") return left;
+
+    return yield* ctx.fail(origin, {
+      code: "typecheck/intersection-conflict",
+      message: `Conflicting field ${label} in intersection: ${showType(left)} vs ${showType(right)}`,
+      field: label,
+      left: showType(left),
+      right: showType(right),
+    });
+  });
+
+/**
+ * If every member of an intersection is a record (TRow), merges their fields
+ * and rejects incompatible shared fields with `typecheck/intersection-conflict`.
+ * Returns `undefined` if any member is not a record.
+ */
+export const mergeIntersectRows = (
+  members: readonly Type[],
+  origin: Origin,
+): Effect.Effect<Type & { readonly _tag: "TRow" } | undefined, InferenceError, InferContext> =>
+  Effect.gen(function* () {
+    const ctx = yield* InferContext;
+    const subst = yield* Ref.get(ctx.subst);
+    const flat = flattenIntersectMembers(members).map((m) => applyType(subst, m));
+    if (flat.length === 0 || !flat.every((m): m is Type & { readonly _tag: "TRow" } => m._tag === "TRow")) {
+      return undefined;
+    }
+    const merged = new Map<string, Type>();
+    let tail: Row = REmpty;
+    for (const member of flat) {
+      const { fields, tail: memberTail } = flattenRow(member.row);
+      if (tail._tag === "REmpty" && memberTail._tag !== "REmpty") tail = memberTail;
+      for (const [label, fieldType] of fields) {
+        const prev = merged.get(label);
+        if (prev) {
+          merged.set(label, yield* mergeCompatibleFieldType(label, prev, fieldType, origin));
+        } else {
+          merged.set(label, fieldType);
+        }
+      }
+    }
+    return TRow(buildRow(merged, tail));
+  });
 
 function toHmDataNode(type: Type): DataNode<Type> {
   if (type._tag === "TCon") {
@@ -119,6 +217,83 @@ export const assignType = (actual: Type, expected: Type, origin: Origin): Effect
       yield* Ref.set(ctx.subst,snapshot);
     }
     if (refinementFailure) return yield* Effect.fail(refinementFailure);
+  }
+  // Intersection target: actual must satisfy every member (or merged record shape)
+  if (isIntersectType(b)) {
+    const mergedB = yield* mergeIntersectRows(b.args, origin);
+    if (mergedB) {
+      if (isIntersectType(a)) {
+        const mergedA = yield* mergeIntersectRows(a.args, origin);
+        if (mergedA) {
+          const af = flattenRow(mergedA.row), bf = flattenRow(mergedB.row);
+          if ([...bf.fields.entries()].every(([k, t]) =>
+            af.fields.has(k) || (t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Option" && t.args.length === 1),
+          )) {
+            for (const [label, expectedField] of bf.fields) {
+              const actualField = af.fields.get(label);
+              if (actualField) yield* assignType(actualField, expectedField, origin);
+            }
+            return;
+          }
+        }
+      }
+      if (a._tag === "TRow") {
+        yield* assignType(a, mergedB, origin);
+        return;
+      }
+    }
+    for (const member of b.args) yield* assignType(a, member, origin);
+    return;
+  }
+  // Intersection source: assignable to target if any member is, or via merged record width subtyping
+  if (isIntersectType(a)) {
+    if (b._tag === "TRow") {
+      const mergedA = yield* mergeIntersectRows(a.args, origin);
+      if (mergedA) {
+        const af = flattenRow(mergedA.row), bf = flattenRow(b.row);
+        const allCovered = [...bf.fields.entries()].every(([k, t]) =>
+          af.fields.has(k) || (t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Option" && t.args.length === 1),
+        );
+        if (allCovered) {
+          for (const [label, expectedField] of bf.fields) {
+            const actualField = af.fields.get(label);
+            if (!actualField) continue;
+            if (
+              expectedField._tag === "TApp" &&
+              expectedField.con._tag === "TCon" &&
+              expectedField.con.name === "Option" &&
+              expectedField.args.length === 1
+            ) {
+              const snapshot = yield* Ref.get(ctx.subst);
+              const asOpt = yield* assignType(actualField, expectedField, origin).pipe(Effect.result);
+              if (asOpt._tag === "Success") continue;
+              yield* Ref.set(ctx.subst, snapshot);
+              yield* assignType(actualField, expectedField.args[0]!, origin);
+            } else {
+              yield* assignType(actualField, expectedField, origin);
+            }
+          }
+          if (bf.tail._tag !== "REmpty") {
+            let remainder = af.tail;
+            for (const [label, type] of [...af.fields].reverse()) if (!bf.fields.has(label)) remainder = RExtend(label, type, remainder);
+            yield* unify(TRow(bf.tail), TRow(remainder), origin);
+          }
+          return;
+        }
+      }
+    }
+    for (const member of a.args) {
+      const snapshot = yield* Ref.get(ctx.subst);
+      const result = yield* assignType(member, b, origin).pipe(Effect.result);
+      if (result._tag === "Success") return;
+      yield* Ref.set(ctx.subst, snapshot);
+    }
+    const details: Record<string, unknown> = { ...typeMismatch(b, a), code: "typecheck/type-mismatch" };
+    return yield* Effect.fail(new InferenceError({
+      message: typeof details["message"] === "string" ? details["message"] : "Type error",
+      origin,
+      details,
+    }));
   }
   if (a._tag === "TApp" && b._tag === "TApp" && a.con._tag === "TCon" && b.con._tag === "TCon" && a.con.name === b.con.name && ["ErrorSet", "RequirementSet"].includes(a.con.name)) {
     const requirements = a.con.name === "RequirementSet";
