@@ -1,0 +1,12 @@
+{
+  "name": "@formalang/prelude-ontology",
+  "version": "0.3.0",
+  "exports": {
+    ".": "./src/ontology.lisp",
+    "./ir": "./src/ontology-ir.lisp",
+    "./ui": "./src/ui.lisp",
+    "./viewspec": "./src/viewspec.lisp",
+    "./system": "./src/system.lisp"
+  },
+  "prelude": "./src/ontology.lisp"
+}

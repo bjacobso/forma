@@ -1,0 +1,49 @@
+{
+  "name": "@formalang/prelude-ontology",
+  "private": true,
+  "version": "0.3.0",
+  "description": "Forma ontology domain prelude: entity, relation, action, query, UI, viewspec, system, and protocol vocabularies with Effect 4 service layer.",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bjacobso/forma.git",
+    "directory": "packages/prelude-ontology"
+  },
+  "homepage": "https://forma-lang.com",
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./forma.json": "./forma.json"
+  },
+  "files": [
+    "dist",
+    "forma.json",
+    "src/*.lisp"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@formalang/ts": "workspace:*"
+  },
+  "peerDependencies": {
+    "effect": "^4.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "effect": "4.1.1",
+    "typescript": "^6.0.3",
+    "vitest": "5.0.4"
+  }
+}
