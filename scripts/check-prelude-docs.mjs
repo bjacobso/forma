@@ -1,16 +1,18 @@
-// Run after the engine build, as pnpm check does. Protocol preludes are exempt.
+// Run after the engine and prelude package builds, as pnpm check does. Protocol preludes are exempt from doc checks.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Effect } from "effect";
 import { loadPreludes, renderPrelude } from "../docs/.vitepress/preludes.ts";
 import { parseManyToSExpr } from "../packages/ts/dist/Reader.mjs";
-import { bootstrapOntologyPreludes, bootstrapPreludes, preludeSource } from "../packages/ts/dist/Preludes.mjs";
+import { preludeSource } from "../packages/ts/dist/Preludes.mjs";
 import { elaborateProgram } from "../packages/ts/dist/Descriptor.mjs";
-import { bootstrapElmPreludes, generateElmProgram } from "../packages/ts/dist/Elm.mjs";
-import { bootstrapEmailPreludes, generateEmailProgram } from "../packages/ts/dist/Email.mjs";
-import { bootstrapHttpApiPreludes, generateHttpApiProgram } from "../packages/ts/dist/HttpApi.mjs";
-import { bootstrapRpcPreludes, generateRpcProgram } from "../packages/ts/dist/Rpc.mjs";
-import { bootstrapClusterPreludes, generateClusterProgram } from "../packages/ts/dist/Cluster.mjs";
+import { bootstrapElmPreludes, generateElmProgram } from "../packages/prelude-elm/dist/index.mjs";
+import { bootstrapEmailPreludes, generateEmailProgram } from "../packages/prelude-email/dist/index.mjs";
+import { bootstrapHttpApiPreludes, generateHttpApiProgram } from "../packages/prelude-http-api/dist/index.mjs";
+import { bootstrapRpcPreludes, generateRpcProgram } from "../packages/prelude-rpc/dist/index.mjs";
+import { bootstrapClusterPreludes, generateClusterProgram } from "../packages/prelude-cluster/dist/index.mjs";
+import { bootstrapOntologyPreludes } from "../packages/prelude-ontology/dist/index.mjs";
+import { bootstrapWorkflowLawsPreludes } from "../packages/prelude-workflow-laws/dist/index.mjs";
 
 const ontology = bootstrapOntologyPreludes();
 const stacks = {
@@ -19,7 +21,19 @@ const stacks = {
   "http-api": bootstrapHttpApiPreludes(),
   rpc: bootstrapRpcPreludes(),
   cluster: bootstrapClusterPreludes(),
-  "workflow-laws": bootstrapPreludes(["compiler.lisp", "workflow-laws.lisp"]),
+  "workflow-laws": bootstrapWorkflowLawsPreludes(),
+};
+const packageSources = {
+  elm: "packages/prelude-elm/src/prelude.lisp",
+  email: "packages/prelude-email/src/prelude.lisp",
+  "http-api": "packages/prelude-http-api/src/prelude.lisp",
+  rpc: "packages/prelude-rpc/src/prelude.lisp",
+  cluster: "packages/prelude-cluster/src/prelude.lisp",
+  "workflow-laws": "packages/prelude-workflow-laws/src/prelude.lisp",
+  ontology: "packages/prelude-ontology/src/ontology.lisp",
+  ui: "packages/prelude-ontology/src/ui.lisp",
+  viewspec: "packages/prelude-ontology/src/viewspec.lisp",
+  system: "packages/prelude-ontology/src/system.lisp",
 };
 const linkers = { elm: generateElmProgram, email: generateEmailProgram, "http-api": generateHttpApiProgram, rpc: generateRpcProgram, cluster: generateClusterProgram };
 const parse = source => Effect.runSync(parseManyToSExpr(source));
@@ -28,6 +42,10 @@ let forms = 0, examples = 0;
 for (const prelude of loadPreludes().filter(prelude => prelude.group === "domain")) {
   const source = readFileSync(new URL(`../preludes/${prelude.file}`, import.meta.url), "utf8");
   assert.equal(preludeSource(prelude.file), source, `${prelude.file}: regenerate embedded prelude sources`);
+  const packagePath = packageSources[prelude.slug];
+  assert.ok(packagePath, `${prelude.file}: add its isolated package source path to check-prelude-docs.mjs`);
+  const packageSource = readFileSync(new URL(`../${packagePath}`, import.meta.url), "utf8");
+  assert.equal(packageSource, source, `${prelude.file}: ${packagePath} drifted from preludes/${prelude.file}`);
   const authoredForms = parse(source).filter(form => form._tag === "List" && form.items[0]?.name === "form");
   if (!authoredForms.length) continue;
   const stack = stacks[prelude.slug];

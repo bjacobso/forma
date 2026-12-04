@@ -1,6 +1,6 @@
 import { generateEffectProgram } from "@formalang/ts/mechanics";
 import { elmCommandSource, elmCommandBrokenSource } from "./elmPageSources";
-import { generateEmailProgram } from "@formalang/ts/email";
+import { generateEmailProgram } from "@formalang/prelude-email";
 import { warmupLaneTypoSource, warmupSource } from "./emailPageSources";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";

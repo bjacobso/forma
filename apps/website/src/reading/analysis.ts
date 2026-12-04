@@ -9,8 +9,8 @@ import { AnalysisWorkspace } from "@formalang/ts/analysis";
 import { formSlots } from "@formalang/ts/editor";
 import { defaultBuiltins } from "@formalang/ts/builtins";
 import { generateEffectSystem } from "@formalang/ts/effect-system";
-import { generateElmProgram } from "@formalang/ts/elm";
-import { generateEmailProgram } from "@formalang/ts/email";
+import { generateElmProgram } from "@formalang/prelude-elm";
+import { generateEmailProgram } from "@formalang/prelude-email";
 import { expandMacroOnce, expandProgramSync } from "@formalang/ts/expander";
 import { formatSExpr, formatSExprMany } from "@formalang/ts/formatter";
 import {

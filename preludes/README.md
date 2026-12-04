@@ -63,6 +63,27 @@ comments directly above each definition. Catalog titles and maturity labels
 live in `docs/.vitepress/preludes.ts`; a new file appears as uncatalogued until
 it has an entry there.
 
+## Isolated prelude packages (`packages/prelude-*`)
+
+Each domain prelude also ships as an isolated dual-manifest workspace package under `packages/prelude-*`:
+
+- `@formalang/prelude-elm` (`packages/prelude-elm/`)
+- `@formalang/prelude-email` (`packages/prelude-email/`)
+- `@formalang/prelude-http-api` (`packages/prelude-http-api/`)
+- `@formalang/prelude-rpc` (`packages/prelude-rpc/`)
+- `@formalang/prelude-cluster` (`packages/prelude-cluster/`)
+- `@formalang/prelude-ontology` (`packages/prelude-ontology/`)
+- `@formalang/prelude-workflow-laws` (`packages/prelude-workflow-laws/`)
+
+Every prelude package carries both manifests:
+
+- `forma.json` (RFC 0020 Forma package manifest naming the package, exported `.lisp` entries, and default prelude)
+- `package.json` (TypeScript/ESM package exposing browser-safe embedded sources, bootstrap/generator entrypoints, an Effect 4 `Context.Service` + `Layer`, and a `FormaPreludePackage` descriptor)
+
+Multiple prelude packages can be stacked with `composePreludePackages` from `@formalang/ts/preludes` (or `@forma-language/forma/preludes`), which topologically orders packages by `dependsOn`, bootstraps their Lisp sources in order, merges their Effect 4 `Layer`s via `Layer.mergeAll`, and builds an RFC 0020 `packageTable` and `moduleSources` for module resolution.
+
+`pnpm check:preludes` verifies that every domain prelude's copy in `packages/prelude-<slug>/src/` stays byte-identical to its canonical source in `preludes/`.
+
 ## Loading and dependencies
 
 Arrows show the order in which a host can assemble the libraries. Dashed arrows

@@ -23,7 +23,19 @@
       ]
     },
     "@forma-language/forma#build": {
-      "dependsOn": ["@formalang/ts#build", "@formalang/host#build", "@formalang/editor#build", "@formalang/language-server#build"],
+      "dependsOn": [
+        "@formalang/ts#build",
+        "@formalang/host#build",
+        "@formalang/editor#build",
+        "@formalang/language-server#build",
+        "@formalang/prelude-cluster#build",
+        "@formalang/prelude-elm#build",
+        "@formalang/prelude-email#build",
+        "@formalang/prelude-http-api#build",
+        "@formalang/prelude-ontology#build",
+        "@formalang/prelude-rpc#build",
+        "@formalang/prelude-workflow-laws#build"
+      ],
       "outputs": ["dist/**"]
     },
     "pack:check": {

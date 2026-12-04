@@ -1,1 +1,5 @@
-export * from "@formalang/ts/elm";
+export {
+  bootstrapElmPreludes,
+  generateElmProgram,
+  type ElmProgramResult,
+} from "@formalang/prelude-elm";

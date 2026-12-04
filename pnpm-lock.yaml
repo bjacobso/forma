@@ -39,6 +39,27 @@ importers:
       '@formalang/language-server':
         specifier: workspace:*
         version: link:packages/language-server
+      '@formalang/prelude-cluster':
+        specifier: workspace:*
+        version: link:packages/prelude-cluster
+      '@formalang/prelude-elm':
+        specifier: workspace:*
+        version: link:packages/prelude-elm
+      '@formalang/prelude-email':
+        specifier: workspace:*
+        version: link:packages/prelude-email
+      '@formalang/prelude-http-api':
+        specifier: workspace:*
+        version: link:packages/prelude-http-api
+      '@formalang/prelude-ontology':
+        specifier: workspace:*
+        version: link:packages/prelude-ontology
+      '@formalang/prelude-rpc':
+        specifier: workspace:*
+        version: link:packages/prelude-rpc
+      '@formalang/prelude-workflow-laws':
+        specifier: workspace:*
+        version: link:packages/prelude-workflow-laws
       '@formalang/ts':
         specifier: workspace:*
         version: link:packages/ts
@@ -120,6 +141,12 @@ importers:
       '@formalang/host':
         specifier: workspace:*
         version: link:../../packages/host
+      '@formalang/prelude-elm':
+        specifier: workspace:*
+        version: link:../../packages/prelude-elm
+      '@formalang/prelude-email':
+        specifier: workspace:*
+        version: link:../../packages/prelude-email
       '@formalang/ts':
         specifier: workspace:*
         version: link:../../packages/ts
