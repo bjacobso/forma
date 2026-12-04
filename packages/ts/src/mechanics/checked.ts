@@ -1968,6 +1968,10 @@ class IrAnnotator {
     if (resolved.kind === "option") return { kind: "option" };
     if (resolved.kind === "result") return { kind: "result" };
     if (resolved.kind === "error") return { kind: "tagged", discriminator: "_tag" };
+    if (resolved.kind === "struct") {
+      const disc = taggedDiscriminator([resolved], this.env);
+      if (disc) return { kind: "tagged", discriminator: disc };
+    }
     if (resolved.kind === "union") {
       if (resolved.members.length > 0 && resolved.members.every((m) => resolve(m, this.env).kind === "error")) {
         return { kind: "tagged", discriminator: "_tag" };
@@ -2104,6 +2108,15 @@ function typeFromValueSyntax(node: JsonValue | undefined, env: TypeEnvironment):
     if (name === "Option" && args.length === 1) {
       const item = typeFromValueSyntax(args[0], env);
       return item ? { kind: "option", item } : undefined;
+    }
+    if (name === "Literal" && args.length === 1 && isRecord(args[0])) {
+      if (args[0]["kind"] === "Str" && typeof args[0]["value"] === "string") return { kind: "literal", value: args[0]["value"] };
+      if (args[0]["kind"] === "Num" && typeof args[0]["value"] === "number") return { kind: "literal", value: args[0]["value"] };
+      if (args[0]["kind"] === "Bool" && typeof args[0]["value"] === "boolean") return { kind: "literal", value: args[0]["value"] };
+    }
+    if (env.schemas.has(name) && args.length > 0) {
+      const resolvedArgs = args.map((a) => typeFromValueSyntax(a, env)).filter((a): a is MType => a !== undefined);
+      if (resolvedArgs.length === args.length) return { kind: "named", name, args: resolvedArgs };
     }
     if (name === "Map" && args.length >= 1) {
       if (args.length === 1) {
@@ -2242,7 +2255,11 @@ export function declarationsToSExprs(declarations: readonly PackageableDeclarati
             }
           }
         }
-        out.push(list([sym("type", loc), sym(name, loc), schemaJsonToSExpr(schema, loc, true)], loc));
+        const typeParams = stringItems(payload["typeParams"]);
+        const header = typeParams.length > 0
+          ? list([sym(name, loc), ...typeParams.map((p) => sym(p, loc))], loc)
+          : sym(name, loc);
+        out.push(list([sym("type", loc), header, schemaJsonToSExpr(schema, loc, true)], loc));
         break;
       }
       case "ErrorDef":
@@ -2362,7 +2379,13 @@ function typeJsonToSExpr(node: JsonValue | undefined, loc: Loc, top = false, str
   switch (node["kind"]) {
     case "Primitive":
       return sym(String(node["name"]), loc);
-    case "Ref":
+    case "Ref": {
+      const refArgs = arrayItems(node["args"]);
+      return refArgs.length > 0
+        ? list([sym(String(node["name"]), loc), ...refArgs.map((a) => typeJsonToSExpr(a, loc))], loc)
+        : sym(String(node["name"]), loc);
+    }
+    case "Var":
       return sym(String(node["name"]), loc);
     case "Brand":
       if (!top && typeof node["name"] === "string") return sym(node["name"], loc);
@@ -2402,7 +2425,17 @@ function typeJsonToSExpr(node: JsonValue | undefined, loc: Loc, top = false, str
         .map((v) => {
           const tag = String(v["tag"]);
           const inner = v["schema"];
+          const ret = v["returnType"];
           const fields = isRecord(inner) && inner["kind"] === "Struct" ? arrayItems(inner["fields"]).filter(isRecord) : [];
+          if (ret !== undefined) {
+            const retExpr = typeJsonToSExpr(ret, loc);
+            if (fields.length === 0) return list([sym(tag, loc), sym(":returns", loc), retExpr], loc);
+            const pairs: (readonly [SExpr, SExpr])[] = fields.map((f): readonly [SExpr, SExpr] => [
+              sym(`:${String(f["name"])}`, loc),
+              typeJsonToSExpr(f["schema"], loc),
+            ]);
+            return list([sym(tag, loc), mapExpr(pairs, loc), sym(":returns", loc), retExpr], loc);
+          }
           if (fields.length === 0) return sym(tag, loc);
           const pairs: (readonly [SExpr, SExpr])[] = fields.map((f): readonly [SExpr, SExpr] => [
             sym(`:${String(f["name"])}`, loc),

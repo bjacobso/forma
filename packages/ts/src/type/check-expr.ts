@@ -181,13 +181,40 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
     }
     if (refinementFailure) return yield* Effect.fail(refinementFailure);
   }
-  if (expr._tag === "Record" && target._tag === "TCon") {
-    const adtInfo = (yield* Ref.get(ctx.adtRegistry)).get(target.name);
+  const adtTargetName = target._tag === "TCon"
+    ? target.name
+    : target._tag === "TApp" && target.con._tag === "TCon"
+      ? target.con.name
+      : undefined;
+  if (expr._tag === "Record" && adtTargetName) {
+    const adtInfo = (yield* Ref.get(ctx.adtRegistry)).get(adtTargetName);
     if (adtInfo?.tagField && adtInfo.variantPayloads) {
       const tagField = expr.fields.find((f) => f.label === adtInfo.tagField);
       if (tagField?.value._tag === "Lit" && tagField.value.lit._tag === "LString") {
         const variantName = tagField.value.lit.value;
         if (adtInfo.constructors.has(variantName)) {
+          const gadtCtor = adtInfo.gadtConstructors?.get(variantName);
+          if (gadtCtor) {
+            const substMap = new Map<string, Type>();
+            for (const tv of gadtCtor.tvars) substMap.set(tv, yield* ctx.freshTVar);
+            const inst = (t: Type): Type => applyType({ tvars: substMap, rvars: new Map(), evars: new Map() }, t);
+            const instReturn = inst(gadtCtor.returnType);
+            yield* assignType(instReturn, target, originOf(expr, "record"));
+            const currentSubst = yield* Ref.get(ctx.subst);
+            const payload = gadtCtor.fieldTypes.length === 1 ? applyType(currentSubst, inst(gadtCtor.fieldTypes[0]!)) : undefined;
+            const restFields = expr.fields.filter((f) => f !== tagField);
+            if (payload?._tag === "TRow") {
+              yield* checkExpr(env, { ...expr, fields: restFields }, payload);
+              const finalType = applyType(yield* Ref.get(ctx.subst), target);
+              yield* ctx.recordType(expr.id, finalType);
+              return finalType;
+            }
+            if (!payload && restFields.length === 0) {
+              const finalType = applyType(yield* Ref.get(ctx.subst), target);
+              yield* ctx.recordType(expr.id, finalType);
+              return finalType;
+            }
+          }
           const payload = adtInfo.variantPayloads.get(variantName);
           const restFields = expr.fields.filter((f) => f !== tagField);
           if (payload?._tag === "TRow") {

@@ -93,8 +93,13 @@ export function schemaExpressionTs(schema: JsonValue | undefined, naming: Schema
       const finite = isRecord(key) && ["Literal", "Union", "Ref"].includes(String(key["kind"]));
       return `Schema.Record(${key ? schemaExpressionTs(key, naming) : "Schema.String"}, ${finite ? `Schema.optionalKey(${value})` : value})`;
     }
-    case "Ref":
-      return typeof schema["name"] === "string" ? naming.schemaConst(schema["name"]) : "Schema.Unknown";
+    case "Ref": {
+      if (typeof schema["name"] !== "string") return "Schema.Unknown";
+      if (/^[a-z]/.test(schema["name"]) && !schema["name"].includes("__forma_")) return "Schema.Unknown";
+      return naming.schemaConst(schema["name"]);
+    }
+    case "Var":
+      return "Schema.Unknown";
     case "Brand":
       if (!top && typeof schema["name"] === "string") return naming.schemaConst(schema["name"]);
       return `${schemaExpressionTs(schema["schema"], naming)}.pipe(Schema.brand(${JSON.stringify(String(schema["name"] ?? "Brand"))}))`;
@@ -184,7 +189,15 @@ export function schemaTypeTs(schema: JsonValue | undefined): string {
         case "Json": return 'import("effect").Schema.Json';
         default: return "unknown";
       }
-    case "Ref": return typeName(String(schema["name"]));
+    case "Ref": {
+      const refName = String(schema["name"]);
+      if (/^[a-z]/.test(refName) && !refName.includes("__forma_")) return "unknown";
+      const refArgs = arrayItems(schema["args"]);
+      const base = typeName(refName);
+      return refArgs.length > 0 ? `${base}<${refArgs.map(schemaTypeTs).join(", ")}>` : base;
+    }
+    case "Var":
+      return "unknown";
     case "Brand": return `(${schemaTypeTs(schema["schema"])} & import("effect").Brand.Brand<${JSON.stringify(schema["name"])}>)`;
     case "Array": return `ReadonlyArray<${schemaTypeTs(schema["item"])}>`;
     case "Option": return `import("effect").Option.Option<${schemaTypeTs(schema["item"])}>`;
@@ -328,7 +341,7 @@ export function schemaReferences(node: JsonValue | undefined, top = true): reado
   if (node["kind"] === "Ref" && typeof node["name"] === "string") names.push(node["name"]);
   if (node["kind"] === "Brand" && typeof node["name"] === "string" && !top) names.push(node["name"]);
   for (const [key, value] of Object.entries(node)) {
-    if (key !== "span") names.push(...schemaReferences(value, false));
+    if (key !== "span" && key !== "returnType") names.push(...schemaReferences(value, false));
   }
   return names;
 }

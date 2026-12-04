@@ -213,6 +213,11 @@ Unpacking `PackOrder` in a `match` introduces a fresh rigid type variable for
 functions such as `order-id`, and returning the unpacked existential directly is
 rejected as skolem escape.
 
+In Effect programs (`generateEffectProgram` and `:effect` / `:run`), indexed
+`Tagged` types elaborate to an erased Effect 4 `Schema.Union` runtime codec
+alongside an indexed TypeScript union type (`Order<S = unknown>`) that narrows
+concrete states (`Order<"paid">`) directly in strict TypeScript.
+
 ## Patterns
 
 `fn`, `define`, `let`, `match`, and `catch` share pattern conventions. Lowercase
