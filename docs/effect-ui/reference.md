@@ -1,7 +1,8 @@
-# Elm-style app prototype
+# Effect UI prototype reference
 
-The [Elm landing page](/elm) explains the pitch and trade-offs. This is an
-isolated **TypeScript-engine prototype**, targeting `foldkit@0.170.0` and
+The [Forma for Effect UI landing page](/effect-ui) explains the pitch and trade-offs. This is an
+isolated **TypeScript-engine prototype** for the Elm Architecture on Effect,
+currently targeting `foldkit@0.170.0` (Foldkit has since merged into Effect) and
 `effect@4.1.1`. It has no general HM/editor support.
 
 `preludes/elm.lisp` defines the forms, typed declaration IR, and target adapter
@@ -76,9 +77,11 @@ Effect defects, interruption, divergent functions, or exceptions in trusted host
 adapters. A pure view cannot call services or run Effect operations; arbitrary
 JavaScript callbacks and unsafe HTML are outside the supported surface.
 
-The landing page's live embed intentionally uses the existing Effect dialect for
-its command half. The browser worker and language server do not recognize the full
-app DSL yet. Use the generator from a build script, not the hosted interpreter.
+The landing page's inline embed uses the existing Effect dialect for its command
+half, while the <a href="/playground/sandbox/effect-ui" target="_self">Effect UI sandbox</a> runs the full
+app prelude and generates TypeScript in the browser (live DOM execution is
+planned). The language server does not recognize the full app DSL yet. For
+projects, use the generator from a build script, not the hosted interpreter.
 
 ## Design and remaining work
 

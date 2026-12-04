@@ -1158,7 +1158,7 @@ compiler. Because the form's descriptor is data, the same definition also
 drives editor tooling and [generated reference pages](/preludes/). The
 repository's preludes use this mechanism for
 [email rules](./email.md), [HTTP APIs](./effect/http-api.md),
-[Elm-style applications](./elm.md), and entity ontologies.
+[Effect UI applications](./effect-ui.md), and entity ontologies.
 [Writing a form](./writing-a-form.md) covers the full mechanism, including
 child forms, scopes, reflection, and diagnostic paths.
 

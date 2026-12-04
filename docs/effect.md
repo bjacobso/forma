@@ -15,7 +15,8 @@ pageClass: forma-index forma-effect
 <h1 id="hero-title">A language for writing Effect, not a library inside one.</h1>
 <p class="fh-lead">If your backend is Effect from end to end, most of your code is schemas, tagged errors, services, operations, and layers. Forma makes those the language. You write them in a small typed Lisp. The compiler checks every failure and every dependency against the signature, then generates idiomatic Effect TypeScript that you could have written by hand.</p>
 <div class="fh-actions">
-<a class="fh-button fh-button--primary" href="#live">Edit it live <span aria-hidden="true">↓</span></a>
+<a class="fh-button fh-button--primary" href="/playground/sandbox/effect" target="_self">Open Effect sandbox <span aria-hidden="true">→</span></a>
+<a class="fh-button" href="#live">Edit it live <span aria-hidden="true">↓</span></a>
 <a class="fh-button" href="#what-you-give-up">Read the trade-offs first</a>
 </div>
 </div>
@@ -244,7 +245,7 @@ pageClass: forma-index forma-effect
 <article><h3>Adopting it gradually</h3><p>An existing Effect codebase has schemas and services in TypeScript. Forma cannot refer to them, so today you would redeclare them. There is no importer in either direction.</p></article>
 <article><h3>Generated code in review</h3><p>It is undecided whether output is checked in and reviewed as a diff, or generated at build time and trusted. Each choice changes how teams review and how version upgrades land.</p></article>
 <article><h3>The Effect version</h3><p>The target is exactly <code>effect@4.1.1</code>, a stable release. Following Effect's releases means re-validating the generator, and supporting two Effect versions at once has not been considered.</p></article>
-<article><h3>The platform layer</h3><p>HTTP APIs, SQL, RPC, workers, and observability are where most Effect applications spend their code. A <a href="/effect/http-api">prelude-defined HttpApi spike</a> generates endpoints, groups, checked handlers, and a TypeScript builder DSL for Effect 4. A separate <a href="/elm">Foldkit app prototype</a> checks frontend commands, messages, update, and view; shared API client generation remains proposed. Middleware and the broader platform surface still sit behind hand-written service layers.</p></article>
+<article><h3>The platform layer</h3><p>HTTP APIs, SQL, RPC, workers, and observability are where most Effect applications spend their code. A <a href="/effect/http-api">prelude-defined HttpApi spike</a> generates endpoints, groups, checked handlers, and a TypeScript builder DSL for Effect 4. A separate <a href="/effect-ui">Effect UI prototype</a> (Elm Architecture on Effect, targeting Foldkit which merged into Effect) checks frontend commands, messages, update, and view; shared API client generation remains proposed. Middleware and the broader platform surface still sit behind hand-written service layers.</p></article>
 <article><h3>Testing in Forma</h3><p>Tests are TypeScript harnesses written against the generated module. Forma has no way to write tests, test layers, or property checks in Forma itself.</p></article>
 <article><h3>One unified checker</h3><p>Pure, DSL, and Effect programs now check through the single Hindley–Milner type checker (<code>packages/ts/src/type/</code>), which powers the live embeds, CLI, and language server; the legacy <code>mechanics/check.ts</code> solver has been retired. An independent trusted kernel for re-checking elaborated core terms remains proposed.</p></article>
 </div>
@@ -281,9 +282,10 @@ pageClass: forma-index forma-effect
 <h2 id="closing-heading">Read the program, then the output.</h2>
 <p>The reference maps every form to the Effect code it generates. The conformance suite has complete programs with the TypeScript they produce.</p>
 <div class="fh-actions">
-<a class="fh-button fh-button--primary" href="/effect/reference">Language reference</a>
+<a class="fh-button fh-button--primary" href="/playground/sandbox/effect" target="_self">Open Effect sandbox <span aria-hidden="true">→</span></a>
+<a class="fh-button" href="/effect/reference">Language reference</a>
+<a class="fh-button" href="/effect-ui">Forma for Effect UI</a>
 <a class="fh-button" href="https://github.com/bjacobso/forma/tree/main/conformance/effect-typescript">Conformance suite</a>
-<a class="fh-button" href="/playground/demo/effect-ts" target="_self">Playground</a>
 </div>
 </section>
 

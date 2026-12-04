@@ -1950,8 +1950,8 @@ body {
 /* Landing pages show compiler diagnostics side by side; wrap them instead of scrolling. */
 .forma-effect div.language-txt pre,
 .forma-effect div.language-txt pre code,
-.forma-elm div.language-txt pre,
-.forma-elm div.language-txt pre code,
+.forma-effect-ui div.language-txt pre,
+.forma-effect-ui div.language-txt pre code,
 .forma-email div.language-txt pre,
 .forma-email div.language-txt pre code {
   white-space: pre-wrap;

@@ -145,12 +145,12 @@ doubles, pass their callbacks' effects through without over-approximating them.
 Stages 1–3 and Stage 5 (single HM checker parity) are implemented. Stages 4 and
 6 remain proposed. It does not add continuations.
 
-### Elm-style application prototype
+### Effect UI application prototype
 
-The [Foldkit prelude prototype](/elm) generates Effect / Foldkit TypeScript with
+The [Effect UI prelude prototype](/effect-ui) generates Effect UI TypeScript (targeting Foldkit, now merged into Effect) with
 exhaustive message updates, typed command recovery, and pure Hiccup views. It
 has a strict golden and headless conformance harness. Command arguments,
-subscriptions, richer views, editor/worker integration, and shared HttpApi
+subscriptions, richer views, language-server integration, and shared HttpApi
 server/client declarations remain proposed work. There is no
 production-readiness claim.
 
