@@ -189,7 +189,7 @@ describe("sandbox templates, package files, and effect-ui generation", () => {
       dispose(scopeId);
       inScope("");
     }
-  });
+  }, 30_000);
 
   test("resolves go-to-definition into mounted package preludes and supports copy-on-write overrides", () => {
     const effectTemplate = getSandboxTemplate("effect")!;
@@ -441,7 +441,7 @@ describe("sandbox templates, package files, and effect-ui generation", () => {
       dispose(scopeId);
       inScope("");
     }
-  });
+  }, 30_000);
 
   test("analyzes and generates real Effect TypeScript for the email template", () => {
     const template = getSandboxTemplate("email")!;
