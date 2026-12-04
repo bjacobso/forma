@@ -333,6 +333,139 @@ importers:
         specifier: 5.0.4
         version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
 
+  packages/prelude-cluster:
+    dependencies:
+      '@formalang/ts':
+        specifier: workspace:*
+        version: link:../ts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/prelude-elm:
+    dependencies:
+      '@formalang/ts':
+        specifier: workspace:*
+        version: link:../ts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/prelude-email:
+    dependencies:
+      '@formalang/ts':
+        specifier: workspace:*
+        version: link:../ts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/prelude-http-api:
+    dependencies:
+      '@formalang/ts':
+        specifier: workspace:*
+        version: link:../ts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/prelude-ontology:
+    dependencies:
+      '@formalang/ts':
+        specifier: workspace:*
+        version: link:../ts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/prelude-rpc:
+    dependencies:
+      '@formalang/ts':
+        specifier: workspace:*
+        version: link:../ts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/prelude-workflow-laws:
+    dependencies:
+      '@formalang/ts':
+        specifier: workspace:*
+        version: link:../ts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
   packages/ts:
     devDependencies:
       '@types/node':
