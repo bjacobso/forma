@@ -1,0 +1,18 @@
+{
+  "name": "forma-http-rpc-example",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "generate": "node generate.mjs",
+    "check": "node generate.mjs --check",
+    "test": "node --test generate.test.mjs demo.test.ts"
+  },
+  "dependencies": {
+    "@forma-language/forma": "^0.7.0",
+    "@effect/platform-node": "4.1.1",
+    "effect": "4.1.1"
+  }
+}

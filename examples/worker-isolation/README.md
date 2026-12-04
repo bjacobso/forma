@@ -13,6 +13,12 @@ defenses, in the order they fire:
 It does not make hostile code safe: see the threat model in
 [Embedding](../../docs/embedding.md#isolating-untrusted-source).
 
+This example uses the dual-manifest Forma package layout:
+[`forma.json`](./forma.json) supplies the RFC 0020 package manifest (with empty
+`.lisp` exports because source strings are evaluated inline inside the worker),
+and [`package.json`](./package.json) declares the Node host scripts and
+`@forma-language/forma` dependency.
+
 ```sh
 pnpm install
 pnpm test

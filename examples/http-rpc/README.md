@@ -4,6 +4,13 @@ An isolated exploration using the root's pinned **Effect 4.1.1** and
 **@effect/platform-node 4.1.1**, the HTTP API prelude and dedicated RPC prelude.
 No new runtime, dependencies, deployment, or Amp workspace settings are needed.
 
+This example uses the dual-manifest Forma package layout:
+[`forma.json`](./forma.json) declares the RFC 0020 package identity, exports
+`./domain.lisp`, `./http.lisp`, and `./rpc.lisp`, and records its
+`@formalang/prelude-http-api` and `@formalang/prelude-rpc` prelude dependencies,
+while [`package.json`](./package.json) declares the Node ESM runtime, scripts,
+and JavaScript dependencies.
+
 ## Domain and ownership
 
 One workshop, `ws-effect`, starts with twelve seats. Reserve one to six seats

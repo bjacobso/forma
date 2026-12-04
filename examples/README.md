@@ -2,6 +2,17 @@
 
 ## Runnable examples
 
+Every runnable example uses the dual-manifest Forma package layout: an RFC 0020
+`forma.json` (declaring package identity, `.lisp` exports, optional package
+prelude, and prelude package dependencies) alongside `package.json` (declaring
+Node runtime scripts and JavaScript package dependencies).
+
+- [stacked-preludes](./stacked-preludes/README.md): composes four isolated
+  prelude packages (`@formalang/prelude-elm`, `@formalang/prelude-email`,
+  `@formalang/prelude-http-api`, `@formalang/prelude-rpc`) via
+  `composePreludePackages`, inspects the RFC 0020 `packageTable`, provides the
+  merged Effect `Layer` to invoke multiple prelude services together, and emits
+  TypeScript for each domain.
 - [embed-node](./embed-node/README.md): a Node ESM application using the
   experimental `createLanguage` facade, a checked form prelude, and one granted
   capability. No Effect imports are needed in the embedding code.
