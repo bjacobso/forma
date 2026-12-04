@@ -25,6 +25,22 @@ extension in `apps/vscode` starts it from the project's installation. For global
 publication, install both this package and `effect@4.1.1` globally.
 The library root does not start either executable.
 
+## Type metadata and schema refinements
+
+Type expressions accept trailing `:key value` metadata that is checked during prelude elaboration and projected into Effect 4 schemas (`@forma-language/forma/mechanics`) and JSON Schema:
+
+| Metadata | Applies to | Effect 4 / JSON Schema |
+| --- | --- | --- |
+| `:min`, `:max` | `Int`, `Float` | `Schema.isGreaterThanOrEqualTo` / `Schema.isLessThanOrEqualTo` (`minimum` / `maximum`) |
+| `:gt`, `:lt` | `Int`, `Float` | `Schema.isGreaterThan` / `Schema.isLessThan` (`exclusiveMinimum` / `exclusiveMaximum`) |
+| `:finite true` | `Float` | `Schema.isFinite()` |
+| `:min-length`, `:max-length` | `String`, `List` | `Schema.isMinLength` / `Schema.isMaxLength` (`minLength`/`maxLength`, `minItems`/`maxItems`) |
+| `:unique true` | `List` | `Schema.isUnique()` (`uniqueItems: true`) |
+| `:pattern "..."` | `String` (including `Map` keys and `Brand` over `String`) | `Schema.isPattern(new RegExp("...", "u"))` (`pattern` / `patternProperties`) |
+| `:title`, `:description`, `:doc`, `:identifier` | Any type | `.annotate({ title, description, identifier })` |
+
+Domain type names that collide with Effect module imports or JavaScript globals (such as `Duration`) keep their Forma name and are mangled in generated TypeScript (e.g. `Duration_`).
+
 Migrate old engine subpaths to this package, with `editor` renamed to
 `editor-services`. Host exports live under `/host`; the old mixed editor root
 is split into the UI adapters and UI-free `/editor`.

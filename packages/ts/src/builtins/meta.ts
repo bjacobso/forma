@@ -17,7 +17,7 @@ export const typeBase: BuiltinFn = args => {
   if (!Array.isArray(t)) return Effect.succeed(t);
   const h = String(t[0]);
   const minimum = ["Map", "Result"].includes(h) ? 3 : ["List", "Option", "Id", "Brand"].includes(h) ? 2 : 1;
-  const metadata = new Set([":indexed", ":doc", ":default", ":pattern", ":min", ":max", ":min-length", ":max-length", ":format"]);
+  const metadata = new Set([":indexed", ":doc", ":description", ":default", ":pattern", ":min", ":max", ":gt", ":lt", ":min-length", ":max-length", ":finite", ":unique", ":format", ":title", ":identifier"]);
   const at=t.findIndex((v,i)=>i>=minimum && isKKeyword(v) && (!["Union","Tagged"].includes(h) || metadata.has(String(v))));
   const base=at<0 ? t : t.slice(0,at);
   return Effect.succeed(base.length===1 ? base[0]! : base as KValue);
@@ -29,7 +29,7 @@ export const typeMetadata: BuiltinFn = args => {
   const t=args[0];
   const values=Array.isArray(t) ? t : [];
   const minimum=["Map","Result"].includes(String(values[0])) ? 3 : ["List","Option","Id","Brand"].includes(String(values[0])) ? 2 : 1;
-  const keys=new Set([":indexed",":doc",":default",":pattern",":min",":max",":min-length",":max-length",":format"]);
+  const keys=new Set([":indexed",":doc",":description",":default",":pattern",":min",":max",":gt",":lt",":min-length",":max-length",":finite",":unique",":format",":title",":identifier"]);
   const at=values.findIndex((v,i)=>i>=minimum && isKKeyword(v) && (!["Union","Tagged"].includes(String(values[0])) || keys.has(String(v))));
   return Effect.succeed(new Map(at<0 ? [] : values.slice(at).reduce<[string,KValue][]>((entries,value,index,all)=>index%2===0 ? [...entries,[String(value),all[index+1] ?? null]] : entries,[])));
 };

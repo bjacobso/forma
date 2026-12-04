@@ -5,7 +5,7 @@ const __formaInt = (value: number): number => {
   return value === 0 ? 0 : value;
 };
 
-export const Slug = Schema.String.check(Schema.isPattern(new RegExp("^[a-z][a-z0-9-]*$")));
+export const Slug = Schema.String.check(Schema.isPattern(new RegExp("^[a-z][a-z0-9-]*$", "u")));
 export type Slug = typeof Slug.Type;
 
 export type Rule = { readonly kind: "present"; readonly attribute: Slug } | { readonly kind: "equals"; readonly attribute: Slug; readonly value: string } | { readonly kind: "all"; readonly rules: ReadonlyArray<Rule> } | { readonly kind: "not"; readonly rule: Rule };

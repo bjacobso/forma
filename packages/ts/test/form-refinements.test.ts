@@ -183,7 +183,7 @@ describe("refinements in generated Effect schemas", () => {
     const result = generateEffectProgram('(type Field {:name (String :pattern "^[a-z]+$" :min-length 1 :max-length 20) :width (Int :min 1 :max 12) :tags (List String :max-length 3) :wait (Float :finite true :min 0)})');
     expect(result.diagnostics).toEqual([]);
     const code = result.code ?? "";
-    expect(code).toContain('name: Schema.String.check(Schema.isPattern(new RegExp("^[a-z]+$"))).check(Schema.isMinLength(1)).check(Schema.isMaxLength(20)),');
+    expect(code).toContain('name: Schema.String.check(Schema.isPattern(new RegExp("^[a-z]+$", "u"))).check(Schema.isMinLength(1)).check(Schema.isMaxLength(20)),');
     expect(code).toContain("width: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).check(Schema.isLessThanOrEqualTo(12)),");
     expect(code).toContain("tags: Schema.Array(Schema.String).check(Schema.isMaxLength(3)),");
     expect(code).toContain("wait: Schema.Number.check(Schema.isFinite()).check(Schema.isGreaterThanOrEqualTo(0)),");

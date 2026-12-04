@@ -50,9 +50,13 @@ export type Provenance = ReadonlyMap<string, JsonValue | undefined>;
 export interface Refinement {
   readonly min?: number;
   readonly max?: number;
+  readonly gt?: number;
+  readonly lt?: number;
   readonly minLength?: number;
   readonly maxLength?: number;
   readonly pattern?: string;
+  readonly finite?: boolean;
+  readonly unique?: boolean;
 }
 
 export type MType =
@@ -132,9 +136,13 @@ function refinementFromMetadata(metadata: JsonValue | undefined): Refinement | u
   const refine: { -readonly [K in keyof Refinement]: Refinement[K] } = {};
   if (typeof metadata["min"] === "number") refine.min = metadata["min"];
   if (typeof metadata["max"] === "number") refine.max = metadata["max"];
+  if (typeof metadata["gt"] === "number") refine.gt = metadata["gt"];
+  if (typeof metadata["lt"] === "number") refine.lt = metadata["lt"];
   if (typeof metadata["min-length"] === "number") refine.minLength = metadata["min-length"];
   if (typeof metadata["max-length"] === "number") refine.maxLength = metadata["max-length"];
   if (typeof metadata["pattern"] === "string") refine.pattern = metadata["pattern"];
+  if (metadata["finite"] === true) refine.finite = true;
+  if (metadata["unique"] === true) refine.unique = true;
   return Object.keys(refine).length > 0 ? refine : undefined;
 }
 

@@ -17,6 +17,35 @@ interface SchemaDefPayload {
 export interface SchemaNaming {
   /** The runtime schema constant for a declared or hoisted schema. */
   readonly schemaConst: (name: string) => string;
+  /** True when a Map key schema denotes a finite set of literal keys (eligible for `Schema.optionalKey`). */
+  readonly isFiniteKey?: (key: JsonValue) => boolean;
+}
+
+/** True when a mechanics key schema resolves to a finite set of literal keys (never String or Brand over String). */
+export function isFiniteMapKey(
+  key: JsonValue | undefined,
+  definitions: ReadonlyMap<string, JsonValue>,
+  seen: ReadonlySet<string> = new Set(),
+): boolean {
+  if (!isRecord(key)) return false;
+  switch (key["kind"]) {
+    case "Literal":
+      return true;
+    case "Union": {
+      const variants = arrayItems(key["variants"]);
+      return variants.length > 0 && variants.every((v) => isFiniteMapKey(v, definitions, seen));
+    }
+    case "Annotated":
+      return isFiniteMapKey(key["schema"], definitions, seen);
+    case "Ref": {
+      const name = typeof key["name"] === "string" ? key["name"] : undefined;
+      if (!name || seen.has(name)) return false;
+      const target = definitions.get(name);
+      return target !== undefined ? isFiniteMapKey(target, definitions, new Set([...seen, name])) : false;
+    }
+    default:
+      return false;
+  }
 }
 
 export function generateCheckedEffectSchemaModule(
@@ -38,14 +67,19 @@ export function generateMechanicsEffectSchemaModule(
     ...brands.map((brand) => ({ name: brand.name, schema: brand.schema as JsonValue })),
     ...schemas,
   ]);
+  const definitions = new Map(ordered.map((payload) => [payload.name, payload.schema]));
+  const isFiniteKey = (key: JsonValue) => isFiniteMapKey(key, definitions);
   const recursive = recursiveSchemaNames(ordered);
   const lines = ['import { Schema } from "effect";', ""];
 
   for (const payload of ordered) {
     const constName = naming.schemaConst(payload.name);
-    const references: SchemaNaming = {schemaConst: name => recursive.has(name)
-      ? `Schema.suspend((): Schema.Codec<${typeName(name)}> => ${naming.schemaConst(name)})`
-      : naming.schemaConst(name)};
+    const references: SchemaNaming = {
+      schemaConst: name => recursive.has(name)
+        ? `Schema.suspend((): Schema.Codec<${typeName(name)}> => ${naming.schemaConst(name)})`
+        : naming.schemaConst(name),
+      isFiniteKey,
+    };
     if (recursive.has(payload.name)) {
       lines.push(`export type ${typeName(payload.name)} = ${schemaTypeTs(payload.schema)};`);
       lines.push(`export const ${constName}: Schema.Codec<${typeName(payload.name)}> = ${schemaExpressionTs(payload.schema, references, true)};`);
@@ -90,7 +124,9 @@ export function schemaExpressionTs(schema: JsonValue | undefined, naming: Schema
     case "Map": {
       const key = schema["key"];
       const value = schemaExpressionTs(schema["value"], naming);
-      const finite = isRecord(key) && ["Literal", "Union", "Ref"].includes(String(key["kind"]));
+      const finite = key !== undefined && (naming.isFiniteKey
+        ? naming.isFiniteKey(key)
+        : isRecord(key) && ["Literal", "Union"].includes(String(key["kind"])));
       return `Schema.Record(${key ? schemaExpressionTs(key, naming) : "Schema.String"}, ${finite ? `Schema.optionalKey(${value})` : value})`;
     }
     case "Ref": {
@@ -163,12 +199,15 @@ function annotatedSchema(schema: Readonly<Record<string, JsonValue>>, naming: Sc
     if (key === "doc" || key === "description") annotations.push(`description: ${JSON.stringify(String(value))}`);
     if (key === "title") annotations.push(`title: ${JSON.stringify(String(value))}`);
     if (key === "identifier") annotations.push(`identifier: ${JSON.stringify(String(value))}`);
-    if (key === "pattern") checked = `${checked}.check(Schema.isPattern(new RegExp(${JSON.stringify(String(value))})))`;
+    if (key === "pattern") checked = `${checked}.check(Schema.isPattern(new RegExp(${JSON.stringify(String(value))}, "u")))`;
     if (key === "finite" && value === true) checked = `${checked}.check(Schema.isFinite())`;
+    if (key === "unique" && value === true) checked = `${checked}.check(Schema.isUnique())`;
     if (key === "min-length") checked = `${checked}.check(Schema.isMinLength(${Number(value)}))`;
     if (key === "max-length") checked = `${checked}.check(Schema.isMaxLength(${Number(value)}))`;
     if (key === "min") checked = `${checked}.check(Schema.isGreaterThanOrEqualTo(${Number(value)}))`;
     if (key === "max") checked = `${checked}.check(Schema.isLessThanOrEqualTo(${Number(value)}))`;
+    if (key === "gt") checked = `${checked}.check(Schema.isGreaterThan(${Number(value)}))`;
+    if (key === "lt") checked = `${checked}.check(Schema.isLessThan(${Number(value)}))`;
   }
   return annotations.length === 0 ? checked : `${checked}.annotate({ ${annotations.join(", ")} })`;
 }

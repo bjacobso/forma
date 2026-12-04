@@ -60,10 +60,13 @@ export type DataLiteral =
 export interface DataRefinement {
   readonly min?: number;
   readonly max?: number;
+  readonly gt?: number;
+  readonly lt?: number;
   readonly minLength?: number;
   readonly maxLength?: number;
   readonly pattern?: string;
   readonly finite?: boolean;
+  readonly unique?: boolean;
 }
 
 const attachedRefinements = new WeakMap<object, DataRefinement>();
@@ -99,10 +102,13 @@ export function showDataRefinement(primitive: string, refine: DataRefinement): s
   const parts = [
     ...(refine.min !== undefined ? [`:min ${refine.min}`] : []),
     ...(refine.max !== undefined ? [`:max ${refine.max}`] : []),
+    ...(refine.gt !== undefined ? [`:gt ${refine.gt}`] : []),
+    ...(refine.lt !== undefined ? [`:lt ${refine.lt}`] : []),
     ...(refine.minLength !== undefined ? [`:min-length ${refine.minLength}`] : []),
     ...(refine.maxLength !== undefined ? [`:max-length ${refine.maxLength}`] : []),
     ...(refine.pattern !== undefined ? [`:pattern ${JSON.stringify(refine.pattern)}`] : []),
     ...(refine.finite === true ? [":finite true"] : []),
+    ...(refine.unique === true ? [":unique true"] : []),
   ];
   return parts.length > 0 ? `(${primitive} ${parts.join(" ")})` : primitive;
 }
@@ -113,6 +119,8 @@ export function checkLiteralRefinement(literal: DataLiteral, refine: DataRefinem
     if (refine.finite === true && !Number.isFinite(literal.value)) return "must be finite";
     if (refine.min !== undefined && literal.value < refine.min) return `must be at least ${refine.min}`;
     if (refine.max !== undefined && literal.value > refine.max) return `must be at most ${refine.max}`;
+    if (refine.gt !== undefined && !(literal.value > refine.gt)) return `must be greater than ${refine.gt}`;
+    if (refine.lt !== undefined && !(literal.value < refine.lt)) return `must be less than ${refine.lt}`;
   }
   if (literal.kind === "string") {
     if (refine.minLength !== undefined && literal.value.length < refine.minLength) {
@@ -123,7 +131,7 @@ export function checkLiteralRefinement(literal: DataLiteral, refine: DataRefinem
     }
     if (refine.pattern !== undefined) {
       try {
-        if (!new RegExp(refine.pattern).test(literal.value)) {
+        if (!new RegExp(refine.pattern, "u").test(literal.value)) {
           return `must match the pattern ${refine.pattern}`;
         }
       } catch {

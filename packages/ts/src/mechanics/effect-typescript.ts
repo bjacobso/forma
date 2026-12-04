@@ -30,7 +30,7 @@ import {
   type EffectType,
   type LayerInfo,
 } from "./checked-contract.js";
-import { inlineBrands, orderSchemaDeclarations, recursiveSchemaNames, schemaExpressionTs, type SchemaNaming } from "./effect-schema.js";
+import { inlineBrands, isFiniteMapKey, orderSchemaDeclarations, recursiveSchemaNames, schemaExpressionTs, type SchemaNaming } from "./effect-schema.js";
 import {
   camelIdentifier,
   effectModules,
@@ -201,6 +201,8 @@ class Generator {
   private recursive: ReadonlySet<string> = new Set();
   /** Type parameters for parameterized GADT schemas (name -> lowercase Forma param names). */
   private readonly schemaTypeParams = new Map<string, readonly string[]>();
+  /** Naming context with resolved Map key finiteness for the module being emitted. */
+  private baseSchemaNaming: SchemaNaming = schemaNaming;
 
   constructor(
     private readonly declarations: readonly PackageableDeclaration[],
@@ -239,6 +241,11 @@ class Generator {
       ...errors.map((payload) => ({ name: String(payload["name"]), schema: payload["schema"] ?? null, kind: "ErrorDef" })),
     ]);
     this.recursive = recursiveSchemaNames(data.filter((declaration) => declaration.kind === "SchemaDef"));
+    const schemaDefinitions = new Map(data.map((declaration) => [declaration.name, declaration.schema]));
+    this.baseSchemaNaming = {
+      schemaConst: typeName,
+      isFiniteKey: (key) => isFiniteMapKey(key, schemaDefinitions),
+    };
     for (const declaration of data) {
       sections.push(
         declaration.kind === "SchemaDef"
@@ -289,8 +296,11 @@ class Generator {
     const constName = typeName(name);
     const recursive = this.recursive.has(name);
     const naming: SchemaNaming = recursive
-      ? { schemaConst: (reference) => this.recursive.has(reference) ? `Schema.suspend((): Schema.Codec<${typeName(reference)}> => ${typeName(reference)})` : typeName(reference) }
-      : schemaNaming;
+      ? {
+          schemaConst: (reference) => this.recursive.has(reference) ? `Schema.suspend((): Schema.Codec<${typeName(reference)}> => ${typeName(reference)})` : typeName(reference),
+          ...(this.baseSchemaNaming.isFiniteKey ? { isFiniteKey: this.baseSchemaNaming.isFiniteKey } : {}),
+        }
+      : this.baseSchemaNaming;
     const struct = isRecord(schema) && schema["kind"] === "Struct" ? arrayItems(schema["fields"]).filter(isRecord) : [];
     let expression = struct.length > 0 ? `Schema.Struct({\n${this.fieldLines(struct, "  ", naming).join("\n")}\n})` : schemaExpressionTs(schema, naming, true);
     if (`export const ${constName} = ${expression};`.length > maxWidth && expression.startsWith("Schema.Union([")) {
@@ -400,7 +410,7 @@ class Generator {
     }
   }
 
-  private fieldLines(fields: readonly JsonRecord[], indent: string, naming: SchemaNaming = schemaNaming): string[] {
+  private fieldLines(fields: readonly JsonRecord[], indent: string, naming: SchemaNaming = this.baseSchemaNaming): string[] {
     return fields.flatMap((field) =>
       typeof field["name"] === "string"
         ? [`${indent}${propertyName(field["name"])}: ${schemaExpressionTs(field["schema"], naming)},`]
