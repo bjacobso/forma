@@ -1143,6 +1143,12 @@ function liftHandleExpr(
   return current;
 }
 
+function isPreservedEffectFormForHm(e: SExpr): boolean {
+  if (e._tag === "Sym" && e.name.startsWith("?")) return true;
+  if (e._tag === "List" && head(e) === "if" && e.items.length !== 4) return true;
+  return false;
+}
+
 function ensureEffectForHm(
   forms: readonly SExpr[],
   anchor: SExpr,
@@ -1152,7 +1158,7 @@ function ensureEffectForHm(
   const single = forms.length === 1
     ? forms[0]!
     : call(anchor, "do!", vector(anchor, forms.slice(0, -1).flatMap(f => [sym(f, "_"), f])), forms[forms.length - 1] ?? call(anchor, "succeed", sym(anchor, "nil")));
-  if (isDirectEffectExpr(single, env, scope)) return single;
+  if (isDirectEffectExpr(single, env, scope) || isPreservedEffectFormForHm(single)) return single;
   return call(anchor, "do!", vector(anchor, []), single);
 }
 
@@ -1205,6 +1211,7 @@ export function desugarDirectEffectsForHm(authored: readonly SExpr[]): readonly 
   const counter = { n: 0 };
 
   const desugarBody = (forms: readonly SExpr[], localScope: ReadonlySet<string>, anchor: SExpr): readonly SExpr[] => {
+    if (forms.length === 1 && isPreservedEffectFormForHm(forms[0]!)) return forms;
     const needsLift =
       forms.length > 1 ||
       forms.some(f => containsHandle(f)) ||

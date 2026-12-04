@@ -59,6 +59,8 @@ export const effectKeywordDocs: readonly KeywordDoc[] = [
     example: "(error NotFound {:id String})\n(: find (-> String (Effect Int [NotFound])))\n(define find [id] (fail (NotFound {:id id})))" },
   { name: "catch", signature: "(catch effect (Tag e) handler ... ) or (catch effect e handler)", summary: "Recovers from failures: by tag, several tags at once, or every error. Handlers may succeed or fail again.",
     example: "(error NotFound {:id String})\n(: find (-> String (Effect String [NotFound])))\n(define find [id] (fail (NotFound {:id id})))\n(: safe (-> String (Effect String)))\n(define safe [id] (catch (find id) (NotFound e) (succeed \"guest\")))" },
+  { name: "handle", signature: "(handle body (Service.method [args] (resume val)) ... (fail Error [e] recovery) ...)", summary: "Discharges local service requirements and typed failures in one block using tail-resumptive service clauses and fail clauses.",
+    example: "(error NotFound {:id String})\n(service Users (: find (-> String (Effect String [NotFound]))))\n(: safe (-> String (Effect String)))\n(define safe [id]\n  (handle (Users.find id)\n    (Users.find [uid] (resume \"Ada\"))\n    (fail NotFound [e] (str \"missing: \" e.id))))" },
   { name: "do!", signature: "(do! [name effect _ effect :let [name value] ...] result)", summary: "Runs effects in order, naming each success value; _ discards a value but keeps the effect. :let binds pure values. The last form is the result.",
     example: "(do! [x (succeed 1) _ (log \"x is\" x) :let [y (+ x 1)]] (succeed y))" },
   { name: "<-", signature: "(<- effect)", summary: "Marks a binding in a do! vector as running an effect; do! already runs each bound effect, so it is optional.",
