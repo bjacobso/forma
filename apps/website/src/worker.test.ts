@@ -78,6 +78,34 @@ describe("forma website worker metadata", () => {
   });
 
   test.each([
+    ["/elm", "https://forma-lang.com/effect-ui"],
+    ["/elm/", "https://forma-lang.com/effect-ui"],
+    ["/elm?ref=docs", "https://forma-lang.com/effect-ui?ref=docs"],
+    ["/elm/reference", "https://forma-lang.com/effect-ui/reference"],
+    ["/elm/reference/", "https://forma-lang.com/effect-ui/reference"],
+  ])("redirects %s to %s with 301", async (path, expected) => {
+    const env = mockEnv();
+    const response = await worker.fetch(new Request(`https://forma-lang.com${path}`), env);
+    expect(response.status).toBe(301);
+    expect(response.headers.get("location")).toBe(expected);
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["/playground/sandbox/effect", "Effect Sandbox - Forma", "https://forma-lang.com/playground/sandbox/effect"],
+    ["/playground/sandbox/effect-ui", "Effect UI Sandbox - Forma", "https://forma-lang.com/playground/sandbox/effect-ui"],
+  ])("injects sandbox metadata for %s", async (path, title, canonical) => {
+    const env = mockEnv();
+    const response = await worker.fetch(new Request(`https://forma-lang.com${path}`), env);
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(html).toContain(`<title>${title}</title>`);
+    expect(html).toContain(`<meta property="og:title" content="${title}" />`);
+    expect(html).toContain(`<link rel="canonical" href="${canonical}" />`);
+    expect(env.ASSETS.fetch).toHaveBeenCalledWith(expect.objectContaining({ url: "https://forma-lang.com/playground/" }));
+  });
+
+  test.each([
     ["/feed.xml", "application/atom+xml", "<feed>posts</feed>"],
     ["/sitemap.xml", "application/xml", "<urlset>routes</urlset>"],
     ["/robots.txt", "text/plain", "User-agent: *"],

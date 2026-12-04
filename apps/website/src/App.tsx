@@ -8,6 +8,12 @@ import { Home } from "./pages/Home";
 const PreludePlayground = lazy(() =>
   import("./pages/PreludePlayground").then((module) => ({ default: module.PreludePlayground })),
 );
+const SandboxPlayground = lazy(() =>
+  import("./pages/SandboxPlayground").then((module) => ({ default: module.SandboxPlayground })),
+);
+const SharedPlaygroundRoute = lazy(() =>
+  import("./pages/SandboxPlayground").then((module) => ({ default: module.SharedPlaygroundRoute })),
+);
 const DemoGallery = lazy(() =>
   import("./pages/DemoGallery").then((module) => ({ default: module.DemoGallery })),
 );
@@ -37,7 +43,8 @@ export function App() {
         <Routes>
           <Route element={<Home />} path="/" />
           <Route element={<PreludePlayground />} path="/custom" />
-          <Route element={<PreludePlayground />} path="/p/:snapshotId" />
+          <Route element={<SharedPlaygroundRoute />} path="/p/:snapshotId" />
+          <Route element={<SandboxPlayground />} path="/sandbox/:templateId" />
           <Route element={<PreludePlayground embedded />} path="/embed/custom" />
           <Route element={<ReaderEmbedPage />} path="/embed/read" />
           <Route element={<WorkbenchPage embedded />} path="/embed/:exampleId" />
