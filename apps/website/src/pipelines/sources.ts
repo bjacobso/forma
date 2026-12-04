@@ -69,15 +69,15 @@ const gadtOrderCoreSource = `(type Draft (Tagged Draft))
 
 (type (Order s)
   (Tagged
-    (DraftOrder {:id Int :total Int} -> (Order Draft))
-    (PaidOrder {:id Int :total Int :receipt String} -> (Order Paid))
-    (ShippedOrder {:id Int :receipt String :tracking String} -> (Order Shipped))))
+    (DraftOrder {:id Int :total Int} :returns (Order Draft))
+    (PaidOrder {:id Int :total Int :receipt String} :returns (Order Paid))
+    (ShippedOrder {:id Int :receipt String :tracking String} :returns (Order Shipped))))
 
 (type (Action from to)
   (Tagged
-    (AddItem Int -> (Action Draft Draft))
-    (Pay String -> (Action Draft Paid))
-    (Ship String -> (Action Paid Shipped))))
+    (AddItem Int :returns (Action Draft Draft))
+    (Pay String :returns (Action Draft Paid))
+    (Ship String :returns (Action Paid Shipped))))
 
 (: add-item (-> (Order Draft) Int (Order Draft)))
 (define add-item [order amount]
@@ -127,7 +127,7 @@ export const gadtExistentialListSource = `${gadtOrderCoreSource}
 
 (type SomeOrder
   (Tagged
-    (PackOrder (Order s) -> SomeOrder)))
+    (PackOrder (Order s) :returns SomeOrder)))
 
 (: packed-id (-> SomeOrder Int))
 (define packed-id [item]

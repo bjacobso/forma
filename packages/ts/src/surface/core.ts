@@ -206,8 +206,8 @@ export function runtimeTypeDefinitions(expr: SExpr): readonly SExpr[] | undefine
   return expr.items.slice(2).flatMap(arm => {
     if (arm._tag !== "List" || arm.items[0]?._tag !== "Sym" || head(arm)?.startsWith(":")) return [];
     const ctor = arm.items[0];
-    const arrowIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === "->");
-    const fields = arrowIdx !== -1 ? arm.items.slice(1, arrowIdx) : arm.items.slice(1);
+    const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");
+    const fields = returnsIdx !== -1 ? arm.items.slice(1, returnsIdx) : arm.items.slice(1);
     const params = fields.map((f, i) => sym(f, `__payload${i}`));
     const tag: SExpr = { _tag: "Str", value: ctor.name, loc: ctor.loc };
     const tagClause = expr.items.find(a=>head(a)===":tag");

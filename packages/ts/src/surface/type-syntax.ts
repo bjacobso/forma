@@ -63,8 +63,8 @@ export function taggedPayloadProblem(expression: SExpr): { expression: SExpr; me
     const discriminator = `:${(custom ? name(args[1]) ?? "_tag" : "_tag").replace(/^:/, "")}`;
     for (const arm of custom ? args.slice(2) : args) {
       if (arm._tag !== "List") continue;
-      const arrowIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === "->");
-      const payloads = arrowIdx !== -1 ? arm.items.slice(1, arrowIdx) : arm.items.slice(1);
+      const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");
+      const payloads = returnsIdx !== -1 ? arm.items.slice(1, returnsIdx) : arm.items.slice(1);
       const payload = payloads.length === 1 ? payloads[0] : undefined;
       if (payload?._tag !== "Map") continue;
       for (const [key] of payload.pairs) {
@@ -143,13 +143,13 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
         const ctor = arm._tag === "List" ? name(arm.items[0]) : name(arm);
         if (!ctor || !/^[A-Z]/.test(ctor)) errors.push("Tagged constructors require capitalized names");
         if (arm._tag === "List") {
-          const arrowIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === "->");
-          if (arrowIdx !== -1) {
-            if (arrowIdx !== arm.items.length - 2) {
-              errors.push("Tagged GADT constructors expect -> ReturnType at the end");
+          const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");
+          if (returnsIdx !== -1) {
+            if (returnsIdx !== arm.items.length - 2) {
+              errors.push("Tagged GADT constructors expect :returns ReturnType at the end");
             } else {
-              const payloads = arm.items.slice(1, arrowIdx);
-              const retType = arm.items[arrowIdx + 1]!;
+              const payloads = arm.items.slice(1, returnsIdx);
+              const retType = arm.items[returnsIdx + 1]!;
               for (const payload of payloads) errors.push(...typeSyntaxErrors(payload, allowedMetadata));
               errors.push(...typeSyntaxErrors(retType, allowedMetadata));
               if (payloads.length === 1 && payloads[0]?._tag === "Map") {
@@ -188,9 +188,9 @@ export function unknownTypeReferences(expression: SExpr, isKnown: (name: string)
     if (type._tag === "List") {
       if (head(type) === "Tagged") return type.items.slice(name(type.items[1]) === ":tag" ? 3 : 1).flatMap(arm => {
         if (arm._tag !== "List") return [];
-        const arrowIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === "->");
-        if (arrowIdx !== -1) {
-          return [...arm.items.slice(1, arrowIdx), ...arm.items.slice(arrowIdx + 1)].flatMap(visit);
+        const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");
+        if (returnsIdx !== -1) {
+          return [...arm.items.slice(1, returnsIdx), ...arm.items.slice(returnsIdx + 1)].flatMap(visit);
         }
         return arm.items[1] ? visit(arm.items[1]) : [];
       });

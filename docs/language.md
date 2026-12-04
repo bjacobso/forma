@@ -165,9 +165,9 @@ have a discriminator derived from their name and may appear in Effect error sets
 
 ### Indexed constructors (GADTs) and existentials
 
-`Tagged` constructors may specify an explicit return type with `->` to index a
-parameterized type: `(Ctor Field1 ... -> ReturnType)` (including nullary
-constructors such as `(Empty -> (Vec Zero a))`).
+`Tagged` constructors may specify an explicit return type with `:returns` to index a
+parameterized type: `(Ctor Field1 ... :returns ReturnType)` (including nullary
+constructors such as `(Empty :returns (Vec Zero a))`).
 
 ```lisp
 (type Draft (Tagged Draft))
@@ -175,12 +175,12 @@ constructors such as `(Empty -> (Vec Zero a))`).
 
 (type (Order s)
   (Tagged
-    (DraftOrder {:id Int :total Int} -> (Order Draft))
-    (PaidOrder {:id Int :total Int :receipt String} -> (Order Paid))))
+    (DraftOrder {:id Int :total Int} :returns (Order Draft))
+    (PaidOrder {:id Int :total Int :receipt String} :returns (Order Paid))))
 
 (type (Action from to)
   (Tagged
-    (Pay String -> (Action Draft Paid))))
+    (Pay String :returns (Action Draft Paid))))
 
 (: pay (-> (Order Draft) String (Order Paid)))
 (define pay [order receipt]
@@ -205,7 +205,7 @@ in its `ReturnType` is existentially quantified:
 ```lisp
 (type SomeOrder
   (Tagged
-    (PackOrder (Order s) -> SomeOrder)))
+    (PackOrder (Order s) :returns SomeOrder)))
 ```
 
 Unpacking `PackOrder` in a `match` introduces a fresh rigid type variable for

@@ -346,7 +346,7 @@ export const pipelines: readonly PipelineDef[] = [
     narration: [
       {
         stage: "source",
-        md: "`Order` and `Action` use **indexed constructors** (`Ctor payload -> ReturnType`) to pin each state (`Draft`, `Paid`, `Shipped`) in the type.",
+        md: "`Order` and `Action` use **indexed constructors** (`Ctor payload :returns ReturnType`) to pin each state (`Draft`, `Paid`, `Shipped`) in the type.",
       },
       {
         stage: "typecheck",

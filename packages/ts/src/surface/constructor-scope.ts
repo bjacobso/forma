@@ -23,8 +23,8 @@ export function resolveConstructors(program: readonly SExpr[]): readonly SExpr[]
         candidates.add(owner);
         owners.set(constructor, candidates);
         if (arm._tag === "List") {
-          const arrowIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === "->");
-          payloads.set(`${owner}.${constructor}`, arrowIdx !== -1 ? arm.items.slice(1, arrowIdx) : arm.items.slice(1));
+          const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");
+          payloads.set(`${owner}.${constructor}`, returnsIdx !== -1 ? arm.items.slice(1, returnsIdx) : arm.items.slice(1));
         }
       }
     }

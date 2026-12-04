@@ -49,15 +49,15 @@ const ORDER_STATE_MACHINE = `
 
 (type (Order s)
   (Tagged
-    (DraftOrder {:id Int :total Int} -> (Order Draft))
-    (PaidOrder {:id Int :total Int :receipt String} -> (Order Paid))
-    (ShippedOrder {:id Int :receipt String :tracking String} -> (Order Shipped))))
+    (DraftOrder {:id Int :total Int} :returns (Order Draft))
+    (PaidOrder {:id Int :total Int :receipt String} :returns (Order Paid))
+    (ShippedOrder {:id Int :receipt String :tracking String} :returns (Order Shipped))))
 
 (type (Action from to)
   (Tagged
-    (AddItem Int -> (Action Draft Draft))
-    (Pay String -> (Action Draft Paid))
-    (Ship String -> (Action Paid Shipped))))
+    (AddItem Int :returns (Action Draft Draft))
+    (Pay String :returns (Action Draft Paid))
+    (Ship String :returns (Action Paid Shipped))))
 
 (: add-item (-> (Order Draft) Int (Order Draft)))
 (define add-item [order amount]
@@ -172,9 +172,9 @@ describe("Native GADTs and Existential Types", () => {
 
       (type (Order s)
         (Tagged
-          (DraftOrder {:id Int :total Int} -> (Order Draft))
-          (PaidOrder {:id Int :total Int :receipt String} -> (Order Paid))
-          (ShippedOrder {:id Int :receipt String :tracking String} -> (Order Shipped))))
+          (DraftOrder {:id Int :total Int} :returns (Order Draft))
+          (PaidOrder {:id Int :total Int :receipt String} :returns (Order Paid))
+          (ShippedOrder {:id Int :receipt String :tracking String} :returns (Order Shipped))))
 
       (: incomplete-id (-> (Order s) Int))
       (define incomplete-id [order]
@@ -195,7 +195,7 @@ describe("Native GADTs and Existential Types", () => {
       ${ORDER_STATE_MACHINE}
       (type SomeOrder
         (Tagged
-          (PackOrder (Order s) -> SomeOrder)))
+          (PackOrder (Order s) :returns SomeOrder)))
 
       (: packed-id (-> SomeOrder Int))
       (define packed-id [item]
@@ -221,11 +221,11 @@ describe("Native GADTs and Existential Types", () => {
       (type Paid (Tagged Paid))
       (type (Order s)
         (Tagged
-          (DraftOrder {:id Int :total Int} -> (Order Draft))
-          (PaidOrder {:id Int :total Int :receipt String} -> (Order Paid))))
+          (DraftOrder {:id Int :total Int} :returns (Order Draft))
+          (PaidOrder {:id Int :total Int :receipt String} :returns (Order Paid))))
       (type SomeOrder
         (Tagged
-          (PackOrder (Order s) -> SomeOrder)))
+          (PackOrder (Order s) :returns SomeOrder)))
     `;
 
     // Unannotated escape: returning the unpacked existential directly
@@ -262,11 +262,11 @@ describe("Native GADTs and Existential Types", () => {
     const exprDefs = `
       (type (Expr a)
         (Tagged
-          (LitInt Int -> (Expr Int))
-          (LitBool Bool -> (Expr Bool))
-          (Add (Expr Int) (Expr Int) -> (Expr Int))
-          (Eq (Expr Int) (Expr Int) -> (Expr Bool))
-          (If (Expr Bool) (Expr a) (Expr a) -> (Expr a))))
+          (LitInt Int :returns (Expr Int))
+          (LitBool Bool :returns (Expr Bool))
+          (Add (Expr Int) (Expr Int) :returns (Expr Int))
+          (Eq (Expr Int) (Expr Int) :returns (Expr Bool))
+          (If (Expr Bool) (Expr a) (Expr a) :returns (Expr a))))
 
       (: eval-expr (-> (Expr a) a))
       (define eval-expr [e]
@@ -344,8 +344,8 @@ describe("Native GADTs and Existential Types", () => {
 
       (type (Vec n a)
         (Tagged
-          (Empty -> (Vec Zero a))
-          (Cons a (Vec n a) -> (Vec (Succ n) a))))
+          (Empty :returns (Vec Zero a))
+          (Cons a (Vec n a) :returns (Vec (Succ n) a))))
 
       (: safe-head (-> (Vec (Succ n) a) a))
       (define safe-head [v]
@@ -366,8 +366,8 @@ describe("Native GADTs and Existential Types", () => {
       (type (Succ n) (Tagged (MkSucc n)))
       (type (Vec n a)
         (Tagged
-          (Empty -> (Vec Zero a))
-          (Cons a (Vec n a) -> (Vec (Succ n) a))))
+          (Empty :returns (Vec Zero a))
+          (Cons a (Vec n a) :returns (Vec (Succ n) a))))
       (: safe-head (-> (Vec (Succ n) a) a))
       (define safe-head [v]
         (match v
@@ -383,8 +383,8 @@ describe("Native GADTs and Existential Types", () => {
       (type Paid (Tagged Paid))
       (type (Order s)
         (Tagged
-          (DraftOrder {:id Int :total Int} -> (Order Draft))
-          (PaidOrder {:id Int :total Int :receipt String} -> (Order Paid))))
+          (DraftOrder {:id Int :total Int} :returns (Order Draft))
+          (PaidOrder {:id Int :total Int :receipt String} :returns (Order Paid))))
 
       (define unannotated-id [order]
         (match order
@@ -406,7 +406,7 @@ describe("Native GADTs and Existential Types", () => {
       (type Other (Tagged Other))
       (type (Box a)
         (Tagged
-          (BadCon Int -> Other)))
+          (BadCon Int :returns Other)))
     `;
     await expect(typecheck(badReturn)).rejects.toThrow(/must return/i);
   });

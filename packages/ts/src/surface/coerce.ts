@@ -61,8 +61,8 @@ function runCoerceProgram(
     if (head(expr) === "__sum-type" && expr.items[1]?._tag === "List") {
       for (const arm of expr.items.slice(2)) {
         if (arm._tag !== "List" || !name(arm.items[0])) continue;
-        const arrowIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === "->");
-        const armFields = arrowIdx !== -1 ? arm.items.slice(1, arrowIdx) : arm.items.slice(1);
+        const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");
+        const armFields = returnsIdx !== -1 ? arm.items.slice(1, returnsIdx) : arm.items.slice(1);
         constructors.set(name(arm.items[0])!, armFields);
         constructors.set(`${name(expr.items[1].items[0])}.${name(arm.items[0])}`, armFields);
       }
