@@ -73,7 +73,7 @@ pageClass: forma-index forma-ontology
 <div class="fh-window">
 <div class="fh-window__bar"><span>crm.lisp</span><span>checked against preludes/ontology.lisp</span></div>
 
-```lisp preludes=ontology
+```lisp fragment
 (entity Account
   {:name String
    :tier String
