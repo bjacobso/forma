@@ -4,7 +4,7 @@ import {
   rpcExtension,
   type RpcProgramOptions,
   type RpcProgramResult,
-} from "@formalang/ts/rpc";
+} from "./rpc.js";
 import {
   RpcPreludeLayer,
   RpcPreludeService,

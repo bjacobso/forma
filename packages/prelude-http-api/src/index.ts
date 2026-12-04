@@ -1,10 +1,13 @@
 import {
   bootstrapHttpApiPreludes,
+  checkHttpApiDeclarations,
   generateHttpApiBuilders,
   generateHttpApiProgram,
   httpApiExtension,
+  validateHttpArtifacts,
   type HttpApiProgramResult,
-} from "@formalang/ts/http-api";
+  type HttpDeclaration,
+} from "./http-api.js";
 import {
   HttpApiPreludeLayer,
   HttpApiPreludeService,
@@ -15,10 +18,13 @@ import { preludeSource } from "./prelude-source.js";
 export { preludeSource } from "./prelude-source.js";
 export {
   bootstrapHttpApiPreludes,
+  checkHttpApiDeclarations,
   generateHttpApiBuilders,
   generateHttpApiProgram,
   httpApiExtension,
+  validateHttpArtifacts,
   type HttpApiProgramResult,
+  type HttpDeclaration,
 };
 export {
   HttpApiPreludeLayer,

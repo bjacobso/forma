@@ -5,7 +5,7 @@ import {
   generateHttpApiProgram,
   httpApiExtension,
   type HttpApiProgramResult,
-} from "@formalang/ts/http-api";
+} from "./http-api.js";
 
 export interface HttpApiPreludeServiceShape {
   readonly bootstrap: () => ReturnType<typeof bootstrapHttpApiPreludes>;

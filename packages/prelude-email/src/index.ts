@@ -2,7 +2,7 @@ import {
   bootstrapEmailPreludes,
   generateEmailProgram,
   type EmailProgramResult,
-} from "@formalang/ts/email";
+} from "./email.js";
 import {
   EmailPreludeLayer,
   EmailPreludeService,

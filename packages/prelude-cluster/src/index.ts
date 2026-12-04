@@ -3,7 +3,7 @@ import {
   clusterExtension,
   generateClusterProgram,
   type ClusterProgramResult,
-} from "@formalang/ts/cluster";
+} from "./cluster.js";
 import {
   ClusterPreludeLayer,
   ClusterPreludeService,

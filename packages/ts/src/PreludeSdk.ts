@@ -31,7 +31,15 @@ export { checkMechanicsProgram } from "./mechanics/checked.js";
 export type { CheckedEffectInfo } from "./mechanics/checked-contract.js";
 export { generateMechanicsEffectTypeScriptModule } from "./mechanics/effect-typescript.js";
 export { typeName, camelIdentifier } from "./mechanics/naming.js";
-export { arrayItems, isRecord } from "./mechanics/types.js";
+export {
+  arrayItems,
+  isAssignable,
+  isRecord,
+  typeFromJson,
+  type MField,
+  type MType,
+} from "./mechanics/types.js";
+export { validatorDiagnostic } from "./artifact/validator-registry.js";
 export {
   linkEffectSystem,
   type EffectExtension,

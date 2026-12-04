@@ -3,7 +3,7 @@ import {
   bootstrapEmailPreludes,
   generateEmailProgram,
   type EmailProgramResult,
-} from "@formalang/ts/email";
+} from "./email.js";
 
 export interface EmailPreludeServiceShape {
   readonly bootstrap: () => ReturnType<typeof bootstrapEmailPreludes>;

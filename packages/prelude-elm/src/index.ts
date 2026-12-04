@@ -2,7 +2,7 @@ import {
   bootstrapElmPreludes,
   generateElmProgram,
   type ElmProgramResult,
-} from "@formalang/ts/elm";
+} from "./elm.js";
 import {
   ElmPreludeLayer,
   ElmPreludeService,

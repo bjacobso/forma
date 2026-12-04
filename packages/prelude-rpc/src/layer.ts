@@ -5,7 +5,7 @@ import {
   rpcExtension,
   type RpcProgramOptions,
   type RpcProgramResult,
-} from "@formalang/ts/rpc";
+} from "./rpc.js";
 
 export interface RpcPreludeServiceShape {
   readonly bootstrap: () => ReturnType<typeof bootstrapRpcPreludes>;

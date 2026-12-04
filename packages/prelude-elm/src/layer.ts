@@ -3,7 +3,7 @@ import {
   bootstrapElmPreludes,
   generateElmProgram,
   type ElmProgramResult,
-} from "@formalang/ts/elm";
+} from "./elm.js";
 
 export interface ElmPreludeServiceShape {
   readonly bootstrap: () => ReturnType<typeof bootstrapElmPreludes>;
