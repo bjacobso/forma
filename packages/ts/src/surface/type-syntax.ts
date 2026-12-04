@@ -138,6 +138,32 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
     } else if (h === "Pick" || h === "Omit" || h === "Merge") {
       // The type parser retains key spans when validating arity and syntax.
       for (const arg of args.slice(0, h === "Merge" ? 2 : 1)) errors.push(...typeSyntaxErrors(arg, allowedMetadata));
+    } else if (h === "Variant") {
+      const seen = new Set<string>();
+      for (let i = 0; i < args.length; i++) {
+        const arm = args[i]!;
+        if (arm._tag === "Sym" && (arm.name === "&" || arm.name === ":*")) {
+          const tail = args[i + 1];
+          if (!tail || tail._tag !== "Sym" || !/^[a-z]/.test(tail.name)) {
+            errors.push("An open Variant row requires a lowercase row variable after &");
+          } else if (i + 2 !== args.length) {
+            errors.push("Variant row variable tail (& r) must appear at the end");
+          }
+          break;
+        }
+        const rawTag = arm._tag === "List" ? name(arm.items[0]) : name(arm);
+        const tag = rawTag?.startsWith(":") ? rawTag.slice(1) : rawTag;
+        if (!rawTag || !(rawTag.startsWith(":") ? rawTag.length > 1 : /^[A-Z]/.test(rawTag))) {
+          errors.push("Variant cases require capitalized names or keywords");
+        } else {
+          if (seen.has(tag!)) errors.push(`Duplicate variant case ${tag}`);
+          seen.add(tag!);
+        }
+        if (arm._tag === "List") {
+          if (arm.items.length !== 2) errors.push("Variant cases with payload expect (CaseName PayloadType)");
+          if (arm.items[1]) errors.push(...typeSyntaxErrors(arm.items[1], allowedMetadata));
+        }
+      }
     } else if (h === "Tagged") {
       const arms = name(args[0]) === ":tag" ? args.slice(2) : args;
       const discriminator = `:${(name(args[0]) === ":tag" ? name(args[1]) ?? "_tag" : "_tag").replace(/^:/, "")}`;
@@ -175,7 +201,7 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
   return errors;
 }
 
-export const primitiveTypeNames = ["String", "Int", "Float", "Bool", "Unit", "Null", "Json", "Any", "Unknown", "Never", "Symbol", "Keyword", "Type", "Syntax", "RuntimeExpr", "Bytes", "DateTime", "Duration", "List", "Option", "Map", "Record", "Union", "Tagged", "Id", "Brand", "Result", "->", "Effect", "Stream", "Layer", "Fiber", "Ref", "RefCell", "Scope", "OntologyRuntime"];
+export const primitiveTypeNames = ["String", "Int", "Float", "Bool", "Unit", "Null", "Json", "Any", "Unknown", "Never", "Symbol", "Keyword", "Type", "Syntax", "RuntimeExpr", "Bytes", "DateTime", "Duration", "List", "Option", "Map", "Record", "Union", "Tagged", "Variant", "Id", "Brand", "Result", "->", "Effect", "Stream", "Layer", "Fiber", "Ref", "RefCell", "Scope", "OntologyRuntime"];
 
 /** Resolve names while retaining the exact offending syntax, not message fragments. */
 export function unknownTypeReferences(expression: SExpr, isKnown: (name: string) => boolean): readonly Extract<SExpr, { _tag: "Sym" }>[] {
@@ -188,6 +214,15 @@ export function unknownTypeReferences(expression: SExpr, isKnown: (name: string)
     if (type._tag === "Sym") return type.name.startsWith(":") || /^[a-z]/.test(type.name) || primitives.has(type.name) || isKnown(type.name) ? [] : [type];
     if (type._tag === "Map") return type.pairs.flatMap(([,value]) => visit(value));
     if (type._tag === "List") {
+      if (head(type) === "Variant") {
+        const results: Extract<SExpr, { _tag: "Sym" }>[] = [];
+        for (let i = 1; i < type.items.length; i++) {
+          const arm = type.items[i]!;
+          if (arm._tag === "Sym" && (arm.name === "&" || arm.name === ":*")) break;
+          if (arm._tag === "List" && arm.items[1]) results.push(...visit(arm.items[1]));
+        }
+        return results;
+      }
       if (head(type) === "Tagged") return type.items.slice(name(type.items[1]) === ":tag" ? 3 : 1).flatMap(arm => {
         if (arm._tag !== "List") return [];
         const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");

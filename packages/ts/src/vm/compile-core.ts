@@ -5,7 +5,7 @@ import { KKeyword, mapKey, quotedDatum } from "../evaluator/types.js";
  */
 
 import { runtimeTypeDefinitions } from "../surface/core.js";
-import { ArityError } from "../diagnostic/errors.js";
+import { ArityError, KernelTypeError } from "../diagnostic/errors.js";
 import type { SExpr } from "../reader/index.js";
 import type { SourceTrace } from "../evaluator/source-trace.js";
 import { sourceTraceOf } from "../evaluator/source-trace.js";
@@ -285,6 +285,37 @@ function compileList(
           compileSExpr,
         );
         return;
+
+      case "variant": {
+        if (items.length < 2 || items.length > 3) {
+          throw new ArityError({ name: "variant", expected: "1-2", got: items.length - 1, ...trace });
+        }
+        const tagExpr = items[1]!;
+        if (tagExpr._tag !== "Sym" || !tagExpr.name.startsWith(":") || tagExpr.name.length < 2) {
+          throw new KernelTypeError({
+            message: "variant tag must be a keyword literal such as :NotFound or :Ok",
+            expected: "keyword",
+            got: tagExpr._tag === "Sym" ? tagExpr.name : tagExpr._tag,
+            loc: tagExpr.loc,
+          });
+        }
+        const tag = tagExpr.name.slice(1);
+        emit(chunk, Op.CONST, trace);
+        emitU16(chunk, addConstant(chunk, KKeyword(":_tag")), trace);
+        emit(chunk, Op.CONST, trace);
+        emitU16(chunk, addConstant(chunk, tag), trace);
+        if (items.length === 3) {
+          emit(chunk, Op.CONST, trace);
+          emitU16(chunk, addConstant(chunk, KKeyword(":value")), trace);
+          compileSExpr(items[2]!, chunk, scope, globals, builtins, context, false, false);
+          emit(chunk, Op.MAKE_MAP, trace);
+          emitU16(chunk, 2, trace);
+        } else {
+          emit(chunk, Op.MAKE_MAP, trace);
+          emitU16(chunk, 1, trace);
+        }
+        return;
+      }
 
       case "define":
         compileDef(items, chunk, scope, globals, builtins, context, trace, compileSExpr);

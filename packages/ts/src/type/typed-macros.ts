@@ -104,6 +104,8 @@ export function hasExprType(texpr: TypeExpr): boolean {
       return texpr.fields.some((f) => hasExprType(f.type));
     case "TERowOp":
       return texpr.operands.some(hasExprType);
+    case "TEVariant":
+      return texpr.cases.some((c) => c.payload !== undefined && hasExprType(c.payload));
   }
 }
 

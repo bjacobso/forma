@@ -228,6 +228,30 @@ export function evalList(
           return yield* evalDo(items, env, runtime, evalExpr);
         case "match":
           return yield* evalMatch(items, loc, env, runtime, evalExpr);
+        case "variant": {
+          if (items.length < 2 || items.length > 3) {
+            return yield* new ArityError({ name: "variant", expected: "1-2", got: items.length - 1, loc });
+          }
+          const tagExpr = items[1]!;
+          if (tagExpr._tag !== "Sym" || !tagExpr.name.startsWith(":") || tagExpr.name.length < 2) {
+            return yield* new KernelTypeError({
+              message: "variant tag must be a keyword literal such as :NotFound or :Ok",
+              expected: "keyword",
+              got: tagExpr._tag === "Sym" ? tagExpr.name : tagExpr._tag,
+              loc: tagExpr.loc,
+            });
+          }
+          const tag = tagExpr.name.slice(1);
+          const result = new Map<string, KValue>([[":_tag", tag]]);
+          if (items.length === 3) {
+            const prevTail = getTcoTail();
+            setTcoTail(false);
+            const payload = yield* evalExpr(items[2]!, env, runtime);
+            setTcoTail(prevTail);
+            result.set(":value", payload);
+          }
+          return result as ReadonlyMap<string, KValue>;
+        }
         case "define":
           return yield* evalDef(items, loc, env, runtime, evalExpr);
         case ":":

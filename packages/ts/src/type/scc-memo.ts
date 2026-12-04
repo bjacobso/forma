@@ -21,6 +21,7 @@ import {
   TApp,
   TFun,
   TRow,
+  TVariant,
   TVar,
   TVariadic,
   freeVarsScheme,
@@ -314,6 +315,9 @@ export function canonicalSchemeDigest(scheme: Scheme): string {
       case "TRow":
         base = `TR(${encRow(t.row)})`;
         break;
+      case "TVariant":
+        base = `TVA(${encRow(t.row)})`;
+        break;
     }
     if (t.arity !== undefined || t.nullaryResult !== undefined || t.numericOperator !== undefined) {
       base += `{a=${t.arity ?? ""},n=${t.nullaryResult ? encType(t.nullaryResult) : ""},op=${t.numericOperator ?? ""}}`;
@@ -409,6 +413,19 @@ function encodeTypeExpr(te: TypeExpr): string | null {
       const keys = te.keys.map((k) => JSON.stringify(k.label)).join(",");
       return `TRO(${te.op},[${ops.join(",")}],[${keys}])`;
     }
+    case "TEVariant": {
+      const cases: string[] = [];
+      for (const c of te.cases) {
+        if (c.payload) {
+          const enc = encodeTypeExpr(c.payload);
+          if (enc === null) return null;
+          cases.push(`${JSON.stringify(c.tag)}:${enc}`);
+        } else {
+          cases.push(`${JSON.stringify(c.tag)}:`);
+        }
+      }
+      return `TVA([${cases.join(",")}],${te.tail ?? ""})`;
+    }
   }
 }
 
@@ -418,6 +435,8 @@ function encodePattern(pattern: Pattern): string {
       return "PW";
     case "PCon":
       return `PC(${pattern.name},[${pattern.vars.join(",")}])`;
+    case "PVariant":
+      return `PV(${JSON.stringify(pattern.tag)},${pattern.payload ? encodeSExpr(pattern.payload) : ""})`;
     case "PData":
       return `PD(${encodeSExpr(pattern.syntax)})`;
   }
@@ -748,6 +767,12 @@ function mapType(
       const row = mapRow(t.row, mapT, mapR, mapE);
       if (row === null) return null;
       base = row === t.row ? t : TRow(row);
+      break;
+    }
+    case "TVariant": {
+      const row = mapRow(t.row, mapT, mapR, mapE);
+      if (row === null) return null;
+      base = row === t.row ? t : TVariant(row);
       break;
     }
   }

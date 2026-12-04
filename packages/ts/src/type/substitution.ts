@@ -10,6 +10,7 @@ import {
   TVariadic,
   TApp,
   TRow,
+  TVariant,
   RExtend,
   EExtend,
   ftvType,
@@ -66,6 +67,8 @@ export function applyType(s: Subst, t: Type): Type {
       ) };
     case "TRow":
       return { ...t, ...TRow(applyRow(s, t.row)) };
+    case "TVariant":
+      return { ...t, ...TVariant(applyRow(s, t.row)) };
   }
 }
 
@@ -176,7 +179,8 @@ function schemeInfo(scheme: Scheme): SchemeInfo {
         if (t.effect) effect(t.effect);
         break;
       case "TApp": type(t.con); t.args.forEach(type); break;
-      case "TRow": row(t.row); break;
+      case "TRow":
+      case "TVariant": row(t.row); break;
     }
   };
   type(scheme.type);

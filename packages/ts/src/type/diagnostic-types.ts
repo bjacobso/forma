@@ -23,6 +23,7 @@ export function diagnosticTypePrinter(): (type: Type) => string {
       case "TCon": return t;
       case "TApp": return {...t,con:type(t.con),args:t.args.map(type)};
       case "TRow": return {...t,row:row(t.row)};
+      case "TVariant": return {...t,row:row(t.row)};
       case "TFun": return {...t,arg:type(t.arg),res:type(t.res),...(t.rest ? {rest:type(t.rest)} : {}),...(t.effect ? {effect:effect(t.effect)} : {})};
       case "TVariadic": return {...t,rest:type(t.rest),res:type(t.res),...(t.effect ? {effect:effect(t.effect)} : {})};
     }

@@ -8,6 +8,7 @@ import type { TypeExpr } from "./core-expr.js";
 import { TESym, TEFun, TEApp, TERow } from "./core-expr.js";
 import { InferenceError } from "./errors.js";
 import { spanOf } from "./lower-core.js";
+import { parseVariantTypeExpr } from "./variant.js";
 
 function parseEffectTypeSet(expr: SExpr, setName: "ErrorSet" | "RequirementSet"): TypeExpr {
   if (expr._tag !== "Vector") {
@@ -109,6 +110,11 @@ function parseTypeExprInner(expr: SExpr): TypeExpr {
             return { label: key.name, span: spanOf(key) };
           }),
         };
+      }
+
+      // Structural polymorphic variant: (Variant (NotFound {:id String}) Ok & e)
+      if (head.name === "Variant") {
+        return parseVariantTypeExpr(expr, span, parseTypeExpr);
       }
 
       // Function type: (-> A B C) means A -> B -> C; (-> R) allowed in Effect mode
