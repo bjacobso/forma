@@ -133,6 +133,10 @@
       "types": "./dist/Preludes.d.mts",
       "import": "./dist/Preludes.mjs"
     },
+    "./prelude-package": {
+      "types": "./dist/PreludePackage.d.mts",
+      "import": "./dist/PreludePackage.mjs"
+    },
     "./ontology": {
       "types": "./dist/Ontology.d.mts",
       "import": "./dist/Ontology.mjs"
