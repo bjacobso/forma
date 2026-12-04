@@ -60,7 +60,7 @@ pageClass: forma-index
 <<< @/snippets/home/entities.lisp{lisp preludes=ontology}
 
 </div>
-<p>The form resolves <code>Employee</code>, checks <code>:where</code> as a <code>Bool</code> with the entity's fields in scope, and projects the selected fields into typed IR. The projection is checked against the form's declared IR type, so a prelude can't emit a payload its contract doesn't describe. <a href="/playground/demo/entities" target="_self">Open this example →</a></p>
+<p>The form resolves <code>Employee</code>, checks <code>:where</code> as a <code>Bool</code> with the entity's fields in scope, and projects the selected fields into typed IR. The projection is checked against the form's declared IR type, so a prelude can't emit a payload its contract doesn't describe. <a href="/playground/demo/entities" target="_self">Open this example →</a> Or explore <a href="/ontology">Forma for ontology modeling →</a></p>
 <p>Each declaration in the artifact also records a content identity for its payload contract: a hash of the IR type and every type it reaches. Two forms with different syntax that build the same IR share an identity, and a consumer can reject a payload built against another definition.</p>
 <p class="fh-row__after">Swap the prelude and you have a different language on the same checked core.</p>
 </div>
@@ -207,6 +207,7 @@ pageClass: forma-index
 <PreludeCards :slugs="['email', 'http-api', 'elm', 'ontology', 'ui', 'kernel']" />
 
 <p class="fh-more">Plus <code>viewspec</code>, <code>system</code>, <code>compiler</code>, and six host protocol preludes. <a href="/preludes/">All preludes →</a></p>
+<p class="fh-more">Prelude explorations (pre-alpha prototypes with editable browser sandboxes): <a href="/effect">Effect</a> (<a href="/playground/sandbox/effect" target="_self">sandbox</a>), <a href="/effect-ui">Effect UI</a> (<a href="/playground/sandbox/effect-ui" target="_self">sandbox</a>), <a href="/effect-torch">Effect Torch</a> (<a href="/playground/sandbox/effect-torch" target="_self">sandbox</a>), <a href="/effect-pdf">Effect PDF</a> (<a href="/playground/sandbox/effect-pdf" target="_self">sandbox</a>), <a href="/workflows">Workflows</a> (<a href="/playground/sandbox/workflows" target="_self">sandbox</a>), <a href="/ontology">Ontology</a> (<a href="/playground/sandbox/ontology" target="_self">sandbox</a>), <a href="/email">Email automation</a> (<a href="/playground/sandbox/email" target="_self">sandbox</a>), and <a href="/clojure">Clojure spellings</a> (<a href="/playground/sandbox/clojure" target="_self">sandbox</a>).</p>
 
 <div class="fh-kit">
 <div>
