@@ -425,6 +425,16 @@ describe("sandbox templates, package files, and effect-ui generation", () => {
       expect(loc?.file).toBe("pkg:@forma/ontology/ontology.lisp");
       expect(loc?.source?.slice(loc.formFrom, loc.formFrom + 13)).toBe("(form (query ");
 
+      // Harmless copy-on-write comment edit on @forma/ontology/ontology.lisp reports 0 errors.
+      const commentedPackages = {
+        ...template.packages,
+        "@forma/ontology": {
+          "ontology.lisp": `; cow-verify\n${template.packages["@forma/ontology"]!["ontology.lisp"]}`,
+        },
+      };
+      inScope(scopeId, { preludes: template.preludes, packages: commentedPackages });
+      expect(analyze(template.files, "pkg:@forma/ontology/ontology.lisp").diagnostics).toEqual([]);
+
       // Copy-on-write override adding a custom form to @forma/ontology/ontology.lisp takes effect immediately.
       const extraForm = `\n(type MetricIR {:kind "Metric" :name Symbol :unit String})\n(form (metric name {:keys [unit]}) :types {:name (Declares MetricDef) :unit String} :ir MetricIR {:kind "Metric" :name name :unit unit})\n`;
       const overridden = {
@@ -462,6 +472,26 @@ describe("sandbox templates, package files, and effect-ui generation", () => {
       expect(out.code).toContain("EmailDecision");
       expect(out.code).toContain("launchWarmup3");
       expect(out.chunks.length).toBeGreaterThan(0);
+
+      // Harmless copy-on-write comment edit on @forma/email/email.lisp reports 0 false errors,
+      // while a real type error in the edited copy still surfaces.
+      const commentedPackages = {
+        ...template.packages,
+        "@forma/email": {
+          "email.lisp": `; cow-verify\n${template.packages["@forma/email"]!["email.lisp"]}`,
+        },
+      };
+      inScope(scopeId, { preludes: template.preludes, packages: commentedPackages, emitter: "email" });
+      expect(analyze(template.files, "pkg:@forma/email/email.lisp").diagnostics).toEqual([]);
+
+      const brokenPackages = {
+        ...template.packages,
+        "@forma/email": {
+          "email.lisp": `${template.packages["@forma/email"]!["email.lisp"]}\n(define broken (+ 1 "nope"))\n`,
+        },
+      };
+      inScope(scopeId, { preludes: template.preludes, packages: brokenPackages, emitter: "email" });
+      expect(analyze(template.files, "pkg:@forma/email/email.lisp").diagnostics.map(d => d.code)).toContain("typecheck/type-mismatch");
     } finally {
       dispose(scopeId);
       inScope("");

@@ -188,6 +188,38 @@ function dependencies(files: ReadonlyMap<string, SourceFile>, id: string, resolv
 }
 
 const workspaces = new Map<string, AnalysisWorkspace>();
+const bundledPreludeBaseline = new Map<string, ReadonlyMap<string, number>>();
+
+/**
+ * Diagnostics the unmodified bundled prelude produces when analyzed in its own
+ * workspace (e.g. linker-supplied builtins in `email.lisp` or prelude-internal
+ * helpers in `ontology.lisp`). Suppressed by count when inspecting an edited
+ * copy so harmless edits do not surface false baseline errors while real user
+ * errors still appear.
+ */
+function baselineDiagnosticsFor(stackName: keyof typeof PRELUDE_STACKS, preludeName: string): ReadonlyMap<string, number> {
+  const cacheKey = `${stackName}\0${preludeName}`;
+  const cached = bundledPreludeBaseline.get(cacheKey);
+  if (cached) return cached;
+  const source = (preludeSources as Readonly<Record<string, string>>)[preludeName];
+  if (!source) {
+    const empty = new Map<string, number>();
+    bundledPreludeBaseline.set(cacheKey, empty);
+    return empty;
+  }
+  const probe = new AnalysisWorkspace();
+  for (const name of PRELUDE_STACKS[stackName]) {
+    probe.setPrelude(`forma:${name}`, preludeSources[name]);
+  }
+  const counts = new Map<string, number>();
+  for (const d of probe.analysis(`forma:${preludeName}`).diagnostics) {
+    const msg = d.code === "typecheck/hole" ? d.message.replace(/; candidates: .*$/, "") : d.message;
+    const key = `${d.code}\0${msg}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  bundledPreludeBaseline.set(cacheKey, counts);
+  return counts;
+}
 
 /**
  * Several readers can share one worker, such as the blocks of a docs page. Each
@@ -295,13 +327,26 @@ export function analyze(files: readonly SourceFile[], file: string): Analysis {
     diagnostics.length = 0;
   } else if (stackIds.has(file)) {
     const entry = activePreludes(packages).find(p => p.id === file);
-    if (entry && text === (preludeSources as Readonly<Record<string, string>>)[entry.name]) {
+    const bundledSource = entry ? (preludeSources as Readonly<Record<string, string>>)[entry.name] : undefined;
+    if (entry && bundledSource !== undefined && text === bundledSource) {
       diagnostics.length = 0;
     } else {
+      const remaining = entry && bundledSource !== undefined
+        ? new Map(baselineDiagnosticsFor(setup.preludes, entry.name))
+        : undefined;
       for (let i = diagnostics.length - 1; i >= 0; i--) {
         const d = diagnostics[i]!;
         if (d.code === "elaborate/form-definition" && /^Form '.+' is already declared$/.test(d.message)) {
           diagnostics.splice(i, 1);
+          continue;
+        }
+        if (remaining) {
+          const key = `${d.code}\0${d.message}`;
+          const count = remaining.get(key) ?? 0;
+          if (count > 0) {
+            remaining.set(key, count - 1);
+            diagnostics.splice(i, 1);
+          }
         }
       }
     }
