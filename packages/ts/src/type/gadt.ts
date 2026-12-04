@@ -10,6 +10,7 @@ import {
   TVariadic,
   TApp,
   TRow,
+  TVariant,
   RExtend,
   flattenRow,
   buildRow,
@@ -67,6 +68,7 @@ export function skolemsInType(t: Type, out: Set<string> = new Set()): Set<string
       for (const arg of t.args) skolemsInType(arg, out);
       return out;
     case "TRow":
+    case "TVariant":
       skolemsInRow(t.row, out);
       return out;
   }
@@ -160,6 +162,8 @@ function applyLocalType(ref: LocalRefinement, t: Type, seen: Set<string>): Type 
       };
     case "TRow":
       return { ...t, ...TRow(applyLocalRow(ref, t.row, seen)) };
+    case "TVariant":
+      return { ...t, ...TVariant(applyLocalRow(ref, t.row, seen)) };
   }
 }
 

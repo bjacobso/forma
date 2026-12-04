@@ -8,7 +8,7 @@
 import { Effect, Ref } from "effect";
 import { diagnosticTypePrinter, typeMismatch } from "./diagnostic-types.js";
 import type { Type, Row, ERow } from "./types.js";
-import { showType, flattenRow, buildRow, flattenERow, buildERow, EEmpty } from "./types.js";
+import { showType, flattenRow, buildRow, flattenERow, buildERow, EEmpty, TVariant } from "./types.js";
 import { TApp, TCon, TFun } from "./types.js";
 import type { Subst } from "./substitution.js";
 import {
@@ -175,6 +175,12 @@ export const unify = (
       return;
     }
 
+    // TVariant: delegate to row unification in variant mode
+    if (a._tag === "TVariant" && b._tag === "TVariant") {
+      yield* unifyRows(a.row, b.row, origin, "variant");
+      return;
+    }
+
     return yield* ctx.fail(origin, typeMismatch(a, b));
   });
 
@@ -255,6 +261,7 @@ export const unifyRows = (
   r1: Row,
   r2: Row,
   origin: Origin,
+  mode: "record" | "variant" = "record",
 ): Effect.Effect<void, InferenceError, InferContext> =>
   Effect.gen(function* () {
     const ctx = yield* InferContext;
@@ -296,11 +303,24 @@ export const unifyRows = (
 
     if (aTail._tag === "RVar" && bTail._tag === "RVar" && aTail.id === bTail.id
       && (onlyA.size > 0 || onlyB.size > 0)) {
-      return yield* ctx.fail(origin, { code: "typecheck/row-merge", message: "Incompatible fields on records sharing the same row tail" });
+      return yield* ctx.fail(origin, {
+        code: "typecheck/row-merge",
+        message:
+          mode === "variant"
+            ? "Incompatible cases on variants sharing the same row tail"
+            : "Incompatible fields on records sharing the same row tail",
+      });
     }
 
-    // Closed record missing fields => error
+    // Closed record/variant missing fields/cases => error
     if (onlyB.size > 0 && aTail._tag === "REmpty") {
+      if (mode === "variant") {
+        const missing = Array.from(onlyB.keys()).sort();
+        return yield* ctx.fail(origin, {
+          ...typeMismatch(TVariant(a0), TVariant(b0)),
+          message: `Closed variant does not accept case(s): ${missing.join(", ")}`,
+        });
+      }
       return yield* ctx.fail(origin, {
         code: "typecheck/missing-field", message: "Missing field(s) in record",
         missingIn: "left",
@@ -308,6 +328,13 @@ export const unifyRows = (
       });
     }
     if (onlyA.size > 0 && bTail._tag === "REmpty") {
+      if (mode === "variant") {
+        const missing = Array.from(onlyA.keys()).sort();
+        return yield* ctx.fail(origin, {
+          ...typeMismatch(TVariant(a0), TVariant(b0)),
+          message: `Closed variant does not accept case(s): ${missing.join(", ")}`,
+        });
+      }
       return yield* ctx.fail(origin, {
         code: "typecheck/missing-field", message: "Missing field(s) in record",
         missingIn: "right",
@@ -317,18 +344,18 @@ export const unifyRows = (
 
     // Unify tails accounting for extra fields on each side
     if (onlyA.size === 0 && onlyB.size === 0) {
-      yield* unifyRows(aTail, bTail, origin);
+      yield* unifyRows(aTail, bTail, origin, mode);
     } else if (onlyB.size === 0) {
       // B's tail must accommodate A's extra fields + A's tail
-      yield* unifyRows(bTail, buildRow(onlyA, aTail), origin);
+      yield* unifyRows(bTail, buildRow(onlyA, aTail), origin, mode);
     } else if (onlyA.size === 0) {
       // A's tail must accommodate B's extra fields + B's tail
-      yield* unifyRows(aTail, buildRow(onlyB, bTail), origin);
+      yield* unifyRows(aTail, buildRow(onlyB, bTail), origin, mode);
     } else {
       // Both have extra fields — introduce a fresh common tail
       const freshTail = yield* ctx.freshRowVar;
-      yield* unifyRows(aTail, buildRow(onlyB, freshTail), origin);
-      yield* unifyRows(bTail, buildRow(onlyA, freshTail), origin);
+      yield* unifyRows(aTail, buildRow(onlyB, freshTail), origin, mode);
+      yield* unifyRows(bTail, buildRow(onlyA, freshTail), origin, mode);
     }
   });
 

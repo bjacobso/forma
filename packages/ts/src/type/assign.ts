@@ -5,6 +5,7 @@ import { InferContext } from "./context.js";
 import { applyType } from "./substitution.js";
 import { typeMismatch } from "./diagnostic-types.js";
 import { unify } from "./unify.js";
+import { assignVariantType, joinVariantType } from "./variant.js";
 import { InferenceError, type Origin } from "./errors.js";
 import { requireNumeric, numericResult } from "./numeric.js";
 import {
@@ -165,6 +166,10 @@ export const assignType = (actual: Type, expected: Type, origin: Origin): Effect
     for (let i=0;i<a.args.length;i++) yield* assignType(a.args[i]!,b.args[i]!,origin);
     return;
   }
+  if (a._tag === "TVariant" && b._tag === "TVariant") {
+    yield* assignVariantType(a, b, origin, assignType);
+    return;
+  }
   if (a._tag === "TRow" && b._tag === "TRow") {
     const af = flattenRow(a.row), bf = flattenRow(b.row);
     if ([...bf.fields.keys()].every(k => af.fields.has(k)) && bf.tail._tag !== "REmpty") {
@@ -254,6 +259,9 @@ export const joinType = (left: Type, right: Type, origin: Origin): Effect.Effect
     if ([...ak,...bk].some(t=>t._tag === "TCon" && t.name === "Keyword")) return TCon("Keyword");
     const members=[...new Map([...ak,...bk].map(t=>[(t as {name:string}).name,t])).values()];
     return members.length === 1 ? members[0]! : TApp(TCon("Union"),members);
+  }
+  if (a._tag === "TVariant" && b._tag === "TVariant") {
+    return yield* joinVariantType(a, b, origin, joinType);
   }
   if (a._tag === "TRow" && b._tag === "TRow") {
     const af=flattenRow(a.row), bf=flattenRow(b.row);

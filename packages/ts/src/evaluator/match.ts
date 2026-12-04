@@ -10,6 +10,7 @@ export type MatchPattern =
   | { readonly _tag: "Wildcard" }
   | { readonly _tag: "Binding"; readonly bindingIndex: number }
   | { readonly _tag: "Constructor"; readonly name: string; readonly items: readonly MatchPattern[] }
+  | { readonly _tag: "Variant"; readonly tag: string; readonly payload?: MatchPattern }
   | { readonly _tag: "Seq"; readonly items: readonly MatchPattern[]; readonly rest?: MatchPattern }
   | {
       readonly _tag: "Map";
@@ -102,6 +103,37 @@ function compilePatternNode(
     }
 
     case "List":
+      if (expr.items[0]?._tag === "Sym" && expr.items[0].name === "variant") {
+        const tagExpr = expr.items[1];
+        if (expr.items.length < 2 || expr.items.length > 3 || tagExpr?._tag !== "Sym" || !tagExpr.name.startsWith(":") || tagExpr.name.length < 2) {
+          throw new KernelTypeError({
+            message: "variant pattern expects (variant :Tag) or (variant :Tag pattern)",
+            expected: "(variant :Tag [pattern])",
+            got: "invalid variant pattern",
+            loc: expr.loc,
+          });
+        }
+        return {
+          _tag: "Variant",
+          tag: tagExpr.name.slice(1),
+          ...(expr.items[2] ? { payload: compilePatternNode(expr.items[2], bindingNames, bindingIndices, trace) } : {}),
+        };
+      }
+      if (expr.items[0]?._tag === "Sym" && expr.items[0].name.startsWith(":") && expr.items[0].name.length > 1) {
+        if (expr.items.length > 2) {
+          throw new KernelTypeError({
+            message: "variant pattern expects (:Tag) or (:Tag pattern)",
+            expected: "(:Tag [pattern])",
+            got: "invalid variant pattern",
+            loc: expr.loc,
+          });
+        }
+        return {
+          _tag: "Variant",
+          tag: expr.items[0].name.slice(1),
+          ...(expr.items[1] ? { payload: compilePatternNode(expr.items[1], bindingNames, bindingIndices, trace) } : {}),
+        };
+      }
       if (expr.items[0]?._tag === "Sym" && /^[A-Z]/.test(expr.items[0].name)) {
         return { _tag: "Constructor", name: expr.items[0].name, items: expr.items.slice(1).map(item => compilePatternNode(item, bindingNames, bindingIndices, trace)) };
       }
@@ -198,6 +230,11 @@ function matchPatternNode(
       }
       const payload = spec instanceof Map && spec.get(":record") === true ? [value] : arity === 0 ? [] : arity === 1 ? [value.get(":value") ?? null] : value.get(":values");
       return Array.isArray(payload) && pattern.items.every((p,i)=>matchPatternNode(p,payload[i]!,bindings,constructorSpec));
+    }
+    case "Variant": {
+      if (!(value instanceof Map) || value.get(":_tag") !== pattern.tag) return false;
+      if (!pattern.payload) return true;
+      return matchPatternNode(pattern.payload, value.get(":value") ?? null, bindings, constructorSpec);
     }
     case "Seq":
       return (

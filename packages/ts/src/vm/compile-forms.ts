@@ -351,6 +351,7 @@ export function compileMatch(
     const compiledPattern = compileMatchPattern(patternExpr, traceOf(patternExpr));
     const registerConstructors = (pattern: MatchPattern): void => {
       if (pattern._tag === "Constructor") globals.resolve(`__constructor/${pattern.name}`);
+      if (pattern._tag === "Variant" && pattern.payload) registerConstructors(pattern.payload);
       if (pattern._tag === "Constructor" || pattern._tag === "Seq") {
         pattern.items.forEach(registerConstructors);
         if (pattern._tag === "Seq" && pattern.rest) registerConstructors(pattern.rest);

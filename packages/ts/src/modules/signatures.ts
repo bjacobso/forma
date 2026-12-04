@@ -118,6 +118,20 @@ export function schemeSyntax(scheme: Scheme, e: SExpr, target = true): SExpr {
           loc: e.loc,
         };
       }
+      case "TVariant": {
+        const { fields, tail } = flattenRow(t.row);
+        const cases: SExpr[] = [...fields]
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([tag, type]) =>
+            type._tag === "TCon" && type.name === "Unit"
+              ? sym(tag)
+              : list(tag, [convert(type)]),
+          );
+        if (tail._tag === "RVar") {
+          cases.push(sym("&"), sym(variable(tail.id)));
+        }
+        return list("Variant", cases);
+      }
       case "TApp": {
         const name = t.con._tag === "TCon" ? t.con.name : undefined;
         if (name === "Brand" && t.args[0]?._tag === "TCon")

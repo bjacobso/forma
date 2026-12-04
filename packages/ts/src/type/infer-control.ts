@@ -28,6 +28,11 @@ import {
   unifyGadt,
   type LocalRefinement,
 } from "./gadt.js";
+import {
+  constrainVariantScrutinee,
+  inferVariantMatchArm,
+  checkVariantExhaustiveness,
+} from "./variant.js";
 
 // ---------------------------------------------------------------------------
 // If
@@ -487,11 +492,19 @@ export const inferMatch = (
     // Infer the scrutinee type
     const scrutT = yield* inferExpr(env, expr.scrutinee);
 
+    // If scrutinee is an unconstrained TVar and arms use variant patterns, constrain it to TVariant
+    yield* constrainVariantScrutinee(
+      applyType(yield* Ref.get(ctx.subst), scrutT),
+      expr.arms,
+      originOf(expr, "match-pattern"),
+    );
+
     // Infer each arm
     let resultT: Type | undefined;
     let resultHasOperationalEffect = false;
     let accumulatedErrors: readonly Type[] = [];
     let accumulatedRequirements: readonly Type[] = [];
+    const totallyMatchedVariants = new Set<string>();
 
     for (const arm of expr.arms) {
       const s = yield* Ref.get(ctx.subst);
@@ -502,7 +515,21 @@ export const inferMatch = (
       let localRefinement: LocalRefinement = emptyLocalRefinement;
       let armExistentialSkolems: ReadonlyMap<string, string> = new Map();
 
-      if (arm.pattern._tag === "PData") {
+      if (scrut._tag === "TVariant") {
+        armEnv = yield* inferVariantMatchArm(
+          envN,
+          scrut,
+          arm,
+          expr,
+          totallyMatchedVariants,
+          inferDataPattern,
+        );
+      } else if (arm.pattern._tag === "PVariant") {
+        return yield* ctx.fail(originOf(expr, "match-pattern"), {
+          code: "typecheck/pattern",
+          message: `Cannot use variant pattern (variant :${arm.pattern.tag}) on non-variant type ${showDiagnosticType(scrut)}`,
+        });
+      } else if (arm.pattern._tag === "PData") {
         const pCtor = patternConstructor(arm.pattern);
         const gadtMatch = pCtor ? yield* lookupGadtConstructor(pCtor, scrut) : undefined;
         if (gadtMatch) {
@@ -743,6 +770,11 @@ export const inferMatch = (
     // -----------------------------------------------------------------------
     const sFinal = yield* Ref.get(ctx.subst);
     const resolvedScrut = applyType(sFinal, scrutT);
+
+    // Exhaustiveness & redundancy for structural polymorphic variants
+    if (resolvedScrut._tag === "TVariant") {
+      yield* checkVariantExhaustiveness(resolvedScrut, expr);
+    }
 
     // Find the ADT name from the scrutinee type
     let adtName: string | undefined;

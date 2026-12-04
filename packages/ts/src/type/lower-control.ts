@@ -21,6 +21,7 @@ import { InferenceError } from "./errors.js";
 import { spanOf, type LowerFn } from "./lower-core.js";
 import { lowerDoBody } from "./lower-binding.js";
 import { parseTypeExpr } from "./type-parser.js";
+import { parseVariantPattern } from "./variant.js";
 
 export function lowerIf(lower: LowerFn, span: Span, items: readonly SExpr[]): CoreExpr {
   if (items.length < 3 || items.length > 4) {
@@ -76,13 +77,15 @@ export function lowerMatch(lower: LowerFn, span: Span, items: readonly SExpr[]):
     const patExpr = items[i]!;
     const bodyExpr = items[i + 1]!;
 
+    const variantPat = parseVariantPattern(patExpr);
     const patSym = trySym(patExpr);
     const conHead = headSym(patExpr);
     const simple = patExpr._tag === "List" && patExpr.items.slice(1).every(v => v._tag === "Sym" && /^[a-z_]/.test(v.name));
-    const pattern: import("./core-expr.js").Pattern = patSym === "_" ? { _tag: "PWild" }
+    const pattern: import("./core-expr.js").Pattern = variantPat
+      ?? (patSym === "_" ? { _tag: "PWild" }
       : conHead && /^[A-Z]/.test(conHead) && simple ? { _tag: "PCon", name: conHead, vars: asList(patExpr, "pattern").slice(1).map(v => asSym(v, "binder")) }
       : patSym && /^[A-Z]/.test(patSym) ? { _tag: "PCon", name: patSym, vars: [] }
-      : { _tag: "PData", syntax: patExpr };
+      : { _tag: "PData", syntax: patExpr });
 
     arms.push({ pattern, body: lower(bodyExpr) });
   }

@@ -156,6 +156,9 @@ export function canonicalizeScheme(scheme: Scheme): string {
       case "TRow":
         base = `TR(${encRow(t.row)})`;
         break;
+      case "TVariant":
+        base = `TVA(${encRow(t.row)})`;
+        break;
     }
     if (t.arity !== undefined || t.nullaryResult !== undefined || t.numericOperator !== undefined) {
       base += `{a=${t.arity ?? ""},n=${t.nullaryResult ? encType(t.nullaryResult) : ""},op=${t.numericOperator ?? ""}}`;
@@ -638,6 +641,21 @@ function encodeTypeExpr(te: TypeExpr, ctx: EncodeContext): string {
       const keys = [...te.keys].map((k) => JSON.stringify(k.label)).sort(compareStrings);
       return `TRO(${te.op},[${ops.join(",")}],[${keys.join(",")}])`;
     }
+    case "TEVariant": {
+      const cases = [...te.cases]
+        .sort((a, b) => compareStrings(a.tag, b.tag))
+        .map((c) => `${JSON.stringify(c.tag)}:${c.payload ? encodeTypeExpr(c.payload, ctx) : ""}`);
+      let tail = "";
+      if (te.tail) {
+        let mapped = ctx.typeParams.get(te.tail);
+        if (!mapped) {
+          mapped = `TP${ctx.typeParams.size}`;
+          ctx.typeParams.set(te.tail, mapped);
+        }
+        tail = mapped;
+      }
+      return `TVA([${cases.join(",")}],${tail})`;
+    }
   }
 }
 
@@ -649,6 +667,11 @@ function encodePattern(pattern: Pattern, ctx: EncodeContext): { readonly encoded
       const resolved = ctx.resolveGlobal(pattern.name) ?? `C(${pattern.name})`;
       return { encoded: `PC(${resolved},${pattern.vars.length})`, boundVars: pattern.vars };
     }
+    case "PVariant":
+      return {
+        encoded: `PV(${JSON.stringify(pattern.tag)},${pattern.payload ? canonicalizeSExpr(pattern.payload) : ""})`,
+        boundVars: [],
+      };
     case "PData":
       return { encoded: `PD(${canonicalizeSExpr(pattern.syntax)})`, boundVars: [] };
   }
