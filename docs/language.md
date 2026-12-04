@@ -299,9 +299,16 @@ The unified `handle` form discharges both local service requirements
 (`(fail Err [e] recovery)`) in one expression:
 
 ```lisp
+(error NotFound {:id String})
+(service Users (: find (-> String (Effect {:name String :email String} [NotFound]))))
+(service Mailer (: send (-> String String (Effect Unit))))
+
 (: checkout-safe (-> String (Effect String)))
 (define checkout-safe [id]
-  (handle (checkout id)
+  (handle
+    (let [user (Users.find id)]
+      (Mailer.send user.email "Receipt")
+      user.name)
     (Users.find [uid] (resume {:name "Ada" :email "ada@example.com"}))
     (Mailer.send [_to _body] (resume nil))
     (fail NotFound [e] (str "missing: " e.id))))
