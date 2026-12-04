@@ -108,9 +108,9 @@ const LINEAR_ORDER_AND_TX = `
 
 (type :linear (Order s)
   (Tagged
-    (DraftOrder {:id Int :total Int} -> (Order Draft))
-    (PaidOrder {:id Int :total Int :receipt String} -> (Order Paid))
-    (ShippedOrder {:id Int :receipt String :tracking String} -> (Order Shipped))))
+    (DraftOrder {:id Int :total Int} :returns (Order Draft))
+    (PaidOrder {:id Int :total Int :receipt String} :returns (Order Paid))
+    (ShippedOrder {:id Int :receipt String :tracking String} :returns (Order Shipped))))
 
 (type :linear TxHandle
   (Tagged
@@ -548,7 +548,7 @@ describe("Linear & Affine Capability Types + Typestate", () => {
   test("12. extractLinearTypeQualifiers recognizes :linear and :affine declarations", async () => {
     const exprs = await Effect.runPromise(
       parseManyToSExpr(`
-        (type :linear (Order s) (Tagged (DraftOrder Int -> (Order Draft))))
+        (type :linear (Order s) (Tagged (DraftOrder Int :returns (Order Draft))))
         (type :linear TxHandle (Opaque))
         (type :affine Token String)
         (type Plain Int)
