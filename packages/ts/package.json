@@ -137,6 +137,10 @@
       "types": "./dist/PreludePackage.d.mts",
       "import": "./dist/PreludePackage.mjs"
     },
+    "./prelude-sdk": {
+      "types": "./dist/PreludeSdk.d.mts",
+      "import": "./dist/PreludeSdk.mjs"
+    },
     "./ontology": {
       "types": "./dist/Ontology.d.mts",
       "import": "./dist/Ontology.mjs"

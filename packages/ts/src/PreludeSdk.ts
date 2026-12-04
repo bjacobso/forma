@@ -1,0 +1,54 @@
+/**
+ * Compiler primitives for building isolated Forma prelude packages
+ * (`@formalang/prelude-*` or third-party domain preludes) without reaching
+ * into `@formalang/ts` internal paths.
+ *
+ * Browser-safe: contains zero `node:*` imports.
+ *
+ * @module PreludeSdk
+ */
+
+export {
+  emitFormTypeScript,
+  emissionDatum,
+  emissionSchema,
+  emitFormExpression,
+  renderTypeScript,
+} from "./descriptor/form-emitter.js";
+export { generateFormBuilders } from "./descriptor/form-builders.js";
+export { sourceLocator } from "./descriptor/elaborate.js";
+export {
+  head,
+  name,
+  list,
+  sym,
+  vector,
+  normalizeEffectProgram,
+} from "./surface/effect.js";
+export { mechanicsPackageableDeclarations } from "./mechanics/artifact.js";
+export { effectProgramStrayForms } from "./mechanics/elaborate.js";
+export { checkMechanicsProgram } from "./mechanics/checked.js";
+export type { CheckedEffectInfo } from "./mechanics/checked-contract.js";
+export { generateMechanicsEffectTypeScriptModule } from "./mechanics/effect-typescript.js";
+export { typeName, camelIdentifier } from "./mechanics/naming.js";
+export { arrayItems, isRecord } from "./mechanics/types.js";
+export {
+  linkEffectSystem,
+  type EffectExtension,
+  type EffectSystemGraph,
+  type LinkedEffectSystem,
+  type SystemEdge,
+  type SystemNode,
+} from "./effect-system/link.js";
+export {
+  effectLibraries,
+  isEffectLibrary,
+  registerEffectLibrary,
+  registeredEffectExtensions,
+  type EffectLibrary,
+} from "./effect-system/libraries.js";
+export { canonicalJson, sha256 } from "./artifact/canonical-json.js";
+export type {
+  EvidenceTrustAccount,
+  VerificationEvidencePayload,
+} from "./store/types.js";
