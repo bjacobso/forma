@@ -36,7 +36,7 @@ export default Alchemy.Stack(
       assets: {
         htmlHandling: "auto-trailing-slash",
         notFoundHandling: "404-page",
-        runWorkerFirst: ["/feed.xml", "/sitemap.xml", "/robots.txt", "/playground", "/playground/*", "/about", "/demo", "/demo/*", "/workbench/demo", "/workbench/demo/", "/mcp", "/mcp/"],
+        runWorkerFirst: ["/feed.xml", "/sitemap.xml", "/robots.txt", "/playground", "/playground/*", "/about", "/elm", "/elm/*", "/demo", "/demo/*", "/workbench/demo", "/workbench/demo/", "/mcp", "/mcp/"],
       },
       dev: { command: "pnpm dev" },
     });
