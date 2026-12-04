@@ -2,29 +2,118 @@
 
 | | |
 | --- | --- |
-| Status | Deferred (off critical path) — explicit `Effect`/`do!` is the shipped foundation; parked while Forma focuses on the Forma → Effect TypeScript + content-addressed transactional store + verification/contracts critical path |
+| Status | Stage 1 implemented (direct-style effect bodies + unified tail-resumptive `handle` compiling to Effect 4 TypeScript and in-process `runEffectProgram`, backwards-compatible with `do!`/`pure`/`catch`/`provide`/`layer`); Stages 2–4 (full unannotated effect inference, `without` row subtraction, evidence-passing JS and Perceus-FBIP native/Wasm backends) remain planned |
 | Created | 2026-10-06 |
-| Scope | Effect inference, service operations, evaluation order, deferred computations, and target lowering |
-| Direction | Ordinary Lisp calls and bindings, inferred effects, explicit capability contracts, and function-based deferral |
+| Updated | 2026-12-03 |
+| Scope | Direct-style algebraic effects, unified `handle`, service operations, evaluation order, Effect 4 TypeScript lowering, and planned multi-backend targets |
+| Direction | Ordinary Lisp calls and bindings, unified tail-resumptive `handle` for services and typed failures, Effect 4 TypeScript as the first backend, and planned zero-overhead evidence-passing JS / Perceus-FBIP native & Wasm backends |
 
 ## Summary
 
-Effectful functions use ordinary calls, `do`, and `let`. The compiler infers the
-capabilities they require and the typed failures they may raise. Optional signatures
-can constrain those effects. A call returns its ordinary result in the current
-execution context; a function value can hold a computation for later execution.
+Effectful operations use ordinary direct-style calls, `let`, `if`, `match`, and
+sequential bodies — without requiring `do!` or `pure` — while keeping `do!`,
+`pure`, `catch`, `provide`, and `layer` 100% backwards-compatible. A unified
+`handle` form discharges both local service operations (tail-resumptive via
+`(resume val)` or direct return) and typed failures (`(fail Err [e] recovery)`)
+in one construct.
 
-The proposed default is to use the existing `(fn [] ...)` syntax for deferral.
-A dedicated `suspend` form is unnecessary for this model. It could later be a
-convenience macro if it improves readability, or belong to a separate abstraction
-for first-class computation values.
+**Implemented today (Stage 1):**
+- Direct-style effect calls inside Effect operations (`(: op (-> ... (Effect A [E] [R])))`):
+  service calls, calls to other Effect operations, `fail`, and `handle` inside
+  `let`, sequential bodies, `if`, `match`, and nested arguments lift automatically
+  into `Effect.gen` + `yield*`, while pure subexpressions compile to plain
+  JavaScript with zero fiber overhead. A pure final expression returns cleanly
+  without `(pure ...)`.
+- Unified `(handle expr (Service.method [args...] (resume val)) ... (fail ErrName [e] recovery) ...)`:
+  tail-resumptive service clauses discharge `Service.method` from the required
+  effect row and lower to `Effect.provideService` / local service objects;
+  `fail` clauses catch typed errors and lower to `Effect.catchTag`. Both clause
+  kinds may appear together in a single `handle` block, and both run in-process
+  via `runEffectProgram`.
+- **First compilation backend:** Effect 4 TypeScript (`Effect.gen`, `yield*`,
+  `Effect.provideService`, `Effect.catchTag`).
 
-This proposal builds on the [unified syntax](./0001-unified-syntax.md) and
-[modules and packages](./0002-modules-and-packages.md) proposals. The
-[Effect reference](../effect/reference.md) describes the implementation available
-today. All new syntax and semantics below are proposed behavior.
+**Planned (not yet implemented):**
+- Full effect inference on unannotated functions and zero-argument deferred
+  functions (`(fn [] ...)`) with effect-polymorphic higher-order combinators
+  (see also [RFC 0023](./0023-effect-polymorphism.md) Stages 4 & 6 for `without`
+  subtraction, and [RFC 0014](./0014-local-providers.md) for `:delegate` partial
+  providers).
+- **Zero-overhead evidence-passing JavaScript backend:** Koka-style evidence
+  passing for tail-resumptive handlers without fiber allocation on synchronous
+  paths.
+- **Perceus-FBIP native / WebAssembly backend:** Reference-counted native and
+  Wasm code generation with Functional But In-Place (FBIP) reuse for immutable
+  data structures.
+- General multi-shot continuation capture (remains out of scope for the
+  tail-resumptive core).
 
-## A complete example
+This RFC builds on [RFC 0001](./0001-unified-syntax.md) and
+[RFC 0002](./0002-modules-and-packages.md), and cross-links
+[RFC 0014](./0014-local-providers.md) (local providers),
+[RFC 0022](./0022-effect-hosts.md) (host-neutral lowering),
+[RFC 0023](./0023-effect-polymorphism.md) (effect-polymorphic signatures), and
+[RFC 0030](./0030-open-polymorphic-variants.md) (open polymorphic variants).
+The [Effect reference](../effect/reference.md) documents the shipped Effect
+surface.
+
+## Implemented surface (Stage 1): Direct-style calls and unified `handle`
+
+### Direct-style effect bodies (no `do!`, no `pure`)
+
+Inside an Effect operation, authors write ordinary direct-style Forma:
+
+```lisp
+(error NotFound {:id String})
+
+(service Users
+  (: find (-> String (Effect {:name String :email String} [NotFound]))))
+
+(service Mailer
+  (: send (-> String String (Effect Unit))))
+
+(: checkout (-> String (Effect String [NotFound] [Users.find Mailer.send])))
+(define checkout [id]
+  (let [user (Users.find id)]
+    (Mailer.send user.email "Receipt")
+    user.name))
+```
+
+The compiler lifts only the effectful subexpressions (`(Users.find id)`,
+`(Mailer.send ...)`) into `yield*` inside `Effect.gen`, leaving pure bindings,
+field projections, and the final `user.name` return as plain JavaScript with no
+`do!` or `(pure ...)` wrapper. Existing `do!` / `pure` / `catch` / `provide` /
+`layer` programs continue to work unchanged.
+
+### Unified `handle`
+
+`handle` unifies local service handling and typed error recovery in a single
+expression:
+
+```lisp
+(: checkout-safe (-> String (Effect String)))
+(define checkout-safe [id]
+  (handle (checkout id)
+    (Users.find [uid]
+      (resume {:name "Ada" :email "ada@example.com"}))
+    (Mailer.send [_to _body]
+      (resume nil))
+    (fail NotFound [e]
+      (str "missing user: " e.id))))
+```
+
+- **Service clauses** `(Service.method [args...] (resume val))` (or a direct
+  tail expression `(Service.method [args...] val)`) are tail-resumptive: they
+  discharge `Service.method` from the required effect row and compile to
+  `Effect.provideService` with a local service implementation in Effect 4
+  TypeScript (and execute in-process in `runEffectProgram`).
+- **Failure clauses** `(fail ErrName [e] recovery)` discharge `ErrName` from the
+  error row and compile to `Effect.catchTag` in Effect 4 TypeScript (and execute
+  in-process in `runEffectProgram`).
+- Service clauses and `fail` clauses may be combined in one `handle` block, or
+  used independently. Unhandled effects or errors remain compile-time errors.
+
+## Planned direction (Stages 2–4): Full inference and deferred computations
 
 ```lisp
 (import "./orders.lisp" [OrderId Order])
@@ -238,38 +327,54 @@ direct syntax does not remove their runtime semantics.
 
 ## Lowering and runtime scope
 
-Effect TypeScript remains a target. The compiler can translate an effectful source
-function into a TypeScript function returning an Effect computation. Source calls
-inside an executing effectful body lower to sequencing of those computations;
-pure calls remain ordinary calls. Deferred source functions lower to callable
-factories, not prematurely evaluated results.
+### First backend (implemented): Effect 4 TypeScript & in-process runner
 
-Services lower to Context services, providers to layers or provision operations,
-typed failures to Effect failures, and structured concurrency to the target's
-corresponding operations. Exported module interfaces retain effect rows so callers
-can be checked and compiled without inspecting implementation bodies.
+Effect 4 TypeScript is the first compilation backend. Direct-style effect bodies
+lower to `Effect.gen` with `yield*` inserted only at effectful calls, while pure
+subexpressions remain ordinary JavaScript expressions with zero fiber overhead.
+Services lower to `Context.Service`, unified `handle` service clauses lower to
+`Effect.provideService` (local service objects), `fail` clauses lower to
+`Effect.catchTag`, top-level `layer` declarations lower to `Layer.succeed` /
+`Layer.effect`, and typed failures lower to `Schema.TaggedError`. The in-process
+runner (`runEffectProgram`) executes the same direct-style and `handle` forms
+against in-memory layers and handlers.
 
-The engine needs a checked representation of effectful expressions and function
-calls. Code generation and interpretation must follow that representation rather
-than guessing from syntax heads or requiring an outer signature to classify every
-function. Pure evaluation, asynchronous sequencing, interruption, and finalization
-must agree across targets.
+### Planned future backends (not yet implemented)
 
-This initial direction covers service operations, typed failures, scoped resources,
-and explicit concurrency. Full algebraic effect handlers with arbitrary continuation
-capture or repeated resumption are a separate extension; they cannot be assumed
-to follow from lowering calls into Effect TypeScript.
+Because the surface language commits to tail-resumptive algebraic effects rather
+than Effect-specific syntax, future backends can compile the same direct-style
+Forma source without changing user code (building on the host-neutral lowering
+architecture in [RFC 0022](./0022-effect-hosts.md)):
+
+- **Zero-overhead evidence-passing JavaScript backend (planned):** Compiles
+  tail-resumptive `handle` clauses to Koka-style evidence vectors passed as
+  hidden parameters, eliminating generator/fiber allocation for synchronous
+  effectful paths.
+- **Perceus-FBIP native / WebAssembly backend (planned):** Compiles Forma to
+  native and Wasm targets using Perceus precise reference counting and
+  Functional But In-Place (FBIP) memory reuse for immutable records, lists, and
+  variants.
+
+Full algebraic effect handlers with arbitrary multi-shot continuation capture or
+repeated resumption remain a separate extension and are not implied by the
+tail-resumptive `handle` surface.
 
 ## Implementation stages and validation
 
-1. Specify evaluation order, closed and open effect rows, service operation types,
-   optional annotations, deferred functions, and the pure module boundary.
-2. Extend the engine's typed representations and inference, including latent
-   effects on function values and effect-polymorphic higher-order functions.
-3. Implement direct-style lowering and execution for service calls and typed
-   failures; preserve module identity, source spans, and diagnostics.
-4. Integrate providers, resources, retry, and concurrency through typed function
-   APIs, then migrate the current `do!` authoring surface and examples.
+1. **Direct-style bodies & unified `handle` on Effect 4 TS (implemented):**
+   Direct-style `let`/sequence/`if`/`match`/nested calls without `do!`/`pure`,
+   unified tail-resumptive `handle` (service clauses + `fail` clauses) compiling
+   to `Effect.gen` / `yield*` / `Effect.provideService` / `Effect.catchTag`,
+   in-process `runEffectProgram` execution, and 100% backwards compatibility
+   with `do!`/`pure`/`catch`/`provide`/`layer`.
+2. **Full unannotated effect inference & effect-polymorphic HOFs (planned):**
+   Inferring latent effects on unannotated functions and function values,
+   paired with [RFC 0023](./0023-effect-polymorphism.md) Stages 4 & 6 (`without`
+   row subtraction) for reusable `handle` wrappers.
+3. **Zero-overhead evidence-passing JS backend (planned):** Evidence-passing
+   lowering for tail-resumptive handlers on JS runtimes without fiber overhead.
+4. **Perceus-FBIP native / Wasm backend (planned):** Native and WebAssembly
+   lowering with Perceus reference counting and FBIP reuse.
 
 Acceptance coverage includes exactly-once sequencing, conditional evaluation,
 failure short-circuiting, effect propagation, pure-signature rejection, and

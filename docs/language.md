@@ -218,6 +218,35 @@ In Effect programs (`generateEffectProgram` and `:effect` / `:run`), indexed
 alongside an indexed TypeScript union type (`Order<S = unknown>`) that narrows
 concrete states (`Order<"paid">`) directly in strict TypeScript.
 
+### Open polymorphic variants
+
+Complementing open records (`{:name String & r}`), Forma supports structural
+open and closed polymorphic variants without requiring a prior `type` or
+`error` declaration:
+
+```lisp
+;; Open variant type (row tail `e`) and closed variant type
+(: find-user (-> String (Variant (NotFound {:id String}) (Ok {:name String}) & e)))
+(define find-user [id]
+  (if (= id "0")
+    (variant :NotFound {:id id})
+    (variant :Ok {:name "Ada"})))
+
+;; Composes with another variant-producing function automatically via row unification
+(define fetch-user [id]
+  (if (= id "slow")
+    (variant :Timeout "upstream timed out")
+    (find-user id)))
+```
+
+`(variant :Tag payload)` (or nullary `(variant :Ok)`) infers an open variant row
+`(Variant (Tag PayloadType) & r)` that unifies with any larger variant type
+containing `Tag`. `match` narrows payload types per arm, enforces exhaustiveness
+against closed `(Variant ...)` types, and requires a fallback `_` arm for open
+variants. Both the evaluator and bytecode VM support structural variants.
+Effect 4 TypeScript / Schema lowering for structural `Variant` types remains
+planned (see [RFC 0030](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0030-open-polymorphic-variants.md)).
+
 ## Patterns
 
 `fn`, `define`, `let`, `match`, and `catch` share pattern conventions. Lowercase
@@ -245,17 +274,48 @@ An Effect type is `(Effect Success [Errors] [Requirements])`; omitted sets are
 empty. Definitions with Effect signatures use ordinary `define`. A zero-argument
 Effect is a value.
 
+Inside an Effect operation, you can write ordinary **direct-style** Forma
+(`let`, sequential bodies, `if`, `match`, and nested calls) without `do!` or
+`pure`:
+
 ```lisp
-(service Clock (: now (Effect Int)))
-(: next (Effect Int [] [Clock.now]))
-(define next
-  (do! [now Clock.now :let [later (+ now 1)]] later))
+(error NotFound {:id String})
+(service Users (: find (-> String (Effect {:name String :email String} [NotFound]))))
+(service Mailer (: send (-> String String (Effect Unit))))
+
+(: checkout (-> String (Effect String [NotFound] [Users.find Mailer.send])))
+(define checkout [id]
+  (let [user (Users.find id)]
+    (Mailer.send user.email "Receipt")
+    user.name))
 ```
 
-`do!` runs effects; `:let` binds pure values within the sequence. A plain tail value
-is lifted into the enclosing Effect. Services use `:` members and layers implement
-members with `define`. See the [Effect reference](/effect/reference) for resources,
-concurrency, recovery, and generated TypeScript.
+The compiler lifts only effectful calls into `Effect.gen` + `yield*`, keeping
+pure subexpressions as plain JavaScript with zero fiber overhead. A pure final
+expression returns cleanly without `(pure ...)`.
+
+The unified `handle` form discharges both local service requirements
+(tail-resumptive via `(resume val)` or direct return) and typed failures
+(`(fail Err [e] recovery)`) in one expression:
+
+```lisp
+(: checkout-safe (-> String (Effect String)))
+(define checkout-safe [id]
+  (handle (checkout id)
+    (Users.find [uid] (resume {:name "Ada" :email "ada@example.com"}))
+    (Mailer.send [_to _body] (resume nil))
+    (fail NotFound [e] (str "missing: " e.id))))
+```
+
+Service clauses lower to `Effect.provideService` and `fail` clauses lower to
+`Effect.catchTag` in the Effect 4 TypeScript backend (and execute in-process in
+`runEffectProgram`). Explicit `do!`, `:let`, `pure`, `catch`, `provide`, and
+top-level `layer` forms remain fully supported for backwards compatibility.
+Effect 4 TypeScript is the first compilation backend; future zero-overhead
+evidence-passing JavaScript and Perceus-FBIP native/Wasm backends are planned
+(see [RFC 0003](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0003-direct-style-effects.md)).
+See the [Effect reference](/effect/reference) for resources, concurrency,
+recovery, and generated TypeScript.
 
 ## Typed forms
 

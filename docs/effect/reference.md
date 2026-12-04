@@ -91,9 +91,11 @@ applies to `String`, `:min-length` and `:max-length` to `String` and `List`, and
 
 | Forma | Effect TypeScript |
 | --- | --- |
-| `(do! [x eff _ eff2] body)` | `const x = yield* eff; yield* eff2; ...` |
+| `(let [u (Users.find id)] (Mailer.send u.email "Hi") u.name)` | Direct-style effect calls inside Effect operations lift effectful calls to `yield*` in `Effect.gen` while keeping pure subexpressions as plain JS; no `do!` or `pure` required |
+| `(handle expr (Users.find [id] (resume u)) (fail NotFound [e] fallback))` | Unified tail-resumptive handler: service clauses lower to `Effect.provideService` and `fail` clauses lower to `Effect.catchTag` |
+| `(do! [x eff _ eff2] body)` | `const x = yield* eff; yield* eff2; ...` (explicit sequencing; remains fully supported) |
 | `(do! [x eff :let [y value]] body)` | mixes effects with lexical pure bindings |
-| `(let [x value] body)` | `const x = value` (`let` binds values; running an effect needs `do!`) |
+| `(let [x value] body)` | `const x = value` (pure bindings remain plain JS; effectful calls in Effect operations lift automatically) |
 | `(do (bind x eff) (let y value) result)` | with `(import "forma:effect" [do bind pure])`: the same steps as `do!`, and the same generated code |
 | `(pure v)` | with `forma:effect`: `(succeed v)` |
 | `(succeed v)`, a plain value | `return v` |
@@ -199,7 +201,7 @@ are stricter than TypeScript:
 - `str` and `to-string` accept only primitives, not records;
 - `Int` can flow into `Float` (`Number` and `Num` are rejected type names), so `(/ a b)` cannot flow into an `Int` (use
   `quot`);
-- `let` cannot silently run an effect.
+- pure functions and constants cannot call services or run effects (inside Effect operations, direct-style `let` lifts effectful calls into the enclosing `Effect.gen` while checking all errors and requirements).
 
 Whole-number literals such as `0` are `Int`; `0.0` is `Float`. Use `0.0` to
 start a Float accumulator. Int results are checked against the safe integer range.
