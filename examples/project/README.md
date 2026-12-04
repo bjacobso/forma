@@ -13,7 +13,10 @@ pnpm add /tmp/forma.tgz effect@4.1.1
 sh check.sh
 ```
 
-`forma.json` identifies the project. `src/rules.lisp` exports a `greeting` form
+`forma.json` and `package.json` form a dual-manifest Forma package: `forma.json`
+declares the RFC 0020 Forma package (`greetings`) and its `./src/main.lisp`
+export, while `package.json` wires the `@forma-language/forma` CLI and test
+script. `src/rules.lisp` exports a `greeting` form
 with a nonempty-message check; `src/data.lisp` uses it and exports a message;
 `src/main.lisp` imports that message and evaluates it. The script uses the
 locally installed CLI through `pnpm exec` to check and run the form graph,

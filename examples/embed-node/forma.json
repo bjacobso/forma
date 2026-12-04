@@ -1,0 +1,8 @@
+{
+  "name": "forma-embed-node-example",
+  "version": "0.1.0",
+  "exports": {
+    ".": "./prelude.lisp"
+  },
+  "prelude": "./prelude.lisp"
+}

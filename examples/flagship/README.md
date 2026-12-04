@@ -2,6 +2,11 @@
 
 A runnable incident-response policy automation host built solely on
 `@forma-language/forma` (no `effect` imports and no workspace-relative imports).
+It is structured as a dual-manifest Forma package: [`forma.json`](./forma.json)
+declares the RFC 0020 package metadata, exports `./policy.lisp` and
+`./prelude.lisp`, and sets `./prelude.lisp` as the package prelude, while
+[`package.json`](./package.json) declares the Node host scripts and runtime
+dependencies.
 
 It exercises the end-to-end Forma agent-authoring loop:
 
