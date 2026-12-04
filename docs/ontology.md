@@ -15,7 +15,7 @@ pageClass: forma-index forma-ontology
 <h1 id="hero-title">Pure-IR domain modeling, with zero codegen required.</h1>
 <p class="fh-lead">Not every Forma program compiles to TypeScript. <code>preludes/ontology.lisp</code> is a shipped prelude for modeling entities, relations, seed records, links, and typed queries directly into canonical, content-addressed IR validated against payload contracts. Define a Salesforce or CRM-style domain once and hand verified IR straight to any host.</p>
 <div class="fh-actions">
-<a class="fh-button fh-button--primary" href="/playground/sandbox/ontology" target="_self">Open Ontology sandbox <span aria-hidden="true">→</span></a>
+<a class="fh-button fh-button--primary" href="/playground/sandbox/ontology" target="_self">Open the Ontology sandbox <span aria-hidden="true">→</span></a>
 <a class="fh-button" href="#crm">See a checked CRM model <span aria-hidden="true">↓</span></a>
 <a class="fh-button" href="/preludes/ontology">Ontology prelude reference</a>
 </div>
@@ -202,7 +202,7 @@ pageClass: forma-index forma-ontology
 <h2 id="closing-heading">Model the domain, then inspect the prelude.</h2>
 <p>Open the Ontology sandbox to edit a CRM model against <code>preludes/ontology.lisp</code>, or browse the generated prelude reference for every form and IR contract.</p>
 <div class="fh-actions">
-<a class="fh-button fh-button--primary" href="/playground/sandbox/ontology" target="_self">Open Ontology sandbox <span aria-hidden="true">→</span></a>
+<a class="fh-button fh-button--primary" href="/playground/sandbox/ontology" target="_self">Open the Ontology sandbox <span aria-hidden="true">→</span></a>
 <a class="fh-button" href="/preludes/ontology">Ontology prelude reference</a>
 <a class="fh-button" href="/domain-modeling">Domain modeling guide</a>
 <a class="fh-button" href="/effect">Forma for Effect</a>
