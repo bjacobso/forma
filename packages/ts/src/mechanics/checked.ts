@@ -284,6 +284,7 @@ class IrAnnotator {
   private readonly layersInProgress = new Set<string>();
   private readonly info: CheckedEffectInfo;
   private layerContext: LayerContext | undefined;
+  private readonly partiallyHandledServices = new Set<string>();
 
   constructor(private readonly declarations: readonly PackageableDeclaration[]) {
     this.info = {
@@ -647,7 +648,25 @@ class IrAnnotator {
       signature.result.success.kind === "named" && signature.result.success.name === "__Infer"
         ? undefined
         : signature.result.success;
-    this.effect(payload["body"], scope, expectedSuccess);
+    this.partiallyHandledServices.clear();
+    const eff = this.effect(payload["body"], scope, expectedSuccess);
+    if (this.partiallyHandledServices.size > 0) {
+      const declaredReqs = signature.result.requirements;
+      const hasReqVar = [...declaredReqs.keys()].some((k) => /^[a-z]/.test(k));
+      if (!hasReqVar) {
+        for (const [req, span] of eff.requirements) {
+          const svc = requirementService(req);
+          if (!this.partiallyHandledServices.has(svc)) continue;
+          if (!declaredReqs.has(req) && !declaredReqs.has(svc)) {
+            this.error(
+              span ?? payload["span"],
+              "mechanics/unhandled-effect",
+              `Operation ${name} requires ${req}, which is not handled or declared in its signature.`,
+            );
+          }
+        }
+      }
+    }
   }
 
   private annotateFunction(payload: JsonRecord): void {
@@ -1004,6 +1023,78 @@ class IrAnnotator {
           handled.errors,
           unionSets(body.requirements, handled.requirements),
         );
+      }
+      case "Handle": {
+        const savedContext = this.layerContext;
+        this.layerContext = undefined;
+        const body = this.effect(node["body"], scope, expectedSuccess);
+        this.layerContext = savedContext;
+
+        const handledMethods = new Set<string>();
+        const handledWholeServices = new Set<string>();
+        let handlerErrors: Provenance = emptySet;
+        let handlerReqs: Provenance = emptySet;
+
+        for (const svcEntry of arrayItems(node["services"]).filter(isRecord)) {
+          const svcName = String(svcEntry["service"] ?? "");
+          const declaredMethods = this.services.get(svcName);
+          const methods = arrayItems(svcEntry["methods"]).filter(isRecord);
+          for (const methodEntry of methods) {
+            const methodName = String(methodEntry["method"] ?? "");
+            handledMethods.add(`${svcName}.${methodName}`);
+            const sig = declaredMethods?.get(methodName);
+            const methodScope = new Map(scope);
+            const paramNames = stringItems(methodEntry["params"]);
+            paramNames.forEach((p, i) => {
+              methodScope.set(p, sig?.params[i]?.type ?? tUnknown);
+            });
+            const mEff = this.effect(methodEntry["body"], methodScope, sig?.effect.success);
+            handlerErrors = unionSets(handlerErrors, mEff.errors);
+            handlerReqs = unionSets(handlerReqs, mEff.requirements);
+          }
+          if (declaredMethods && [...declaredMethods.keys()].every((m) => handledMethods.has(`${svcName}.${m}`))) {
+            handledWholeServices.add(svcName);
+          } else if (svcName) {
+            this.partiallyHandledServices.add(svcName);
+          }
+        }
+
+        const remainingReqs = new Map<string, JsonValue | undefined>();
+        for (const [req, span] of body.requirements) {
+          if (!handledMethods.has(req) && !handledWholeServices.has(requirementService(req))) {
+            remainingReqs.set(req, span);
+          }
+        }
+
+        const remainingErrors = new Map(unionSets(body.errors, handlerErrors));
+        let success = body.success;
+        let errorHandlerErrors: Provenance = emptySet;
+        for (const errEntry of arrayItems(node["errors"]).filter(isRecord)) {
+          const errName = typeof errEntry["errorType"] === "string" ? errEntry["errorType"] : undefined;
+          const binding = typeof errEntry["binding"] === "string" ? errEntry["binding"] : undefined;
+          const handlerScope = new Map(scope);
+          if (errName && errName !== "_") {
+            remainingErrors.delete(errName);
+            if (binding && binding !== "_") handlerScope.set(binding, { kind: "error", name: errName });
+          } else {
+            remainingErrors.clear();
+            if (binding && binding !== "_") handlerScope.set(binding, tUnknown);
+          }
+          const handled = this.effect(errEntry["handler"], handlerScope, expectedSuccess);
+          success = join(success, handled.success, this.env);
+          errorHandlerErrors = unionSets(errorHandlerErrors, handled.errors);
+          handlerReqs = unionSets(handlerReqs, handled.requirements);
+        }
+
+        const combinedReqs = unionSets(remainingReqs, handlerReqs);
+        if (this.layerContext && combinedReqs.size > 0) {
+          this.layerContext.contextCalls.add(node);
+          for (const req of combinedReqs.keys()) {
+            const svc = requirementService(req);
+            if (svc !== "Scope") this.layerContext.contextServices.add(svc);
+          }
+        }
+        return effectOf(success, unionSets(remainingErrors, errorHandlerErrors), combinedReqs);
       }
       case "Combinator":
         return this.combinator(node, scope, expectedSuccess);
@@ -2671,6 +2762,47 @@ function effectJsonToSExpr(
         [sym("catch", loc), effectJsonToSExpr(node["body"], loc, sid, effectValueNames), sym(binding, loc), effectJsonToSExpr(node["handler"], loc, sid, effectValueNames)],
         loc,
       );
+    }
+    case "Handle": {
+      let current = effectJsonToSExpr(node["body"], loc, sid, effectValueNames);
+      for (const svcEntry of arrayItems(node["services"]).filter(isRecord)) {
+        const sLoc = svcEntry["span"] ? locOf(svcEntry["span"], sid) : loc;
+        const svcName = String(svcEntry["service"] ?? "");
+        const methods = arrayItems(svcEntry["methods"]).filter(isRecord).map((m) => {
+          const mLoc = m["span"] ? locOf(m["span"], sid) : sLoc;
+          return list(
+            [
+              sym(String(m["method"] ?? ""), mLoc),
+              vec(stringItems(m["params"]).map((p) => sym(p, mLoc)), mLoc),
+              effectJsonToSExpr(m["body"], mLoc, sid, effectValueNames),
+            ],
+            mLoc,
+          );
+        });
+        const inlineLayer = list(
+          [
+            sym("__layer", sLoc),
+            sym(`__handle_${svcName}`, sLoc),
+            list([sym(":provides", sLoc), sym(svcName, sLoc)], sLoc),
+            list([sym(":methods", sLoc), ...methods], sLoc),
+          ],
+          sLoc,
+        );
+        current = list([sym("provide", loc), current, inlineLayer], loc);
+      }
+      const errHandlers = arrayItems(node["errors"]).filter(isRecord);
+      if (errHandlers.length > 0) {
+        const items: SExpr[] = [sym("catch", loc), current];
+        for (const h of errHandlers) {
+          const hLoc = h["span"] ? locOf(h["span"], sid) : loc;
+          const errName = String(h["errorType"] ?? "_");
+          const binding = typeof h["binding"] === "string" ? h["binding"] : "_";
+          const pat = errName === "_" ? list([sym("_", hLoc), sym(binding, hLoc)], hLoc) : list([sym(errName, hLoc), sym(binding, hLoc)], hLoc);
+          items.push(pat, effectJsonToSExpr(h["handler"], hLoc, sid, effectValueNames));
+        }
+        current = list(items, loc);
+      }
+      return current;
     }
     case "Lambda":
       return list(

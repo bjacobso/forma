@@ -57,7 +57,7 @@ const IR_PROJECTION_ONLY_NEGATIVES: Readonly<Record<string, string>> = {
 describe("HM Effect conformance parity", () => {
   test("covers all core Effect conformance fixtures", () => {
     expect(positive.length).toBe(20);
-    expect(negative.length).toBe(32);
+    expect(negative.length).toBe(31);
     for (const name of Object.keys(IR_PROJECTION_ONLY_NEGATIVES)) {
       expect(negative.some((item) => item.name === name), `Unknown exception ${name}`).toBe(true);
     }

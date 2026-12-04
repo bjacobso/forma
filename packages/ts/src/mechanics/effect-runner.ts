@@ -738,6 +738,56 @@ class EffectInterpreter {
             return Effect.fail(err);
           });
         }
+        case "Handle": {
+          let eff: AnyEffect = this.evalEffect(node["body"], env);
+          for (const svcEntry of arrayItems(node["services"]).filter(isRecord)) {
+            const serviceName = String(svcEntry["service"] ?? "");
+            const tag = this.getServiceTag(serviceName);
+            const valueMethods = this.serviceValueMethods.get(serviceName) ?? new Set<string>();
+            const impl: Record<string, unknown> = {};
+            for (const methodEntry of arrayItems(svcEntry["methods"]).filter(isRecord)) {
+              const methodName = String(methodEntry["method"] ?? "");
+              const paramNames = stringItems(methodEntry["params"]);
+              const methodBody = methodEntry["body"];
+              if (valueMethods.has(methodName)) {
+                impl[methodName] = Effect.suspend(() => this.evalEffect(methodBody, env));
+              } else {
+                impl[methodName] = (...args: readonly unknown[]) =>
+                  Effect.suspend(() => {
+                    const callEnv = new Map(env);
+                    for (let i = 0; i < paramNames.length; i++) {
+                      const p = paramNames[i]!;
+                      if (p !== "_") callEnv.set(p, args[i]);
+                    }
+                    return this.evalEffect(methodBody, callEnv);
+                  });
+              }
+            }
+            const prevEff = eff;
+            eff = Effect.flatMap(Effect.context<never>(), (outerCtx) => {
+              const existing = Context.getOption(outerCtx, tag);
+              const merged = Option.isSome(existing) ? { ...existing.value, ...impl } : impl;
+              return Effect.provideService(prevEff, tag, merged);
+            }) as unknown as AnyEffect;
+          }
+          const errorHandlers = arrayItems(node["errors"]).filter(isRecord);
+          if (errorHandlers.length > 0) {
+            const prevEff = eff;
+            eff = Effect.catch(prevEff, (err) => {
+              for (const h of errorHandlers) {
+                const errorType = String(h["errorType"]);
+                if (errorType === "_" || errorMatchesTag(err, errorType)) {
+                  const binding = String(h["binding"]);
+                  const nextEnv = new Map(env);
+                  if (binding !== "_") nextEnv.set(binding, err);
+                  return this.evalEffect(h["handler"], nextEnv);
+                }
+              }
+              return Effect.fail(err);
+            }) as unknown as AnyEffect;
+          }
+          return eff;
+        }
         case "Combinator":
           return this.evalCombinator(node, env);
         default:
