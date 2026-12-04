@@ -88,7 +88,7 @@ export interface RecordField {
 // ---------------------------------------------------------------------------
 
 /** Type expression AST — parsed from source, converted to Type during inference */
-export type TypeExpr = TESym | TEFun | TEApp | TERow | TERowOp;
+export type TypeExpr = TESym | TEFun | TEApp | TERow | TERowOp | TEVariant;
 
 /** Type symbol: Num, Str, Bool, or type variable (lowercase) */
 export interface TESym {
@@ -130,6 +130,18 @@ export interface TERowOp {
   readonly keys: readonly { readonly label: string; readonly span: Span }[];
 }
 
+/** Structural polymorphic variant type: (Variant (NotFound {:id String}) Ok & e) */
+export interface TEVariant {
+  readonly _tag: "TEVariant";
+  readonly span: Span;
+  readonly cases: readonly {
+    readonly tag: string;
+    readonly payload?: TypeExpr | undefined;
+    readonly span: Span;
+  }[];
+  readonly tail?: string | undefined; // row variable name, if open
+}
+
 // TypeExpr constructors
 export const TESym = (span: Span, name: string): TESym => ({ _tag: "TESym", span, name });
 export const TEFun = (span: Span, params: readonly TypeExpr[], ret: TypeExpr): TEFun => ({
@@ -149,6 +161,11 @@ export const TERow = (
   fields: readonly { label: string; type: TypeExpr }[],
   tail?: string,
 ): TERow => ({ _tag: "TERow", span, fields, tail });
+export const TEVariant = (
+  span: Span,
+  cases: readonly { readonly tag: string; readonly payload?: TypeExpr | undefined; readonly span: Span }[],
+  tail?: string,
+): TEVariant => ({ _tag: "TEVariant", span, cases, tail });
 
 // ---------------------------------------------------------------------------
 // CoreExpr
@@ -391,6 +408,12 @@ export interface MatchArm {
 
 export type Pattern =
   | { readonly _tag: "PCon"; readonly name: string; readonly vars: readonly string[] }
+  | {
+      readonly _tag: "PVariant";
+      readonly tag: string;
+      readonly payload?: import("../reader/types.js").SExpr | undefined;
+      readonly span?: Span | undefined;
+    }
   | { readonly _tag: "PWild" }
   | { readonly _tag: "PData"; readonly syntax: import("../reader/types.js").SExpr };
 

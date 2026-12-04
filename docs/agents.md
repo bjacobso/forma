@@ -13,10 +13,18 @@ Conformance fixtures and reviewed stored goldens pin implemented behavior.
 The TypeScript engine distinguishes Int and Float, including integral Float
 literals and results; Int arithmetic checks the JavaScript safe integer range.
 One Hindley–Milner type checker (`packages/ts/src/type/`) checks pure, DSL, and
-Effect programs, including Effect signature polymorphism (RFC 0023 stages 1–3
-and 5); Effect generation, canonical artifact validation, host/CLI checks, and
-workspace analysis all consume it, and the legacy `mechanics/check.ts` solver
-has been retired.
+Effect programs, including structural open polymorphic variants
+(`(Variant (Tag Payload) & e)` + `(variant :Tag val)`, RFC 0030), GADTs and
+existentials, direct-style algebraic effects and unified tail-resumptive
+`handle` (RFC 0003 Stage 1, backwards-compatible with `do!`/`pure`/`catch`/`provide`/`layer`),
+and Effect signature polymorphism (RFC 0023 stages 1–3 and 5); Effect
+generation, canonical artifact validation, host/CLI checks, and workspace
+analysis all consume it, and the legacy `mechanics/check.ts` solver has been
+retired. Effect 4 TypeScript (`Effect.gen`, `yield*`, `Effect.provideService`,
+`Effect.catchTag`) is the first compilation backend (alongside in-process
+`runEffectProgram` execution); future zero-overhead evidence-passing JS and
+Perceus-FBIP native/Wasm backends, `without` row subtraction, and general
+multi-shot continuations remain planned.
 The host layer ships `checkedRun`, `CapabilityManifest` pre-execution inspection,
 typed `createLanguage` capabilities with `onHostCall` author-span hooks,
 cooperative resource budgets, and `forma-journal/v1` host-call record and
@@ -68,4 +76,6 @@ A fresh clone uses
 - [Conformance](https://raw.githubusercontent.com/bjacobso/forma/main/conformance/README.md): Fixtures and stored goldens that pin implemented engine behavior.
 - [Retiring the OCaml engine](https://raw.githubusercontent.com/bjacobso/forma/main/docs/engine-consolidation.md): Why TypeScript is the only engine, the 2026-10-06 engine benchmarks, and remaining performance follow-ups.
 - [Roadmap](https://raw.githubusercontent.com/bjacobso/forma/main/docs/roadmap.md): Current foundation and planned work; planned features are not compatibility promises.
+- [Direct-style algebraic effects & `handle` (RFC 0003)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0003-direct-style-effects.md): Implemented Stage 1 direct-style effect bodies and unified tail-resumptive `handle` on Effect 4 TypeScript, plus planned evidence-passing JS and Perceus-FBIP native/Wasm backends.
+- [Open polymorphic variants (RFC 0030)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0030-open-polymorphic-variants.md): Structural open and closed `(Variant ...)` types and `(variant :Tag val)` values complementing open records (`{:name String & r}`).
 - [Record row rollout](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0005-row-operations.md): Implemented closed-record operations and links to proposed generic constraints, normalization, typed reflection, and bounded row mapping.

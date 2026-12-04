@@ -88,6 +88,7 @@ function typesEqual(a: Type, b: Type): boolean {
       if (a.args.length !== b.args.length) return false;
       return a.args.every((arg, i) => typesEqual(arg, b.args[i]!));
     case "TRow":
+    case "TVariant":
       return false; // Row equality is complex, skip for now
   }
 }

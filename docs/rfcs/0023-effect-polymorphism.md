@@ -2,10 +2,11 @@
 
 | | |
 | --- | --- |
-| Status | Stages 1–3 and Stage 5 (single HM checker parity) implemented; Stages 4 and 6 proposed |
+| Status | Stages 1–3 and Stage 5 (single HM checker parity) implemented; Stages 4 and 6 (`without` row subtraction) proposed |
 | Created | 2026-11-05 |
-| Updated | 2026-11-25 |
+| Updated | 2026-12-03 |
 | Resolves | [RFC 0003](./0003-direct-style-effects.md)'s open decision on the syntax and inference rules for open requirement and failure rows, for Effect programs; [RFC 0018](./0018-type-generics.md)'s "Effect integration" decision |
+| Related | [RFC 0003](./0003-direct-style-effects.md) (Stage 1 direct-style effect bodies & unified `handle` now implemented; pairs with `without` subtraction for reusable handler wrappers), [RFC 0014](./0014-local-providers.md), [RFC 0030](./0030-open-polymorphic-variants.md) |
 | Depends on | [RFC 0019](./0019-everyday-checker-gaps.md) section 10 (named callbacks) for stage 3 |
 | Scope | Type variables in operation signatures, error-set and requirement-set variables, call-site instantiation, body checking, set subtraction, built-in combinators as signatures, Effect TypeScript lowering, IR, diagnostics, host profiles |
 | Direction | A signature can name the errors and requirements it passes through. Variables live only inside signatures; every call site, artifact boundary, and generated operation still sees closed sets. Continuations stay out |

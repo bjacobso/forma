@@ -3,6 +3,7 @@ import { collectionOperations, inferCollectionOperation } from "./infer-collecti
 import { closestName, nearestNames } from "../diagnostic/closest-name.js";
 import { authorNames } from "../diagnostic/diagnostic.js";
 import { checkExpr } from "./check-expr.js";
+import { resolveVariantTypeExpr, inferVariantExpr } from "./variant.js";
 /**
  * Core inference dispatch: inferExpr, inferExprInner (the switch), inferLit, inferVar,
  * inferApp, inferLam. Also helper functions used across inference modules.
@@ -457,6 +458,12 @@ export const typeExprToType = (
 
         return TRow(row);
       }
+
+      case "TEVariant": {
+        return yield* resolveVariantTypeExpr(texpr, rvarMap, (payload) =>
+          typeExprToType(payload, tvarMap, rvarMap, options),
+        );
+      }
     }
   });
 
@@ -893,6 +900,9 @@ const inferApp = (
       const combResult = yield* inferEffectCombinator(env, expr, named, inferExpr);
       if (combResult !== undefined) return combResult;
     }
+    if (named === "variant" && !env.has(named)) {
+      return yield* inferVariantExpr(env, expr, inferExpr);
+    }
     if (named === "assoc" && !env.has(named) && expr.args.length === 3) {
       const targetT = applyType(yield* Ref.get(ctx.subst), yield* inferExpr(env, expr.args[0]!));
       const keyArg = expr.args[1]!;
@@ -1071,7 +1081,7 @@ const inferApp = (
     // scalar parameter. Join all those input occurrences before binding them.
     const leaves = (type: Type): string[] => type._tag === "TVar" ? [type.id]
       : type._tag === "TApp" ? type.args.flatMap(leaves)
-      : type._tag === "TRow" ? [...flattenRow(type.row).fields.values()].flatMap(leaves) : [];
+      : type._tag === "TRow" || type._tag === "TVariant" ? [...flattenRow(type.row).fields.values()].flatMap(leaves) : [];
     const occurrences = parameters.flatMap(leaves);
     const numericSubst = yield* Ref.get(ctx.subst);
     const numericVariables = new Set((yield* Ref.get(ctx.pendingConstraints)).flatMap(pc => pc.constraint.className === "$Numeric" ? pc.constraint.args.flatMap(arg => {
@@ -1087,7 +1097,7 @@ const inferApp = (
         repeated.set(parameter.id, previous ? yield* joinType(previous, actual, originOf(expr,"argument-join")) : actual);
       } else if (parameter._tag === "TApp" && actual._tag === "TApp" && parameter.args.length === actual.args.length) {
         for (let i = 0; i < parameter.args.length; i++) yield* collect(parameter.args[i]!, actual.args[i]!);
-      } else if (parameter._tag === "TRow" && actual._tag === "TRow") {
+      } else if ((parameter._tag === "TRow" && actual._tag === "TRow") || (parameter._tag === "TVariant" && actual._tag === "TVariant")) {
         const fields = flattenRow(actual.row).fields;
         for (const [label, type] of flattenRow(parameter.row).fields) if (fields.has(label)) yield* collect(type, fields.get(label)!);
       }

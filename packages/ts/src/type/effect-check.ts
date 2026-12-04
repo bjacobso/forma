@@ -8,6 +8,7 @@ import { parse } from "../reader/parser.js";
 import { toSExprMany } from "../reader/to-sexpr.js";
 import type { SExpr } from "../reader/types.js";
 import { expandEffectDeclarations, expandEffectLibrary } from "../mechanics/effect-library.js";
+import { desugarDirectEffectsForHm } from "../surface/effect.js";
 import { lowerOntologyOperations } from "../surface/ontology-effect.js";
 import type { Type } from "./types.js";
 import { showType } from "./types.js";
@@ -133,7 +134,7 @@ export function checkEffectForms(
 ): CheckedEffectProgram {
   let exprs: readonly SExpr[];
   try {
-    exprs = expandEffectDeclarations(lowerOntologyOperations(authored));
+    exprs = desugarDirectEffectsForHm(expandEffectDeclarations(lowerOntologyOperations(authored)));
   } catch (error) {
     const span = extractErrorSpan(error);
     return failResult("surface", [

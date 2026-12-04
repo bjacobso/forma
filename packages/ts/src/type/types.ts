@@ -55,7 +55,13 @@ export interface TRow {
   readonly row: Row;
 }
 
-export type Type = (TVar | TCon | TFun | TVariadic | TApp | TRow) & {
+/** Structural polymorphic variant (open or closed sum type), backed by a Row */
+export interface TVariant {
+  readonly _tag: "TVariant";
+  readonly row: Row;
+}
+
+export type Type = (TVar | TCon | TFun | TVariadic | TApp | TRow | TVariant) & {
   /** Parameters consumed by one call, excluding any returned function. */
   readonly arity?: number;
   /** The arrow representation has no parameter node for a nullary function. */
@@ -161,6 +167,7 @@ export const TVariadic = (rest: Type, res: Type, effect?: ERow): TVariadic => ({
 });
 export const TApp = (con: Type, args: readonly Type[]): TApp => ({ _tag: "TApp", con, args });
 export const TRow = (row: Row): TRow => ({ _tag: "TRow", row });
+export const TVariant = (row: Row): TVariant => ({ _tag: "TVariant", row });
 
 export const REmpty: REmpty = { _tag: "REmpty" };
 export const RVar = (id: string): RVar => ({ _tag: "RVar", id });
@@ -246,6 +253,7 @@ export function ftvType(t: Type, out: Set<string> = new Set()): Set<string> {
       for (const a of t.args) ftvType(a, out);
       return out;
     case "TRow":
+    case "TVariant":
       ftvRow(t.row, out, new Set());
       return out;
   }
@@ -286,6 +294,7 @@ export function fevType(t: Type, out: Set<string> = new Set()): Set<string> {
       for (const a of t.args) fevType(a, out);
       return out;
     case "TRow":
+    case "TVariant":
       return out;
   }
 }
@@ -300,7 +309,8 @@ export function frvType(t: Type, out: Set<string> = new Set()): Set<string> {
     case "TFun": frvType(t.arg, out); frvType(t.res, out); if (t.rest) frvType(t.rest, out); break;
     case "TVariadic": frvType(t.rest, out); frvType(t.res, out); break;
     case "TApp": frvType(t.con, out); t.args.forEach(a => frvType(a, out)); break;
-    case "TRow": row(t.row); break;
+    case "TRow":
+    case "TVariant": row(t.row); break;
   }
   return out;
 }
@@ -400,7 +410,20 @@ export function showType(t: Type): string {
       return `${showType(t.con)}<${t.args.map(showType).join(", ")}>`;
     case "TRow":
       return `{${showRow(t.row)}}`;
+    case "TVariant":
+      return showVariantRow(t.row);
   }
+}
+
+export function showVariantRow(row: Row): string {
+  const { fields, tail } = flattenRow(row);
+  const cases = [...fields]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([label, type]) =>
+      type._tag === "TCon" && type.name === "Unit" ? label : `(${label} ${showType(type)})`,
+    );
+  if (tail._tag === "RVar") cases.push(`& ${tail.id}`);
+  return cases.length === 0 ? "(Variant)" : `(Variant ${cases.join(" ")})`;
 }
 
 export function showRow(row: Row): string {

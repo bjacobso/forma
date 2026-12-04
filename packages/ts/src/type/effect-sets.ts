@@ -17,7 +17,7 @@
  */
 import type { Span, TypeExpr } from "./core-expr.js";
 import type { Type } from "./types.js";
-import { TApp, TCon, TFun, TVariadic, TRow, RExtend } from "./types.js";
+import { TApp, TCon, TFun, TVariadic, TRow, TVariant, RExtend } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // Provenance sets & `$name` set-variable keys
@@ -604,6 +604,11 @@ export function instantiateEffectSignature(
           r._tag === "RExtend" ? RExtend(r.label, rewrite(r.type), rewriteRow(r.tail)) : r;
         return { ...t, ...TRow(rewriteRow(t.row)) };
       }
+      case "TVariant": {
+        const rewriteRow = (r: typeof t.row): typeof t.row =>
+          r._tag === "RExtend" ? RExtend(r.label, rewrite(r.type), rewriteRow(r.tail)) : r;
+        return { ...t, ...TVariant(rewriteRow(t.row)) };
+      }
     }
   };
 
@@ -718,6 +723,11 @@ export class EffectSetSolver {
           const rewriteRow = (r: typeof t.row): typeof t.row =>
             r._tag === "RExtend" ? RExtend(r.label, rewrite(r.type), rewriteRow(r.tail)) : r;
           return { ...t, ...TRow(rewriteRow(t.row)) };
+        }
+        case "TVariant": {
+          const rewriteRow = (r: typeof t.row): typeof t.row =>
+            r._tag === "RExtend" ? RExtend(r.label, rewrite(r.type), rewriteRow(r.tail)) : r;
+          return { ...t, ...TVariant(rewriteRow(t.row)) };
         }
       }
     };

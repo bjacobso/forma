@@ -2,8 +2,9 @@
 
 | | |
 | --- | --- |
-| Status | Proposed; not implemented |
+| Status | Partially superseded by [RFC 0003](./0003-direct-style-effects.md) Stage 1 unified `handle` (implemented for local tail-resumptive service handlers + `fail` recovery); `(implement Svc :delegate ...)` partial delegation inside `provide` remains proposed |
 | Created | 2026-10-16 |
+| Updated | 2026-12-03 |
 | Scope | Expression-scoped service implementations, partial delegation, requirement discharge, Effect TypeScript lowering, effect IR projection |
 | Direction | `provide` accepts an inline `implement` expression that captures lexical values; closed requirement sets and portable IR are unchanged |
 
@@ -252,16 +253,14 @@ interface InlineLayer {
 
 ### Relation to direct-style effects
 
-Under [RFC 0003](./0003-direct-style-effects.md), `provide` takes a function
-to invoke with the provider installed. `implement` is accepted there in the
-same position:
-
-```lisp
-(provide (fn [] (pay order))
-  (implement Payments (define charge [id cents] "charge:test")))
-```
-
-No other part of this RFC depends on RFC 0003.
+[RFC 0003](./0003-direct-style-effects.md) Stage 1 now implements unified
+tail-resumptive `(handle expr (Service.method [args...] (resume val)) ... (fail Err [e] recovery) ...)`
+directly over Effect 4 TypeScript (`Effect.provideService` + `Effect.catchTag`)
+and the in-process `runEffectProgram` runner, covering lexical-capture local
+service handlers without needing top-level `layer` declarations. The
+`(implement Svc :delegate ...)` partial-delegation syntax proposed here remains
+a follow-up for overriding individual members while forwarding the rest to an
+outer provider.
 
 ### Relation to effect-polymorphic signatures
 

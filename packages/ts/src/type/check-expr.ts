@@ -14,6 +14,7 @@ import { inferExpr, inferLam, originOf } from "./infer-core.js";
 import { inferLet } from "./infer-binding.js";
 import { inferMatch } from "./infer-control.js";
 import { EFFECT_COMBINATORS, inferEffectCombinator } from "./infer-effect.js";
+import { checkVariantExpr } from "./variant.js";
 
 /** Literals remain widened in inference and retain their exact value in checking. */
 export function literalType(expr: CoreExpr): Type | undefined {
@@ -229,6 +230,15 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
         }
       }
     }
+  }
+  if (
+    expr._tag === "App" &&
+    expr.fn._tag === "Var" &&
+    expr.fn.name === "variant" &&
+    !env.has("variant") &&
+    target._tag === "TVariant"
+  ) {
+    return yield* checkVariantExpr(env, expr, target, checkExpr, inferExpr);
   }
   if (expr._tag === "Record" && target._tag === "TRow") {
     const fields=flattenRow(target.row);

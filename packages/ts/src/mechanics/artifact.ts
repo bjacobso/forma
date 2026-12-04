@@ -1006,7 +1006,7 @@ export const effectCombinators: ReadonlyMap<string, CombinatorSpec> = new Map<st
 ]);
 
 /** Effect body forms the elaborator handles itself rather than through `effectCombinators`. */
-export const effectCoreFormNames: readonly string[] = ["succeed", "fail", "catch", "do!", "do", "<-", "when", "unless"];
+export const effectCoreFormNames: readonly string[] = ["succeed", "fail", "catch", "handle", "do!", "do", "<-", "when", "unless"];
 
 /** Names that build effects and so only make sense in an effect body. */
 export function isEffectFormName(name: string): boolean {
@@ -1083,6 +1083,8 @@ function effectCoreExprToJson(context: BodyContext, expr: SExpr): JsonValue {
         };
       case "catch":
         return effectCatchToJson(context, expr);
+      case "handle":
+        return effectHandleToJson(context, expr);
       case "<-":
         if (expr.items.length !== 2) {
           return report(context, expr, "artifact/effect-body", "<- expects exactly one effect.");
@@ -1436,6 +1438,131 @@ function effectCatchToJson(context: BodyContext, expr: Extract<SExpr, { readonly
     kind: "CatchTags",
     body,
     handlers,
+    effect: context.effect,
+    span: spanJson(context.sourceId, expr),
+  };
+}
+
+/**
+ * Unified algebraic effect handler:
+ * `(handle <expr> (Service.method [args...] body) ... (fail ErrName [e] recovery) ...)`.
+ */
+function effectHandleToJson(context: BodyContext, expr: Extract<SExpr, { readonly _tag: "List" }>): JsonValue {
+  if (expr.items.length < 3) {
+    return report(
+      context,
+      expr,
+      "artifact/effect-body",
+      "handle expects a body expression followed by at least one (Service.method [args...] body) or (fail ErrName [e] recovery) clause.",
+    );
+  }
+  const body = effectCoreExprToJson(context, expr.items[1]!);
+  const serviceGroups = new Map<string, { readonly span: JsonValue; readonly methods: JsonValue[]; readonly seen: Set<string> }>();
+  const errors: JsonValue[] = [];
+
+  for (const clause of expr.items.slice(2)) {
+    if (clause._tag !== "List" || clause.items.length < 2) {
+      return report(
+        context,
+        clause,
+        "artifact/effect-body",
+        "handle clause must be (Service.method [args...] body) or (fail ErrorType [e] recovery).",
+      );
+    }
+    const ch = symName(clause.items[0]);
+    if (ch === "fail") {
+      if (clause.items.length < 4) {
+        return report(
+          context,
+          clause,
+          "artifact/effect-body",
+          "handle fail clause must be (fail ErrorType [e] recovery).",
+        );
+      }
+      const errorType = symName(clause.items[1]);
+      if (!errorType) {
+        return report(context, clause.items[1]!, "artifact/effect-body", "handle fail clause requires an error type name.");
+      }
+      const bindExpr = clause.items[2]!;
+      let binding: string | undefined;
+      if (bindExpr._tag === "Vector") {
+        if (bindExpr.items.length === 0) binding = "_";
+        else if (bindExpr.items.length === 1) binding = scalarName(bindExpr.items[0]);
+      } else {
+        binding = scalarName(bindExpr);
+      }
+      if (!binding) {
+        return report(context, bindExpr, "artifact/effect-body", "handle fail clause binding must be [e] or [].");
+      }
+      errors.push({
+        errorType,
+        binding,
+        handler: effectBodyFormsToJson(context, clause.items.slice(3)),
+        span: spanJson(context.sourceId, clause),
+      });
+      continue;
+    }
+
+    if (!ch || !ch.includes(".")) {
+      return report(
+        context,
+        clause,
+        "artifact/effect-body",
+        "handle clause must be (Service.method [args...] body) or (fail ErrorType [e] recovery).",
+      );
+    }
+    const dot = ch.indexOf(".");
+    const service = ch.slice(0, dot);
+    const method = ch.slice(dot + 1);
+    const hasParamsVec = clause.items[1]?._tag === "Vector";
+    const params: string[] = [];
+    if (hasParamsVec) {
+      for (const p of (clause.items[1] as Extract<SExpr, { readonly _tag: "Vector" }>).items) {
+        const pName = scalarName(p);
+        if (!pName) {
+          return report(context, p, "artifact/effect-body", "handle method parameters must be symbolic names.");
+        }
+        params.push(pName);
+      }
+    }
+    const bodyForms = hasParamsVec ? clause.items.slice(2) : clause.items.slice(1);
+    if (bodyForms.length === 0) {
+      return report(context, clause, "artifact/effect-body", `handle clause for ${ch} requires a body expression.`);
+    }
+    let group = serviceGroups.get(service);
+    if (!group) {
+      group = { span: spanJson(context.sourceId, clause), methods: [], seen: new Set() };
+      serviceGroups.set(service, group);
+    }
+    if (group.seen.has(method)) {
+      return report(context, clause, "artifact/effect-body", `Duplicate handle clause for ${ch}.`);
+    }
+    group.seen.add(method);
+    const methodEffect = context.serviceMethodEffects.get(ch) ?? context.effect;
+    const methodContext: BodyContext = { ...context, effect: methodEffect };
+    group.methods.push({
+      method,
+      params,
+      body: effectBodyFormsToJson(methodContext, bodyForms),
+      span: spanJson(context.sourceId, clause),
+    });
+  }
+
+  if (errors.slice(0, -1).some((handler) => (handler as Record<string, JsonValue>)["errorType"] === "_")) {
+    return report(context, expr, "artifact/effect-body", "A catch-all fail clause must be the last fail clause in handle.");
+  }
+
+  const services: JsonValue[] = [...serviceGroups.entries()].map(([service, group]) => ({
+    service,
+    methods: group.methods,
+    span: group.span,
+  }));
+
+  return {
+    kind: "Handle",
+    body,
+    services,
+    errors,
     effect: context.effect,
     span: spanJson(context.sourceId, expr),
   };
