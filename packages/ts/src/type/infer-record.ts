@@ -6,7 +6,7 @@ import type { Type, Row } from "./types.js";
 import { TRow, REmpty, RExtend, tUnknown, TCon, TApp, flattenRow } from "./types.js";
 import { closestName, nearestNames } from "../diagnostic/closest-name.js";
 import { applyType, applyEnv, type TypeEnv } from "./substitution.js";
-import { assignType } from "./assign.js";
+import { assignType, isIntersectType, mergeIntersectRows } from "./assign.js";
 import { unify } from "./unify.js";
 import { InferContext } from "./context.js";
 import { InferenceError } from "./errors.js";
@@ -70,6 +70,10 @@ export const inferGet = (
     let recT = yield* inferExpr(env, expr.record);
     const nominal = applyType(yield* Ref.get(ctx.subst), recT);
     if (nominal._tag === "TCon") recT = (yield* Ref.get(ctx.nominalRecords)).get(nominal.name) ?? recT;
+    else if (isIntersectType(nominal)) {
+      const merged = yield* mergeIntersectRows(nominal.args, originOf(expr, "get"));
+      if (merged) recT = merged;
+    }
 
     if (expr.key) {
       const keyType = yield* inferExpr(env, expr.key);

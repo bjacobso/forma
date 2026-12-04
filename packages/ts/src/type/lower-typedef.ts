@@ -406,6 +406,7 @@ function isSchemaProjectionExpr(expr: SExpr): boolean {
       "Literal",
       "Tuple",
       "Union",
+      "Intersect",
       "TaggedUnion",
     ].includes(head) ||
     (expr.items.length > 1 && hasOnlyMetadataPairs(expr.items, 1))
@@ -493,6 +494,20 @@ function schemaExprToTypeExpr(expr: SExpr): TypeExpr {
           });
         }
         return TEApp(spanOf(expr), TESym(spanOf(expr.items[0]!), "Union"), [
+          ...split.schemas.map(schemaExprToTypeExpr),
+        ]);
+      }
+      case "Intersect": {
+        const split = splitTrailingSchemaMetadata(
+          expr.items.slice(1),
+          "Intersect schema metadata must be keyword/value pairs.",
+        );
+        if (split.schemas.length < 2) {
+          throw new InferenceError({
+            message: "Intersect schema expects at least two member schemas.",
+          });
+        }
+        return TEApp(spanOf(expr), TESym(spanOf(expr.items[0]!), "Intersect"), [
           ...split.schemas.map(schemaExprToTypeExpr),
         ]);
       }
@@ -586,6 +601,9 @@ function canonicalSchemaHead(head: string | undefined): string | undefined {
       return "Tuple";
     case "union":
       return "Union";
+    case "&":
+    case "intersect":
+      return "Intersect";
     case "tagged-union":
     case "taggedUnion":
       return "TaggedUnion";

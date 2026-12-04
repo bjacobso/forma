@@ -86,7 +86,7 @@ export function normalizeEffectTypes(e: SExpr, schema = false, brandName?: SExpr
     if (f._tag === "Vector") return vector(f, [f.items[0]!, ...f.items.slice(1).map(t => normalizeEffectTypes(t, true, undefined, true))]);
     return f;
   }));
-  const normalizedHead = h === "List" ? "Array" : schema && optionalField && h === "Option" ? "Optional" : h;
+  const normalizedHead = h === "List" ? "Array" : (h === "&" || h === "Intersect") ? "Intersect" : schema && optionalField && h === "Option" ? "Optional" : h;
   if (!normalizedHead) return e;
   // Metadata values are data, not types; keyword literal type arguments (e.g. (Order :paid)) are types.
   const effectMetaKeys = new Set([":indexed", ":doc", ":description", ":default", ":pattern", ":min", ":max", ":gt", ":lt", ":min-length", ":max-length", ":finite", ":unique", ":format", ":title", ":identifier", ":key"]);

@@ -11,13 +11,13 @@ export function splitTypeMetadata(t: SExpr): { type: SExpr; metadata: readonly (
   const h = head(t);
   if (h === "match") return {type:t,metadata:[]};
   const metadataKeys = new Set([":indexed", ":doc", ":description", ":default", ":pattern", ":min", ":max", ":gt", ":lt", ":min-length", ":max-length", ":finite", ":unique", ":format", ":title", ":identifier"]);
-  const minimum = ["Map", "Result", "Pick", "Omit", "Merge"].includes(h ?? "") ? 3 : ["List", "Option", "Id", "Brand"].includes(h ?? "") ? 2 : 1;
+  const minimum = ["Map", "Result", "Pick", "Omit", "Merge", "&", "Intersect"].includes(h ?? "") ? 3 : ["List", "Option", "Id", "Brand"].includes(h ?? "") ? 2 : 1;
   const at = t.items.findIndex((e, i) => {
     if (i < minimum) return false;
     const k = name(e);
     if (!k?.startsWith(":") || k === ":") return false;
     if (metadataKeys.has(k)) return true;
-    if (h === "Union" || h === "Tagged") return false;
+    if (h === "Union" || h === "Tagged" || h === "&" || h === "Intersect") return false;
     const next = t.items[i + 1];
     return next !== undefined && !name(next)?.startsWith(":");
   });

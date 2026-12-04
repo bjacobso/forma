@@ -71,6 +71,7 @@ export type MType =
   | { readonly kind: "map"; readonly value: MType; readonly key?: MType }
   | { readonly kind: "tuple"; readonly items: readonly MType[] }
   | { readonly kind: "union"; readonly members: readonly MType[] }
+  | { readonly kind: "intersect"; readonly members: readonly MType[] }
   | { readonly kind: "option"; readonly item: MType }
   | { readonly kind: "result"; readonly success: MType; readonly failure: MType }
   | { readonly kind: "error"; readonly name: string }
@@ -259,6 +260,8 @@ export function typeFromJson(json: JsonValue | undefined, env: TypeEnvironment):
       return { kind: "tuple", items: arrayItems(json["items"]).map((item) => typeFromJson(item, env)) };
     case "Union":
       return union(arrayItems(json["variants"]).map((variant) => typeFromJson(variant, env)));
+    case "Intersect":
+      return intersect(arrayItems(json["members"]).map((member) => typeFromJson(member, env)));
     case "TaggedUnion": {
       const discriminator =
         typeof json["discriminator"] === "string" ? json["discriminator"] : "tag";
@@ -353,12 +356,44 @@ function primitiveType(name: JsonValue | undefined): MType {
 
 /** Expands schema names to their definitions; brands stay nominal. */
 export function resolve(type: MType, env: TypeEnvironment, seen = new Set<string>()): MType {
+  if (type.kind === "intersect") {
+    const resolvedMembers = type.members.map((m) => resolve(m, env, new Set(seen)));
+    if (resolvedMembers.length > 0 && resolvedMembers.every((m): m is MType & { readonly kind: "struct" } => m.kind === "struct")) {
+      const fields = new Map<string, MField>();
+      for (const member of resolvedMembers) {
+        for (const field of member.fields) {
+          const prev = fields.get(field.name);
+          fields.set(field.name, prev ? { ...field, optional: prev.optional && field.optional } : field);
+        }
+      }
+      return { kind: "struct", fields: [...fields.values()] };
+    }
+    return type;
+  }
   if (type.kind !== "named") return type;
   if (seen.has(type.name)) return tUnknown;
   const definition = env.schemas.get(type.name);
   if (!definition) return tUnknown;
   seen.add(type.name);
   return resolve(definition, env, seen);
+}
+
+export function intersect(members: readonly MType[]): MType {
+  const flat: MType[] = [];
+  const seen = new Set<string>();
+  for (const member of members) {
+    for (const item of member.kind === "intersect" ? member.members : [member]) {
+      if (item.kind === "unknown") continue;
+      if (item.kind === "never") return tNever;
+      const key = typeKey(item);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      flat.push(item);
+    }
+  }
+  if (flat.length === 0) return tUnknown;
+  if (flat.length === 1) return flat[0]!;
+  return { kind: "intersect", members: flat };
 }
 
 export function union(members: readonly MType[]): MType {
@@ -444,6 +479,8 @@ export function widenDeep(type: MType): MType {
       return { kind: "tuple", items: type.items.map(widenDeep) };
     case "union":
       return union(type.members.map(widenDeep));
+    case "intersect":
+      return intersect(type.members.map(widenDeep));
     default:
       return type;
   }
@@ -468,6 +505,7 @@ export function containsLiterals(type: MType, env: TypeEnvironment, seen = new S
     case "tuple":
       return type.items.some((item) => containsLiterals(item, env, seen));
     case "union":
+    case "intersect":
       return type.members.some((member) => containsLiterals(member, env, seen));
     case "match":
       return type.arms.some((arm) => containsLiterals(arm.type, env, seen));
@@ -496,6 +534,8 @@ export function applySubstitution(type: MType, subst: Substitution): MType {
       return { kind: "tuple", items: type.items.map((item) => applySubstitution(item, subst)) };
     case "union":
       return union(type.members.map((member) => applySubstitution(member, subst)));
+    case "intersect":
+      return intersect(type.members.map((member) => applySubstitution(member, subst)));
     case "result":
       return {
         kind: "result",
@@ -581,6 +621,15 @@ export function isAssignable(
   }
   if (s.kind === "match") return s.arms.every((arm) => isAssignable(arm.type, t, env, subst));
   if (t.kind === "match") return t.arms.every((arm) => isAssignable(s, arm.type, env, subst));
+  if (t.kind === "intersect") {
+    return t.members.every((member) => isAssignable(s, member, env, subst));
+  }
+  if (s.kind === "intersect") {
+    if (s.members.some((member) => isAssignable(member, t, env, subst))) return true;
+    const resolvedS = resolve(s, env);
+    if (resolvedS.kind === "struct") return isAssignable(resolvedS, t, env, subst);
+    return false;
+  }
 
   const dataDecision = decideDataRelation(toMechanicsDataNode(s), toMechanicsDataNode(t));
   if (dataDecision.verdict === "accept") return true;
@@ -716,6 +765,8 @@ export function showType(type: MType): string {
       return type.members.every((member) => member.kind === "literal")
         ? `(Enum ${type.members.map(showType).join(" ")})`
         : `(Union ${type.members.map(showType).join(" ")})`;
+    case "intersect":
+      return `(& ${type.members.map(showType).join(" ")})`;
     case "option":
       return `(Option ${showType(type.item)})`;
     case "result":

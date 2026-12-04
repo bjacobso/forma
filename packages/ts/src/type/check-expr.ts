@@ -9,7 +9,7 @@ import type { CoreExpr } from "./core-expr.js";
 import { getInferDslProvider } from "./infer-state.js";
 import { InferContext } from "./context.js";
 import { InferenceError } from "./errors.js";
-import { assignType, literalBase } from "./assign.js";
+import { assignType, flattenIntersectMembers, isIntersectType, literalBase, mergeIntersectRows } from "./assign.js";
 import { inferExpr, inferLam, originOf } from "./infer-core.js";
 import { inferLet } from "./infer-binding.js";
 import { inferMatch } from "./infer-control.js";
@@ -124,6 +124,15 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
     return target;
   }
   if (expr._tag === "Lam") {
+    if (isIntersectType(target)) {
+      for (const member of flattenIntersectMembers(target.args)) {
+        const snapshot = yield* Ref.get(ctx.subst);
+        yield* checkExpr(env, expr, member);
+        yield* Ref.set(ctx.subst, snapshot);
+      }
+      yield* ctx.recordType(expr.id, target);
+      return target;
+    }
     const actual=yield* inferLam(env,expr,target);
     yield* assignType(actual,target,originOf(expr,"function-check"));
     yield* ctx.recordType(expr.id,actual);
@@ -163,6 +172,14 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
     if (comb !== undefined) {
       yield* assignType(comb, target, originOf(expr, "check"));
       yield* ctx.recordType(expr.id, comb);
+      return target;
+    }
+  }
+  if (expr._tag === "Record" && isIntersectType(target)) {
+    const merged = yield* mergeIntersectRows(target.args, originOf(expr, "record"));
+    if (merged) {
+      yield* checkExpr(env, expr, merged);
+      yield* ctx.recordType(expr.id, target);
       return target;
     }
   }

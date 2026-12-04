@@ -407,6 +407,8 @@ class Generator {
           ? "{}"
           : `{ ${fields.map((f) => `readonly ${propertyName(String(f["name"]))}: ${this.gadtSchemaTypeTs(f["schema"], paramMap)}`).join("; ")} }`;
       }
+      case "Intersect":
+        return `(${arrayItems(node["members"]).map((m) => this.gadtSchemaTypeTs(m, paramMap)).join(" & ") || "unknown"})`;
       case "Annotated":
         return this.gadtSchemaTypeTs(node["schema"], paramMap);
       default:
@@ -1978,6 +1980,10 @@ class Generator {
         return type.members
           .map((member) => (member.kind === "function" ? `(${this.typeTs(member)})` : this.typeTs(member)))
           .join(" | ");
+      case "intersect":
+        return type.members
+          .map((member) => (member.kind === "function" || member.kind === "union" ? `(${this.typeTs(member)})` : this.typeTs(member)))
+          .join(" & ");
       case "option":
         this.use("Option");
         return `Option.Option<${this.typeTs(type.item)}>`;

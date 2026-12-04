@@ -43,7 +43,7 @@ import {
   renamePiParam,
 } from "./pi.js";
 import { applyType, applyEnv, type TypeEnv, applyERow } from "./substitution.js";
-import { assignType, joinType, literalBase } from "./assign.js";
+import { assignType, flattenIntersectMembers, isIntersectType, joinType, literalBase, mergeIntersectRows } from "./assign.js";
 import { attachRefinement, getRefinement, type DataRefinement } from "./data-relation.js";
 import { requireNumeric, numericResult } from "./numeric.js";
 import { unify } from "./unify.js";
@@ -177,7 +177,7 @@ const BUILTIN_TYPE_NAMES: ReadonlySet<string> = new Set([
   "Int", "Float", "String", "Str", "Bool", "Boolean", "Unit", "Nil", "Null", "Void",
   "Any", "Unknown", "Never", "Bytes", "DateTime", "Duration", "Json", "Keyword",
   "Symbol", "Syntax", "RuntimeExpr", "Expr", "Type", "Declaration", "FormDescriptor",
-  "List", "Vector", "Set", "Map", "Record", "Option", "Result", "Tuple", "Union",
+  "List", "Vector", "Set", "Map", "Record", "Option", "Result", "Tuple", "Union", "Intersect", "&",
   "Tagged", "TaggedUnion", "Id", "Brand", "Ref", "RefCell", "Refers", "Declares", "Numeric", "Row",
   "Effect", "Stream", "Fiber", "Layer", "Scope", "Action", "View", "Handler",
   "ErrorSet", "RequirementSet", "OntologyRuntime",
@@ -470,6 +470,23 @@ export const typeExprToType = (
             TCon(texpr.con.name),
             texpr.args.map((arg) => (arg._tag === "TESym" ? TCon(arg.name) : TCon("Unknown"))),
           );
+        }
+
+        if (texpr.con._tag === "TESym" && (texpr.con.name === "Intersect" || texpr.con.name === "&")) {
+          if (texpr.args.length < 2) {
+            return yield* ctx.fail(
+              { nodeId: `intersection:${texpr.span.start}`, span: texpr.span, kind: "intersection" },
+              { code: "typecheck/kind-mismatch", message: `${texpr.con.name} requires at least two members` },
+            );
+          }
+          const rawMembers: Type[] = [];
+          for (const arg of texpr.args) {
+            rawMembers.push(yield* typeExprToType(arg, tvarMap, rvarMap, options));
+          }
+          const members = flattenIntersectMembers(rawMembers);
+          // Validate record intersections immediately so field conflicts are reported at the intersection site.
+          yield* mergeIntersectRows(members, { nodeId: `intersection:${texpr.span.start}`, span: texpr.span, kind: "intersection" });
+          return TApp(TCon("Intersect"), members);
         }
 
         if (texpr.con._tag === "TESym") {
@@ -990,7 +1007,8 @@ const inferApp = (
         return targetT;
       }
       const nominalShape = targetT._tag === "TCon" ? (yield* Ref.get(ctx.nominalRecords)).get(targetT.name) : undefined;
-      const rowTarget = nominalShape?._tag === "TRow" ? nominalShape : targetT._tag === "TRow" ? targetT : undefined;
+      const mergedIntersect = isIntersectType(targetT) ? yield* mergeIntersectRows(targetT.args, originOf(expr, "assoc")) : undefined;
+      const rowTarget = nominalShape?._tag === "TRow" ? nominalShape : mergedIntersect ?? (targetT._tag === "TRow" ? targetT : undefined);
       if (rowTarget && keyArg._tag === "Lit" && keyArg.lit._tag === "LKeyword") {
         const fields = flattenRow(rowTarget.row).fields;
         const fieldT = fields.get(keyArg.lit.value);
@@ -1106,6 +1124,73 @@ const inferApp = (
       return yield* numericResult(args, originOf(expr,"numeric-result"));
     }
     let fnT = yield* inferExpr(env, expr.fn);
+    const resolvedFn = applyType(yield* Ref.get(ctx.subst), fnT);
+    if (isIntersectType(resolvedFn)) {
+      const overloads = flattenIntersectMembers(resolvedFn.args);
+      let refinementFailure: InferenceError | undefined;
+      let firstFailure: InferenceError | undefined;
+      for (const overload of overloads) {
+        const snapshot = yield* Ref.get(ctx.subst);
+        const attempt = yield* Effect.gen(function* () {
+          let cur = applyType(yield* Ref.get(ctx.subst), overload);
+          if (cur.nullaryResult && expr.args.length === 0) return cur.nullaryResult;
+          if (cur.arity !== undefined && cur.arity !== expr.args.length) {
+            return yield* ctx.fail(originOf(expr, "app"), {
+              code: "typecheck/arity",
+              message: `Expected ${cur.arity} arguments, got ${expr.args.length}`,
+            });
+          }
+          for (let i = 0; i < expr.args.length; i++) {
+            const sBefore = yield* Ref.get(ctx.subst);
+            cur = applyType(sBefore, cur);
+            const envN = applyEnv(sBefore, env);
+            if (cur._tag === "TFun") {
+              yield* checkArgument(envN, expr.args[i]!, cur.arg);
+              const sAfter = yield* Ref.get(ctx.subst);
+              yield* emitAmbientEffect(applyERow(sAfter, cur.effect ?? EEmpty), originOf(expr, "app"));
+              if (cur.rest) {
+                for (let j = i + 1; j < expr.args.length; j++) {
+                  yield* checkArgument(applyEnv(yield* Ref.get(ctx.subst), env), expr.args[j]!, cur.rest);
+                }
+                return applyType(yield* Ref.get(ctx.subst), cur.res);
+              }
+              cur = applyType(sAfter, cur.res);
+            } else if (cur._tag === "TVariadic") {
+              for (let j = i; j < expr.args.length; j++) {
+                yield* checkArgument(applyEnv(yield* Ref.get(ctx.subst), env), expr.args[j]!, cur.rest);
+              }
+              const sAfter = yield* Ref.get(ctx.subst);
+              yield* emitAmbientEffect(applyERow(sAfter, cur.effect ?? EEmpty), originOf(expr, "app"));
+              return applyType(sAfter, cur.res);
+            } else {
+              return yield* ctx.fail(originOf(expr, "app"), {
+                code: "typecheck/arity",
+                message: "Too many arguments for this overload",
+              });
+            }
+          }
+          const sFinal = yield* Ref.get(ctx.subst);
+          const res = applyType(sFinal, cur);
+          return res._tag === "TVariadic" ? applyType(sFinal, res.res) : res;
+        }).pipe(Effect.result);
+        if (attempt._tag === "Success") {
+          const eff = extractOperationalEffect(attempt.success, expr.span);
+          return eff ? buildOperationalEffect(eff.success, eff.errors, eff.requirements) : attempt.success;
+        }
+        yield* Ref.set(ctx.subst, snapshot);
+        if (attempt.failure.details["code"] === "typecheck/refinement" && !refinementFailure) {
+          refinementFailure = attempt.failure;
+        }
+        if (!firstFailure) firstFailure = attempt.failure;
+      }
+      if (refinementFailure) return yield* Effect.fail(refinementFailure);
+      const fnName = named ? authorNames(named) : "overloaded function";
+      return yield* ctx.fail(originOf(expr, "app"), {
+        code: "typecheck/type-mismatch",
+        message: `No overload of ${fnName} matches the given arguments${firstFailure ? `: ${firstFailure.message}` : ""}`,
+        expected: showType(resolvedFn),
+      });
+    }
     if (fnT.arity !== undefined && fnT.arity !== expr.args.length) {
       const name = named ? authorNames(named) : "function";
       const declaration = named ? env.get(named)?.declaration : undefined;
@@ -1389,7 +1474,7 @@ function splitTypeExprMetadata(
   texpr: TypeExpr & { readonly _tag: "TEApp" },
 ): { readonly args: readonly TypeExpr[]; readonly metadata: readonly (readonly [string, TypeExpr])[] } | undefined {
   const conName = texpr.con._tag === "TESym" ? texpr.con.name : undefined;
-  const minimum = conName && ["Map", "Result", "Brand"].includes(conName) ? 2
+  const minimum = conName && ["Map", "Result", "Brand", "Intersect", "&"].includes(conName) ? 2
     : conName && ["List", "Option", "Id"].includes(conName) ? 1
     : conName === "Effect" ? 3
     : 0;
@@ -1398,7 +1483,7 @@ function splitTypeExprMetadata(
     arg._tag === "TESym" &&
     arg.name.startsWith(":") &&
     arg.name !== ":" &&
-    (conName !== "Union" && conName !== "Tagged" || TYPE_METADATA_KEYS.has(arg.name)),
+    (conName !== "Union" && conName !== "Tagged" && conName !== "Intersect" && conName !== "&" || TYPE_METADATA_KEYS.has(arg.name)),
   );
   if (at < 0) return undefined;
   const tail = texpr.args.slice(at);

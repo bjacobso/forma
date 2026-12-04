@@ -131,6 +131,33 @@ For computed record annotations, supply optional fields explicitly as `Some`
 or `None`; implicit wrapping and filling currently require explicit record
 type syntax.
 
+### Intersection types
+
+`(& A B ...)` (or `(Intersect A B ...)`) combines two or more types:
+
+```lisp
+(type Timestamped {:created-at String :updated-at String})
+(type Named {:name String})
+(type Auditable (& Timestamped Named))
+```
+
+For records, an intersection merges fields across all members (resolving aliases)
+and reports a `typecheck/intersection-conflict` diagnostic if two members declare
+the same field with incompatible types. A value of type `(& A B)` is assignable to
+both `A` and `B`, and a record satisfying both `A` and `B` is assignable to
+`(& A B)`. Record intersections also compile to merged Effect `Schema.Struct`
+codecs, TypeScript intersection types, and JSON Schema objects. Open-row record
+syntax (`{:a Int & r}`) remains distinct from list-form intersections `(& A B)`.
+
+Function intersections express overloaded signatures:
+
+```lisp
+(: id-overload (& (-> Int Int) (-> String String)))
+```
+
+Calling an overloaded function selects the matching overload branch from the
+argument types (including literal refinements such as `:pattern`).
+
 ## Unions and tagged values
 
 `Union` accepts types or literal values and has no discriminator. `Tagged` declares

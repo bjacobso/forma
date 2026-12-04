@@ -55,7 +55,11 @@ function generateTypeSchemasUnlocated(sources: readonly ProgramSource[]): TypeSc
       if (!Predicate.isObject(node)) return [];
       if (node["kind"] === "Ref") return [String(node["name"])];
       if (node["kind"] === "Annotated" || node["kind"] === "Brand") return aliases(node["schema"]!);
-      return node["kind"] === "Union" ? (node["variants"] as readonly JsonValue[]).flatMap(aliases) : [];
+      return node["kind"] === "Union"
+        ? (node["variants"] as readonly JsonValue[]).flatMap(aliases)
+        : node["kind"] === "Intersect"
+          ? (node["members"] as readonly JsonValue[]).flatMap(aliases)
+          : [];
     };
     const cyclic = (name: string, path: ReadonlySet<string>): boolean => path.has(name) ||
       aliases(definitions.get(name)!).some(next => cyclic(next,new Set([...path,name])));
@@ -93,7 +97,7 @@ function wireSchema(node: JsonValue, names: ReadonlySet<string>, field = false):
   }
   if (kind === "Ref" && !names.has(String(node["name"]))) unsupported(`Unknown schema type ${node["name"]}.`);
   if (kind === "Option" || kind === "Optional" && !field) unsupported("Option is supported only as an optional record field.");
-  if (kind && !["Struct","Array","Optional","Map","Ref","Brand","Literal","Tuple","Union","TaggedUnion","Annotated"].includes(String(kind))) unsupported(`No JSON data encoding for ${kind}.`);
+  if (kind && !["Struct","Array","Optional","Map","Ref","Brand","Literal","Tuple","Union","Intersect","TaggedUnion","Annotated"].includes(String(kind))) unsupported(`No JSON data encoding for ${kind}.`);
   const isStringMapKey = (key: JsonValue): boolean => {
     if (!Predicate.isObject(key)) return false;
     if (key["kind"] === "Primitive" && key["name"] === "String") return true;
@@ -157,6 +161,48 @@ function jsonSchema(node: JsonValue, definitions: ReadonlyMap<string,JsonValue>)
       return {type:"array",prefixItems:items.map(emit),minItems:items.length,maxItems:items.length,items:false};
     }
     case "Union": return {anyOf:(node["variants"] as readonly JsonValue[]).map(emit)};
+    case "Intersect": {
+      const members = node["members"] as readonly JsonValue[];
+      const collectStructFields = (m: JsonValue, seen: ReadonlySet<string>): readonly Record<string, JsonValue>[] | undefined => {
+        if (!Predicate.isObject(m)) return undefined;
+        if (m["kind"] === "Struct") return m["fields"] as readonly Record<string, JsonValue>[];
+        if (m["kind"] === "Annotated") return collectStructFields(m["schema"]!, seen);
+        if (m["kind"] === "Intersect") {
+          const all: Record<string, JsonValue>[] = [];
+          for (const sub of m["members"] as readonly JsonValue[]) {
+            const subFields = collectStructFields(sub, seen);
+            if (!subFields) return undefined;
+            all.push(...subFields);
+          }
+          return all;
+        }
+        if (m["kind"] === "Ref" && typeof m["name"] === "string" && !seen.has(m["name"])) {
+          const target = definitions.get(m["name"]);
+          return target ? collectStructFields(target, new Set([...seen, m["name"]])) : undefined;
+        }
+        return undefined;
+      };
+      const allFields: Record<string, JsonValue>[] = [];
+      let allStructs = true;
+      for (const m of members) {
+        const f = collectStructFields(m, new Set());
+        if (!f) { allStructs = false; break; }
+        allFields.push(...f);
+      }
+      if (allStructs) {
+        const optional = (schema: JsonValue): boolean => Predicate.isObject(schema) &&
+          (schema["kind"] === "Optional" || schema["kind"] === "Annotated" && optional(schema["schema"]!));
+        const props = new Map<string, JsonValue>();
+        const req = new Set<string>();
+        for (const f of allFields) {
+          const name = String(f["name"]);
+          props.set(name, emit(f["schema"]!));
+          if (!optional(f["schema"]!)) req.add(name);
+        }
+        return { type: "object", properties: Object.fromEntries(props), required: [...req], additionalProperties: false };
+      }
+      return { allOf: members.map(emit) };
+    }
     case "TaggedUnion": return {oneOf:(node["variants"] as readonly Record<string,JsonValue>[]).map(variant => {
       const body = emit(variant["schema"]!) as Record<string,JsonValue>;
       const tag = String(node["discriminator"] ?? "tag");

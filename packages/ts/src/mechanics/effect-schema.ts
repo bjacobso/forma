@@ -145,6 +145,8 @@ export function schemaExpressionTs(schema: JsonValue | undefined, naming: Schema
       return `Schema.Tuple([${arrayItems(schema["items"]).map((item) => schemaExpressionTs(item, naming)).join(", ")}])`;
     case "Union":
       return `Schema.Union([${arrayItems(schema["variants"]).map((variant) => schemaExpressionTs(variant, naming)).join(", ")}])`;
+    case "Intersect":
+      return intersectSchema(schema["members"], naming);
     case "TaggedUnion":
       return taggedUnionSchema(schema, naming);
     case "Annotated":
@@ -156,6 +158,41 @@ export function schemaExpressionTs(schema: JsonValue | undefined, naming: Schema
 
 function structSchema(fields: JsonValue | undefined, naming: SchemaNaming): string {
   return `Schema.Struct(${structFieldsTs(fields, naming)})`;
+}
+
+function intersectSchema(members: JsonValue | undefined, naming: SchemaNaming): string {
+  const entries: { readonly kind: "spread"; readonly text: string }[] | { readonly kind: "field"; readonly key: string; readonly text: string }[] = [];
+  const items: ({ readonly kind: "spread"; readonly text: string } | { readonly kind: "field"; readonly key: string; readonly text: string })[] = entries;
+  const fieldIndex = new Map<string, number>();
+  const collect = (node: JsonValue | undefined): void => {
+    if (!isRecord(node)) return;
+    if (node["kind"] === "Intersect") {
+      for (const m of arrayItems(node["members"])) collect(m);
+      return;
+    }
+    if (node["kind"] === "Struct") {
+      for (const field of arrayItems(node["fields"])) {
+        if (isRecord(field) && typeof field["name"] === "string") {
+          const prop = propertyName(field["name"]);
+          const text = `${prop}: ${schemaExpressionTs(field["schema"], naming)}`;
+          const prev = fieldIndex.get(field["name"]);
+          if (prev !== undefined) items[prev] = { kind: "field", key: field["name"], text };
+          else {
+            fieldIndex.set(field["name"], items.length);
+            items.push({ kind: "field", key: field["name"], text });
+          }
+        }
+      }
+      return;
+    }
+    if (node["kind"] === "Annotated" && isRecord(node["schema"])) {
+      collect(node["schema"]);
+      return;
+    }
+    items.push({ kind: "spread", text: `...${schemaExpressionTs(node, naming)}.fields` });
+  };
+  for (const m of arrayItems(members)) collect(m);
+  return items.length === 0 ? "Schema.Struct({})" : `Schema.Struct({ ${items.map((item) => item.text).join(", ")} })`;
 }
 
 /** Renders a Struct node's fields as the `Schema.Struct.Fields` object literal. */
@@ -250,6 +287,7 @@ export function schemaTypeTs(schema: JsonValue | undefined): string {
     case "Literal": return arrayItems(schema["values"]).map(v => JSON.stringify(v)).join(" | ") || "never";
     case "Tuple": return `readonly [${arrayItems(schema["items"]).map(schemaTypeTs).join(", ")}]`;
     case "Union": return `(${arrayItems(schema["variants"]).map(schemaTypeTs).join(" | ") || "never"})`;
+    case "Intersect": return `(${arrayItems(schema["members"]).map(schemaTypeTs).join(" & ") || "unknown"})`;
     case "TaggedUnion": return `(${arrayItems(schema["variants"]).filter(isRecord).map(variant =>
       `({ readonly ${propertyName(String(schema["discriminator"] ?? "tag"))}: ${JSON.stringify(variant["tag"])} } & ${schemaTypeTs(variant["schema"])})`).join(" | ") || "never"})`;
     case "Map": return schema["key"]

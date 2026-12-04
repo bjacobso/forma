@@ -13,6 +13,7 @@ import type { CoreExpr, TypeExpr } from "./core-expr.js";
 import type { Kind } from "./kind.js";
 import { KStar, KArrow } from "./kind.js";
 import { collectKnownTypeNames, formatTypeSuggestion, isTypeVar, originOf, typeExprToType } from "./infer-core.js";
+import { isIntersectType } from "./assign.js";
 import {
   getAdtConstructorSchemes,
   getClassMethodSchemes,
@@ -55,7 +56,7 @@ export const inferTypeDef = (
       if (expr.source === "schema") {
         yield* validateMechanicsTypeRefs(expr.name, expr.typeExpr);
       }
-      yield* typeExprToType(expr.typeExpr, selfScope, new Map(), typeOpts);
+      const resolvedAlias = yield* typeExprToType(expr.typeExpr, selfScope, new Map(), typeOpts);
       yield* Ref.update(ctx.typeAliasParams, params => new Map(params).set(expr.name, expr.typeParams ?? []));
       yield* Ref.update(ctx.typeAliases, (m) => {
         const next = new Map(m);
@@ -66,7 +67,7 @@ export const inferTypeDef = (
         const base = yield* typeExprToType(expr.typeExpr.args.at(-1)!, new Map(), new Map());
         const branded = yield* typeExprToType(expr.typeExpr, new Map(), new Map());
         getAdtConstructorSchemes().set(expr.name, mkScheme([], [], fnType([base], branded)));
-      } else if (ctx.effectMode && expr.typeExpr._tag === "TERow" && (!expr.typeParams || expr.typeParams.length === 0)) {
+      } else if (ctx.effectMode && (expr.typeExpr._tag === "TERow" || isIntersectType(resolvedAlias)) && (!expr.typeParams || expr.typeParams.length === 0)) {
         const rowType = yield* typeExprToType(expr.typeExpr, new Map(), new Map());
         getAdtConstructorSchemes().set(expr.name, mkScheme([], [], fnType([rowType], rowType)));
       }
@@ -243,6 +244,7 @@ const mechanicsBuiltinTypes = new Set([
   "Tuple",
   "Unit",
   "Union",
+  "Intersect",
   "Vector",
 ]);
 

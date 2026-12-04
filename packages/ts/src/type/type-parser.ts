@@ -117,6 +117,18 @@ function parseTypeExprInner(expr: SExpr): TypeExpr {
         return parseVariantTypeExpr(expr, span, parseTypeExpr);
       }
 
+      // Intersection type: (& A B ...) or (Intersect A B ...)
+      if (head.name === "&" || head.name === "Intersect") {
+        if (items.length < 3) {
+          throw new InferenceError({
+            message: `${head.name} requires at least two members`,
+            origin: { nodeId: `type:${span.start}`, kind: "type-expression", span },
+            details: { code: "lower/type-expression" },
+          });
+        }
+        return TEApp(span, TESym(spanOf(head), "Intersect"), items.slice(1).map(parseTypeExpr));
+      }
+
       // Function type: (-> A B C) or dependent Pi type (-> [k (Union :a :b)] (match k ...))
       if (head.name === "->") {
         if (items.length < (_allowNullaryFnType ? 2 : 3)) {
