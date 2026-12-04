@@ -14,6 +14,24 @@
  * - Opaque boundaries (host builtins, external packages, native providers)
  *   pinned by declared Forma signature + explicit package/runtime digest.
  *
+ * Executable-vs-contract hash separation:
+ * - `DefHash` (`def:v1:<sha256>`) is the full contract/definition hash, including
+ *   signatures, inline type ascriptions, contract/law/refinement annotations,
+ *   and dependency `DefHash`es. `typecheck` and `verification` evidence key by `DefHash`.
+ * - `ExecutableHash` (`exec:v1:<sha256>`) hashes only what executes:
+ *   - Included: declaration `kind`, `languageProfile`, canonical executable body/AST
+ *     (alpha-equivalent locals, sorted records/sets/maps/constructors/methods),
+ *     resolved dependency `ExecutableHash`es (and cyclic SCC structure),
+ *     macro/form expansion dependencies, and opaque runtime digests.
+ *   - Excluded: top-level type/effect signatures (`scheme`, `signature`, `CDef.signature`,
+ *     `CDefLayer.signature`), inline type ascriptions (`CAscribe`), static typeclass
+ *     instance constraints, contract/law/refinement metadata keys (`:requires`, `:ensures`,
+ *     `:invariant`, `:law`, `:refine`, `:where`, `:contract`, `:constraints`, etc.),
+ *     nested contract clauses (`(law ...)`, `(invariant ...)`, `(requires ...)`,
+ *     `(ensures ...)`, `(contract ...)`, `(refine ...)`, `(where ...)`), contract-only
+ *     `DSLForm` slots, `DefinitionHashInput.contracts`, declared opaque boundary signatures,
+ *     and presentation metadata (spans, comments, formatting, docstrings, display names).
+ *
  * Browser-safe: uses `../source/sha256.js` and `../artifact/canonical-json.js`
  * with zero Node-only imports.
  */
@@ -37,9 +55,12 @@ import { showType } from "../type/types.js";
 import {
   DEFAULT_LANGUAGE_PROFILE,
   DEF_HASH_VERSION,
+  EXEC_HASH_VERSION,
+  EXEC_SCC_HASH_VERSION,
   SCC_HASH_VERSION,
   type DefHash,
   type DefinitionRecord,
+  type ExecutableHash,
   type OpaqueBoundaryRef,
   type PresentationMeta,
   type SccHash,
@@ -49,6 +70,52 @@ import {
 
 /** Presentation-only metadata keys stripped from canonicalized SExpr forms. */
 const PRESENTATION_METADATA_KEYS = new Set([":doc", ":title"]);
+
+/**
+ * Presentation + non-executable contract/law/refinement metadata keys stripped
+ * from `ExecutableHash` SExpr forms (while contract keys remain in `DefHash`).
+ */
+const CONTRACT_METADATA_KEYS = new Set([
+  ":doc",
+  ":title",
+  ":where",
+  ":refine",
+  ":refinements",
+  ":invariant",
+  ":invariants",
+  ":requires",
+  ":ensures",
+  ":contract",
+  ":contracts",
+  ":law",
+  ":laws",
+  ":constraints",
+  ":precondition",
+  ":postcondition",
+]);
+
+/** Nested sub-form heads representing non-executable contract/law clauses. */
+const CONTRACT_CLAUSE_HEADS = new Set([
+  "law",
+  "laws",
+  "invariant",
+  "invariants",
+  "requires",
+  "ensures",
+  "contract",
+  "contracts",
+  "refine",
+  "refinements",
+  "where",
+  "precondition",
+  "postcondition",
+]);
+
+/** `DSLForm` child slot names representing non-executable contract/law clauses. */
+const CONTRACT_SLOT_NAMES = new Set([
+  ...CONTRACT_CLAUSE_HEADS,
+  "constraints",
+]);
 
 function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -417,16 +484,36 @@ export function extractEffectsFromCoreExpr(expr: CoreExpr): {
  * list of SExpr items (e.g., `(form ... :doc "...")` or `(type ... :doc "...")`).
  */
 function stripPresentationOptions(items: readonly SExpr[]): SExpr[] {
+  return stripMetadataOptions(items, PRESENTATION_METADATA_KEYS, false);
+}
+
+/**
+ * Strip metadata keyword pairs (and optionally nested non-executable contract/law
+ * sub-forms) from a list of SExpr items.
+ */
+function stripMetadataOptions(
+  items: readonly SExpr[],
+  excludedKeys: ReadonlySet<string>,
+  stripNestedContractForms: boolean,
+): SExpr[] {
   const out: SExpr[] = [];
   for (let i = 0; i < items.length; i++) {
     const item = items[i]!;
     if (
       item._tag === "Sym" &&
-      PRESENTATION_METADATA_KEYS.has(item.name) &&
+      excludedKeys.has(item.name) &&
       i + 1 < items.length
     ) {
-      // Skip `:doc <val>` or `:title <val>`
       i++;
+      continue;
+    }
+    if (
+      stripNestedContractForms &&
+      i > 0 &&
+      item._tag === "List" &&
+      item.items[0]?._tag === "Sym" &&
+      CONTRACT_CLAUSE_HEADS.has(item.items[0].name)
+    ) {
       continue;
     }
     out.push(item);
@@ -444,6 +531,29 @@ export function canonicalizeSExpr(
   expr: SExpr,
   resolveSymbol?: (name: string) => string | undefined,
 ): string {
+  return canonicalizeSExprInternal(expr, resolveSymbol, PRESENTATION_METADATA_KEYS, false);
+}
+
+/**
+ * Canonicalize an `SExpr` for `ExecutableHash`:
+ * - Applies all `canonicalizeSExpr` normalizations.
+ * - Additionally strips non-executable contract/law/refinement keyword pairs
+ *   (e.g. `:requires`, `:ensures`, `:invariant`, `:law`, `:refine`, `:where`, `:contract`)
+ *   and nested contract sub-forms (e.g. `(law ...)`, `(invariant ...)`).
+ */
+export function canonicalizeExecutableSExpr(
+  expr: SExpr,
+  resolveSymbol?: (name: string) => string | undefined,
+): string {
+  return canonicalizeSExprInternal(expr, resolveSymbol, CONTRACT_METADATA_KEYS, true);
+}
+
+function canonicalizeSExprInternal(
+  expr: SExpr,
+  resolveSymbol: ((name: string) => string | undefined) | undefined,
+  excludedKeys: ReadonlySet<string>,
+  stripNestedContractForms: boolean,
+): string {
   switch (expr._tag) {
     case "Sym": {
       if (expr.name.startsWith(":")) return `K(${JSON.stringify(expr.name)})`;
@@ -459,25 +569,27 @@ export function canonicalizeSExpr(
     case "Error":
       return `Err(${JSON.stringify(expr.message)})`;
     case "Vector":
-      return `[${expr.items.map((i) => canonicalizeSExpr(i, resolveSymbol)).join(",")}]`;
+      return `[${expr.items.map((i) => canonicalizeSExprInternal(i, resolveSymbol, excludedKeys, stripNestedContractForms)).join(",")}]`;
     case "Set": {
       const items = expr.items
-        .map((i) => canonicalizeSExpr(i, resolveSymbol))
+        .map((i) => canonicalizeSExprInternal(i, resolveSymbol, excludedKeys, stripNestedContractForms))
         .sort(compareStrings);
       return `#{${items.join(",")}}`;
     }
     case "Map": {
       const pairs: string[] = [];
       for (const [k, v] of expr.pairs) {
-        if (k._tag === "Sym" && PRESENTATION_METADATA_KEYS.has(k.name)) continue;
-        pairs.push(`${canonicalizeSExpr(k, resolveSymbol)}:${canonicalizeSExpr(v, resolveSymbol)}`);
+        if (k._tag === "Sym" && excludedKeys.has(k.name)) continue;
+        pairs.push(
+          `${canonicalizeSExprInternal(k, resolveSymbol, excludedKeys, stripNestedContractForms)}:${canonicalizeSExprInternal(v, resolveSymbol, excludedKeys, stripNestedContractForms)}`,
+        );
       }
       pairs.sort(compareStrings);
       return `{${pairs.join(",")}}`;
     }
     case "List": {
-      const cleaned = stripPresentationOptions(expr.items);
-      return `(${cleaned.map((i) => canonicalizeSExpr(i, resolveSymbol)).join(",")})`;
+      const cleaned = stripMetadataOptions(expr.items, excludedKeys, stripNestedContractForms);
+      return `(${cleaned.map((i) => canonicalizeSExprInternal(i, resolveSymbol, excludedKeys, stripNestedContractForms)).join(",")})`;
     }
   }
 }
@@ -491,8 +603,10 @@ interface EncodeContext {
   readonly locals: string[];
   /** Type parameter normalization map (name -> TP0, TP1, ...). */
   readonly typeParams: Map<string, string>;
-  /** Resolve a non-local value/type symbol to its canonical tag (`REF(...)`, `SCC(...)`, `OPAQUE(...)`, or `undefined`). */
+  /** Resolve a non-local value/type symbol to its canonical tag (`REF(...)`, `EREF(...)`, `SCC(...)`, `OPAQUE(...)`, or `undefined`). */
   readonly resolveGlobal: (name: string) => string | undefined;
+  /** When true, strip non-executable signatures, ascriptions, constraints, and contract/law clauses. */
+  readonly executable?: boolean | undefined;
 }
 
 function lookupLocal(locals: readonly string[], name: string): number {
@@ -702,6 +816,26 @@ export function canonicalizeCoreExpr(
   return encodeCore(expr, ctx);
 }
 
+/**
+ * Encode a `CoreExpr` into an alpha-equivalent canonical string for `ExecutableHash`.
+ * - Preserves all executable AST structure, alpha-equivalence, and dependency resolution.
+ * - Excludes non-executable static signatures (`CDef.signature`, `CDefLayer.signature`),
+ *   inline type ascriptions (`CAscribe`), static typeclass instance constraints,
+ *   and contract/law/refinement slots/metadata in `DSLForm`.
+ */
+export function canonicalizeExecutableCoreExpr(
+  expr: CoreExpr,
+  resolveGlobal: (name: string) => string | undefined = () => undefined,
+): string {
+  const ctx: EncodeContext = {
+    locals: [],
+    typeParams: new Map(),
+    resolveGlobal,
+    executable: true,
+  };
+  return encodeCore(expr, ctx);
+}
+
 function encodeCore(expr: CoreExpr, ctx: EncodeContext): string {
   switch (expr._tag) {
     case "Lit":
@@ -814,19 +948,32 @@ function encodeCore(expr: CoreExpr, ctx: EncodeContext): string {
     case "Def": {
       // Note: Def's own display name is excluded from its semantic body hash
       // (so renaming a definition updates namespace bindings, not DefHash).
+      if (ctx.executable) {
+        return `Def(${encodeCore(expr.expr, ctx)})`;
+      }
       const sig = expr.signature ? encodeTypeExpr(expr.signature, ctx) : "";
       return `Def(${sig},${encodeCore(expr.expr, ctx)})`;
     }
 
     case "Ascribe":
+      if (ctx.executable) {
+        return encodeCore(expr.expr, ctx);
+      }
       return `Asc(${encodeCore(expr.expr, ctx)},${encodeTypeExpr(expr.typeExpr, ctx)})`;
 
     case "DSLForm": {
       const formRef = ctx.resolveGlobal(expr.name) ?? `FORM(${JSON.stringify(expr.name)})`;
-      const children = [...expr.children]
+      const filteredChildren = ctx.executable
+        ? expr.children.filter((c) => !CONTRACT_SLOT_NAMES.has(c.slotName))
+        : expr.children;
+      const children = [...filteredChildren]
         .sort((a, b) => compareStrings(a.slotName, b.slotName))
         .map((c) => `${JSON.stringify(c.slotName)}:${encodeCore(c.expr, ctx)}`);
-      const raw = expr.rawExpr ? canonicalizeSExpr(expr.rawExpr, ctx.resolveGlobal) : "";
+      const raw = expr.rawExpr
+        ? ctx.executable
+          ? canonicalizeExecutableSExpr(expr.rawExpr, ctx.resolveGlobal)
+          : canonicalizeSExpr(expr.rawExpr, ctx.resolveGlobal)
+        : "";
       return `DSL(${formRef},[${children.join(",")}],${raw})`;
     }
 
@@ -888,15 +1035,19 @@ function encodeCore(expr: CoreExpr, ctx: EncodeContext): string {
         locals: ctx.locals,
         typeParams: new Map(),
         resolveGlobal: ctx.resolveGlobal,
+        executable: ctx.executable,
       };
       const classRef = ctx.resolveGlobal(expr.className) ?? `CLS(${JSON.stringify(expr.className)})`;
       const typeArgs = expr.typeArgs.map((a) => encodeTypeExpr(a, localCtx));
-      const constraints = expr.constraints
-        .map((c) => `${c.className}(${c.args.map((a) => encodeTypeExpr(a, localCtx)).join(",")})`)
-        .sort(compareStrings);
       const methods = [...expr.methods]
         .sort((a, b) => compareStrings(a.name, b.name))
         .map((m) => `${JSON.stringify(m.name)}:${encodeCore(m.expr, ctx)}`);
+      if (ctx.executable) {
+        return `Inst(${classRef},[${typeArgs.join(",")}],[${methods.join(",")}])`;
+      }
+      const constraints = expr.constraints
+        .map((c) => `${c.className}(${c.args.map((a) => encodeTypeExpr(a, localCtx)).join(",")})`)
+        .sort(compareStrings);
       return `Inst(${classRef},[${typeArgs.join(",")}],[${constraints.join(",")}],[${methods.join(",")}])`;
     }
 
@@ -915,9 +1066,11 @@ function encodeCore(expr: CoreExpr, ctx: EncodeContext): string {
     }
 
     case "DefLayer": {
-      const sig = expr.signature ? encodeTypeExpr(expr.signature, ctx) : "";
+      const sig = !ctx.executable && expr.signature ? encodeTypeExpr(expr.signature, ctx) : "";
       if (expr.body.kind === "compose") {
-        return `Layer(compose,${sig},${encodeCore(expr.body.expr, ctx)})`;
+        return ctx.executable
+          ? `Layer(compose,${encodeCore(expr.body.expr, ctx)})`
+          : `Layer(compose,${sig},${encodeCore(expr.body.expr, ctx)})`;
       }
       const svcRef = ctx.resolveGlobal(expr.body.service) ?? `SVC(${JSON.stringify(expr.body.service)})`;
       const savedLen = ctx.locals.length;
@@ -936,7 +1089,9 @@ function encodeCore(expr: CoreExpr, ctx: EncodeContext): string {
           return `${JSON.stringify(m.name)}(${m.params?.length ?? 0}):${body}`;
         });
       ctx.locals.length = savedLen;
-      return `Layer(provide,${sig},${svcRef},[${setup.join(",")}],[${methods.join(",")}])`;
+      return ctx.executable
+        ? `Layer(provide,${svcRef},[${setup.join(",")}],[${methods.join(",")}])`
+        : `Layer(provide,${sig},${svcRef},[${setup.join(",")}],[${methods.join(",")}])`;
     }
   }
 }
@@ -1253,6 +1408,12 @@ export interface DefinitionHashInput {
   readonly signature?: string | undefined;
   readonly requirements?: readonly string[] | undefined;
   readonly errors?: readonly string[] | undefined;
+  /**
+   * Optional non-executable contract, law, or refinement clauses attached to this
+   * definition. Included in `DefHash` (invalidating contract/verification evidence)
+   * and excluded from `ExecutableHash` (preserving compiled artifact evidence).
+   */
+  readonly contracts?: readonly string[] | undefined;
   /** Qualified names of macros or `form` descriptors that participated in expanding/elaborating this definition. */
   readonly formDependencyNames?: readonly string[] | undefined;
   /** Map a symbol appearing inside this definition to the `qualifiedName` of another definition in the group (or an already-hashed `DefHash`). */
@@ -1264,12 +1425,18 @@ export interface HashDefinitionsOptions {
   readonly languageProfile?: string | undefined;
   /** Already-hashed definitions outside this group (`qualifiedName` -> `DefHash`). */
   readonly externalHashes?: ReadonlyMap<string, DefHash> | undefined;
+  /** Already-hashed executable definitions outside this group (`qualifiedName` -> `ExecutableHash`). */
+  readonly externalExecutableHashes?: ReadonlyMap<string, ExecutableHash> | undefined;
   /** Pinned opaque boundaries (`symbolName` -> `OpaqueBoundaryRef`). */
   readonly opaqueBoundaries?: ReadonlyMap<string, OpaqueBoundaryRef> | undefined;
 }
 
 function encodeOpaqueRef(ref: OpaqueBoundaryRef): string {
   return `OPAQUE(${ref.kind},${JSON.stringify(ref.name)},${JSON.stringify(ref.signature)},${JSON.stringify(ref.runtimeDigest)})`;
+}
+
+function encodeExecutableOpaqueRef(ref: OpaqueBoundaryRef): string {
+  return `EOPAQUE(${ref.kind},${JSON.stringify(ref.name)},${JSON.stringify(ref.runtimeDigest)})`;
 }
 
 function computeCanonicalPayload(params: {
@@ -1279,6 +1446,7 @@ function computeCanonicalPayload(params: {
   readonly languageProfile: string;
   readonly formDependencies: readonly DefHash[];
   readonly opaqueRefs: readonly OpaqueBoundaryRef[];
+  readonly contracts?: readonly string[] | undefined;
 }): string {
   const payload: Record<string, JsonValue> = {
     version: DEF_HASH_VERSION,
@@ -1291,6 +1459,31 @@ function computeCanonicalPayload(params: {
       kind: o.kind,
       name: o.name,
       signature: o.signature,
+      runtimeDigest: o.runtimeDigest,
+    })),
+  };
+  if (params.contracts && params.contracts.length > 0) {
+    payload.contracts = [...params.contracts].sort(compareStrings);
+  }
+  return canonicalJson(payload);
+}
+
+function computeExecutablePayload(params: {
+  readonly kind: StoreDefinitionKind;
+  readonly body: string;
+  readonly languageProfile: string;
+  readonly formDependencies: readonly string[];
+  readonly opaqueRefs: readonly OpaqueBoundaryRef[];
+}): string {
+  const payload: Record<string, JsonValue> = {
+    version: EXEC_HASH_VERSION,
+    kind: params.kind,
+    languageProfile: params.languageProfile,
+    body: params.body,
+    formDependencies: [...params.formDependencies],
+    opaqueRefs: params.opaqueRefs.map((o) => ({
+      kind: o.kind,
+      name: o.name,
       runtimeDigest: o.runtimeDigest,
     })),
   };
@@ -1313,6 +1506,8 @@ export function hashDefinitionGroup(
 ): readonly DefinitionRecord[] {
   const languageProfile = options.languageProfile ?? DEFAULT_LANGUAGE_PROFILE;
   const externalHashes = options.externalHashes ?? new Map<string, DefHash>();
+  const externalExecutableHashes =
+    options.externalExecutableHashes ?? new Map<string, ExecutableHash>();
   const opaqueBoundaries = options.opaqueBoundaries ?? new Map<string, OpaqueBoundaryRef>();
 
   const byQualified = new Map<string, DefinitionHashInput>();
@@ -1356,6 +1551,7 @@ export function hashDefinitionGroup(
   );
 
   const resolvedHashes = new Map<string, DefHash>(externalHashes);
+  const resolvedExecHashes = new Map<string, ExecutableHash>(externalExecutableHashes);
   const records: DefinitionRecord[] = [];
 
   for (const sccNames of sccs) {
@@ -1490,6 +1686,94 @@ export function hashDefinitionGroup(
       };
     };
 
+    const encodeExecutableMember = (
+      input: DefinitionHashInput,
+      sccSlotLookup: (targetQualified: string) => string | undefined,
+    ): {
+      readonly body: string;
+      readonly formDependencies: readonly string[];
+      readonly opaqueRefs: readonly OpaqueBoundaryRef[];
+    } => {
+      const formDepHashes = new Set<string>();
+      const usedOpaque = new Map<string, OpaqueBoundaryRef>();
+
+      for (const fd of input.formDependencyNames ?? []) {
+        const eh = resolvedExecHashes.get(fd) ?? resolvedHashes.get(fd);
+        if (eh) {
+          formDepHashes.add(eh);
+        }
+      }
+
+      const resolveExecutableGlobal = (sym: string): string | undefined => {
+        const opaque = opaqueBoundaries.get(sym);
+        if (opaque) {
+          usedOpaque.set(opaque.name, opaque);
+          return encodeExecutableOpaqueRef(opaque);
+        }
+
+        const target = input.resolveReference?.(sym);
+        if (target) {
+          const sccTag = sccSlotLookup(target);
+          if (sccTag !== undefined) return sccTag;
+          const eh = resolvedExecHashes.get(target);
+          if (eh) {
+            return `EREF(${eh})`;
+          }
+          const h = resolvedHashes.get(target);
+          if (h) {
+            return `REF(${h})`;
+          }
+          if (target.startsWith(`${EXEC_HASH_VERSION}:`)) {
+            return `EREF(${target})`;
+          }
+          if (target.startsWith(`${DEF_HASH_VERSION}:`)) {
+            return `REF(${target})`;
+          }
+        }
+
+        // Dotted `Service.method` reference: link dependency to `Service` if resolved
+        const dot = sym.indexOf(".");
+        if (dot > 0) {
+          const prefix = sym.slice(0, dot);
+          const suffix = sym.slice(dot + 1);
+          const baseOpaque = opaqueBoundaries.get(prefix);
+          if (baseOpaque) {
+            usedOpaque.set(baseOpaque.name, baseOpaque);
+            return `DOT(${encodeExecutableOpaqueRef(baseOpaque)},${JSON.stringify(suffix)})`;
+          }
+          const baseTarget = input.resolveReference?.(prefix);
+          if (baseTarget) {
+            const sccTag = sccSlotLookup(baseTarget);
+            if (sccTag !== undefined) return `DOT(${sccTag},${JSON.stringify(suffix)})`;
+            const eh = resolvedExecHashes.get(baseTarget);
+            if (eh) {
+              return `DOT(EREF(${eh}),${JSON.stringify(suffix)})`;
+            }
+            const h = resolvedHashes.get(baseTarget);
+            if (h) {
+              return `DOT(REF(${h}),${JSON.stringify(suffix)})`;
+            }
+          }
+        }
+
+        return undefined;
+      };
+
+      const body = input.coreExpr
+        ? canonicalizeExecutableCoreExpr(input.coreExpr, resolveExecutableGlobal)
+        : input.rawExpr
+          ? canonicalizeExecutableSExpr(input.rawExpr, resolveExecutableGlobal)
+          : `EMPTY(${input.kind})`;
+
+      const sortedOpaque = [...usedOpaque.values()].sort((a, b) => compareStrings(a.name, b.name));
+
+      return {
+        body,
+        formDependencies: [...formDepHashes].sort(compareStrings),
+        opaqueRefs: sortedOpaque,
+      };
+    };
+
     if (!isCyclic) {
       const input = byQualified.get(singleName)!;
       const encoded = encodeMember(input, () => undefined);
@@ -1500,14 +1784,28 @@ export function hashDefinitionGroup(
         languageProfile,
         formDependencies: encoded.formDependencies,
         opaqueRefs: encoded.opaqueRefs,
+        contracts: input.contracts,
       });
       const hash: DefHash = `${DEF_HASH_VERSION}:${sha256(canonicalForm)}`;
       resolvedHashes.set(input.qualifiedName, hash);
 
+      const execEncoded = encodeExecutableMember(input, () => undefined);
+      const executableCanonicalForm = computeExecutablePayload({
+        kind: input.kind,
+        body: execEncoded.body,
+        languageProfile,
+        formDependencies: execEncoded.formDependencies,
+        opaqueRefs: execEncoded.opaqueRefs,
+      });
+      const executableHash: ExecutableHash = `${EXEC_HASH_VERSION}:${sha256(executableCanonicalForm)}`;
+      resolvedExecHashes.set(input.qualifiedName, executableHash);
+
       records.push({
         hash,
+        executableHash,
         kind: input.kind,
         canonicalForm,
+        executableCanonicalForm,
         qualifiedName: input.qualifiedName,
         name: input.name,
         moduleId: input.moduleId,
@@ -1540,6 +1838,7 @@ export function hashDefinitionGroup(
         languageProfile,
         formDependencies: fpEncoded.formDependencies,
         opaqueRefs: fpEncoded.opaqueRefs,
+        contracts: input.contracts,
       });
       return { qName, fp };
     });
@@ -1564,6 +1863,7 @@ export function hashDefinitionGroup(
         languageProfile,
         formDependencies: encoded.formDependencies,
         opaqueRefs: encoded.opaqueRefs,
+        contracts: input.contracts,
       });
       return { input, encoded, canonicalForm };
     });
@@ -1590,9 +1890,70 @@ export function hashDefinitionGroup(
       resolvedHashes.set(m.input.qualifiedName, memberHashes[idx]!);
     });
 
+    // Executable SCC canonicalization (independent of contract/signature symmetry breaking)
+    const execFingerprints = sccNames.map((qName) => {
+      const input = byQualified.get(qName)!;
+      const fpEncoded = encodeExecutableMember(input, (target) => {
+        if (!sccSet.has(target)) return undefined;
+        return target === qName ? "SCC_SELF" : "SCC_PEER";
+      });
+      const fp = computeExecutablePayload({
+        kind: input.kind,
+        body: fpEncoded.body,
+        languageProfile,
+        formDependencies: fpEncoded.formDependencies,
+        opaqueRefs: fpEncoded.opaqueRefs,
+      });
+      return { qName, fp };
+    });
+
+    execFingerprints.sort((a, b) => compareStrings(a.fp, b.fp) || compareStrings(a.qName, b.qName));
+
+    const execIndexByQualified = new Map<string, number>();
+    execFingerprints.forEach((entry, idx) => execIndexByQualified.set(entry.qName, idx));
+
+    const execMemberResults = execFingerprints.map(({ qName }) => {
+      const input = byQualified.get(qName)!;
+      const execEncoded = encodeExecutableMember(input, (target) => {
+        const idx = execIndexByQualified.get(target);
+        return idx !== undefined ? `SCC_MEMBER(${idx})` : undefined;
+      });
+      const executableCanonicalForm = computeExecutablePayload({
+        kind: input.kind,
+        body: execEncoded.body,
+        languageProfile,
+        formDependencies: execEncoded.formDependencies,
+        opaqueRefs: execEncoded.opaqueRefs,
+      });
+      return { qName, executableCanonicalForm };
+    });
+
+    const execSccPayload = canonicalJson({
+      version: EXEC_SCC_HASH_VERSION,
+      languageProfile,
+      members: execMemberResults.map((m) => m.executableCanonicalForm),
+    });
+    const execSccHash = `${EXEC_SCC_HASH_VERSION}:${sha256(execSccPayload)}`;
+
+    const execHashByQualified = new Map<string, ExecutableHash>();
+    const execFormByQualified = new Map<string, string>();
+    execMemberResults.forEach((m, idx) => {
+      const memberIdentity = canonicalJson({
+        version: EXEC_HASH_VERSION,
+        sccHash: execSccHash,
+        memberIndex: idx,
+      });
+      const eh: ExecutableHash = `${EXEC_HASH_VERSION}:${sha256(memberIdentity)}`;
+      execHashByQualified.set(m.qName, eh);
+      execFormByQualified.set(m.qName, m.executableCanonicalForm);
+      resolvedExecHashes.set(m.qName, eh);
+    });
+
     // Step 5: Emit records, including intra-SCC peer dependencies in `dependencies`.
     memberResults.forEach(({ input, encoded, canonicalForm }, idx) => {
       const hash = memberHashes[idx]!;
+      const executableHash = execHashByQualified.get(input.qualifiedName)!;
+      const executableCanonicalForm = execFormByQualified.get(input.qualifiedName)!;
       const depSet = new Set<DefHash>(encoded.dependencies);
       for (const peerQualified of edges.get(input.qualifiedName) ?? []) {
         const peerHash = resolvedHashes.get(peerQualified);
@@ -1607,8 +1968,10 @@ export function hashDefinitionGroup(
       };
       records.push({
         hash,
+        executableHash,
         kind: input.kind,
         canonicalForm,
+        executableCanonicalForm,
         qualifiedName: input.qualifiedName,
         name: input.name,
         moduleId: input.moduleId,
@@ -1637,4 +2000,15 @@ export function hashSingleDefinition(
   options: HashDefinitionsOptions = {},
 ): DefinitionRecord {
   return hashDefinitionGroup([input], options)[0]!;
+}
+
+/**
+ * Convenience helper to compute the `ExecutableHash` (`exec:v1:<sha256>`) of a
+ * single standalone definition.
+ */
+export function computeExecutableHash(
+  input: DefinitionHashInput,
+  options: HashDefinitionsOptions = {},
+): ExecutableHash {
+  return hashSingleDefinition(input, options).executableHash!;
 }
