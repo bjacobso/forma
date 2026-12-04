@@ -190,6 +190,10 @@ class Generator {
   private typeVariables = new Map<number,string>();
   /** TypeScript names for the set variables of the operation being printed (RFC 0023). */
   private setVariableNames = new Map<string,string>();
+  /** Dependent Pi parameter name -> TypeScript generic type parameter name. */
+  private piTypeParams = new Map<string, string>();
+  /** Return type cast for Pi functions/operations whose body narrows a generic param. */
+  private piReturnCast: string | undefined;
   /**
    * Whether the value being rendered has a contextual type in TypeScript
    * (a typed parameter, a function's declared return, or a field of such a
@@ -455,6 +459,29 @@ class Generator {
     return [`${head} ${this.value(constant["value"], new Names(undefined, this.reserved), "").code};`];
   }
 
+  private bindPiParams(
+    params: readonly { readonly name: string; readonly type: MType; readonly dependentName?: string }[],
+  ): readonly string[] {
+    this.piTypeParams = new Map();
+    const decls: string[] = [];
+    const used = new Set<string>([
+      ...this.reserved,
+      ...this.typeVariables.values(),
+      ...this.setVariableNames.values(),
+    ]);
+    for (const param of params) {
+      if (!param.dependentName) continue;
+      let candidate = typeName(param.dependentName);
+      if (used.has(candidate)) candidate = `T${candidate}`;
+      let suffix = 2;
+      while (used.has(candidate)) candidate = `T${typeName(param.dependentName)}${suffix++}`;
+      used.add(candidate);
+      this.piTypeParams.set(param.dependentName, candidate);
+      decls.push(`${candidate} extends ${this.typeTs(param.type)}`);
+    }
+    return decls;
+  }
+
   private functionLines(fn: JsonRecord): string[] {
     const name = String(fn["name"]);
     const signature = this.info.functions.get(name);
@@ -467,27 +494,42 @@ class Generator {
       }
     };
     signature?.params.forEach(p=>variables(p.type)); if (signature) variables(signature.result);
+    const piDecls = this.bindPiParams(signature?.params ?? []);
     const names = new Names(undefined, this.reserved);
     this.serviceVars = new Map();
     const body = fn["body"];
     const params = (signature?.params ?? []).map(
-      (param) => `${names.bind(param.name, unusedPrefix(param.name, body))}: ${this.typeTs(param.type)}`,
+      (param) => {
+        const tsType = param.dependentName && this.piTypeParams.has(param.dependentName)
+          ? this.piTypeParams.get(param.dependentName)!
+          : this.typeTs(param.type);
+        return `${names.bind(param.name, unusedPrefix(param.name, body))}: ${tsType}`;
+      },
     );
     const returns = signature ? this.typeTs(signature.result) : "unknown";
-    const generics=this.typeVariables.size ? `<${[...this.typeVariables.values()].join(", ")}>` : "";
-    const head = signatureHead(camelIdentifier(name), params, returns,generics);
-    const block = this.letBlock(body, names, "  ");
-    if (block) return [`${head} {`, ...block, "};"].map((line, index) => (index === 0 ? line.replace(/ =>$/, " =>") : line));
-    const rendered = this.contextualValue(body, names, "  ").code;
-    const value = rendered.startsWith("{") ? `(${rendered})` : rendered;
-    const inline = `${head} ${value};`;
-    if (!inline.includes("\n") && inline.length <= maxWidth) return [inline];
-    if (value.startsWith("({\n")) {
-      // Hug a multi-line object literal: `=> ({` ... `});`
-      const objectLines = this.contextualValue(body, names, "").code.split("\n");
-      return [`${head} (${objectLines[0]}`, ...objectLines.slice(1, -1), `${objectLines.at(-1)!});`];
+    const allGenerics = [...this.typeVariables.values(), ...piDecls];
+    const generics = allGenerics.length ? `<${allGenerics.join(", ")}>` : "";
+    const head = signatureHead(camelIdentifier(name), params, returns, generics);
+    const isPi = this.piTypeParams.size > 0;
+    this.piReturnCast = isPi ? returns : undefined;
+    try {
+      const block = this.letBlock(body, names, "  ");
+      if (block) return [`${head} {`, ...block, "};"].map((line, index) => (index === 0 ? line.replace(/ =>$/, " =>") : line));
+      const rendered = this.contextualValue(body, names, "  ").code;
+      const baseValue = rendered.startsWith("{") ? `(${rendered})` : rendered;
+      const value = isPi ? `(${baseValue}) as unknown as (${returns})` : baseValue;
+      const inline = `${head} ${value};`;
+      if (!inline.includes("\n") && inline.length <= maxWidth) return [inline];
+      if (!isPi && value.startsWith("({\n")) {
+        // Hug a multi-line object literal: `=> ({` ... `});`
+        const objectLines = this.contextualValue(body, names, "").code.split("\n");
+        return [`${head} (${objectLines[0]}`, ...objectLines.slice(1, -1), `${objectLines.at(-1)!});`];
+      }
+      return [head, `  ${value};`];
+    } finally {
+      this.piTypeParams = new Map();
+      this.piReturnCast = undefined;
     }
-    return [head, `  ${value};`];
   }
 
   /** A function body that starts with `let` becomes statements and a return. */
@@ -498,7 +540,11 @@ class Generator {
     const [bindingsNode, result] = arrayItems(body["items"]).slice(1);
     const scope = names.child();
     const lines = this.letBindings(bindingsNode, result, scope, indent, indent);
-    lines.push(...(this.letBlock(result, scope, indent) ?? [`${indent}return ${this.contextualValue(result, scope, indent).code};`]));
+    const resultCode = this.contextualValue(result, scope, indent).code;
+    const returnLine = this.piReturnCast
+      ? `${indent}return (${resultCode}) as unknown as (${this.piReturnCast});`
+      : `${indent}return ${resultCode};`;
+    lines.push(...(this.letBlock(result, scope, indent) ?? [returnLine]));
     return lines;
   }
 
@@ -523,19 +569,31 @@ class Generator {
     const names = new Names(undefined, this.reserved);
     const services = this.servicesUsed(body);
     // Parameters keep their names; a colliding service variable becomes `fooService`.
-    const generics = signature ? this.bindSignatureVariables([...signature.params.map((param) => param.type), signature.result]) : "";
+    const baseGenerics = signature ? this.bindSignatureVariables([...signature.params.map((param) => param.type), signature.result]) : "";
+    const piDecls = this.bindPiParams(signature?.params ?? []);
+    const generics = piDecls.length > 0
+      ? `<${[...(baseGenerics ? [baseGenerics.slice(1, -1)] : []), ...piDecls].join(", ")}>`
+      : baseGenerics;
     const params = (signature?.params ?? []).map(
-      (param) => `${names.bind(param.name, unusedPrefix(param.name, body))}: ${this.typeTs(param.type)}`,
+      (param) => {
+        const tsType = param.dependentName && this.piTypeParams.has(param.dependentName)
+          ? this.piTypeParams.get(param.dependentName)!
+          : this.typeTs(param.type);
+        return `${names.bind(param.name, unusedPrefix(param.name, body))}: ${tsType}`;
+      },
     );
     this.serviceVars = new Map();
     for (const service of services) this.serviceVars.set(service, bindService(names, service));
     const returns = signature ? this.effectTypeTs(signature.result) : "Effect.Effect<unknown>";
+    this.piReturnCast = this.piTypeParams.size > 0 && signature ? this.typeTs(signature.result.success) : undefined;
     const lines = [operation["value"] === true ? `export const ${camelIdentifier(name)}: ${returns} =` : signatureHead(camelIdentifier(name), params, returns, generics), "  Effect.gen(function* () {"];
     for (const service of services) lines.push(`    const ${this.serviceVars.get(service)!} = yield* ${typeName(service)};`);
     lines.push(...this.statements(body, names, "    ", "return"));
     lines.push("  });");
     this.typeVariables = new Map();
     this.setVariableNames = new Map();
+    this.piTypeParams = new Map();
+    this.piReturnCast = undefined;
     return lines;
   }
 
@@ -764,10 +822,18 @@ class Generator {
     if (isUnitLiteral(value)) return [`${indent}return;`];
     const block = this.letBlock(value, names, indent);
     if (block) return block;
-    return [`${indent}return ${this.value(value, names, indent).code};`];
+    const code = this.value(value, names, indent).code;
+    return [
+      this.piReturnCast
+        ? `${indent}return (${code}) as unknown as (${this.piReturnCast});`
+        : `${indent}return ${code};`,
+    ];
   }
 
   private yieldStatement(effect: string, indent: string, mode: Mode): string[] {
+    if (mode === "return" && this.piReturnCast) {
+      return [`${indent}return (yield* ${effect}) as unknown as (${this.piReturnCast});`];
+    }
     return [`${indent}${mode === "return" ? "return " : ""}yield* ${effect};`];
   }
 
@@ -1933,6 +1999,25 @@ class Generator {
         return generic("Stream.Stream", this.typeTs(type.item), this.errorUnion(type.errors), this.requirementUnion(type.requirements));
       case "layer":
         return this.layerTypeTs({ type: type.layer, contextServices: [] });
+      case "match": {
+        if (type.arms.length === 0) return "never";
+        if (type.arms.length === 1) return this.typeTs(type.arms[0]!.type);
+        const paramTs = this.piTypeParams.get(type.param);
+        if (!paramTs) {
+          return type.arms.map((arm) => this.typeTs(arm.type)).join(" | ");
+        }
+        let expr = this.typeTs(type.arms[type.arms.length - 1]!.type);
+        for (let i = type.arms.length - 2; i >= 0; i--) {
+          const arm = type.arms[i]!;
+          const armTs = this.typeTs(arm.type);
+          if (arm.wildcard) {
+            expr = armTs;
+          } else {
+            expr = `${paramTs} extends ${JSON.stringify(arm.pattern)} ? ${armTs} : ${expr}`;
+          }
+        }
+        return expr;
+      }
       case "var":
         return type.numeric ? "number" : this.typeVariables.get(type.id) ?? "never";
     }

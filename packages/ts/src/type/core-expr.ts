@@ -88,7 +88,7 @@ export interface RecordField {
 // ---------------------------------------------------------------------------
 
 /** Type expression AST — parsed from source, converted to Type during inference */
-export type TypeExpr = TESym | TEFun | TEApp | TERow | TERowOp | TEVariant;
+export type TypeExpr = TESym | TEFun | TEApp | TERow | TERowOp | TEVariant | TEMatch;
 
 /** Type symbol: Num, Str, Bool, or type variable (lowercase) */
 export interface TESym {
@@ -97,12 +97,28 @@ export interface TESym {
   readonly name: string;
 }
 
-/** Function type: (-> A B C) means A -> B -> C. */
+/** Function type: (-> A B C) means A -> B -> C, with optional dependent param names. */
 export interface TEFun {
   readonly _tag: "TEFun";
   readonly span: Span;
   readonly params: readonly TypeExpr[];
+  readonly paramNames?: readonly (string | undefined)[] | undefined;
   readonly ret: TypeExpr;
+}
+
+/** One arm of a type-level match: pat -> Type */
+export interface TEMatchArm {
+  readonly pattern: string;
+  readonly type: TypeExpr;
+  readonly span: Span;
+}
+
+/** Type-level match on a dependent parameter: (match var pat1 Type1 pat2 Type2 ...) */
+export interface TEMatch {
+  readonly _tag: "TEMatch";
+  readonly span: Span;
+  readonly varName: string;
+  readonly arms: readonly TEMatchArm[];
 }
 
 /** Type application: (List Num), (Map Str Num) */
@@ -144,11 +160,27 @@ export interface TEVariant {
 
 // TypeExpr constructors
 export const TESym = (span: Span, name: string): TESym => ({ _tag: "TESym", span, name });
-export const TEFun = (span: Span, params: readonly TypeExpr[], ret: TypeExpr): TEFun => ({
+export const TEFun = (
+  span: Span,
+  params: readonly TypeExpr[],
+  ret: TypeExpr,
+  paramNames?: readonly (string | undefined)[],
+): TEFun => ({
   _tag: "TEFun",
   span,
   params,
+  ...(paramNames?.some((n) => n !== undefined) ? { paramNames } : {}),
   ret,
+});
+export const TEMatch = (
+  span: Span,
+  varName: string,
+  arms: readonly TEMatchArm[],
+): TEMatch => ({
+  _tag: "TEMatch",
+  span,
+  varName,
+  arms,
 });
 export const TEApp = (span: Span, con: TypeExpr, args: readonly TypeExpr[]): TEApp => ({
   _tag: "TEApp",

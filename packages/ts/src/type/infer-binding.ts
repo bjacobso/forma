@@ -39,6 +39,9 @@ function collectNumericTypeVars(te: TypeExpr, out: Set<string> = new Set()): Set
     case "TEVariant":
       for (const c of te.cases) if (c.payload) collectNumericTypeVars(c.payload, out);
       return out;
+    case "TEMatch":
+      for (const arm of te.arms) collectNumericTypeVars(arm.type, out);
+      return out;
   }
 }
 

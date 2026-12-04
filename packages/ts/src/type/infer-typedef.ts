@@ -318,6 +318,12 @@ const validateMechanicsTypeRefs = (
             }
             return;
           }
+          case "TEMatch": {
+            for (const arm of expr.arms) {
+              yield* visit(arm.type);
+            }
+            return;
+          }
         }
       });
 

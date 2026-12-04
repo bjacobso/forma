@@ -7,6 +7,7 @@
 import type { Type, Row, Scheme, ERow } from "./types.js";
 import {
   TFun,
+  TMatch,
   TVariadic,
   TApp,
   TRow,
@@ -54,7 +55,7 @@ export function applyType(s: Subst, t: Type): Type {
     case "TFun": {
       const effect = t.effect ? applyERow(s, t.effect) : undefined;
       const rest = t.rest ? applyType(s, t.rest) : undefined;
-      return { ...t, ...TFun(applyType(s, t.arg), applyType(s, t.res), effect, rest) };
+      return { ...t, ...TFun(applyType(s, t.arg), applyType(s, t.res), effect, rest, t.paramName) };
     }
     case "TVariadic": {
       const effect = t.effect ? applyERow(s, t.effect) : undefined;
@@ -69,6 +70,11 @@ export function applyType(s: Subst, t: Type): Type {
       return { ...t, ...TRow(applyRow(s, t.row)) };
     case "TVariant":
       return { ...t, ...TVariant(applyRow(s, t.row)) };
+    case "TMatch":
+      return TMatch(
+        t.paramName,
+        t.arms.map((arm) => ({ pattern: arm.pattern, type: applyType(s, arm.type) })),
+      );
   }
 }
 
@@ -122,6 +128,7 @@ export function applyScheme(s: Subst, scheme: Scheme): Scheme {
     ...(scheme.annotation ? {annotation:scheme.annotation} : {}),
     ...(scheme.declaration ? {declaration:scheme.declaration} : {}),
     ...(scheme.poisoned ? {poisoned:true as const} : {}),
+    ...(scheme.piParam ? {piParam:true as const} : {}),
     tvars: scheme.tvars,
     rvars: scheme.rvars,
     evars: scheme.evars,
@@ -181,6 +188,7 @@ function schemeInfo(scheme: Scheme): SchemeInfo {
       case "TApp": type(t.con); t.args.forEach(type); break;
       case "TRow":
       case "TVariant": row(t.row); break;
+      case "TMatch": t.arms.forEach(arm => type(arm.type)); break;
     }
   };
   type(scheme.type);

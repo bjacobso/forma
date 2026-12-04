@@ -336,7 +336,7 @@ export interface ServiceMethodSignature {
 }
 
 export interface CallableSignature {
-  readonly params: readonly { readonly name: string; readonly type: MType }[];
+  readonly params: readonly { readonly name: string; readonly type: MType; readonly dependentName?: string }[];
   readonly result: MType;
 }
 

@@ -91,6 +91,11 @@ export type MType =
       readonly requirements: Provenance;
     }
   | { readonly kind: "layer"; readonly layer: LayerType }
+  | {
+      readonly kind: "match";
+      readonly param: string;
+      readonly arms: readonly { readonly pattern: string | number | boolean; readonly wildcard?: boolean; readonly type: MType }[];
+    }
   | { readonly kind: "var"; readonly id: number; readonly numeric?: boolean };
 
 export interface LayerType {
@@ -312,6 +317,18 @@ export function typeFromJson(json: JsonValue | undefined, env: TypeEnvironment):
         params: arrayItems(json["params"]).map((param) => typeFromJson(param, env)),
         result: typeFromJson(json["result"], env),
       };
+    case "Match":
+      return {
+        kind: "match",
+        param: typeof json["param"] === "string" ? json["param"] : "",
+        arms: arrayItems(json["arms"]).flatMap((arm) => {
+          if (!isRecord(arm)) return [];
+          const rawPat = arm["pattern"];
+          const pattern = typeof rawPat === "string" || typeof rawPat === "number" || typeof rawPat === "boolean" ? rawPat : "_";
+          const wildcard = arm["wildcard"] === true;
+          return [{ pattern, ...(wildcard ? { wildcard: true } : {}), type: typeFromJson(arm["type"], env) }];
+        }),
+      };
     default:
       return tUnknown;
   }
@@ -452,6 +469,8 @@ export function containsLiterals(type: MType, env: TypeEnvironment, seen = new S
       return type.items.some((item) => containsLiterals(item, env, seen));
     case "union":
       return type.members.some((member) => containsLiterals(member, env, seen));
+    case "match":
+      return type.arms.some((arm) => containsLiterals(arm.type, env, seen));
     default:
       return false;
   }
@@ -499,6 +518,12 @@ export function applySubstitution(type: MType, subst: Substitution): MType {
       return {
         kind: "struct",
         fields: type.fields.map((field) => ({ ...field, type: applySubstitution(field.type, subst) })),
+      };
+    case "match":
+      return {
+        kind: "match",
+        param: type.param,
+        arms: type.arms.map((arm) => ({ ...arm, type: applySubstitution(arm.type, subst) })),
       };
     default:
       return type;
@@ -548,6 +573,14 @@ export function isAssignable(
     // Prefer an exact member so inference variables bind predictably.
     return t.members.some((member) => isAssignable(s, member, env, subst));
   }
+  if (s.kind === "match" && t.kind === "match" && s.param === t.param) {
+    return t.arms.every((tArm) => {
+      const sArm = s.arms.find((arm) => arm.wildcard || arm.pattern === tArm.pattern);
+      return sArm !== undefined && isAssignable(sArm.type, tArm.type, env, subst);
+    });
+  }
+  if (s.kind === "match") return s.arms.every((arm) => isAssignable(arm.type, t, env, subst));
+  if (t.kind === "match") return t.arms.every((arm) => isAssignable(s, arm.type, env, subst));
 
   const dataDecision = decideDataRelation(toMechanicsDataNode(s), toMechanicsDataNode(t));
   if (dataDecision.verdict === "accept") return true;
@@ -699,6 +732,8 @@ export function showType(type: MType): string {
       return `(Stream ${showType(type.item)} [${showSetKeys(type.errors)}] [${showSetKeys(type.requirements)}])`;
     case "layer":
       return `(Layer [${type.layer.provides.join(" ")}] [${[...type.layer.errors.keys()].join(" ")}] [${[...type.layer.requirements.keys()].join(" ")}])`;
+    case "match":
+      return `(match ${type.param} ${type.arms.map((arm) => `${arm.wildcard ? "_" : JSON.stringify(arm.pattern)} ${showType(arm.type)}`).join(" ")})`;
     case "var":
       return type.numeric ? "a numeric value" : "a generic value";
   }

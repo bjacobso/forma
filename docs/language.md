@@ -247,6 +247,40 @@ variants. Both the evaluator and bytecode VM support structural variants.
 Effect 4 TypeScript / Schema lowering for structural `Variant` types remains
 planned (see [RFC 0030](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0030-open-polymorphic-variants.md)).
 
+### Lightweight dependent functions (Pi types)
+
+Function signatures may name finite-domain parameters with `[name Type]` and
+compute the return type (or `Effect` success type) by matching on that parameter:
+
+```lisp
+(type (Order s)
+  (Tagged
+    (Draft     {:id String :total Int}                 :returns (Order :draft))
+    (Paid      {:id String :total Int :receipt String} :returns (Order :paid))
+    (Cancelled {:id String}                            :returns (Order :cancelled))))
+
+(: transition (-> (Order :draft) [action (Union :pay :cancel)]
+  (match action
+    :pay (Order :paid)
+    :cancel (Order :cancelled))))
+
+(define transition [order action]
+  (match action
+    :pay (match order (Draft {:id id :total total}) (Paid {:id id :total total :receipt "rcpt"}))
+    :cancel (match order (Draft {:id id}) (Cancelled {:id id}))))
+```
+
+Type-level `match` must reference an in-scope dependent parameter and cover its
+finite literal domain (or include a `_` fallback arm). Checking a function body
+against a Pi signature refines the expected return type in each `match` arm,
+while calling a Pi function with a concrete literal (such as `(transition order :pay)`)
+reduces the return type to that branch (`(Order :paid)`). Calling with a union
+value reduces to the `Union` of matching branches (or preserves `(match ...)`
+when delegating from an enclosing Pi function).
+
+In Effect programs, Pi functions and operations elaborate to generic TypeScript
+functions with conditional return types (`<Action extends "pay" | "cancel">(..., action: Action): Action extends "pay" ? Order<"paid"> : Order<"cancelled">`).
+
 ## Patterns
 
 `fn`, `define`, `let`, `match`, and `catch` share pattern conventions. Lowercase

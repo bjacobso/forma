@@ -10,6 +10,7 @@ import { diagnosticTypePrinter, typeMismatch } from "./diagnostic-types.js";
 import type { Type, Row, ERow } from "./types.js";
 import { showType, flattenRow, buildRow, flattenERow, buildERow, EEmpty, TVariant } from "./types.js";
 import { TApp, TCon, TFun } from "./types.js";
+import { piLiteralMatches, renamePiParam } from "./pi.js";
 import type { Subst } from "./substitution.js";
 import {
   applyType,
@@ -134,10 +135,13 @@ export const unify = (
       return yield* ctx.fail(origin, typeMismatch(a, b));
     }
 
-    // TFun: unify arg, res, and effects
+    // TFun: unify arg, res, and effects (alpha-renaming dependent Pi params if needed)
     if (a._tag === "TFun" && b._tag === "TFun") {
       yield* unify(a.arg, b.arg, origin);
-      yield* unify(a.res, b.res, origin);
+      const bRes = a.paramName && b.paramName && a.paramName !== b.paramName
+        ? renamePiParam(b.res, b.paramName, a.paramName)
+        : b.res;
+      yield* unify(a.res, bRes, origin);
       if (a.rest && b.rest) {
         yield* unify(a.rest, b.rest, origin);
       }
@@ -146,6 +150,26 @@ export const unify = (
         yield* unifyERows(a.effect ?? EEmpty, b.effect ?? EEmpty, origin);
       }
       return;
+    }
+
+    // TMatch: unify dependent match types arm-by-arm
+    if (a._tag === "TMatch" && b._tag === "TMatch") {
+      if (a.paramName === b.paramName && a.arms.length === b.arms.length) {
+        let allMatch = true;
+        for (let i = 0; i < a.arms.length; i++) {
+          if (!piLiteralMatches(a.arms[i]!.pattern, b.arms[i]!.pattern)) {
+            allMatch = false;
+            break;
+          }
+        }
+        if (allMatch) {
+          for (let i = 0; i < a.arms.length; i++) {
+            yield* unify(a.arms[i]!.type, b.arms[i]!.type, origin);
+          }
+          return;
+        }
+      }
+      return yield* ctx.fail(origin, typeMismatch(a, b));
     }
 
     if (a._tag === "TVariadic" && b._tag === "TVariadic") {

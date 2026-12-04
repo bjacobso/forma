@@ -430,6 +430,17 @@ function validateTypeNode(
     validateEffectTypeNode(value, path, contractName, declaration, index, diagnostics);
     return;
   }
+  if (node?.["kind"] === "Match") {
+    expectString(node["param"], `${path}.param`, contractName, declaration, index, diagnostics);
+    const arms = expectArray(node["arms"], `${path}.arms`, contractName, declaration, index, diagnostics);
+    arms?.forEach((arm, armIndex) => {
+      const armRec = expectRecord(arm, `${path}.arms[${armIndex}]`, contractName, declaration, index, diagnostics);
+      if (armRec) {
+        validateTypeNode(armRec["type"], `${path}.arms[${armIndex}].type`, contractName, declaration, index, diagnostics);
+      }
+    });
+    return;
+  }
   validateSchemaNode(value, path, contractName, declaration, index, diagnostics);
 }
 
