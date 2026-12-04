@@ -43,6 +43,8 @@ import {
 import { Scheme, mono } from "./types.js";
 import { reportHoles } from "./holes.js";
 import { checkTypedMacroDecl, extractTypedMacroDecls } from "./typed-macros.js";
+import { checkProgramLinearity } from "./linearity.js";
+import { checkProgramInfoFlow } from "./info-flow.js";
 import {
   buildComponentCacheKey,
   captureCachedSccEntry,
@@ -52,6 +54,64 @@ import {
   isDocumentEligibleForSccMemo,
   replayCachedSccEntry,
 } from "./scc-memo.js";
+
+// ---------------------------------------------------------------------------
+// Linearity & Information-Flow Post-Inference Checks
+// ---------------------------------------------------------------------------
+
+const runLinearityAndInfoFlowChecks = (
+  exprs: readonly CoreExpr[],
+  finalEnv: TypeEnv,
+  rawExprs: readonly SExpr[] | undefined,
+): Effect.Effect<void, never, InferContext> =>
+  Effect.gen(function* () {
+    const ctx = yield* InferContext;
+    const extraDiagnostics: import("./context.js").InferDiagnostic[] = [];
+
+    if (rawExprs && rawExprs.length > 0) {
+      const flowResult = checkProgramInfoFlow(rawExprs);
+      for (const d of flowResult.diagnostics) {
+        const details: Record<string, unknown> = {};
+        if (d.latticeName !== undefined) details.latticeName = d.latticeName;
+        if (d.actualLevel !== undefined) details.actualLevel = d.actualLevel;
+        if (d.expectedLevel !== undefined) details.expectedLevel = d.expectedLevel;
+        if (d.sinkName !== undefined) details.sinkName = d.sinkName;
+        if (d.implicitFlow !== undefined) details.implicitFlow = d.implicitFlow;
+        if (d.cycle !== undefined) details.cycle = d.cycle;
+        extraDiagnostics.push({
+          code: d.code,
+          message: d.message,
+          severity: d.severity,
+          source: "flow",
+          span: d.span,
+          ...(Object.keys(details).length > 0 ? { details } : {}),
+        });
+      }
+    }
+
+    const sFinal = yield* Ref.get(ctx.subst);
+    const nodeTypes = yield* Ref.get(ctx.nodeTypes);
+    const linearDiagnostics = checkProgramLinearity(exprs, finalEnv, {
+      rawExprs,
+      nodeTypes,
+      subst: sFinal,
+    });
+    for (const d of linearDiagnostics) {
+      extraDiagnostics.push({
+        code: d.code,
+        message: d.message,
+        severity: d.severity,
+        source: d.source,
+        span: d.span,
+        ...(d.help ? { help: d.help } : {}),
+        ...(d.details ? { details: d.details } : {}),
+      });
+    }
+
+    if (extraDiagnostics.length > 0) {
+      yield* Ref.update(ctx.diagnostics, (ds) => [...ds, ...extraDiagnostics]);
+    }
+  });
 
 // ---------------------------------------------------------------------------
 // Binding groups
@@ -1046,8 +1106,10 @@ export const inferProgram = (
       }
 
       const sFinal = yield* Ref.get(ctx.subst);
+      const finalEnv = applyEnv(sFinal, env);
+      yield* runLinearityAndInfoFlowChecks(exprs, finalEnv, rawExprs);
       yield* reportHoles;
-      captureEnv?.(applyEnv(sFinal, env));
+      captureEnv?.(finalEnv);
       return applyType(sFinal, lastType);
     } finally {
       setInferDslProvider(prevProvider);
@@ -1247,8 +1309,9 @@ export const inferProgramAll = (
         }
       }
       yield* solveNumeric(true, protectedVars);
-      yield* reportHoles;
       const finalSubst = yield* Ref.get(ctx.subst);
+      yield* runLinearityAndInfoFlowChecks(exprs, applyEnv(finalSubst, env), rawExprs);
+      yield* reportHoles;
       return types.map(type => applyType(finalSubst, type));
     } finally {
       setInferDslProvider(prevProvider);

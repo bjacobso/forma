@@ -7,6 +7,7 @@ import { coerceProgram } from "./coerce.js";
 import { lowerMembers, moduleBindings } from "./members.js";
 import type { SExpr } from "../reader/types.js";
 import { head, name, sym, list, vector } from "./effect.js";
+import { stripLatticeFormsForRuntime } from "../type/info-flow.js";
 
 const call = (e: SExpr, h: string, ...args: SExpr[]) => copySourceTrace(e, list(e, [sym(e, h), ...args]));
 
@@ -44,7 +45,8 @@ export function retiredSpellingError(e: SExpr): Error | undefined {
 }
 
 /** Surface sugar common to expansion, inference and evaluation. */
-export function normalizeCoreProgram(exprs: readonly SExpr[], coerce = true, contextTypes: readonly SExpr[] = []): readonly SExpr[] {
+export function normalizeCoreProgram(rawExprs: readonly SExpr[], coerce = true, contextTypes: readonly SExpr[] = []): readonly SExpr[] {
+  const exprs = stripLatticeFormsForRuntime(rawExprs);
   const resolved = resolveConstructors(exprs.map(e => {
     try { return normalizeCore(lowerMembers(e,moduleBindings(exprs)), true); }
     catch (error) { if (error instanceof Error && !("loc" in error)) Object.assign(error, {loc: e.loc}); throw error; }
@@ -101,9 +103,10 @@ function normalizeCoreInner(e: SExpr, top = false): SExpr {
     if (errors.length) throw surfaceError(errors.join("; "), e.items[2]!);
     return call(e, "__record-type", e.items[1]!, fields, sym(e, h));
   }
-  if (top && h === "type" && e.items.length === 3) {
-    const n = e.items[1]!;
-    const t = e.items[2]!;
+  const typeQualified = e.items.length === 4 && (name(e.items[1]) === ":linear" || name(e.items[1]) === ":affine");
+  if (top && h === "type" && (e.items.length === 3 || typeQualified)) {
+    const n = e.items[typeQualified ? 2 : 1]!;
+    const t = e.items[typeQualified ? 3 : 2]!;
     const declaredName = name(n) ?? head(n);
     if (declaredName === "Number" || declaredName === "Num") throw surfaceError(`${declaredName} is no longer supported. Use Int or Float.`, n);
     const problem = taggedPayloadProblem(t);
@@ -114,7 +117,10 @@ function normalizeCoreInner(e: SExpr, top = false): SExpr {
     }), { loc: problem.expression.loc });
     const errors = head(t) === "Brand" && t._tag === "List" && t.items.length === 2
       ? typeSyntaxErrors(t.items[1]!, schemaMetadata) : typeSyntaxErrors(t, schemaMetadata);
-    if (errors.length) throw surfaceError(errors.join("; "), e.items[2]!);
+    if (errors.length) throw surfaceError(errors.join("; "), t);
+    if (head(t) === "Opaque" && t._tag === "List" && t.items.length === 1) {
+      return call(e, n._tag === "List" ? "__type-alias" : "__sum-type", n, n);
+    }
     if (head(t) === "Tagged" && t._tag === "List") {
       const arms = t.items.slice(name(t.items[1]) === ":tag" ? 3 : 1).map(a => a._tag === "Sym" ? list(a, [a]) : a);
       const declaration = call(e, "__sum-type", n._tag === "Sym" ? list(n, [n]) : n, ...arms, call(t,":tag", name(t.items[1]) === ":tag" ? t.items[2]! : sym(t,"_tag")));

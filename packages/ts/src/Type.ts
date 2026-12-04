@@ -127,6 +127,26 @@ export {
   type DSLSlotInfo,
   type SlotMode,
 
+  // Linearity & Information-Flow
+  extractLinearTypeQualifiers,
+  checkProgramLinearity,
+  type LinearityQualifier,
+  type LinearityDiagnosticCode,
+  type LinearityDiagnostic,
+  type CheckLinearityOptions,
+  buildLattice,
+  parseLatticeDecl,
+  checkProgramInfoFlow,
+  eraseClassifiedTypeExpr,
+  stripLatticeFormsForRuntime,
+  type InfoFlowDiagnosticCode,
+  type InfoFlowDiagnostic,
+  type LatticeEdge,
+  type SecurityLattice,
+  type InfoFlowCheckOptions,
+  type InfoFlowCheckResult,
+  type BuildLatticeResult,
+
   // Convenience inference functions
   inferSource,
   inferSourceStr,

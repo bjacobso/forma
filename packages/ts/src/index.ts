@@ -32,3 +32,4 @@ export * as CodeGen from "./CodeGen.js";
 export * as DescriptorCodegen from "./DescriptorCodegen.js";
 export * as HttpApi from "./HttpApi.js";
 export * as Descriptor from "./Descriptor.js";
+export * as Kernel from "./kernel/index.js";

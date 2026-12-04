@@ -129,6 +129,7 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
     if (["List", "Option", "Id"].includes(h ?? "") && args.length !== 1) errors.push(`${h} expects one type argument`);
     if (["Map", "Result"].includes(h ?? "") && args.length !== 2) errors.push(`${h} expects two type arguments`);
     if (h === "Brand") errors.push("Brand is only allowed as a type declaration body");
+    if (h === "Opaque" && args.length !== 0) errors.push("Opaque expects no type arguments");
     if (h === "Union" && !args.length) errors.push("Union requires at least one member");
     if (h === "->" && args.length < 1) errors.push("Function types require a return type");
     if (["Effect","Stream","Fiber","Layer"].includes(h ?? "")) {
@@ -175,7 +176,7 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
   return errors;
 }
 
-export const primitiveTypeNames = ["String", "Int", "Float", "Bool", "Unit", "Null", "Json", "Any", "Unknown", "Never", "Symbol", "Keyword", "Type", "Syntax", "RuntimeExpr", "Bytes", "DateTime", "Duration", "List", "Option", "Map", "Record", "Union", "Tagged", "Id", "Brand", "Result", "->", "Effect", "Stream", "Layer", "Fiber", "Ref", "RefCell", "Scope", "OntologyRuntime"];
+export const primitiveTypeNames = ["String", "Int", "Float", "Bool", "Unit", "Null", "Json", "Any", "Unknown", "Never", "Symbol", "Keyword", "Type", "Syntax", "RuntimeExpr", "Bytes", "DateTime", "Duration", "List", "Option", "Map", "Record", "Union", "Tagged", "Id", "Brand", "Opaque", "Result", "->", "Effect", "Stream", "Layer", "Fiber", "Ref", "RefCell", "Scope", "OntologyRuntime"];
 
 /** Resolve names while retaining the exact offending syntax, not message fragments. */
 export function unknownTypeReferences(expression: SExpr, isKnown: (name: string) => boolean): readonly Extract<SExpr, { _tag: "Sym" }>[] {
