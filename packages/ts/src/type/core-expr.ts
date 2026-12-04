@@ -369,6 +369,8 @@ export interface CTypeDef {
 export interface ADTConstructor {
   readonly name: string;
   readonly fields: readonly TypeExpr[];
+  /** Optional explicit return type for GADT constructors: (Ctor Fields... -> ReturnType) */
+  readonly returnType?: TypeExpr | undefined;
 }
 
 /**

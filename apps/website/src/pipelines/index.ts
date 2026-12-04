@@ -11,6 +11,9 @@ import {
   contractSource,
   defineEntityDescriptor,
   entitySchemaSource,
+  gadtExistentialListSource,
+  gadtInvalidTransitionSource,
+  gadtStateMachineSource,
   undeclaredCapabilitySource,
   undeclaredFailureSource,
 } from "./sources";
@@ -306,6 +309,56 @@ export const pipelines: readonly PipelineDef[] = [
       {
         stage: "typecheck",
         md: "Switch to the type-error variant, or edit `1` into a string, to make the diagnostic land on the typecheck stage instead of turning into a runtime surprise.",
+      },
+    ],
+  },
+  {
+    id: "gadt-state-machine",
+    group: "core",
+    title: "State Machines Checked by Types",
+    tagline: "Indexed constructors and existentials make invalid state transitions fail at compile time.",
+    badge: "live",
+    source: gadtStateMachineSource,
+    passes: ["parse", "expand", "typecheck", "evaluate"],
+    variants: [
+      {
+        id: "valid-pipeline",
+        label: "Valid pipeline",
+        source: gadtStateMachineSource,
+        stage: "evaluate",
+        description: "DraftOrder -> AddItem -> Pay -> Ship compiles and evaluates to ShippedOrder.",
+      },
+      {
+        id: "invalid-transition",
+        label: "Invalid transition",
+        source: gadtInvalidTransitionSource,
+        stage: "typecheck",
+        description: "Shipping a DraftOrder fails at compile time (Order Draft vs Order Paid).",
+      },
+      {
+        id: "existential-list",
+        label: "Existential list",
+        source: gadtExistentialListSource,
+        stage: "evaluate",
+        description: "SomeOrder wraps mixed Order states in one list and maps order-id over them.",
+      },
+    ],
+    narration: [
+      {
+        stage: "source",
+        md: "`Order` and `Action` use **indexed constructors** (`Ctor payload :returns ReturnType`) to pin each state (`Draft`, `Paid`, `Shipped`) in the type.",
+      },
+      {
+        stage: "typecheck",
+        md: "**Local GADT refinement**: matching `action` inside `apply` introduces `from = Draft` and `to = Paid` only within the `Pay` arm, without leaking equalities to sibling arms.",
+      },
+      {
+        stage: "typecheck",
+        md: "**Exhaustiveness pruning**: `add-item` only needs a `DraftOrder` arm because `PaidOrder` and `ShippedOrder` are uninhabited at `(Order Draft)`, while polymorphic `order-id` still requires all three.",
+      },
+      {
+        stage: "evaluate",
+        md: "Switch to **Invalid transition** to see `(apply (DraftOrder ...) (Ship ...))` fail in the typechecker, or **Existential list** to store heterogeneous `(Order s)` values in `(List SomeOrder)` via `PackOrder`.",
       },
     ],
   },

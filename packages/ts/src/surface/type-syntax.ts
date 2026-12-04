@@ -62,7 +62,10 @@ export function taggedPayloadProblem(expression: SExpr): { expression: SExpr; me
     const custom = name(args[0]) === ":tag";
     const discriminator = `:${(custom ? name(args[1]) ?? "_tag" : "_tag").replace(/^:/, "")}`;
     for (const arm of custom ? args.slice(2) : args) {
-      const payload = arm._tag === "List" ? arm.items[1] : undefined;
+      if (arm._tag !== "List") continue;
+      const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");
+      const payloads = returnsIdx !== -1 ? arm.items.slice(1, returnsIdx) : arm.items.slice(1);
+      const payload = payloads.length === 1 ? payloads[0] : undefined;
       if (payload?._tag !== "Map") continue;
       for (const [key] of payload.pairs) {
         if (name(key) === discriminator) return { expression: key, message: `Tagged record payload must be disjoint from discriminator ${discriminator}` };
@@ -140,12 +143,28 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
         const ctor = arm._tag === "List" ? name(arm.items[0]) : name(arm);
         if (!ctor || !/^[A-Z]/.test(ctor)) errors.push("Tagged constructors require capitalized names");
         if (arm._tag === "List") {
-          if (arm.items.length !== 2) errors.push("Tagged constructors accept one payload type");
-          const payload = arm.items[1];
-          if (payload) errors.push(...typeSyntaxErrors(payload, allowedMetadata));
-          if (payload?._tag === "Map") {
-            if (payload.pairs.some(([key]) => name(key) === discriminator)) errors.push(`Tagged record payload must be disjoint from discriminator ${discriminator}`);
-            if (payload.pairs.some(([key]) => name(key) === "&")) errors.push("Tagged record payload requires a closed record; open-row disjointness is not supported");
+          const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");
+          if (returnsIdx !== -1) {
+            if (returnsIdx !== arm.items.length - 2) {
+              errors.push("Tagged GADT constructors expect :returns ReturnType at the end");
+            } else {
+              const payloads = arm.items.slice(1, returnsIdx);
+              const retType = arm.items[returnsIdx + 1]!;
+              for (const payload of payloads) errors.push(...typeSyntaxErrors(payload, allowedMetadata));
+              errors.push(...typeSyntaxErrors(retType, allowedMetadata));
+              if (payloads.length === 1 && payloads[0]?._tag === "Map") {
+                if (payloads[0].pairs.some(([key]) => name(key) === discriminator)) errors.push(`Tagged record payload must be disjoint from discriminator ${discriminator}`);
+                if (payloads[0].pairs.some(([key]) => name(key) === "&")) errors.push("Tagged record payload requires a closed record; open-row disjointness is not supported");
+              }
+            }
+          } else {
+            if (arm.items.length !== 2) errors.push("Tagged constructors accept one payload type");
+            const payload = arm.items[1];
+            if (payload) errors.push(...typeSyntaxErrors(payload, allowedMetadata));
+            if (payload?._tag === "Map") {
+              if (payload.pairs.some(([key]) => name(key) === discriminator)) errors.push(`Tagged record payload must be disjoint from discriminator ${discriminator}`);
+              if (payload.pairs.some(([key]) => name(key) === "&")) errors.push("Tagged record payload requires a closed record; open-row disjointness is not supported");
+            }
           }
         }
       }
@@ -167,7 +186,14 @@ export function unknownTypeReferences(expression: SExpr, isKnown: (name: string)
     if (type._tag === "Sym") return type.name.startsWith(":") || /^[a-z]/.test(type.name) || primitives.has(type.name) || isKnown(type.name) ? [] : [type];
     if (type._tag === "Map") return type.pairs.flatMap(([,value]) => visit(value));
     if (type._tag === "List") {
-      if (head(type) === "Tagged") return type.items.slice(name(type.items[1]) === ":tag" ? 3 : 1).flatMap(arm => arm._tag === "List" && arm.items[1] ? visit(arm.items[1]) : []);
+      if (head(type) === "Tagged") return type.items.slice(name(type.items[1]) === ":tag" ? 3 : 1).flatMap(arm => {
+        if (arm._tag !== "List") return [];
+        const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");
+        if (returnsIdx !== -1) {
+          return [...arm.items.slice(1, returnsIdx), ...arm.items.slice(returnsIdx + 1)].flatMap(visit);
+        }
+        return arm.items[1] ? visit(arm.items[1]) : [];
+      });
       return type.items.flatMap(visit);
     }
     if (type._tag === "Vector") return type.items.flatMap(visit);

@@ -299,7 +299,21 @@ function schemaDeclaration(
     };
   }
 
-  const name = symName(expr.items[1]);
+  let name: string | undefined;
+  const typeParams: string[] = [];
+  if (expr.items[1]!._tag === "List" && expr.items[1]!.items.length >= 2) {
+    name = symName(expr.items[1]!.items[0]);
+    for (const param of expr.items[1]!.items.slice(1)) {
+      const p = symName(param);
+      if (!p || !/^[a-z]/.test(p)) {
+        name = undefined;
+        break;
+      }
+      typeParams.push(p);
+    }
+  } else {
+    name = symName(expr.items[1]);
+  }
   if (!name) {
     return {
       ok: false,
@@ -324,6 +338,7 @@ function schemaDeclaration(
       payload: {
         kind: "SchemaDef",
         name,
+        ...(typeParams.length > 0 ? { typeParams } : {}),
         schema: schema.value,
       },
       payloadContract: "mechanics/schema-def/v0",
@@ -2234,6 +2249,23 @@ function schemaExprToJson(sourceId: string, expr: SExpr): MechanicsJsonResult {
       }
       const metadata = metadataPairs(expr.items.slice(1));
       if (!metadata.ok) {
+        const split = splitTrailingSchemaMetadata(expr.items.slice(1));
+        if (split.ok && split.schemas.length > 0 && !primitiveName(head)) {
+          const args: JsonValue[] = [];
+          for (const argExpr of split.schemas) {
+            const arg = schemaExprToJson(sourceId, argExpr);
+            if (!arg.ok) return arg;
+            args.push(arg.value);
+          }
+          return {
+            ok: true,
+            value: applyMetadata(
+              { kind: "Ref", name: head, args, span: spanJson(sourceId, expr) },
+              split.pairs,
+              spanJson(sourceId, expr),
+            ),
+          };
+        }
         return {
           ok: false,
           diagnostics: [
@@ -2336,7 +2368,8 @@ function taggedUnionSchemaToJson(
 }
 
 function taggedUnionVariantToJson(sourceId: string, expr: SExpr): MechanicsJsonResult {
-  if (expr._tag !== "Vector" || expr.items.length !== 2) {
+  const hasReturns = expr._tag === "Vector" && expr.items.length === 4 && symName(expr.items[2]) === ":returns";
+  if (expr._tag !== "Vector" || (expr.items.length !== 2 && !hasReturns)) {
     return {
       ok: false,
       diagnostics: [
@@ -2367,6 +2400,11 @@ function taggedUnionVariantToJson(sourceId: string, expr: SExpr): MechanicsJsonR
 
   const schema = schemaExprToJson(sourceId, expr.items[1]!);
   if (!schema.ok) return schema;
+  if (hasReturns) {
+    const returnType = schemaExprToJson(sourceId, expr.items[3]!);
+    if (!returnType.ok) return returnType;
+    return { ok: true, value: { tag, schema: schema.value, returnType: returnType.value, span: spanJson(sourceId, expr) } };
+  }
   return { ok: true, value: { tag, schema: schema.value, span: spanJson(sourceId, expr) } };
 }
 

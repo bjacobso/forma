@@ -17,7 +17,7 @@ import type { DSLTypeProvider } from "./dsl-provider.js";
 import type { SExpr } from "../reader/index.js";
 import { resolveConstraints } from "./typeclass.js";
 import { inferExpr, typeExprToType } from "./infer-core.js";
-import { generalizeBinding, instantiate } from "./scheme-ops.js";
+import { generalize, generalizeBinding, instantiate } from "./scheme-ops.js";
 import {
   checkOperationalEffectAgainst,
   containsEffectSetVariables,
@@ -844,7 +844,7 @@ export const inferProgram = (
                   const rvarMap = new Map<string, Row>();
                   const sigT = yield* typeExprToType(defExpr.signature, tvarMap, rvarMap);
                   sigTypes.set(defExpr.name, sigT);
-                  seedEnv.set(defExpr.name, {...mono(sigT),declaration:defExpr.span,annotation:defExpr.signature.span});
+                  seedEnv.set(defExpr.name, {...generalize(env, sigT),declaration:defExpr.span,annotation:defExpr.signature.span});
                 } else if (!seedEnv.has(defExpr.name)) {
                   const placeholder = yield* ctx.freshTVar;
                   seedEnv.set(defExpr.name, {...mono(defExpr.expr._tag === "Lam" && !defExpr.expr.restParam

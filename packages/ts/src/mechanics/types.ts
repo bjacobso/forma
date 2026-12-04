@@ -60,7 +60,7 @@ export type MType =
   | { readonly kind: "never" }
   | { readonly kind: "unknown" }
   | { readonly kind: "literal"; readonly numericKind?: "int" | "float"; readonly value: string | number | boolean }
-  | { readonly kind: "named"; readonly name: string }
+  | { readonly kind: "named"; readonly name: string; readonly args?: readonly MType[] }
   | { readonly kind: "brand"; readonly name: string; readonly base: MType }
   | { readonly kind: "struct"; readonly fields: readonly MField[] }
   | { readonly kind: "array"; readonly item: MType }
@@ -186,15 +186,24 @@ export function typeFromJson(json: JsonValue | undefined, env: TypeEnvironment):
       return primitiveType(json["name"]);
     case "Ref": {
       const name = typeof json["name"] === "string" ? json["name"] : "";
+      const refArgs = arrayItems(json["args"]).map((a) => typeFromJson(a, env));
       if (env.errors.has(name)) return { kind: "error", name };
       if (env.classes.has(name)) return { kind: "class", name };
-      if (env.schemas.has(name)) return { kind: "named", name };
+      if (env.schemas.has(name)) return refArgs.length > 0 ? { kind: "named", name, args: refArgs } : { kind: "named", name };
       if (/^[a-z]/.test(name) && !name.includes("__forma_") && env.variables) {
         if (!env.variables.has(name)) env.variables.set(name, -(env.variables.size + 1));
         return {kind:"var",id:env.variables.get(name)!};
       }
       if (name === "Duration") return prim("Duration");
-      return { kind: "named", name };
+      return refArgs.length > 0 ? { kind: "named", name, args: refArgs } : { kind: "named", name };
+    }
+    case "Var": {
+      const name = typeof json["name"] === "string" ? json["name"] : "";
+      if (env.variables) {
+        if (!env.variables.has(name)) env.variables.set(name, -(env.variables.size + 1));
+        return { kind: "var", id: env.variables.get(name)! };
+      }
+      return tUnknown;
     }
     case "Brand":
       return {

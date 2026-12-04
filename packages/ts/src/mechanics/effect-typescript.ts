@@ -199,6 +199,8 @@ class Generator {
   private contextual = false;
   /** Schemas whose constants reach themselves; they refer to each other through Schema.suspend. */
   private recursive: ReadonlySet<string> = new Set();
+  /** Type parameters for parameterized GADT schemas (name -> lowercase Forma param names). */
+  private readonly schemaTypeParams = new Map<string, readonly string[]>();
 
   constructor(
     private readonly declarations: readonly PackageableDeclaration[],
@@ -226,6 +228,10 @@ class Generator {
     const brands = inlineBrands(payloads).filter((brand) => !declared.has(brand.name) && !this.externalNames.has(brand.name));
     for (const name of this.externalNames) { this.reserved.add(typeName(name)); this.reserved.add(camelIdentifier(name)); }
     for (const brand of brands) this.reserved.add(typeName(brand.name));
+    for (const payload of schemas) {
+      const tp = stringItems(payload["typeParams"]);
+      if (tp.length > 0) this.schemaTypeParams.set(String(payload["name"]), tp);
+    }
     const data = orderSchemaDeclarations([
       ...brands.map((brand) => ({ name: brand.name, schema: brand.schema, kind: "SchemaDef" })),
       ...schemas.map((payload) => ({ name: String(payload["name"]), schema: payload["schema"] ?? null, kind: "SchemaDef" })),
@@ -236,7 +242,7 @@ class Generator {
     for (const declaration of data) {
       sections.push(
         declaration.kind === "SchemaDef"
-          ? this.schemaLines(declaration.name, declaration.schema)
+          ? this.schemaLines(declaration.name, declaration.schema, this.schemaTypeParams.get(declaration.name) ?? [])
           : this.classLines(declaration.name, declaration.schema, declaration.kind === "ErrorDef"),
       );
     }
@@ -278,7 +284,7 @@ class Generator {
   // Declarations
   // -------------------------------------------------------------------------
 
-  private schemaLines(name: string, schema: JsonValue): string[] {
+  private schemaLines(name: string, schema: JsonValue, typeParams: readonly string[] = []): string[] {
     this.use("Schema");
     const constName = typeName(name);
     const recursive = this.recursive.has(name);
@@ -293,6 +299,51 @@ class Generator {
     const tagged=this.linked && isRecord(schema) && schema["kind"] === "TaggedUnion";
     if (tagged && recursive) throw new Error(`Effect TypeScript: recursive tagged union ${name} cannot be branded in a linked module yet`);
     if (tagged) expression+=`.pipe(Schema.brand(${JSON.stringify(name)}))`;
+    if (typeParams.length > 0 && isRecord(schema) && schema["kind"] === "TaggedUnion") {
+      const tsParams = typeParams.map((p) => typeName(p));
+      const paramList = tsParams.map((p) => `${p} = unknown`).join(", ");
+      const paramMap = new Map(typeParams.map((p, i) => [p, tsParams[i]!]));
+      const disc = String(schema["discriminator"] ?? "_tag");
+      const variantTypes = arrayItems(schema["variants"])
+        .filter(isRecord)
+        .map((variant) => {
+          const tag = String(variant["tag"]);
+          const inner = variant["schema"];
+          const fields = isRecord(inner) && inner["kind"] === "Struct" ? arrayItems(inner["fields"]).filter(isRecord) : [];
+          const fieldParts = [
+            `readonly ${propertyName(disc)}: ${JSON.stringify(tag)}`,
+            ...fields
+              .filter((f) => typeof f["name"] === "string" && f["name"] !== disc)
+              .map((f) => {
+                const fSchema = f["schema"];
+                const optional = isRecord(fSchema) && fSchema["kind"] === "Optional";
+                const raw = optional && isRecord(fSchema) ? fSchema["item"] : fSchema;
+                return `readonly ${propertyName(String(f["name"]))}${optional ? "?" : ""}: ${this.gadtSchemaTypeTs(raw, paramMap)}`;
+              }),
+          ];
+          const objType = `{ ${fieldParts.join("; ")} }`;
+          const ret = variant["returnType"];
+          if (isRecord(ret) && ret["kind"] === "Ref" && ret["name"] === name) {
+            const retArgs = arrayItems(ret["args"]);
+            if (retArgs.length === typeParams.length) {
+              let guarded = objType;
+              for (let i = typeParams.length - 1; i >= 0; i--) {
+                const arg = retArgs[i]!;
+                if (isRecord(arg) && (arg["kind"] === "Var" || arg["kind"] === "Ref") && arg["name"] === typeParams[i]) continue;
+                const indexTs = this.gadtSchemaTypeTs(arg, new Map());
+                guarded = `[${indexTs}] extends [${tsParams[i]!}] ? ${guarded} : never`;
+              }
+              return `(${guarded})`;
+            }
+          }
+          return objType;
+        });
+      const typeLine = `export type ${constName}<${paramList}> =\n${variantTypes.map((t) => `  | ${t}`).join("\n")};`;
+      const schemaLine = recursive
+        ? `export const ${constName}: Schema.Codec<${constName}> = ${expression};`
+        : `export const ${constName} = ${expression};`;
+      return recursive ? [typeLine, schemaLine] : [schemaLine, typeLine];
+    }
     // TypeScript cannot infer a type that refers to itself, so recursive schemas spell theirs out.
     const lines=recursive
       ? [`export type ${constName} = ${this.typeTs(typeFromJson(schema, this.info.env))};`, `export const ${constName}: Schema.Codec<${constName}> = ${expression};`]
@@ -309,6 +360,44 @@ class Generator {
       lines.push("};");
     }
     return lines;
+  }
+
+  private gadtSchemaTypeTs(node: JsonValue | undefined, paramMap: ReadonlyMap<string, string>): string {
+    if (!isRecord(node)) return "unknown";
+    switch (node["kind"]) {
+      case "Var":
+        return paramMap.get(String(node["name"])) ?? "unknown";
+      case "Ref": {
+        const refName = String(node["name"]);
+        const refArgs = arrayItems(node["args"]);
+        if (refArgs.length === 0 && /^[a-z]/.test(refName) && !refName.includes("__forma_")) {
+          return paramMap.get(refName) ?? "unknown";
+        }
+        const base = typeName(refName);
+        return refArgs.length > 0
+          ? `${base}<${refArgs.map((a) => this.gadtSchemaTypeTs(a, paramMap)).join(", ")}>`
+          : base;
+      }
+      case "Literal":
+        return arrayItems(node["values"]).map((v) => JSON.stringify(v)).join(" | ") || "never";
+      case "Array":
+        return `ReadonlyArray<${this.gadtSchemaTypeTs(node["item"], paramMap)}>`;
+      case "Option":
+        this.use("Option");
+        return `Option.Option<${this.gadtSchemaTypeTs(node["item"], paramMap)}>`;
+      case "Optional":
+        return this.gadtSchemaTypeTs(node["item"], paramMap);
+      case "Struct": {
+        const fields = arrayItems(node["fields"]).filter(isRecord);
+        return fields.length === 0
+          ? "{}"
+          : `{ ${fields.map((f) => `readonly ${propertyName(String(f["name"]))}: ${this.gadtSchemaTypeTs(f["schema"], paramMap)}`).join("; ")} }`;
+      }
+      case "Annotated":
+        return this.gadtSchemaTypeTs(node["schema"], paramMap);
+      default:
+        return this.typeTs(typeFromJson(node, this.info.env));
+    }
   }
 
   private fieldLines(fields: readonly JsonRecord[], indent: string, naming: SchemaNaming = schemaNaming): string[] {
@@ -1222,7 +1311,7 @@ class Generator {
     if (contextual || target?.kind !== "named" || !containsLiterals(target, this.info.env) || !this.hasLiteralValue(node)) {
       return atom(code);
     }
-    return { code: `${code} satisfies ${typeName(target.name)}`, prec: Prec.Relational };
+    return { code: `${code} satisfies ${this.typeTs(target)}`, prec: Prec.Relational };
   }
 
   /**
@@ -1236,7 +1325,7 @@ class Generator {
     if (contextual || !target) return expr;
     if ((node["kind"] === "Record" || node["kind"] === "Vector") && !this.hasLiteralValue(node)) return expr;
     if (node["kind"] === "Record" && target.kind === "named") {
-      return { code: `${expr.code} satisfies ${typeName(target.name)}`, prec: Prec.Relational };
+      return { code: `${expr.code} satisfies ${this.typeTs(target)}`, prec: Prec.Relational };
     }
     return { code: `${expr.code} as const`, prec: Prec.Relational };
   }
@@ -1622,7 +1711,14 @@ class Generator {
         throw new Error("Effect TypeScript: cannot generate a type the checker could not resolve");
       case "literal":
         return JSON.stringify(type.value);
-      case "named":
+      case "named": {
+        const base = typeName(type.name);
+        if (type.args && type.args.length > 0 && this.schemaTypeParams.has(type.name)) {
+          const rendered = type.args.map((a) => (a.kind === "unknown" ? "unknown" : this.typeTs(a)));
+          return rendered.every((a) => a === "unknown") ? base : `${base}<${rendered.join(", ")}>`;
+        }
+        return base;
+      }
       case "brand":
       case "class":
         return typeName(type.name);

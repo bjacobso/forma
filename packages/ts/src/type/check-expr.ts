@@ -11,6 +11,7 @@ import { InferContext } from "./context.js";
 import { InferenceError } from "./errors.js";
 import { assignType, literalBase } from "./assign.js";
 import { inferExpr, inferLam, originOf } from "./infer-core.js";
+import { inferLet } from "./infer-binding.js";
 import { inferMatch } from "./infer-control.js";
 import { EFFECT_COMBINATORS, inferEffectCombinator } from "./infer-effect.js";
 
@@ -133,8 +134,19 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
     yield* checkExpr(env,expr.else_,target);
     return target;
   }
+  if (expr._tag === "Let" && target._tag !== "TVar") {
+    const bodyT = yield* inferLet(env, expr, inferExpr, target);
+    yield* ctx.recordType(expr.id, bodyT);
+    return target;
+  }
   if (expr._tag === "Match" && target._tag !== "TVar") {
-    const matched = yield* inferMatch(env, expr, inferExpr, (armEnv, body) => checkExpr(armEnv, body, target));
+    const matched = yield* inferMatch(
+      env,
+      expr,
+      inferExpr,
+      (armEnv, body, armExpected) => checkExpr(armEnv, body, armExpected),
+      target,
+    );
     yield* assignType(matched, target, originOf(expr, "match-check"));
     yield* ctx.recordType(expr.id, matched);
     return target;
@@ -169,13 +181,40 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
     }
     if (refinementFailure) return yield* Effect.fail(refinementFailure);
   }
-  if (expr._tag === "Record" && target._tag === "TCon") {
-    const adtInfo = (yield* Ref.get(ctx.adtRegistry)).get(target.name);
+  const adtTargetName = target._tag === "TCon"
+    ? target.name
+    : target._tag === "TApp" && target.con._tag === "TCon"
+      ? target.con.name
+      : undefined;
+  if (expr._tag === "Record" && adtTargetName) {
+    const adtInfo = (yield* Ref.get(ctx.adtRegistry)).get(adtTargetName);
     if (adtInfo?.tagField && adtInfo.variantPayloads) {
       const tagField = expr.fields.find((f) => f.label === adtInfo.tagField);
       if (tagField?.value._tag === "Lit" && tagField.value.lit._tag === "LString") {
         const variantName = tagField.value.lit.value;
         if (adtInfo.constructors.has(variantName)) {
+          const gadtCtor = adtInfo.gadtConstructors?.get(variantName);
+          if (gadtCtor) {
+            const substMap = new Map<string, Type>();
+            for (const tv of gadtCtor.tvars) substMap.set(tv, yield* ctx.freshTVar);
+            const inst = (t: Type): Type => applyType({ tvars: substMap, rvars: new Map(), evars: new Map() }, t);
+            const instReturn = inst(gadtCtor.returnType);
+            yield* assignType(instReturn, target, originOf(expr, "record"));
+            const currentSubst = yield* Ref.get(ctx.subst);
+            const payload = gadtCtor.fieldTypes.length === 1 ? applyType(currentSubst, inst(gadtCtor.fieldTypes[0]!)) : undefined;
+            const restFields = expr.fields.filter((f) => f !== tagField);
+            if (payload?._tag === "TRow") {
+              yield* checkExpr(env, { ...expr, fields: restFields }, payload);
+              const finalType = applyType(yield* Ref.get(ctx.subst), target);
+              yield* ctx.recordType(expr.id, finalType);
+              return finalType;
+            }
+            if (!payload && restFields.length === 0) {
+              const finalType = applyType(yield* Ref.get(ctx.subst), target);
+              yield* ctx.recordType(expr.id, finalType);
+              return finalType;
+            }
+          }
           const payload = adtInfo.variantPayloads.get(variantName);
           const restFields = expr.fields.filter((f) => f !== tagField);
           if (payload?._tag === "TRow") {

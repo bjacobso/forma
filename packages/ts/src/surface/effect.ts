@@ -37,9 +37,21 @@ export function normalizeEffectTypes(e: SExpr, schema = false, brandName?: SExpr
     }
     return call(e, "TaggedUnion", tag, ...args.map(arm => {
       const ctor = arm._tag === "List" ? arm.items[0]! : arm;
-      const payload = arm._tag === "List" ? arm.items[1] : undefined;
-      const body = payload ? (payload._tag === "Map" ? normalizeEffectTypes(payload, true) : call(payload, "Struct", call(payload, "field", sym(payload, "value"), normalizeEffectTypes(payload, true)))) : call(arm, "Struct");
-      return vector(arm, [ctor, body]);
+      const returnsIdx = arm._tag === "List" ? arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns") : -1;
+      const payloads = arm._tag === "List"
+        ? (returnsIdx !== -1 ? arm.items.slice(1, returnsIdx) : arm.items.slice(1))
+        : [];
+      const returnType = returnsIdx !== -1 && arm._tag === "List" ? arm.items[returnsIdx + 1] : undefined;
+      const body = payloads.length === 0
+        ? call(arm, "Struct")
+        : payloads.length === 1
+          ? (payloads[0]!._tag === "Map"
+            ? normalizeEffectTypes(payloads[0]!, true)
+            : call(payloads[0]!, "Struct", call(payloads[0]!, "field", sym(payloads[0]!, "value"), normalizeEffectTypes(payloads[0]!, true))))
+          : call(arm, "Struct", ...payloads.map((p, i) => call(p, "field", sym(p, `_${i}`), normalizeEffectTypes(p, true))));
+      return returnType
+        ? vector(arm, [ctor, body, sym(arm, ":returns"), normalizeEffectTypes(returnType, true)])
+        : vector(arm, [ctor, body]);
     }));
   }
   if (h === "Union" && args.every(literal)) return call(e, "Literal", ...args.map(a => name(a)?.startsWith(":") ? { _tag: "Str" as const, value: name(a)!.slice(1), loc: a.loc } : a));
@@ -58,8 +70,15 @@ export function normalizeEffectTypes(e: SExpr, schema = false, brandName?: SExpr
   }));
   const normalizedHead = h === "List" ? "Array" : schema && optionalField && h === "Option" ? "Optional" : h;
   if (!normalizedHead) return e;
-  // Metadata values are data, not types.
-  const metadataAt = args.findIndex(a => name(a)?.startsWith(":") === true);
+  // Metadata values are data, not types; keyword literal type arguments (e.g. (Order :paid)) are types.
+  const effectMetaKeys = new Set([":indexed", ":doc", ":description", ":default", ":pattern", ":min", ":max", ":gt", ":lt", ":min-length", ":max-length", ":finite", ":unique", ":format", ":title", ":identifier", ":key"]);
+  const metadataAt = args.findIndex((a, i) => {
+    const k = name(a);
+    if (!k?.startsWith(":") || k === ":") return false;
+    if (effectMetaKeys.has(k)) return true;
+    const next = args[i + 1];
+    return next !== undefined && !name(next)?.startsWith(":");
+  });
   const types = metadataAt < 0 ? args : args.slice(0, metadataAt);
   const metadata = metadataAt < 0 ? [] : args.slice(metadataAt);
   const normalized = types.map((a, i) => h === "Brand" && i === 0 ? a : normalizeEffectTypes(a, schema));
@@ -81,18 +100,44 @@ function body(e: SExpr, protectedNames: ReadonlySet<string> = new Set()): SExpr 
   return { ...e, items: e.items.map(v=>body(v,protectedNames)) };
 }
 
-interface Constructor { readonly owner: string; readonly tag: SExpr; readonly payload?: SExpr; readonly linked?: boolean; }
+interface Constructor {
+  readonly owner: string;
+  readonly tag: SExpr;
+  readonly payload?: SExpr;
+  readonly payloads?: readonly SExpr[];
+  readonly returnType?: SExpr;
+  readonly linked?: boolean;
+}
+function hasTypeVar(e: SExpr): boolean {
+  if (e._tag === "Sym") return /^[a-z]/.test(e.name) && !e.name.startsWith(":");
+  if (e._tag === "List" || e._tag === "Vector") return e.items.some(hasTypeVar);
+  if (e._tag === "Map") return e.pairs.some(([, v]) => hasTypeVar(v));
+  return false;
+}
 function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Constructor>): SExpr {
   if (head(e) === "quote" || head(e) === "quasiquote") return e;
   if (head(e) === ":" && e._tag === "List") return list(e, [e.items[0]!, lowerConstructors(e.items[1]!, constructors), e.items[2]!]);
   const constructor = constructors.get(e._tag === "Sym" ? e.name : head(e) ?? "");
-  if (constructor && (e._tag === "Sym" && !constructor.payload || e._tag === "List")) {
-    const arg = e._tag === "List" ? e.items[1] : undefined;
+  const arity = constructor ? (constructor.payloads?.length ?? (constructor.payload ? 1 : 0)) : 0;
+  if (constructor && (e._tag === "Sym" && arity === 0 || e._tag === "List")) {
+    const args = e._tag === "List" ? e.items.slice(1) : [];
+    const arg = args[0];
     const tagName = name(constructor.tag) ?? "_tag";
     const tag: SExpr = { _tag: "Str", value: (e._tag === "Sym" ? e.name : head(e)!).split(".").at(-1)!, loc: e.loc };
-    const fields = arg?._tag === "Map" ? arg.pairs.map(([k,v]) => [k,lowerConstructors(v,constructors)] as const) : arg ? [[sym(arg,":value"),lowerConstructors(arg,constructors)] as const] : [];
-    if (constructor.linked) return call(e, e._tag === "Sym" ? e.name : head(e)!, ...(constructor.payload ? [{ _tag: "Map" as const, pairs: fields, loc: e.loc }] : []));
-    const record: SExpr = { _tag: "Map", pairs: [[sym(e,`:${tagName.replace(/^:/, "")}`),tag], ...fields], loc: e.loc };
+    const fields: (readonly [SExpr, SExpr])[] = arity > 1
+      ? args.map((a, i) => [sym(a, `:_${i}`), lowerConstructors(a, constructors)] as const)
+      : arg?._tag === "Map"
+        ? arg.pairs.map(([k, v]) => [k, lowerConstructors(v, constructors)] as const)
+        : arg
+          ? [[sym(arg, ":value"), lowerConstructors(arg, constructors)] as const]
+          : [];
+    if (constructor.linked) return call(e, e._tag === "Sym" ? e.name : head(e)!, ...(arity > 0 ? [{ _tag: "Map" as const, pairs: fields, loc: e.loc }] : []));
+    const record: SExpr = { _tag: "Map", pairs: [[sym(e, `:${tagName.replace(/^:/, "")}`), tag], ...fields], loc: e.loc };
+    if (constructor.returnType) {
+      return hasTypeVar(constructor.returnType)
+        ? record
+        : call(e, ":", record, normalizeEffectTypes(constructor.returnType, true));
+    }
     return call(e, ":", record, sym(e, constructor.owner));
   }
   if (e._tag === "List" && head(e) === "match") {
@@ -101,11 +146,17 @@ function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Construct
       const p = e.items[i]!;
       let result = lowerConstructors(e.items[i+1]!,constructors);
       const ctor = constructors.get(p._tag === "Sym" ? p.name : head(p) ?? "");
+      const ctorArity = ctor ? (ctor.payloads?.length ?? (ctor.payload ? 1 : 0)) : 0;
       if (ctor && p._tag === "List" && p.items[1]?._tag === "Map") {
         const temp = sym(p,`__pattern_${p.loc.start}`);
         const bindings = p.items[1].pairs.flatMap(([k,v]) => [v,call(v,"get",temp,k)]);
         result = call(result,"let",vector(p,bindings),result);
         items.push(list(p,[sym(p, name(p.items[0])!.split(".").at(-1)!),temp]),result);
+      } else if (ctor && ctorArity > 1 && p._tag === "List" && p.items.length > 2) {
+        const temp = sym(p, `__pattern_${p.loc.start}`);
+        const bindings = p.items.slice(1).flatMap((v, idx) => [v, call(v, "get", temp, sym(v, `:_${idx}`))]);
+        result = call(result, "let", vector(p, bindings), result);
+        items.push(list(p, [sym(p, name(p.items[0])!.split(".").at(-1)!), temp]), result);
       } else if (ctor && ctor.payload?._tag !== "Map" && p._tag === "List" && p.items[1]) {
         const temp = sym(p, `__pattern_${p.loc.start}`);
         result = call(result, "let", vector(p, [p.items[1], call(p, "get", temp, sym(p, ":value"))]), result);
@@ -156,7 +207,23 @@ export function normalizeEffectProgram(exprs: readonly SExpr[], validate = true,
     for (const arm of t.items.slice(custom ? 3 : 1)) {
       const n = arm._tag === "List" ? name(arm.items[0]) : name(arm);
       const owner = name(e.items[1]) ?? head(e.items[1]);
-      if (n && owner) constructors.set(`${owner}.${n}`, {owner,tag,linked:linkedConstructors,...(arm._tag === "List" && arm.items[1] ? {payload:arm.items[1]} : {})});
+      const returnsIdx = arm._tag === "List" ? arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns") : -1;
+      const payloads = arm._tag === "List"
+        ? (returnsIdx !== -1 ? arm.items.slice(1, returnsIdx) : arm.items.slice(1))
+        : [];
+      const returnType = returnsIdx !== -1 && arm._tag === "List" ? arm.items[returnsIdx + 1] : undefined;
+      if (n && owner) {
+        const entry: Constructor = {
+          owner,
+          tag,
+          linked: linkedConstructors,
+          ...(payloads.length === 1 ? { payload: payloads[0]! } : {}),
+          ...(payloads.length > 0 ? { payloads } : {}),
+          ...(returnType ? { returnType } : {}),
+        };
+        constructors.set(`${owner}.${n}`, entry);
+        if (returnType && !constructors.has(n)) constructors.set(n, entry);
+      }
     }
   }
   const protectedNames = new Set(constructors.keys());

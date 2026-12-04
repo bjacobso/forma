@@ -3,11 +3,11 @@
  */
 import { Effect, Ref } from "effect";
 import type { Type, Row } from "./types.js";
-import { TVar, TCon, TApp, tNil, Scheme as mkScheme, fnType, TRow, RExtend } from "./types.js";
+import { TVar, TCon, TApp, tNil, Scheme as mkScheme, fnType, TRow, RExtend, ftvType, frvType } from "./types.js";
 import { applyType, applyEnv, type TypeEnv } from "./substitution.js";
 import { unify } from "./unify.js";
 import { InferContext } from "./context.js";
-import type { ClassInfo, InstanceInfo } from "./context.js";
+import type { ClassInfo, GADTConstructorInfo, InstanceInfo } from "./context.js";
 import { InferenceError } from "./errors.js";
 import type { CoreExpr, TypeExpr } from "./core-expr.js";
 import type { Kind } from "./kind.js";
@@ -77,15 +77,75 @@ export const inferTypeDef = (
     if (expr.constructors && expr.constructors.length > 0) {
       const typeParams = expr.typeParams ?? [];
       const typeCon = TCon(expr.name);
+      const isGadt = expr.constructors.some((con) => con.returnType !== undefined);
 
       // Register ADT info (including tagField and variantPayloads for Tagged unions)
       const conArities = new Map<string, number>();
       const variantPayloads = new Map<string, Type | undefined>();
+      const gadtConstructors = isGadt ? new Map<string, GADTConstructorInfo>() : undefined;
       for (const con of expr.constructors) {
         conArities.set(con.name, con.fields.length);
       }
       const _adtConstructorSchemes = getAdtConstructorSchemes();
       for (const con of expr.constructors) {
+        if (con.returnType) {
+          const tvarMap = new Map<string, Type>();
+          const rvarMap = new Map<string, Row>();
+          const fieldTypes: Type[] = [];
+          for (const field of con.fields) {
+            fieldTypes.push(yield* typeExprToType(field, tvarMap, rvarMap));
+          }
+          const resultType = yield* typeExprToType(con.returnType, tvarMap, rvarMap);
+
+          // Validate that the return type constructs this ADT with the right arity
+          const validReturn =
+            typeParams.length === 0
+              ? resultType._tag === "TCon" && resultType.name === expr.name
+              : resultType._tag === "TApp" &&
+                resultType.con._tag === "TCon" &&
+                resultType.con.name === expr.name &&
+                resultType.args.length === typeParams.length;
+          if (!validReturn) {
+            const expectedShape =
+              typeParams.length === 0 ? expr.name : `(${expr.name} ${typeParams.join(" ")})`;
+            return yield* ctx.fail(originOf(expr, "gadt-return-type"), {
+              code: "typecheck/gadt-return-type",
+              message: `GADT constructor ${con.name} must return ${expectedShape}`,
+            });
+          }
+
+          const fieldFtv = new Set<string>();
+          const allRvars = new Set<string>();
+          for (const ft of fieldTypes) {
+            ftvType(ft, fieldFtv);
+            frvType(ft, allRvars);
+          }
+          const retFtv = ftvType(resultType);
+          frvType(resultType, allRvars);
+          const allTvars = [...new Set([...fieldFtv, ...retFtv])];
+          const existentials = [...fieldFtv].filter((v) => !retFtv.has(v));
+          const tvarNames = new Map<string, string>();
+          for (const [authorName, tv] of tvarMap) {
+            if (tv._tag === "TVar") tvarNames.set(tv.id, authorName);
+          }
+
+          const conType = fieldTypes.length === 0 ? resultType : fnType(fieldTypes, resultType);
+          variantPayloads.set(con.name, fieldTypes.length === 1 ? fieldTypes[0] : undefined);
+          const scheme = mkScheme(allTvars, [...allRvars], conType);
+          _adtConstructorSchemes.set(con.name, scheme);
+          _adtConstructorSchemes.set(`${expr.name}.${con.name}`, scheme);
+          gadtConstructors!.set(con.name, {
+            name: con.name,
+            tvars: allTvars,
+            rvars: [...allRvars],
+            existentials,
+            tvarNames,
+            fieldTypes,
+            returnType: resultType,
+          });
+          continue;
+        }
+
         const resultType =
           typeParams.length > 0
             ? TApp(
@@ -95,6 +155,7 @@ export const inferTypeDef = (
             : typeCon;
 
         let conType: Type;
+        const fieldTypes: Type[] = [];
         if (con.fields.length === 0) {
           conType = resultType;
           variantPayloads.set(con.name, undefined);
@@ -104,7 +165,6 @@ export const inferTypeDef = (
           for (const p of typeParams) {
             tvarMap.set(p, TVar(`__adt_${expr.name}_${p}`));
           }
-          const fieldTypes: Type[] = [];
           const typeOpts = { extraKnownTypes: getProgramTypeNames() };
           for (const field of con.fields) {
             fieldTypes.push(yield* typeExprToType(field, tvarMap, rvarMap, typeOpts));
@@ -117,6 +177,19 @@ export const inferTypeDef = (
         const scheme = mkScheme(tvars, [], conType);
         _adtConstructorSchemes.set(con.name, scheme);
         _adtConstructorSchemes.set(`${expr.name}.${con.name}`, scheme);
+        if (gadtConstructors) {
+          const tvarNames = new Map<string, string>();
+          for (const p of typeParams) tvarNames.set(`__adt_${expr.name}_${p}`, p);
+          gadtConstructors.set(con.name, {
+            name: con.name,
+            tvars,
+            rvars: [],
+            existentials: [],
+            tvarNames,
+            fieldTypes,
+            returnType: resultType,
+          });
+        }
       }
 
       if (ctx.effectMode && expr.tagField) {
@@ -129,6 +202,7 @@ export const inferTypeDef = (
           typeParams,
           constructors: conArities,
           ...(expr.tagField ? { tagField: expr.tagField, variantPayloads } : {}),
+          ...(gadtConstructors ? { gadtConstructors } : {}),
         });
         return next;
       });

@@ -990,7 +990,7 @@ const inferApp = (
     if (expr.fn._tag === "Var" && expr.fn.name === "succeed") {
       return yield* inferOperationalSucceed(env, expr);
     }
-    if (expr.fn._tag === "Var" && expr.fn.name === "apply") {
+    if (expr.fn._tag === "Var" && expr.fn.name === "apply" && !env.has("apply")) {
       return yield* inferApply(env, expr);
     }
 

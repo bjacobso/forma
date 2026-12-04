@@ -355,6 +355,11 @@ export function freeVarsScheme(s: Scheme): {
  * fallback translations in case any residual external data still carries them.
  */
 function showPublicTypeName(name: string): string {
+  if (name.startsWith("\0skolem:")) {
+    const rest = name.slice("\0skolem:".length);
+    const colon = rest.indexOf(":");
+    return colon === -1 ? rest : rest.slice(colon + 1);
+  }
   switch (name) {
     // Legacy fallback translations — kept so any residual serialized type
     // representations from pre-migration data still display correctly.

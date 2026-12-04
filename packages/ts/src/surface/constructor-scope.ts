@@ -22,7 +22,10 @@ export function resolveConstructors(program: readonly SExpr[]): readonly SExpr[]
         const candidates = owners.get(constructor) ?? new Set<string>();
         candidates.add(owner);
         owners.set(constructor, candidates);
-        if (arm._tag === "List") payloads.set(`${owner}.${constructor}`, arm.items.slice(1));
+        if (arm._tag === "List") {
+          const returnsIdx = arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns");
+          payloads.set(`${owner}.${constructor}`, returnsIdx !== -1 ? arm.items.slice(1, returnsIdx) : arm.items.slice(1));
+        }
       }
     }
     if (head(expr) === "__sum-type" && expr.items[1]?._tag === "Sym" && expr.items[2]) aliases.set(expr.items[1].name, expr.items[2]);

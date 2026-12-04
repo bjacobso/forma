@@ -11,8 +11,15 @@ export function splitTypeMetadata(t: SExpr): { type: SExpr; metadata: readonly (
   const h = head(t);
   const metadataKeys = new Set([":indexed", ":doc", ":default", ":pattern", ":min", ":max", ":min-length", ":max-length", ":finite", ":format", ":title", ":identifier"]);
   const minimum = ["Map", "Result", "Pick", "Omit", "Merge"].includes(h ?? "") ? 3 : ["List", "Option", "Id", "Brand"].includes(h ?? "") ? 2 : 1;
-  const at = t.items.findIndex((e, i) => i >= minimum && name(e)?.startsWith(":") && name(e) !== ":"
-    && (h !== "Union" && h !== "Tagged" || metadataKeys.has(name(e)!)));
+  const at = t.items.findIndex((e, i) => {
+    if (i < minimum) return false;
+    const k = name(e);
+    if (!k?.startsWith(":") || k === ":") return false;
+    if (metadataKeys.has(k)) return true;
+    if (h === "Union" || h === "Tagged") return false;
+    const next = t.items[i + 1];
+    return next !== undefined && !name(next)?.startsWith(":");
+  });
   if (at < 0) return {type:t,metadata:[]};
   const metadata: (readonly [SExpr,SExpr])[] = [];
   const names = new Set<string>();
