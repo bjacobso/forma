@@ -288,20 +288,6 @@ export const effectExamples = [
     ]
   },
   {
-    "name": "reject-let-runs-effect",
-    "summary": "let binds values; running an effect needs do!.",
-    "outcome": "rejected",
-    "program": ";; let binds values; running an effect needs do!.\n(service Clock\n  (: now (Effect Int [] [])))\n\n(: elapsed (-> Int (Effect Int [] [Clock.now])))\n(define elapsed [start]\n  (let [now Clock.now]\n    (succeed (- now start))))\n",
-    "diagnostics": [
-      {
-        "code": "typecheck/type-mismatch",
-        "message": "Argument 1 to -: Expected Int or Float, found Effect<Int, ErrorSet<>, RequirementSet<Clock.now>>",
-        "line": 8,
-        "column": 17
-      }
-    ]
-  },
-  {
     "name": "reject-literal-widening",
     "summary": "Without a target type a record literal's fields widen, as in TypeScript: :role is a String here, not a Role. Writing (Member {...}) types it.",
     "outcome": "rejected",

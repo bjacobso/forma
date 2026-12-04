@@ -11,7 +11,7 @@ import { InferenceError } from "../diagnostic/errors.js";
 import { parse } from "../reader/parser.js";
 import { toSExprMany } from "../reader/to-sexpr.js";
 import { lowerOntologyOperations } from "../surface/ontology-effect.js";
-import { normalizeEffectProgram } from "../surface/effect.js";
+import { desugarDirectEffectsForHm, normalizeEffectProgram } from "../surface/effect.js";
 import type { SExpr } from "../reader/types.js";
 import { isMechanicsArtifactForm, mechanicsPackageableDeclarations, type MechanicsArtifactDiagnostic } from "./artifact.js";
 import { toCheckedEffectProgram, type CheckedEffectInfo, type CheckedEffectProgram } from "./checked-contract.js";
@@ -197,7 +197,7 @@ export function elaborateEffectForms(
     };
   }
 
-  const hm = checkEffectForms(authored, source, { sourceId });
+  const hm = checkEffectForms(desugarDirectEffectsForHm(authored), source, { sourceId });
   const checked = checkMechanicsProgram(projected.declarations, hm, sourceId);
   const program = toCheckedEffectProgram(checked);
   return {

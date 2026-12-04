@@ -869,6 +869,8 @@ class Generator {
           ],
           indent,
         );
+      case "Handle":
+        return this.handleExpression(node, names, indent);
       case "Combinator":
         return this.combinator(node, names, indent);
       case "Do":
@@ -888,8 +890,9 @@ class Generator {
    * An effect that resolves its own services, used where they come from a
    * layer provided around it rather than from the enclosing function.
    */
-  private serviceScope(node: JsonValue | undefined, names: Names, indent: string): string {
-    const services = this.servicesUsed(node);
+  private serviceScope(node: JsonValue | undefined, names: Names, indent: string, filter?: ReadonlySet<string>): string {
+    const allServices = this.servicesUsed(node);
+    const services = filter ? allServices.filter((s) => filter.has(s)) : allServices;
     if (services.length === 0) return this.effectExpression(node, names, indent);
     const saved = this.serviceVars;
     this.serviceVars = new Map(saved);
@@ -904,6 +907,125 @@ class Generator {
     this.serviceVars = saved;
     this.use("Effect");
     return `Effect.gen(function* () {\n${lines.join("\n")}\n${indent}})`;
+  }
+
+  private handleExpression(node: JsonRecord, names: Names, indent: string): string {
+    this.use("Effect");
+    const serviceEntries = arrayItems(node["services"]).filter(isRecord);
+    const errorEntries = arrayItems(node["errors"]).filter(isRecord);
+    const handledServices = new Set(serviceEntries.map((s) => String(s["service"] ?? "")));
+
+    let current: Render = serviceEntries.length > 0
+      ? (inner) => this.serviceScope(node["body"], names, inner, handledServices)
+      : (inner) => this.effectExpression(node["body"], names, inner);
+
+    for (const svcEntry of serviceEntries) {
+      const svcName = String(svcEntry["service"] ?? "");
+      const svcClass = typeName(svcName);
+      const declaredMethods = this.info.services.get(svcName);
+      const providedMethods = arrayItems(svcEntry["methods"]).filter(isRecord);
+      const providedByName = new Map(providedMethods.map((m) => [String(m["method"] ?? ""), m]));
+      const prev = current;
+
+      const serviceObject: Render = (inner) => {
+        const deeper = `${inner}  `;
+        const lines: string[] = [];
+        for (const m of providedMethods) {
+          const mName = String(m["method"] ?? "");
+          const key = propertyName(camelIdentifier(mName));
+          const isValue = declaredMethods?.get(mName)?.value === true;
+          const scope = names.child();
+          const params = stringItems(m["params"]).map((p) => scope.bind(p, unusedPrefix(p, m["body"])));
+          const prefix = `${deeper}${key}:${isValue ? "" : ` (${params.join(", ")}) =>`}`;
+          const rendered = this.effectExpression(m["body"], scope.child(), deeper);
+          if (!rendered.includes("\n") && `${prefix} ${rendered},`.length <= maxWidth) {
+            lines.push(`${prefix} ${rendered},`);
+          } else {
+            const bodyIndent = `${deeper}  `;
+            lines.push(prefix, `${bodyIndent}${this.effectExpression(m["body"], scope.child(), bodyIndent)},`);
+          }
+        }
+        // Any remaining declared methods not overridden by this handle clause delegate to the outer service if in scope, or die.
+        for (const [mName, sig] of declaredMethods ?? []) {
+          if (providedByName.has(mName)) continue;
+          const key = propertyName(camelIdentifier(mName));
+          const outerVar = this.serviceVars.get(svcName);
+          if (outerVar) {
+            lines.push(`${deeper}${key}: ${outerVar}.${key},`);
+          } else if (sig.value) {
+            lines.push(`${deeper}${key}: Effect.die(${JSON.stringify(`Unhandled service member: ${svcName}.${mName}`)}),`);
+          } else {
+            lines.push(`${deeper}${key}: () => Effect.die(${JSON.stringify(`Unhandled service method: ${svcName}.${mName}`)}),`);
+          }
+        }
+        return `${svcClass}.of({\n${lines.join("\n")}\n${inner}})`;
+      };
+
+      current = (inner) => layout("Effect.provideService", [prev, () => svcClass, serviceObject], inner);
+    }
+
+    if (errorEntries.length === 1) {
+      const only = errorEntries[0]!;
+      const errType = String(only["errorType"] ?? "_");
+      const binding = String(only["binding"] ?? "_");
+      const prev = current;
+      if (errType === "_") {
+        current = (inner) =>
+          `${prev(inner)}.pipe(${layout("Effect.catch", [(deeper) => this.handler(binding, only["handler"], names, deeper)], inner)})`;
+      } else {
+        current = (inner) =>
+          `${prev(inner)}.pipe(${layout(
+            "Effect.catchTag",
+            [() => JSON.stringify(authorNames(errType)), (deeper) => this.handler(binding, only["handler"], names, deeper)],
+            inner,
+          )})`;
+      }
+    } else if (errorEntries.length > 1) {
+      const prev = current;
+      if (errorEntries.at(-1)?.["errorType"] === "_") {
+        current = (inner) => {
+          const callback = names.child();
+          const error = callback.bind("catch$error", "error");
+          const catchCall = layout(
+            "Effect.catch",
+            [
+              (deeper) => {
+                const branches = errorEntries.map((handler) => {
+                  const scope = callback.child();
+                  const binding = String(handler["binding"]);
+                  const bound = binding !== "_" && freeIn(handler["handler"], binding) ? scope.bind(binding) : undefined;
+                  const label = handler["errorType"] === "_" ? "default" : `case ${JSON.stringify(authorNames(String(handler["errorType"])))}`;
+                  return `${deeper}    ${label}: {\n${bound ? `${deeper}      const ${bound} = ${error};\n` : ""}${deeper}      return ${this.effectExpression(handler["handler"], scope, `${deeper}      `)};\n${deeper}    }`;
+                });
+                return `(${error}) => {\n${deeper}  switch (${error}._tag) {\n${branches.join("\n")}\n${deeper}  }\n${deeper}}`;
+              },
+            ],
+            inner,
+          );
+          return `${prev(inner)}.pipe(${catchCall})`;
+        };
+      } else {
+        current = (inner) => {
+          const catchCall = layout(
+            "Effect.catchTags",
+            [
+              (deeper) => {
+                const entryIndent = `${deeper}  `;
+                const entries = errorEntries.map(
+                  (handler) =>
+                    `${entryIndent}${propertyName(authorNames(String(handler["errorType"])))}: ${this.handler(String(handler["binding"]), handler["handler"], names, entryIndent)},`,
+                );
+                return `{\n${entries.join("\n")}\n${deeper}}`;
+              },
+            ],
+            inner,
+          );
+          return `${prev(inner)}.pipe(${catchCall})`;
+        };
+      }
+    }
+
+    return this.withContext(node, current(indent));
   }
 
   private gen(node: JsonValue | undefined, names: Names, indent: string): string {
@@ -1170,6 +1292,46 @@ class Generator {
       if (item["kind"] === "Combinator" && item["name"] === "provide") {
         // The provided effect gets its services from the layer, inside its own scope.
         arrayItems(item["args"]).slice(1).forEach(visit);
+        return;
+      }
+      if (item["kind"] === "Handle") {
+        const handledMethods = new Map<string, Set<string>>();
+        for (const svcEntry of arrayItems(item["services"]).filter(isRecord)) {
+          const svcName = String(svcEntry["service"] ?? "");
+          const set = handledMethods.get(svcName) ?? new Set<string>();
+          for (const m of arrayItems(svcEntry["methods"]).filter(isRecord)) {
+            set.add(String(m["method"] ?? ""));
+            visit(m["body"]);
+          }
+          handledMethods.set(svcName, set);
+        }
+        for (const errEntry of arrayItems(item["errors"]).filter(isRecord)) {
+          visit(errEntry["handler"]);
+        }
+        // Visit body for services NOT handled by this Handle (or unhandled methods of partially-handled services).
+        const visitBody = (sub: JsonValue | undefined): void => {
+          if (Array.isArray(sub)) { sub.forEach(visitBody); return; }
+          if (!isRecord(sub)) return;
+          if (sub["kind"] === "ServiceCall" && typeof sub["service"] === "string") {
+            const svc = sub["service"];
+            const method = typeof sub["method"] === "string" ? sub["method"] : "";
+            const handled = handledMethods.get(svc);
+            if (!handled || !handled.has(method)) services.add(svc);
+          }
+          const subCall = this.info.calls.get(sub);
+          if (subCall?.kind === "service") {
+            const handled = handledMethods.get(subCall.service);
+            if (!handled || !handled.has(subCall.method)) services.add(subCall.service);
+          }
+          if (sub["kind"] === "Combinator" && sub["name"] === "provide") {
+            arrayItems(sub["args"]).slice(1).forEach(visitBody);
+            return;
+          }
+          for (const [k, v] of Object.entries(sub)) {
+            if (k !== "span" && k !== "effect") visitBody(v);
+          }
+        };
+        visitBody(item["body"]);
         return;
       }
       for (const [key, value] of Object.entries(item)) {
@@ -1988,6 +2150,20 @@ function computeFreeIn(node: JsonRecord, name: string): boolean {
       return (
         freeIn(node["body"], name) ||
         arrayItems(node["handlers"]).some((handler) => isRecord(handler) && handler["binding"] !== name && freeIn(handler["handler"], name))
+      );
+    case "Handle":
+      return (
+        freeIn(node["body"], name) ||
+        arrayItems(node["services"]).some(
+          (svc) =>
+            isRecord(svc) &&
+            arrayItems(svc["methods"]).some(
+              (m) => isRecord(m) && !stringItems(m["params"]).includes(name) && freeIn(m["body"], name),
+            ),
+        ) ||
+        arrayItems(node["errors"]).some(
+          (handler) => isRecord(handler) && handler["binding"] !== name && freeIn(handler["handler"], name),
+        )
       );
     case "Match":
       return (
