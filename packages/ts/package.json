@@ -153,6 +153,10 @@
       "types": "./dist/Email.d.mts",
       "import": "./dist/Email.mjs"
     },
+    "./metakit": {
+      "types": "./dist/MetaKit.d.mts",
+      "import": "./dist/MetaKit.mjs"
+    },
     "./authoring": {
       "types": "./dist/Authoring.d.mts",
       "import": "./dist/Authoring.mjs"

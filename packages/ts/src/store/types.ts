@@ -6,12 +6,22 @@
  */
 
 export const DEF_HASH_VERSION = "def:v1" as const;
+export const EXEC_HASH_VERSION = "exec:v1" as const;
 export const SCC_HASH_VERSION = "scc:v1" as const;
+export const EXEC_SCC_HASH_VERSION = "exec-scc:v1" as const;
 export const EVIDENCE_FORMAT_VERSION = "forma-evidence/v1" as const;
 export const DEFAULT_LANGUAGE_PROFILE = "forma-core-v1" as const;
 
 /** Tagged SHA-256 content hash of a canonicalized definition (e.g. `def:v1:<hex>`). */
 export type DefHash = string;
+
+/**
+ * Tagged SHA-256 content hash of a definition's executable semantics (`exec:v1:<hex>`).
+ * Hashes what executes (declaration kind, language profile, canonical executable body/AST,
+ * resolved executable dependency hashes, and runtime opaque boundaries) while excluding
+ * non-executable contract-only signatures, type ascriptions, laws, and refinement annotations.
+ */
+export type ExecutableHash = string;
 
 /** Tagged SHA-256 content hash of a mutually recursive strongly connected component (`scc:v1:<hex>`). */
 export type SccHash = string;
@@ -80,9 +90,17 @@ export interface SccMembership {
  */
 export interface DefinitionRecord {
   readonly hash: DefHash;
+  /**
+   * Executable-semantics hash (`exec:v1:<hex>`), excluding non-executable
+   * contract-only signatures, ascriptions, laws, and refinement annotations.
+   * Always populated by `hashDefinitionGroup` / `hashSingleDefinition`.
+   */
+  readonly executableHash?: ExecutableHash | undefined;
   readonly kind: StoreDefinitionKind;
   /** Canonical semantic encoding (alpha-equivalent locals, sorted records/sets, DefHash refs) hashed to produce `hash`. */
   readonly canonicalForm: string;
+  /** Canonical executable encoding hashed to produce `executableHash`, when computed. */
+  readonly executableCanonicalForm?: string | undefined;
   /** Qualified name in the index (e.g. `moduleId::name`). */
   readonly qualifiedName: string;
   /** Unqualified local name in its module. */
@@ -135,6 +153,14 @@ export type EvidenceKind = "typecheck" | "artifact" | "test" | "verification";
 /** Composite cache key for immutable evidence records. */
 export interface EvidenceKey {
   readonly defHash: DefHash;
+  /**
+   * Optional executable hash (`exec:v1:<hex>`).
+   * When provided on `kind: "artifact"` keys, the cache addresses the artifact
+   * by `executableHash` instead of `defHash` so contract-only changes that
+   * preserve executable semantics reuse cached artifacts.
+   * `typecheck`, `verification`, and `test` evidence always remain keyed by full `defHash`.
+   */
+  readonly executableHash?: ExecutableHash | undefined;
   readonly kind: EvidenceKind;
   readonly toolchainDigest: ToolchainDigest;
   readonly inputDigest: InputDigest;

@@ -11,6 +11,8 @@ import { bootstrapEmailPreludes, generateEmailProgram } from "../packages/ts/dis
 import { bootstrapHttpApiPreludes, generateHttpApiProgram } from "../packages/ts/dist/HttpApi.mjs";
 import { bootstrapRpcPreludes, generateRpcProgram } from "../packages/ts/dist/Rpc.mjs";
 import { bootstrapClusterPreludes, generateClusterProgram } from "../packages/ts/dist/Cluster.mjs";
+import { bootstrapTensorExprPreludes, generateTensorProgram } from "../packages/ts/dist/TensorExpr.mjs";
+import { bootstrapMetaKitPreludes, compileMetaKitProgram } from "../packages/ts/dist/MetaKit.mjs";
 
 const ontology = bootstrapOntologyPreludes();
 const stacks = {
@@ -19,9 +21,11 @@ const stacks = {
   "http-api": bootstrapHttpApiPreludes(),
   rpc: bootstrapRpcPreludes(),
   cluster: bootstrapClusterPreludes(),
+  "tensor-expr": bootstrapTensorExprPreludes(),
+  metakit: bootstrapMetaKitPreludes(),
   "workflow-laws": bootstrapPreludes(["compiler.lisp", "workflow-laws.lisp"]),
 };
-const linkers = { elm: generateElmProgram, email: generateEmailProgram, "http-api": generateHttpApiProgram, rpc: generateRpcProgram, cluster: generateClusterProgram };
+const linkers = { elm: generateElmProgram, email: generateEmailProgram, "http-api": generateHttpApiProgram, rpc: generateRpcProgram, cluster: generateClusterProgram, "tensor-expr": generateTensorProgram, metakit: compileMetaKitProgram };
 const parse = source => Effect.runSync(parseManyToSExpr(source));
 const syntax = source => JSON.parse(JSON.stringify(parse(source), (key, value) => key === "loc" ? undefined : value));
 let forms = 0, examples = 0;
