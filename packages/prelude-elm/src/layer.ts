@@ -24,9 +24,9 @@ export interface ElmPreludeServiceShape {
 export class ElmPreludeService extends Context.Service<
   ElmPreludeService,
   ElmPreludeServiceShape
->()("@formalang/prelude-elm/ElmPreludeService") {}
+>()("@forma-language/prelude-elm/ElmPreludeService") {}
 
-export const ElmPreludeLayer = Layer.succeed(ElmPreludeService, {
+export const ElmPreludeLayer = /*#__PURE__*/ Layer.succeed(ElmPreludeService, {
   bootstrap: bootstrapElmPreludes,
   generate: generateElmProgram,
   check: (source, options) => {

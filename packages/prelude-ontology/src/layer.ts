@@ -94,13 +94,13 @@ export interface OntologyPreludeServiceShape {
 export class OntologyPreludeService extends Context.Service<
   OntologyPreludeService,
   OntologyPreludeServiceShape
->()("@formalang/prelude-ontology/OntologyPreludeService") {}
+>()("@forma-language/prelude-ontology/OntologyPreludeService") {}
 
 /**
  * Default Effect 4 Layer providing `OntologyPreludeService`.
  */
 export const OntologyPreludeLayer: Layer.Layer<OntologyPreludeService> =
-  Layer.succeed(OntologyPreludeService, {
+  /*#__PURE__*/ Layer.succeed(OntologyPreludeService, {
     bootstrap: (options) => Effect.sync(() => bootstrapOntologyPreludes(options)),
     elaborateOntology: (source, options) =>
       Effect.sync(() => elaborateOntology(source, options)),

@@ -24,9 +24,9 @@ export interface EmailPreludeServiceShape {
 export class EmailPreludeService extends Context.Service<
   EmailPreludeService,
   EmailPreludeServiceShape
->()("@formalang/prelude-email/EmailPreludeService") {}
+>()("@forma-language/prelude-email/EmailPreludeService") {}
 
-export const EmailPreludeLayer = Layer.succeed(EmailPreludeService, {
+export const EmailPreludeLayer = /*#__PURE__*/ Layer.succeed(EmailPreludeService, {
   bootstrap: bootstrapEmailPreludes,
   generate: generateEmailProgram,
   check: (source, options) => {

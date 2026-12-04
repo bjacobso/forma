@@ -28,9 +28,9 @@ export interface HttpApiPreludeServiceShape {
 export class HttpApiPreludeService extends Context.Service<
   HttpApiPreludeService,
   HttpApiPreludeServiceShape
->()("@formalang/prelude-http-api/HttpApiPreludeService") {}
+>()("@forma-language/prelude-http-api/HttpApiPreludeService") {}
 
-export const HttpApiPreludeLayer = Layer.succeed(HttpApiPreludeService, {
+export const HttpApiPreludeLayer = /*#__PURE__*/ Layer.succeed(HttpApiPreludeService, {
   bootstrap: bootstrapHttpApiPreludes,
   generate: generateHttpApiProgram,
   generateBuilders: generateHttpApiBuilders,

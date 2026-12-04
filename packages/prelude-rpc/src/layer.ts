@@ -27,9 +27,9 @@ export interface RpcPreludeServiceShape {
 export class RpcPreludeService extends Context.Service<
   RpcPreludeService,
   RpcPreludeServiceShape
->()("@formalang/prelude-rpc/RpcPreludeService") {}
+>()("@forma-language/prelude-rpc/RpcPreludeService") {}
 
-export const RpcPreludeLayer = Layer.succeed(RpcPreludeService, {
+export const RpcPreludeLayer = /*#__PURE__*/ Layer.succeed(RpcPreludeService, {
   bootstrap: bootstrapRpcPreludes,
   generate: generateRpcProgram,
   extension: rpcExtension,

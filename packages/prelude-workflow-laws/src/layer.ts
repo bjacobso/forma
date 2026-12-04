@@ -52,13 +52,13 @@ export interface WorkflowLawsPreludeServiceShape {
 export class WorkflowLawsPreludeService extends Context.Service<
   WorkflowLawsPreludeService,
   WorkflowLawsPreludeServiceShape
->()("@formalang/prelude-workflow-laws/WorkflowLawsPreludeService") {}
+>()("@forma-language/prelude-workflow-laws/WorkflowLawsPreludeService") {}
 
 /**
  * Default Effect 4 Layer providing `WorkflowLawsPreludeService`.
  */
 export const WorkflowLawsPreludeLayer: Layer.Layer<WorkflowLawsPreludeService> =
-  Layer.succeed(WorkflowLawsPreludeService, {
+  /*#__PURE__*/ Layer.succeed(WorkflowLawsPreludeService, {
     bootstrap: (options) =>
       Effect.sync(() => bootstrapWorkflowLawsPreludes(options)),
     parseWorkflowModel: (source, options) =>

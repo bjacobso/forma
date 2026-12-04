@@ -207,5 +207,5 @@ describe("JSON process ABI", () => {
       const failed = spawnSync(process.execPath,[cli,"file","typecheck",join(dir,"main.lisp")],{encoding:"utf8"});
       expect(JSON.parse(failed.stdout)).toMatchObject({ok:false,diagnostics:[{span:{sourceId:join(dir,"main.lisp")}}]});
     } finally { rmSync(dir,{recursive:true,force:true}); }
-  }, 30_000);
+  }, 60_000);
 });

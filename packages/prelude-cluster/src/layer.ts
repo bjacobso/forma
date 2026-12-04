@@ -26,9 +26,9 @@ export interface ClusterPreludeServiceShape {
 export class ClusterPreludeService extends Context.Service<
   ClusterPreludeService,
   ClusterPreludeServiceShape
->()("@formalang/prelude-cluster/ClusterPreludeService") {}
+>()("@forma-language/prelude-cluster/ClusterPreludeService") {}
 
-export const ClusterPreludeLayer = Layer.succeed(ClusterPreludeService, {
+export const ClusterPreludeLayer = /*#__PURE__*/ Layer.succeed(ClusterPreludeService, {
   bootstrap: bootstrapClusterPreludes,
   generate: generateClusterProgram,
   extension: clusterExtension,
