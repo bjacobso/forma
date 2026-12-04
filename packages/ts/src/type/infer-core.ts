@@ -14,6 +14,7 @@ import {
   TCon,
   TApp,
   TFun,
+  TMatch,
   TVariadic,
   TRow,
   REmpty,
@@ -34,6 +35,13 @@ import {
   flattenRow,
   buildRow,
 } from "./types.js";
+import {
+  finiteDomainOfType,
+  piArgForCall,
+  piLiteralMatches,
+  reducePiType,
+  renamePiParam,
+} from "./pi.js";
 import { applyType, applyEnv, type TypeEnv, applyERow } from "./substitution.js";
 import { assignType, joinType, literalBase } from "./assign.js";
 import { attachRefinement, getRefinement, type DataRefinement } from "./data-relation.js";
@@ -74,10 +82,15 @@ export function originOf(expr: CoreExpr, kind: string): Origin {
   };
 }
 
-export function fnTypeWithEffect(params: readonly Type[], ret: Type, effect: ERow): Type {
+export function fnTypeWithEffect(
+  params: readonly Type[],
+  ret: Type,
+  effect: ERow,
+  paramNames?: readonly (string | undefined)[],
+): Type {
   let result = ret;
   for (let i = params.length - 1; i >= 0; i--) {
-    result = TFun(params[i]!, result, i === params.length - 1 ? effect : undefined);
+    result = TFun(params[i]!, result, i === params.length - 1 ? effect : undefined, undefined, paramNames?.[i]);
   }
   return { ...result, arity: params.length, ...(params.length === 0 ? { nullaryResult: ret } : {}) };
 }
@@ -219,6 +232,8 @@ export interface TypeExprOptions {
   readonly strictUnknownTypes?: boolean | undefined;
   /** Additional type names declared in the same program (e.g. mutually recursive types). */
   readonly extraKnownTypes?: ReadonlySet<string> | undefined;
+  /** In-scope dependent parameter types for lightweight Pi types. */
+  readonly dependentParams?: ReadonlyMap<string, Type> | undefined;
 }
 
 /**
@@ -366,14 +381,55 @@ export const typeExprToType = (
       }
 
       case "TEFun": {
-        // (-> A B C) means A -> B -> C
+        // (-> A B C) means A -> B -> C; supports dependent binders [name Type]
         const paramTypes: Type[] = [];
-        for (const param of texpr.params) {
-          paramTypes.push(yield* typeExprToType(param, tvarMap, rvarMap, options));
+        const depParams = new Map<string, Type>(options?.dependentParams);
+        for (let i = 0; i < texpr.params.length; i++) {
+          const param = texpr.params[i]!;
+          const paramType = yield* typeExprToType(param, tvarMap, rvarMap, options);
+          paramTypes.push(paramType);
+          const depName = texpr.paramNames?.[i];
+          if (depName) depParams.set(depName, paramType);
         }
-        const retType = yield* typeExprToType(texpr.ret, tvarMap, rvarMap, options);
+        const retOpts = depParams.size > 0 ? { ...options, dependentParams: depParams } : options;
+        const retType = yield* typeExprToType(texpr.ret, tvarMap, rvarMap, retOpts);
 
-        return fnType(paramTypes, retType);
+        return fnType(paramTypes, retType, texpr.paramNames);
+      }
+
+      case "TEMatch": {
+        const paramType = options?.dependentParams?.get(texpr.varName);
+        if (!paramType) {
+          return yield* ctx.fail(
+            { nodeId: `pi-match:${texpr.span.start}`, span: texpr.span, kind: "type-expression" },
+            {
+              code: "typecheck/pi-type",
+              message: `Type-level match references unknown dependent parameter '${texpr.varName}'`,
+            },
+          );
+        }
+        const arms: { readonly pattern: string; readonly type: Type }[] = [];
+        let hasWildcard = false;
+        for (const arm of texpr.arms) {
+          if (arm.pattern === "_") hasWildcard = true;
+          const armType = yield* typeExprToType(arm.type, tvarMap, rvarMap, options);
+          arms.push({ pattern: arm.pattern, type: armType });
+        }
+        const resolvedParamType = applyType(yield* Ref.get(ctx.subst), paramType);
+        const domain = finiteDomainOfType(resolvedParamType);
+        if (domain && !hasWildcard) {
+          const missing = domain.filter((lit) => !arms.some((arm) => piLiteralMatches(arm.pattern, lit)));
+          if (missing.length > 0) {
+            return yield* ctx.fail(
+              { nodeId: `pi-match:${texpr.span.start}`, span: texpr.span, kind: "type-expression" },
+              {
+                code: "typecheck/pi-type",
+                message: `Non-exhaustive type-level match on '${texpr.varName}': missing ${missing.join(", ")}`,
+              },
+            );
+          }
+        }
+        return TMatch(texpr.varName, arms);
       }
 
       case "TEApp": {
@@ -810,15 +866,35 @@ export const inferLam = (
   Effect.gen(function* () {
     const ctx = yield* InferContext;
     const paramTypes: Type[] = [];
+    const paramNames: (string | undefined)[] = [];
     const lamEnv = new Map(env);
     let restElemType: Type | undefined;
 
     let parameterHint = expected;
     for (const param of expr.params) {
-      const tv = parameterHint?._tag === "TFun" ? parameterHint.arg : yield* ctx.freshTVar;
-      parameterHint = parameterHint?._tag === "TFun" ? parameterHint.res : undefined;
-      paramTypes.push(tv);
-      lamEnv.set(param.name, mono(tv));
+      if (parameterHint?._tag === "TFun") {
+        const tv = parameterHint.arg;
+        const depName = parameterHint.paramName;
+        let nextHint = parameterHint.res;
+        if (depName) {
+          if (depName !== param.name) {
+            nextHint = renamePiParam(nextHint, depName, param.name);
+          }
+          paramNames.push(param.name);
+          lamEnv.set(param.name, { ...mono(tv), piParam: true });
+        } else {
+          paramNames.push(undefined);
+          lamEnv.set(param.name, mono(tv));
+        }
+        paramTypes.push(tv);
+        parameterHint = nextHint;
+      } else {
+        const tv = yield* ctx.freshTVar;
+        paramTypes.push(tv);
+        paramNames.push(undefined);
+        lamEnv.set(param.name, mono(tv));
+        parameterHint = undefined;
+      }
     }
     if (expr.restParam) {
       restElemType = yield* ctx.freshTVar;
@@ -833,6 +909,7 @@ export const inferLam = (
     const resolvedBody = applyType(s, bodyT);
     const resolvedEffect = applyERow(s, bodyEffect);
     const resolvedRest = restElemType ? applyType(s, restElemType) : undefined;
+    const hasPiParams = paramNames.some((n) => n !== undefined);
 
     if (resolvedRest) {
       if (resolvedEffect._tag === "EEmpty") {
@@ -841,9 +918,9 @@ export const inferLam = (
       return variadicFnTypeWithEffect(resolvedParams, resolvedRest, resolvedBody, resolvedEffect);
     }
     if (resolvedEffect._tag === "EEmpty") {
-      return fnType(resolvedParams, resolvedBody);
+      return fnType(resolvedParams, resolvedBody, hasPiParams ? paramNames : undefined);
     }
-    return fnTypeWithEffect(resolvedParams, resolvedBody, resolvedEffect);
+    return fnTypeWithEffect(resolvedParams, resolvedBody, resolvedEffect, hasPiParams ? paramNames : undefined);
   });
 
 // ---------------------------------------------------------------------------
@@ -1123,14 +1200,23 @@ const inferApp = (
       const current = applyType(sBefore, fnT);
       const envN = applyEnv(sBefore,env);
       if (current._tag === "TFun") {
-        yield* checkArgument(envN,expr.args[i]!,current.arg);
+        const argExpr = expr.args[i]!;
+        const checkedArgT = yield* checkArgument(envN, argExpr, current.arg);
         const sAfter=yield* Ref.get(ctx.subst);
         yield* emitAmbientEffect(applyERow(sAfter,current.effect ?? EEmpty),originOf(expr,"app"));
         if (current.rest) {
           for (let j=i+1;j<expr.args.length;j++) yield* checkArgument(applyEnv(yield* Ref.get(ctx.subst),env),expr.args[j]!,current.rest);
           return applyType(yield* Ref.get(ctx.subst),current.res);
         }
-        fnT=applyType(sAfter,current.res);
+        let nextRes = applyType(sAfter, current.res);
+        if (current.paramName) {
+          const actualArgT = argExpr._tag === "Var" && envN.has(argExpr.name)
+            ? applyType(sAfter, envN.get(argExpr.name)!.type)
+            : applyType(sAfter, checkedArgT);
+          const piArg = piArgForCall(argExpr, actualArgT, (v) => Boolean(envN.get(v)?.piParam));
+          nextRes = reducePiType(nextRes, current.paramName, piArg);
+        }
+        fnT = nextRes;
       } else if (current._tag === "TVariadic") {
         for (let j=i;j<expr.args.length;j++) yield* checkArgument(applyEnv(yield* Ref.get(ctx.subst),env),expr.args[j]!,current.rest);
         const subst=yield* Ref.get(ctx.subst);

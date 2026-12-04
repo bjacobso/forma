@@ -72,7 +72,8 @@ export function schemeSyntax(scheme: Scheme, e: SExpr, target = true): SExpr {
         const params: SExpr[] = [];
         let result: Type = t;
         while (result._tag === "TFun") {
-          params.push(convert(result.arg));
+          const argExpr = convert(result.arg);
+          params.push(result.paramName ? { _tag: "Vector", items: [sym(result.paramName), argExpr], loc: e.loc } : argExpr);
           if (result.rest) {
             if (target)
               throw Object.assign(
@@ -132,6 +133,11 @@ export function schemeSyntax(scheme: Scheme, e: SExpr, target = true): SExpr {
         }
         return list("Variant", cases);
       }
+      case "TMatch":
+        return list("match", [
+          sym(t.paramName),
+          ...t.arms.flatMap((arm) => [sym(arm.pattern), convert(arm.type)]),
+        ]);
       case "TApp": {
         const name = t.con._tag === "TCon" ? t.con.name : undefined;
         if (name === "Brand" && t.args[0]?._tag === "TCon")

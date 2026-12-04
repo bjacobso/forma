@@ -682,9 +682,18 @@ function functionDeclaration(
     if (!paramName) {
       return failed(sourceId, paramsExpr.items[index]!, "artifact/function", "function parameters must be symbolic names.");
     }
-    const type = typeExprToJson(sourceId, inputTypes[index]!);
+    const rawInput = inputTypes[index]!;
+    const depBinder =
+      rawInput._tag === "Vector" && rawInput.items.length === 2 && rawInput.items[0]?._tag === "Sym"
+        ? { depName: rawInput.items[0]!.name, typeExpr: rawInput.items[1]! }
+        : undefined;
+    const type = typeExprToJson(sourceId, depBinder ? depBinder.typeExpr : rawInput);
     if (!type.ok) return type;
-    params.push({ name: paramName, type: type.value });
+    params.push({
+      name: paramName,
+      type: type.value,
+      ...(depBinder ? { dependentName: depBinder.depName } : {}),
+    });
   }
   const returns = typeExprToJson(sourceId, signature.items.at(-1)!);
   if (!returns.ok) return returns;
@@ -1687,9 +1696,18 @@ function operationSignatureToJson(
         ],
       };
     }
-    const type = typeExprToJson(sourceId, inputTypes[index]!);
+    const rawInput = inputTypes[index]!;
+    const depBinder =
+      rawInput._tag === "Vector" && rawInput.items.length === 2 && rawInput.items[0]?._tag === "Sym"
+        ? { depName: rawInput.items[0]!.name, typeExpr: rawInput.items[1]! }
+        : undefined;
+    const type = typeExprToJson(sourceId, depBinder ? depBinder.typeExpr : rawInput);
     if (!type.ok) return type;
-    params.push({ name, type: type.value });
+    params.push({
+      name,
+      type: type.value,
+      ...(depBinder ? { dependentName: depBinder.depName } : {}),
+    });
   }
 
   const effect = effectTypeToJson(sourceId, signature.items.at(-1)!);
@@ -1791,6 +1809,39 @@ function typeExprToJson(sourceId: string, expr: SExpr): MechanicsJsonResult {
   if (expr._tag === "List" && expr.items.length > 0) {
     const head = symName(expr.items[0]);
     switch (head) {
+      case "match": {
+        if (expr.items.length < 4 || (expr.items.length - 2) % 2 !== 0) {
+          return failed(sourceId, expr, "artifact/type", "Type-level match expects (match param pat1 Type1 ...).");
+        }
+        const param = symName(expr.items[1]);
+        if (!param || param.startsWith(":")) {
+          return failed(sourceId, expr.items[1]!, "artifact/type", "Type-level match expects a dependent parameter name.");
+        }
+        const arms: JsonValue[] = [];
+        for (let i = 2; i < expr.items.length; i += 2) {
+          const patExpr = expr.items[i]!;
+          const armType = typeExprToJson(sourceId, expr.items[i + 1]!);
+          if (!armType.ok) return armType;
+          let pattern: JsonValue;
+          let wildcard = false;
+          if (patExpr._tag === "Sym" && patExpr.name === "_") {
+            pattern = "_";
+            wildcard = true;
+          } else if (patExpr._tag === "Sym" && patExpr.name.startsWith(":")) {
+            pattern = patExpr.name.slice(1);
+          } else if (patExpr._tag === "Str" || patExpr._tag === "Num" || patExpr._tag === "Bool") {
+            pattern = patExpr.value;
+          } else {
+            return failed(sourceId, patExpr, "artifact/type", "Type-level match pattern must be a literal or _.");
+          }
+          arms.push({
+            pattern,
+            ...(wildcard ? { wildcard: true } : {}),
+            type: armType.value,
+          });
+        }
+        return { ok: true, value: { kind: "Match", param, arms } };
+      }
       case "Numeric": {
         if (expr.items.length !== 2) return failed(sourceId, expr, "artifact/type", "Numeric type expects one variable.");
         const type = typeExprToJson(sourceId, expr.items[1]!);

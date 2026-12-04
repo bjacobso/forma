@@ -609,6 +609,8 @@ export function instantiateEffectSignature(
           r._tag === "RExtend" ? RExtend(r.label, rewrite(r.type), rewriteRow(r.tail)) : r;
         return { ...t, ...TVariant(rewriteRow(t.row)) };
       }
+      case "TMatch":
+        return { ...t, arms: t.arms.map((arm) => ({ pattern: arm.pattern, type: rewrite(arm.type) })) };
     }
   };
 
@@ -729,6 +731,8 @@ export class EffectSetSolver {
             r._tag === "RExtend" ? RExtend(r.label, rewrite(r.type), rewriteRow(r.tail)) : r;
           return { ...t, ...TVariant(rewriteRow(t.row)) };
         }
+        case "TMatch":
+          return { ...t, arms: t.arms.map((arm) => ({ pattern: arm.pattern, type: rewrite(arm.type) })) };
       }
     };
     return rewrite(type);

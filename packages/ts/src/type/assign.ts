@@ -8,6 +8,7 @@ import { unify } from "./unify.js";
 import { assignVariantType, joinVariantType } from "./variant.js";
 import { InferenceError, type Origin } from "./errors.js";
 import { requireNumeric, numericResult } from "./numeric.js";
+import { piLiteralMatches, renamePiParam } from "./pi.js";
 import {
   decideDataRelation,
   formatDataLiteral,
@@ -157,8 +158,30 @@ export const assignType = (actual: Type, expected: Type, origin: Origin): Effect
   }
   if (a._tag === "TFun" && b._tag === "TFun") {
     yield* assignType(b.arg,a.arg,origin);
-    yield* assignType(a.res,b.res,origin);
+    const aRes = a.paramName && b.paramName && a.paramName !== b.paramName
+      ? renamePiParam(a.res, a.paramName, b.paramName)
+      : a.res;
+    yield* assignType(aRes,b.res,origin);
     if (a.rest || b.rest || a.effect || b.effect) yield* unify(b,{...a,arg:b.arg,res:b.res},origin);
+    return;
+  }
+  if (a._tag === "TMatch" && b._tag === "TMatch") {
+    if (a.paramName === b.paramName) {
+      for (const bArm of b.arms) {
+        const aArm = a.arms.find((arm) => piLiteralMatches(arm.pattern, bArm.pattern));
+        if (!aArm) return yield* ctx.fail(origin, typeMismatch(b, a));
+        yield* assignType(aArm.type, bArm.type, origin);
+      }
+      return;
+    }
+    return yield* ctx.fail(origin, typeMismatch(b, a));
+  }
+  if (a._tag === "TMatch") {
+    for (const arm of a.arms) yield* assignType(arm.type, b, origin);
+    return;
+  }
+  if (b._tag === "TMatch") {
+    for (const arm of b.arms) yield* assignType(a, arm.type, origin);
     return;
   }
   if (a._tag === "TApp" && b._tag === "TApp" && a.args.length === b.args.length) {

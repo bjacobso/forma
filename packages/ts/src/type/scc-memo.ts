@@ -304,7 +304,7 @@ export function canonicalSchemeDigest(scheme: Scheme): string {
         base = `TC(${t.name})`;
         break;
       case "TFun":
-        base = `TF(${encType(t.arg)},${encType(t.res)},${t.rest ? encType(t.rest) : ""},${t.effect ? encERow(t.effect) : ""})`;
+        base = `TF(${t.paramName ? `${t.paramName}:` : ""}${encType(t.arg)},${encType(t.res)},${t.rest ? encType(t.rest) : ""},${t.effect ? encERow(t.effect) : ""})`;
         break;
       case "TVariadic":
         base = `TVar(${encType(t.rest)},${encType(t.res)},${t.effect ? encERow(t.effect) : ""})`;
@@ -317,6 +317,9 @@ export function canonicalSchemeDigest(scheme: Scheme): string {
         break;
       case "TVariant":
         base = `TVA(${encRow(t.row)})`;
+        break;
+      case "TMatch":
+        base = `TM(${t.paramName},[${t.arms.map((a) => `${JSON.stringify(a.pattern)}:${encType(a.type)}`).join(",")}])`;
         break;
     }
     if (t.arity !== undefined || t.nullaryResult !== undefined || t.numericOperator !== undefined) {
@@ -425,6 +428,15 @@ function encodeTypeExpr(te: TypeExpr): string | null {
         }
       }
       return `TVA([${cases.join(",")}],${te.tail ?? ""})`;
+    }
+    case "TEMatch": {
+      const arms: string[] = [];
+      for (const a of te.arms) {
+        const enc = encodeTypeExpr(a.type);
+        if (enc === null) return null;
+        arms.push(`${JSON.stringify(a.pattern)}:${enc}`);
+      }
+      return `TM(${te.varName},[${arms.join(",")}])`;
     }
   }
 }
@@ -773,6 +785,18 @@ function mapType(
       const row = mapRow(t.row, mapT, mapR, mapE);
       if (row === null) return null;
       base = row === t.row ? t : TVariant(row);
+      break;
+    }
+    case "TMatch": {
+      let changed = false;
+      const arms: { readonly pattern: string; readonly type: Type }[] = [];
+      for (const arm of t.arms) {
+        const mt = mapType(arm.type, mapT, mapR, mapE);
+        if (mt === null) return null;
+        if (mt !== arm.type) changed = true;
+        arms.push({ pattern: arm.pattern, type: mt });
+      }
+      base = changed ? { _tag: "TMatch", paramName: t.paramName, arms } : t;
       break;
     }
   }

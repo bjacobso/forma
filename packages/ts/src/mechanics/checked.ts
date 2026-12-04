@@ -437,10 +437,11 @@ class IrAnnotator {
     });
   }
 
-  private paramsFromJson(json: JsonValue | undefined, env: TypeEnvironment): readonly { readonly name: string; readonly type: MType }[] {
+  private paramsFromJson(json: JsonValue | undefined, env: TypeEnvironment): readonly { readonly name: string; readonly type: MType; readonly dependentName?: string }[] {
     return arrayItems(json).flatMap((param) => {
       if (!isRecord(param) || typeof param["name"] !== "string") return [];
-      return [{ name: param["name"], type: typeFromJson(param["type"], env) }];
+      const dependentName = typeof param["dependentName"] === "string" ? param["dependentName"] : undefined;
+      return [{ name: param["name"], type: typeFromJson(param["type"], env), ...(dependentName ? { dependentName } : {}) }];
     });
   }
 
@@ -2386,7 +2387,10 @@ export function declarationsToSExprs(declarations: readonly PackageableDeclarati
       }
       case "EffectDef": {
         const params = arrayItems(payload["params"]).filter(isRecord);
-        const paramTypes = params.map((p) => typeJsonToSExpr(p["type"], loc));
+        const paramTypes = params.map((p) => {
+          const t = typeJsonToSExpr(p["type"], loc);
+          return typeof p["dependentName"] === "string" ? vec([sym(p["dependentName"], loc), t], loc) : t;
+        });
         const effType = typeJsonToSExpr(payload["effect"], loc);
         const sigType = payload["value"] === true ? effType : list([sym("->", loc), ...paramTypes, effType], loc);
         out.push(list([sym(":", loc), sym(name, loc), sigType], loc));
@@ -2400,7 +2404,10 @@ export function declarationsToSExprs(declarations: readonly PackageableDeclarati
       }
       case "FunctionDef": {
         const params = arrayItems(payload["params"]).filter(isRecord);
-        const paramTypes = params.map((p) => typeJsonToSExpr(p["type"], loc));
+        const paramTypes = params.map((p) => {
+          const t = typeJsonToSExpr(p["type"], loc);
+          return typeof p["dependentName"] === "string" ? vec([sym(p["dependentName"], loc), t], loc) : t;
+        });
         const resType = typeJsonToSExpr(payload["returns"], loc);
         out.push(list([sym(":", loc), sym(name, loc), list([sym("->", loc), ...paramTypes, resType], loc)], loc));
         const body = valueJsonToSExpr(payload["body"], loc, sid, effectValueNames);
@@ -2520,6 +2527,20 @@ function typeJsonToSExpr(node: JsonValue | undefined, loc: Loc, top = false, str
     }
     case "Union":
       return list([sym("Union", loc), ...arrayItems(node["variants"]).map((v) => typeJsonToSExpr(v, loc))], loc);
+    case "Match": {
+      const param = String(node["param"] ?? "_");
+      const arms = arrayItems(node["arms"]).filter(isRecord).flatMap((arm): SExpr[] => {
+        const pat = arm["wildcard"] === true
+          ? sym("_", loc)
+          : typeof arm["pattern"] === "string"
+            ? str(arm["pattern"], loc)
+            : typeof arm["pattern"] === "number"
+              ? num(arm["pattern"], loc)
+              : bool(Boolean(arm["pattern"]), loc);
+        return [pat, typeJsonToSExpr(arm["type"], loc)];
+      });
+      return list([sym("match", loc), sym(param, loc), ...arms], loc);
+    }
     case "TaggedUnion": {
       const disc = String(node["discriminator"] ?? "_tag");
       const variants = arrayItems(node["variants"])

@@ -90,6 +90,13 @@ function typesEqual(a: Type, b: Type): boolean {
     case "TRow":
     case "TVariant":
       return false; // Row equality is complex, skip for now
+    case "TMatch":
+      return (
+        b._tag === "TMatch" &&
+        a.paramName === b.paramName &&
+        a.arms.length === b.arms.length &&
+        a.arms.every((arm, i) => arm.pattern === b.arms[i]!.pattern && typesEqual(arm.type, b.arms[i]!.type))
+      );
   }
 }
 

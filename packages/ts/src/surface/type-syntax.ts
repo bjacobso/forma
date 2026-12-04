@@ -86,8 +86,48 @@ function validPattern(pattern: string): boolean {
   try { new RegExp(pattern, "u"); return true; } catch { return false; }
 }
 
+function canonicalMatchPattern(expr: SExpr): string | undefined {
+  if (expr._tag === "Sym") {
+    if (expr.name === "_") return "_";
+    if (expr.name.startsWith(":")) return expr.name.slice(1);
+    return undefined;
+  }
+  if (expr._tag === "Str") return expr.value;
+  if (expr._tag === "Bool") return String(expr.value);
+  if (expr._tag === "Num") return String(expr.value);
+  return undefined;
+}
+
+function finiteDomainLiterals(expr: SExpr): readonly { readonly display: string; readonly key: string }[] | undefined {
+  let type: SExpr;
+  try { type = splitTypeMetadata(expr).type; } catch { return undefined; }
+  if (type._tag === "Sym" && type.name === "Bool") {
+    return [{ display: "true", key: "true" }, { display: "false", key: "false" }];
+  }
+  const single = canonicalMatchPattern(type);
+  if (single && single !== "_") {
+    const display = type._tag === "Sym" ? type.name : type._tag === "Str" ? JSON.stringify(type.value) : String((type as { value: unknown }).value);
+    return [{ display, key: single }];
+  }
+  if (type._tag === "List" && head(type) === "Union" && type.items.length > 1) {
+    const out: { readonly display: string; readonly key: string }[] = [];
+    for (const item of type.items.slice(1)) {
+      const k = canonicalMatchPattern(item);
+      if (!k || k === "_") return undefined;
+      const display = item._tag === "Sym" ? item.name : item._tag === "Str" ? JSON.stringify(item.value) : String((item as { value: unknown }).value);
+      out.push({ display, key: k });
+    }
+    return out;
+  }
+  return undefined;
+}
+
 /** Syntax holes keep types as syntax; checking them must not evaluate authored code. */
-export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet<string> = fieldMetadata): readonly string[] {
+export function typeSyntaxErrors(
+  expression: SExpr,
+  allowedMetadata: ReadonlySet<string> = fieldMetadata,
+  dependentParams: ReadonlyMap<string, SExpr> = new Map(),
+): readonly string[] {
   const errors: string[] = [];
   let type: SExpr;
   try {
@@ -118,7 +158,7 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
         if (!label?.startsWith(":")) errors.push("Record type fields require keyword keys");
         if (seen.has(label ?? "")) errors.push(`Duplicate record field ${label}`);
         seen.add(label ?? "");
-        errors.push(...typeSyntaxErrors(value, allowedMetadata));
+        errors.push(...typeSyntaxErrors(value, allowedMetadata, dependentParams));
       }
     }
   } else if (type._tag === "List") {
@@ -130,14 +170,81 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
     if (["Map", "Result"].includes(h ?? "") && args.length !== 2) errors.push(`${h} expects two type arguments`);
     if (h === "Brand") errors.push("Brand is only allowed as a type declaration body");
     if (h === "Union" && !args.length) errors.push("Union requires at least one member");
-    if (h === "->" && args.length < 1) errors.push("Function types require a return type");
-    if (["Effect","Stream","Fiber","Layer"].includes(h ?? "")) {
+    if (h === "->") {
+      if (args.length < 1) {
+        errors.push("Function types require a return type");
+      } else {
+        const nextDepParams = new Map(dependentParams);
+        const localNames = new Set<string>();
+        for (const param of args.slice(0, -1)) {
+          if (param._tag === "Vector") {
+            const binder = param.items[0];
+            const binderType = param.items[1];
+            if (
+              param.items.length !== 2 ||
+              binder?._tag !== "Sym" ||
+              binder.name.startsWith(":") ||
+              !/^[a-z]/.test(binder.name) ||
+              !binderType
+            ) {
+              errors.push("Dependent parameter binder must be [name Type] with a lowercase parameter name");
+            } else {
+              if (localNames.has(binder.name)) errors.push(`Duplicate dependent parameter ${binder.name}`);
+              localNames.add(binder.name);
+              nextDepParams.set(binder.name, binderType);
+              errors.push(...typeSyntaxErrors(binderType, allowedMetadata, dependentParams));
+            }
+          } else {
+            errors.push(...typeSyntaxErrors(param, allowedMetadata, dependentParams));
+          }
+        }
+        errors.push(...typeSyntaxErrors(args[args.length - 1]!, allowedMetadata, nextDepParams));
+      }
+    } else if (h === "match") {
+      if (args.length < 3 || (args.length - 1) % 2 !== 0) {
+        errors.push("Type-level match expects (match var pat1 Type1 ...)");
+      } else {
+        const varExpr = args[0]!;
+        let paramType: SExpr | undefined;
+        if (varExpr._tag !== "Sym" || varExpr.name.startsWith(":") || !/^[a-z]/.test(varExpr.name)) {
+          errors.push("Type-level match scrutinee must be a lowercase dependent parameter name");
+        } else if (!dependentParams.has(varExpr.name)) {
+          errors.push(`Type-level match references unknown dependent parameter ${varExpr.name}`);
+        } else {
+          paramType = dependentParams.get(varExpr.name);
+        }
+        let hasWildcard = false;
+        const covered = new Set<string>();
+        for (let i = 1; i < args.length; i += 2) {
+          const pat = args[i]!;
+          const armType = args[i + 1]!;
+          const key = canonicalMatchPattern(pat);
+          if (key === undefined) {
+            errors.push("Type-level match pattern must be a literal or _");
+          } else if (key === "_") {
+            hasWildcard = true;
+          } else {
+            covered.add(key);
+          }
+          errors.push(...typeSyntaxErrors(armType, allowedMetadata, dependentParams));
+        }
+        if (paramType && !hasWildcard) {
+          const domain = finiteDomainLiterals(paramType);
+          if (domain) {
+            const missing = domain.filter((item) => !covered.has(item.key)).map((item) => item.display);
+            if (missing.length > 0 && varExpr._tag === "Sym") {
+              errors.push(`Non-exhaustive type-level match on ${varExpr.name}: missing ${missing.join(", ")}`);
+            }
+          }
+        }
+      }
+    } else if (["Effect","Stream","Fiber","Layer"].includes(h ?? "")) {
       if (args.length < 1 || args.length > 3) errors.push("Effect expects a success type and optional error and requirement sets");
-      if (h !== "Layer" && args[0]) errors.push(...typeSyntaxErrors(args[0], allowedMetadata));
+      if (h !== "Layer" && args[0]) errors.push(...typeSyntaxErrors(args[0], allowedMetadata, dependentParams));
       for (const set of args.slice(h === "Layer" ? 0 : 1)) if (set._tag !== "Vector" || set.items.some(e => e._tag !== "Sym" || e.name.startsWith(":"))) errors.push("Effect sets require vectors of type symbols");
     } else if (h === "Pick" || h === "Omit" || h === "Merge") {
       // The type parser retains key spans when validating arity and syntax.
-      for (const arg of args.slice(0, h === "Merge" ? 2 : 1)) errors.push(...typeSyntaxErrors(arg, allowedMetadata));
+      for (const arg of args.slice(0, h === "Merge" ? 2 : 1)) errors.push(...typeSyntaxErrors(arg, allowedMetadata, dependentParams));
     } else if (h === "Variant") {
       const seen = new Set<string>();
       for (let i = 0; i < args.length; i++) {
@@ -161,7 +268,7 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
         }
         if (arm._tag === "List") {
           if (arm.items.length !== 2) errors.push("Variant cases with payload expect (CaseName PayloadType)");
-          if (arm.items[1]) errors.push(...typeSyntaxErrors(arm.items[1], allowedMetadata));
+          if (arm.items[1]) errors.push(...typeSyntaxErrors(arm.items[1], allowedMetadata, dependentParams));
         }
       }
     } else if (h === "Tagged") {
@@ -178,8 +285,8 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
             } else {
               const payloads = arm.items.slice(1, returnsIdx);
               const retType = arm.items[returnsIdx + 1]!;
-              for (const payload of payloads) errors.push(...typeSyntaxErrors(payload, allowedMetadata));
-              errors.push(...typeSyntaxErrors(retType, allowedMetadata));
+              for (const payload of payloads) errors.push(...typeSyntaxErrors(payload, allowedMetadata, dependentParams));
+              errors.push(...typeSyntaxErrors(retType, allowedMetadata, dependentParams));
               if (payloads.length === 1 && payloads[0]?._tag === "Map") {
                 if (payloads[0].pairs.some(([key]) => name(key) === discriminator)) errors.push(`Tagged record payload must be disjoint from discriminator ${discriminator}`);
                 if (payloads[0].pairs.some(([key]) => name(key) === "&")) errors.push("Tagged record payload requires a closed record; open-row disjointness is not supported");
@@ -188,7 +295,7 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
           } else {
             if (arm.items.length !== 2) errors.push("Tagged constructors accept one payload type");
             const payload = arm.items[1];
-            if (payload) errors.push(...typeSyntaxErrors(payload, allowedMetadata));
+            if (payload) errors.push(...typeSyntaxErrors(payload, allowedMetadata, dependentParams));
             if (payload?._tag === "Map") {
               if (payload.pairs.some(([key]) => name(key) === discriminator)) errors.push(`Tagged record payload must be disjoint from discriminator ${discriminator}`);
               if (payload.pairs.some(([key]) => name(key) === "&")) errors.push("Tagged record payload requires a closed record; open-row disjointness is not supported");
@@ -196,7 +303,7 @@ export function typeSyntaxErrors(expression: SExpr, allowedMetadata: ReadonlySet
           }
         }
       }
-    } else for (const arg of args) errors.push(...typeSyntaxErrors(arg, allowedMetadata));
+    } else for (const arg of args) errors.push(...typeSyntaxErrors(arg, allowedMetadata, dependentParams));
   } else if (!["Sym", "Str", "Num", "Bool"].includes(type._tag)) errors.push("Expected type syntax");
   return errors;
 }
@@ -231,6 +338,9 @@ export function unknownTypeReferences(expression: SExpr, isKnown: (name: string)
         }
         return arm.items[1] ? visit(arm.items[1]) : [];
       });
+      if (head(type) === "match") {
+        return type.items.slice(2).flatMap((item, index) => (index % 2 === 1 ? visit(item) : []));
+      }
       return type.items.flatMap(visit);
     }
     if (type._tag === "Vector") return type.items.flatMap(visit);

@@ -62,7 +62,25 @@ export function normalizeEffectTypes(e: SExpr, schema = false, brandName?: SExpr
   if (h === "Effect" || h === "Stream" || h === "Fiber" || h === "Layer") {
     return call(e, h, ...args.map((a, i) => i === 0 && h !== "Layer" ? normalizeEffectTypes(a) : a));
   }
-  if (h === "->") return call(e, h, ...args.map(a => normalizeEffectTypes(a)));
+  if (h === "->") {
+    return call(
+      e,
+      h,
+      ...args.map((a, i) => {
+        if (i < args.length - 1 && a._tag === "Vector" && a.items.length === 2 && a.items[0]?._tag === "Sym") {
+          return vector(a, [a.items[0]!, normalizeEffectTypes(a.items[1]!)]);
+        }
+        return normalizeEffectTypes(a);
+      }),
+    );
+  }
+  if (h === "match") {
+    return call(
+      e,
+      h,
+      ...args.map((a, i) => (i >= 2 && i % 2 === 0 ? normalizeEffectTypes(a, schema) : a)),
+    );
+  }
   if (h === "Struct" || h === ":fields") return call(e, h, ...args.map(f => {
     if (f._tag === "List" && head(f) === "field") return list(f, [...f.items.slice(0, 2), ...f.items.slice(2).map(t => normalizeEffectTypes(t, true, undefined, true))]);
     if (f._tag === "Vector") return vector(f, [f.items[0]!, ...f.items.slice(1).map(t => normalizeEffectTypes(t, true, undefined, true))]);

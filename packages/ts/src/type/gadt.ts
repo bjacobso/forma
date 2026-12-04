@@ -7,6 +7,7 @@ import type { Type, Row, Scheme, TCon } from "./types.js";
 import {
   TCon as mkTCon,
   TFun,
+  TMatch,
   TVariadic,
   TApp,
   TRow,
@@ -70,6 +71,9 @@ export function skolemsInType(t: Type, out: Set<string> = new Set()): Set<string
     case "TRow":
     case "TVariant":
       skolemsInRow(t.row, out);
+      return out;
+    case "TMatch":
+      for (const arm of t.arms) skolemsInType(arm.type, out);
       return out;
   }
 }
@@ -147,7 +151,7 @@ function applyLocalType(ref: LocalRefinement, t: Type, seen: Set<string>): Type 
       const rest = t.rest ? applyLocalType(ref, t.rest, seen) : undefined;
       return {
         ...t,
-        ...TFun(applyLocalType(ref, t.arg, seen), applyLocalType(ref, t.res, seen), t.effect, rest),
+        ...TFun(applyLocalType(ref, t.arg, seen), applyLocalType(ref, t.res, seen), t.effect, rest, t.paramName),
       };
     }
     case "TVariadic":
@@ -164,6 +168,11 @@ function applyLocalType(ref: LocalRefinement, t: Type, seen: Set<string>): Type 
       return { ...t, ...TRow(applyLocalRow(ref, t.row, seen)) };
     case "TVariant":
       return { ...t, ...TVariant(applyLocalRow(ref, t.row, seen)) };
+    case "TMatch":
+      return TMatch(
+        t.paramName,
+        t.arms.map((arm) => ({ pattern: arm.pattern, type: applyLocalType(ref, arm.type, seen) })),
+      );
   }
 }
 

@@ -4,8 +4,8 @@ import { mapKey } from "../evaluator/types.js";
  * Type expression parsing — standalone, no dependency on the lower dispatch.
  */
 import type { SExpr } from "../reader/index.js";
-import type { TypeExpr } from "./core-expr.js";
-import { TESym, TEFun, TEApp, TERow } from "./core-expr.js";
+import type { TypeExpr, TEMatchArm } from "./core-expr.js";
+import { TESym, TEFun, TEApp, TERow, TEMatch } from "./core-expr.js";
 import { InferenceError } from "./errors.js";
 import { spanOf } from "./lower-core.js";
 import { parseVariantTypeExpr } from "./variant.js";
@@ -117,15 +117,96 @@ function parseTypeExprInner(expr: SExpr): TypeExpr {
         return parseVariantTypeExpr(expr, span, parseTypeExpr);
       }
 
-      // Function type: (-> A B C) means A -> B -> C; (-> R) allowed in Effect mode
+      // Function type: (-> A B C) or dependent Pi type (-> [k (Union :a :b)] (match k ...))
       if (head.name === "->") {
         if (items.length < (_allowNullaryFnType ? 2 : 3)) {
           throw new InferenceError({ message: "(-> ...) requires at least 2 type arguments" });
         }
 
-        const params = items.slice(1, -1).map(parseTypeExpr);
+        const params: TypeExpr[] = [];
+        const paramNames: (string | undefined)[] = [];
+        const seenDepNames = new Set<string>();
+        for (const item of items.slice(1, -1)) {
+          if (item._tag === "Vector" && !(item.items.length === 0 || item.items[0]?._tag === "List")) {
+            const binder = item.items[0];
+            const binderType = item.items[1];
+            if (
+              item.items.length !== 2 ||
+              binder?._tag !== "Sym" ||
+              binder.name.startsWith(":") ||
+              !/^[a-z]/.test(binder.name) ||
+              !binderType
+            ) {
+              throw new InferenceError({
+                message: "Dependent parameter binder must be [name Type] with a lowercase parameter name",
+                origin: { nodeId: `type:${item.loc.start}`, kind: "type-expression", span: spanOf(item) },
+                details: { code: "typecheck/pi-type" },
+              });
+            }
+            if (seenDepNames.has(binder.name)) {
+              throw new InferenceError({
+                message: `Duplicate dependent parameter '${binder.name}'`,
+                origin: { nodeId: `type:${binder.loc.start}`, kind: "type-expression", span: spanOf(binder) },
+                details: { code: "typecheck/pi-type" },
+              });
+            }
+            seenDepNames.add(binder.name);
+            params.push(parseTypeExpr(binderType));
+            paramNames.push(binder.name);
+          } else {
+            params.push(parseTypeExpr(item));
+            paramNames.push(undefined);
+          }
+        }
         const ret = parseTypeExpr(items[items.length - 1]!);
-        return TEFun(span, params, ret);
+        return TEFun(span, params, ret, paramNames);
+      }
+
+      // Type-level match on a dependent parameter: (match var pat1 Type1 pat2 Type2 ...)
+      if (head.name === "match") {
+        if (items.length < 4 || (items.length - 2) % 2 !== 0) {
+          throw new InferenceError({
+            message: "Type-level match expects (match var pat1 Type1 ...)",
+            origin: { nodeId: `type:${expr.loc.start}`, kind: "type-expression", span },
+            details: { code: "typecheck/pi-type" },
+          });
+        }
+        const varExpr = items[1]!;
+        if (varExpr._tag !== "Sym" || varExpr.name.startsWith(":") || !/^[a-z]/.test(varExpr.name)) {
+          throw new InferenceError({
+            message: "Type-level match scrutinee must be a lowercase dependent parameter name",
+            origin: { nodeId: `type:${varExpr.loc.start}`, kind: "type-expression", span: spanOf(varExpr) },
+            details: { code: "typecheck/pi-type" },
+          });
+        }
+        const arms: TEMatchArm[] = [];
+        for (let i = 2; i < items.length; i += 2) {
+          const patExpr = items[i]!;
+          const typeExpr = items[i + 1]!;
+          let pattern: string | undefined;
+          if (patExpr._tag === "Sym" && (patExpr.name === "_" || patExpr.name.startsWith(":"))) {
+            pattern = patExpr.name;
+          } else if (patExpr._tag === "Str" || patExpr._tag === "Bool") {
+            pattern = JSON.stringify(patExpr.value);
+          } else if (patExpr._tag === "Num") {
+            pattern = isFloatLiteral(patExpr) && Number.isInteger(patExpr.value)
+              ? `${patExpr.value}.0`
+              : String(patExpr.value);
+          }
+          if (!pattern) {
+            throw new InferenceError({
+              message: "Type-level match pattern must be a literal or _",
+              origin: { nodeId: `type:${patExpr.loc.start}`, kind: "type-expression", span: spanOf(patExpr) },
+              details: { code: "typecheck/pi-type" },
+            });
+          }
+          arms.push({
+            pattern,
+            type: parseTypeExpr(typeExpr),
+            span: spanOf(patExpr),
+          });
+        }
+        return TEMatch(span, varExpr.name, arms);
       }
 
       if (head.name === "->!") {

@@ -138,7 +138,7 @@ export function canonicalizeScheme(scheme: Scheme): string {
         base = `TC(${t.name})`;
         break;
       case "TFun":
-        base = `TF(${encType(t.arg)},${encType(t.res)},${t.rest ? encType(t.rest) : ""},${t.effect ? encERow(t.effect) : ""})`;
+        base = `TF(${t.paramName ? `${t.paramName}:` : ""}${encType(t.arg)},${encType(t.res)},${t.rest ? encType(t.rest) : ""},${t.effect ? encERow(t.effect) : ""})`;
         break;
       case "TVariadic":
         base = `TVar(${encType(t.rest)},${encType(t.res)},${t.effect ? encERow(t.effect) : ""})`;
@@ -158,6 +158,9 @@ export function canonicalizeScheme(scheme: Scheme): string {
         break;
       case "TVariant":
         base = `TVA(${encRow(t.row)})`;
+        break;
+      case "TMatch":
+        base = `TM(${t.paramName},[${t.arms.map((a) => `${JSON.stringify(a.pattern)}:${encType(a.type)}`).join(",")}])`;
         break;
     }
     if (t.arity !== undefined || t.nullaryResult !== undefined || t.numericOperator !== undefined) {
@@ -655,6 +658,10 @@ function encodeTypeExpr(te: TypeExpr, ctx: EncodeContext): string {
         tail = mapped;
       }
       return `TVA([${cases.join(",")}],${tail})`;
+    }
+    case "TEMatch": {
+      const arms = te.arms.map((a) => `${JSON.stringify(a.pattern)}:${encodeTypeExpr(a.type, ctx)}`);
+      return `TM(${te.varName},[${arms.join(",")}])`;
     }
   }
 }

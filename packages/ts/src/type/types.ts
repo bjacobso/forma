@@ -32,6 +32,21 @@ export interface TFun {
   readonly res: Type;
   readonly rest?: Type | undefined;
   readonly effect?: ERow | undefined;
+  /** Optional dependent parameter name for lightweight Pi types. */
+  readonly paramName?: string | undefined;
+}
+
+/** One arm of a type-level match: literal pattern (or "_") -> result type */
+export interface TMatchArm {
+  readonly pattern: string;
+  readonly type: Type;
+}
+
+/** Type-level match on a dependent parameter: (match paramName pat1 Type1 ...) */
+export interface TMatch {
+  readonly _tag: "TMatch";
+  readonly paramName: string;
+  readonly arms: readonly TMatchArm[];
 }
 
 /** Pure variadic function: zero or more rest args of one type -> result */
@@ -61,7 +76,7 @@ export interface TVariant {
   readonly row: Row;
 }
 
-export type Type = (TVar | TCon | TFun | TVariadic | TApp | TRow | TVariant) & {
+export type Type = (TVar | TCon | TFun | TVariadic | TApp | TRow | TVariant | TMatch) & {
   /** Parameters consumed by one call, excluding any returned function. */
   readonly arity?: number;
   /** The arrow representation has no parameter node for a nullary function. */
@@ -139,6 +154,8 @@ export interface Scheme {
   readonly annotation?: import("./core-expr.js").Span;
   /** True for recovery placeholders bound after a top-level definition failed to typecheck. */
   readonly poisoned?: true | undefined;
+  /** True when this binding is an active dependent (Pi) parameter in the enclosing function. */
+  readonly piParam?: true | undefined;
   readonly tvars: readonly string[];
   readonly rvars: readonly string[];
   readonly evars: readonly string[];
@@ -152,12 +169,18 @@ export interface Scheme {
 
 export const TVar = (id: string, kind?: Kind): TVar => ({ _tag: "TVar", id, kind });
 export const TCon = (name: string): TCon => ({ _tag: "TCon", name });
-export const TFun = (arg: Type, res: Type, effect?: ERow, rest?: Type): TFun => ({
+export const TFun = (arg: Type, res: Type, effect?: ERow, rest?: Type, paramName?: string): TFun => ({
   _tag: "TFun",
   arg,
   res,
   ...(rest ? { rest } : {}),
+  ...(paramName ? { paramName } : {}),
   effect,
+});
+export const TMatch = (paramName: string, arms: readonly TMatchArm[]): TMatch => ({
+  _tag: "TMatch",
+  paramName,
+  arms,
 });
 export const TVariadic = (rest: Type, res: Type, effect?: ERow): TVariadic => ({
   _tag: "TVariadic",
@@ -256,6 +279,9 @@ export function ftvType(t: Type, out: Set<string> = new Set()): Set<string> {
     case "TVariant":
       ftvRow(t.row, out, new Set());
       return out;
+    case "TMatch":
+      for (const arm of t.arms) ftvType(arm.type, out);
+      return out;
   }
 }
 
@@ -296,6 +322,9 @@ export function fevType(t: Type, out: Set<string> = new Set()): Set<string> {
     case "TRow":
     case "TVariant":
       return out;
+    case "TMatch":
+      for (const arm of t.arms) fevType(arm.type, out);
+      return out;
   }
 }
 
@@ -311,6 +340,7 @@ export function frvType(t: Type, out: Set<string> = new Set()): Set<string> {
     case "TApp": frvType(t.con, out); t.args.forEach(a => frvType(a, out)); break;
     case "TRow":
     case "TVariant": row(t.row); break;
+    case "TMatch": t.arms.forEach(arm => frvType(arm.type, out)); break;
   }
   return out;
 }
@@ -392,7 +422,8 @@ export function showType(t: Type): string {
     case "TCon":
       return showPublicTypeName(t.name);
     case "TFun": {
-      const p = t.arg._tag === "TFun" ? `(${showType(t.arg)})` : showType(t.arg);
+      const baseP = t.arg._tag === "TFun" ? `(${showType(t.arg)})` : showType(t.arg);
+      const p = t.paramName ? `[${t.paramName} ${baseP}]` : baseP;
       const arrow = t.rest
         ? ` -rest ${showType(t.rest)}${t.effect && t.effect._tag !== "EEmpty" ? ` -{${showERow(t.effect)}}` : ""}-> `
         : t.effect && t.effect._tag !== "EEmpty"
@@ -412,6 +443,8 @@ export function showType(t: Type): string {
       return `{${showRow(t.row)}}`;
     case "TVariant":
       return showVariantRow(t.row);
+    case "TMatch":
+      return `(match ${t.paramName} ${t.arms.map((arm) => `${arm.pattern} ${showType(arm.type)}`).join(" ")})`;
   }
 }
 
@@ -468,10 +501,14 @@ export function showScheme(s: Scheme): string {
 }
 
 /** Build a multi-arg function type: (a, b, c) -> ret  becomes  a -> b -> c -> ret */
-export function fnType(params: readonly Type[], ret: Type): Type {
+export function fnType(
+  params: readonly Type[],
+  ret: Type,
+  paramNames?: readonly (string | undefined)[],
+): Type {
   let result = ret;
   for (let i = params.length - 1; i >= 0; i--) {
-    result = TFun(params[i]!, result);
+    result = TFun(params[i]!, result, undefined, undefined, paramNames?.[i]);
   }
   return { ...result, arity: params.length, ...(params.length === 0 ? { nullaryResult: ret } : {}) };
 }

@@ -26,6 +26,7 @@ export function diagnosticTypePrinter(): (type: Type) => string {
       case "TVariant": return {...t,row:row(t.row)};
       case "TFun": return {...t,arg:type(t.arg),res:type(t.res),...(t.rest ? {rest:type(t.rest)} : {}),...(t.effect ? {effect:effect(t.effect)} : {})};
       case "TVariadic": return {...t,rest:type(t.rest),res:type(t.res),...(t.effect ? {effect:effect(t.effect)} : {})};
+      case "TMatch": return {...t,arms:t.arms.map(arm=>({pattern:arm.pattern,type:type(arm.type)}))};
     }
   };
   return t => authorNames(showType(type(t)));

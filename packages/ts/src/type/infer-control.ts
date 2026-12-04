@@ -33,6 +33,12 @@ import {
   inferVariantMatchArm,
   checkVariantExhaustiveness,
 } from "./variant.js";
+import {
+  finiteDomainOfType,
+  hasTMatchOn,
+  piLiteralMatches,
+  reducePiType,
+} from "./pi.js";
 
 // ---------------------------------------------------------------------------
 // If
@@ -505,6 +511,26 @@ export const inferMatch = (
     let accumulatedErrors: readonly Type[] = [];
     let accumulatedRequirements: readonly Type[] = [];
     const totallyMatchedVariants = new Set<string>();
+    const piScrutVar =
+      expr.scrutinee._tag === "Var" &&
+      expectedType &&
+      hasTMatchOn(applyType(yield* Ref.get(ctx.subst), expectedType), expr.scrutinee.name)
+        ? expr.scrutinee.name
+        : undefined;
+    const coveredPiLiterals: string[] = [];
+
+    const literalPatternOf = (pattern: (typeof expr.arms)[number]["pattern"]): string | undefined => {
+      if (pattern._tag === "PData") {
+        const syn = pattern.syntax;
+        if (syn._tag === "Sym" && syn.name.startsWith(":")) return syn.name;
+        if (syn._tag === "Str") return JSON.stringify(syn.value);
+        if (syn._tag === "Bool") return String(syn.value);
+        if (syn._tag === "Num") return String(syn.value);
+      } else if (pattern._tag === "PCon" && pattern.name.startsWith(":") && pattern.vars.length === 0) {
+        return pattern.name;
+      }
+      return undefined;
+    };
 
     for (const arm of expr.arms) {
       const s = yield* Ref.get(ctx.subst);
@@ -696,12 +722,34 @@ export const inferMatch = (
         }
       }
 
-      // Infer or check the arm body (applying local GADT refinement to expectedType when checking)
+      // Infer or check the arm body (applying local GADT & Pi refinement to expectedType when checking)
       const bodyS = yield* Ref.get(ctx.subst);
       const bodyEnv = applyLocalRefinementEnv(localRefinement, applyEnv(bodyS, armEnv));
-      const armExpected = expectedType
+      let armExpected = expectedType
         ? applyLocalRefinement(localRefinement, applyType(bodyS, expectedType))
         : undefined;
+      let piRefined = false;
+      if (piScrutVar && armExpected) {
+        const armLit = literalPatternOf(arm.pattern);
+        if (armLit !== undefined) {
+          coveredPiLiterals.push(armLit);
+          armExpected = reducePiType(armExpected, piScrutVar, { kind: "literal", value: armLit });
+          bodyEnv.set(piScrutVar, mono(TCon(armLit)));
+          piRefined = true;
+        } else if (catchAllPattern(arm.pattern)) {
+          const domain = finiteDomainOfType(scrut);
+          const remaining = domain?.filter((lit) => !coveredPiLiterals.some((c) => piLiteralMatches(c, lit)));
+          if (remaining && remaining.length === 1) {
+            armExpected = reducePiType(armExpected, piScrutVar, { kind: "literal", value: remaining[0]! });
+            bodyEnv.set(piScrutVar, mono(TCon(remaining[0]!)));
+          } else if (remaining && remaining.length > 1) {
+            armExpected = reducePiType(armExpected, piScrutVar, { kind: "union", values: remaining });
+          } else {
+            armExpected = reducePiType(armExpected, piScrutVar, { kind: "literal", value: "_" });
+          }
+          piRefined = true;
+        }
+      }
       const bodyT =
         checkArm && armExpected
           ? yield* checkArm(bodyEnv, arm.body, armExpected)
@@ -725,17 +773,19 @@ export const inferMatch = (
 
       const bodyEffect = operationalEffectParts(resolvedBodyT);
 
-      // If checking against an expected type refined by local GADT equalities,
+      // If checking against an expected type refined by local GADT equalities or Pi match,
       // each arm was already verified against its refined expected type; do not
-      // force distinct refined arm types (e.g. Order<Draft> vs Order<Paid>) to join.
-      if (expectedType && !isLocalRefinementEmpty(localRefinement)) {
+      // force distinct refined arm types (e.g. Order<Paid> vs Order<Cancelled>) to join.
+      if (expectedType && (piRefined || !isLocalRefinementEmpty(localRefinement))) {
+        const resolvedExpected = applyType(substAfterArm, expectedType);
+        const expectedEffect = operationalEffectParts(resolvedExpected);
         if (resultT === undefined) {
-          resultT = applyType(substAfterArm, expectedType);
+          resultT = expectedEffect ? expectedEffect.success : resolvedExpected;
         }
-        if (bodyEffect) {
+        if (bodyEffect || expectedEffect) {
           resultHasOperationalEffect = true;
-          accumulatedErrors = mergeTypeSets(accumulatedErrors, bodyEffect.errors);
-          accumulatedRequirements = mergeTypeSets(accumulatedRequirements, bodyEffect.requirements);
+          accumulatedErrors = mergeTypeSets(accumulatedErrors, bodyEffect?.errors ?? []);
+          accumulatedRequirements = mergeTypeSets(accumulatedRequirements, bodyEffect?.requirements ?? []);
         }
       } else if (resultT === undefined) {
         if (bodyEffect) {
