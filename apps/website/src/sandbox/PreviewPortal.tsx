@@ -1,4 +1,5 @@
 import { Sparkles, CheckCircle2, AlertCircle, Code2, Layers, Compass } from "lucide-react";
+import type { ReadingEmitter } from "../reading/protocol";
 
 export interface PreviewPortalDeclaration {
   readonly name: string;
@@ -9,7 +10,7 @@ export interface PreviewPortalProps {
   readonly templateId: string;
   readonly templateTitle: string;
   readonly templateDescription: string;
-  readonly emitter: "effect" | "effect-ui" | null;
+  readonly emitter: ReadingEmitter | null;
   readonly activeFile: string;
   readonly checking: boolean;
   readonly errorCount: number;
@@ -21,6 +22,7 @@ export interface PreviewPortalProps {
 const TARGET_LABEL: Record<string, string> = {
   effect: "Effect 4 TypeScript runtime",
   "effect-ui": "Effect UI (Elm Architecture) runtime",
+  email: "Effect Email runtime",
 };
 
 /**

@@ -112,8 +112,17 @@ describe("how a selected form lowers", () => {
 });
 
 describe("sandbox templates, package files, and effect-ui generation", () => {
-  test("defines valid effect and effect-ui sandbox templates", () => {
-    expect(SANDBOX_TEMPLATES.map(t => t.id)).toEqual(["effect", "effect-ui"]);
+  test("defines valid sandbox templates for all 8 prelude explorations", () => {
+    expect(SANDBOX_TEMPLATES.map(t => t.id)).toEqual([
+      "effect",
+      "effect-ui",
+      "effect-torch",
+      "effect-pdf",
+      "workflows",
+      "ontology",
+      "email",
+      "clojure",
+    ]);
     expect(getSandboxTemplate("unknown")).toBeUndefined();
 
     for (const template of SANDBOX_TEMPLATES) {
@@ -129,6 +138,57 @@ describe("sandbox templates, package files, and effect-ui generation", () => {
 
     expect(getSandboxTemplate("effect")!.hasPreviewPortal).toBe(false);
     expect(getSandboxTemplate("effect-ui")!.hasPreviewPortal).toBe(true);
+    expect(getSandboxTemplate("effect-torch")!.hasPreviewPortal).toBe(true);
+    expect(getSandboxTemplate("effect-pdf")!.hasPreviewPortal).toBe(true);
+    expect(getSandboxTemplate("workflows")!.hasPreviewPortal).toBe(true);
+    expect(getSandboxTemplate("ontology")!.hasPreviewPortal).toBe(false);
+    expect(getSandboxTemplate("email")!.hasPreviewPortal).toBe(false);
+    expect(getSandboxTemplate("clojure")!.hasPreviewPortal).toBe(false);
+
+    expect(getSandboxTemplate("effect")!.emitter).toBe("effect");
+    expect(getSandboxTemplate("effect-ui")!.emitter).toBe("effect-ui");
+    expect(getSandboxTemplate("effect-torch")!.emitter).toBeNull();
+    expect(getSandboxTemplate("effect-pdf")!.emitter).toBeNull();
+    expect(getSandboxTemplate("workflows")!.emitter).toBeNull();
+    expect(getSandboxTemplate("ontology")!.emitter).toBeNull();
+    expect(getSandboxTemplate("email")!.emitter).toBe("email");
+    expect(getSandboxTemplate("clojure")!.emitter).toBeNull();
+  });
+
+  test.each([
+    "effect",
+    "effect-ui",
+    "effect-torch",
+    "effect-pdf",
+    "workflows",
+    "ontology",
+    "email",
+    "clojure",
+  ] as const)("analyzes %s template and its mounted package files with zero errors", (templateId) => {
+    const template = getSandboxTemplate(templateId)!;
+    const scopeId = `sandbox-all-${templateId}`;
+    inScope(scopeId, {
+      preludes: template.preludes,
+      packages: template.packages,
+      ...(template.emitter ? { emitter: template.emitter } : {}),
+    });
+    try {
+      const result = analyze(template.files, template.defaultFile);
+      expect(result.diagnostics.filter(d => d.severity === "error")).toEqual([]);
+      expect(result.typed.length).toBeGreaterThan(0);
+
+      for (const [pkgName, entries] of Object.entries(template.packages)) {
+        for (const [relPath, source] of Object.entries(entries)) {
+          const pkgId = `pkg:${pkgName}/${relPath}`;
+          const pkgResult = analyze(template.files, pkgId);
+          expect(pkgResult.source).toBe(source);
+          expect(pkgResult.diagnostics.filter(d => d.severity === "error")).toEqual([]);
+        }
+      }
+    } finally {
+      dispose(scopeId);
+      inScope("");
+    }
   });
 
   test("resolves go-to-definition into mounted package preludes and supports copy-on-write overrides", () => {
@@ -241,6 +301,199 @@ describe("sandbox templates, package files, and effect-ui generation", () => {
       expect(out.code).toContain("export const view");
       expect(out.code).toContain("export const Counter");
       expect(out.chunks.length).toBeGreaterThan(0);
+    } finally {
+      dispose(scopeId);
+      inScope("");
+    }
+  });
+
+  test("elaborates IR, resolves definitions, and supports copy-on-write overrides for effect-torch", () => {
+    const template = getSandboxTemplate("effect-torch")!;
+    const scopeId = "sandbox-effect-torch-test";
+    inScope(scopeId, { preludes: template.preludes, packages: template.packages });
+    try {
+      const analysis = analyze(template.files, template.defaultFile);
+      expect(analysis.diagnostics).toEqual([]);
+      expect(analysis.declarations.map(d => d.name)).toEqual(["BatchInput", "Hidden1", "Hidden2", "Logits", "DigitMLP"]);
+
+      const src = template.files[0]!.source;
+      const loc = definition(template.files, template.defaultFile, src.indexOf("(model DigitMLP") + 1);
+      expect(loc?.file).toBe("pkg:@forma/effect-torch/torch.lisp");
+      expect(loc?.source?.slice(loc.formFrom, loc.formFrom + 13)).toBe("(form (model ");
+
+      // Copy-on-write override adding a custom optimizer form takes effect immediately.
+      const extraForm = `\n(type OptimizerIR {:kind "Optimizer" :name Symbol :lr Float})\n(form (optimizer name {:keys [lr]}) :types {:name (Declares OptimizerDef) :lr Float} :ir OptimizerIR {:kind "Optimizer" :name name :lr lr})\n`;
+      const overridden = {
+        ...template.packages,
+        "@forma/effect-torch": {
+          "torch.lisp": `${template.packages["@forma/effect-torch"]!["torch.lisp"]}${extraForm}`,
+        },
+      };
+      inScope(scopeId, { preludes: template.preludes, packages: overridden });
+      const updatedFiles = [{ id: template.defaultFile, source: `${src}\n(optimizer Adam :lr 0.001)\n` }];
+      const after = analyze(updatedFiles, template.defaultFile);
+      expect(after.diagnostics).toEqual([]);
+      expect(after.declarations.some(d => d.name === "Adam")).toBe(true);
+    } finally {
+      dispose(scopeId);
+      inScope("");
+    }
+  });
+
+  test("elaborates IR, resolves definitions, and supports copy-on-write overrides for effect-pdf", () => {
+    const template = getSandboxTemplate("effect-pdf")!;
+    const scopeId = "sandbox-effect-pdf-test";
+    inScope(scopeId, { preludes: template.preludes, packages: template.packages });
+    try {
+      const analysis = analyze(template.files, template.defaultFile);
+      expect(analysis.diagnostics).toEqual([]);
+      expect(analysis.declarations.map(d => d.name)).toEqual(["LineItems", "BillTo", "Charges", "Totals", "InvoicePage", "CustomerInvoice"]);
+
+      const src = template.files[0]!.source;
+      const loc = definition(template.files, template.defaultFile, src.indexOf("(document CustomerInvoice") + 1);
+      expect(loc?.file).toBe("pkg:@forma/effect-pdf/pdf.lisp");
+      expect(loc?.source?.slice(loc.formFrom, loc.formFrom + 16)).toBe("(form (document ");
+
+      const extraForm = `\n(type FooterIR {:kind "Footer" :name Symbol :text String})\n(form (footer name {:keys [text]}) :types {:name (Declares FooterDef) :text String} :ir FooterIR {:kind "Footer" :name name :text text})\n`;
+      const overridden = {
+        ...template.packages,
+        "@forma/effect-pdf": {
+          "pdf.lisp": `${template.packages["@forma/effect-pdf"]!["pdf.lisp"]}${extraForm}`,
+        },
+      };
+      inScope(scopeId, { preludes: template.preludes, packages: overridden });
+      const updatedFiles = [{ id: template.defaultFile, source: `${src}\n(footer Legal :text "Net 30")\n` }];
+      const after = analyze(updatedFiles, template.defaultFile);
+      expect(after.diagnostics).toEqual([]);
+      expect(after.declarations.some(d => d.name === "Legal")).toBe(true);
+    } finally {
+      dispose(scopeId);
+      inScope("");
+    }
+  });
+
+  test("elaborates IR, checks Effect contracts, and supports copy-on-write overrides for workflows", () => {
+    const template = getSandboxTemplate("workflows")!;
+    const scopeId = "sandbox-workflows-test";
+    inScope(scopeId, { preludes: template.preludes, packages: template.packages });
+    try {
+      const analysis = analyze(template.files, template.defaultFile);
+      expect(analysis.diagnostics).toEqual([]);
+      expect(analysis.declarations.map(d => d.name)).toEqual([
+        "RefundRequested",
+        "IssueStripeRefund",
+        "NotifyOpsSlack",
+        "StripeRefundFlow",
+      ]);
+
+      const src = template.files[0]!.source;
+      const loc = definition(template.files, template.defaultFile, src.indexOf("(workflow StripeRefundFlow") + 1);
+      expect(loc?.file).toBe("pkg:@forma/workflows/workflows.lisp");
+      expect(loc?.source?.slice(loc.formFrom, loc.formFrom + 16)).toBe("(form (workflow ");
+
+      const extraForm = `\n(type AlertIR {:kind "Alert" :name Symbol :channel String})\n(form (alert name {:keys [channel]}) :types {:name (Declares AlertDef) :channel String} :ir AlertIR {:kind "Alert" :name name :channel channel})\n`;
+      const overridden = {
+        ...template.packages,
+        "@forma/workflows": {
+          "workflows.lisp": `${template.packages["@forma/workflows"]!["workflows.lisp"]}${extraForm}`,
+        },
+      };
+      inScope(scopeId, { preludes: template.preludes, packages: overridden });
+      const updatedFiles = [{ id: template.defaultFile, source: `${src}\n(alert OpsPager :channel "#billing-alerts")\n` }];
+      const after = analyze(updatedFiles, template.defaultFile);
+      expect(after.diagnostics).toEqual([]);
+      expect(after.declarations.some(d => d.name === "OpsPager")).toBe(true);
+    } finally {
+      dispose(scopeId);
+      inScope("");
+    }
+  });
+
+  test("elaborates CRM entities and query and resolves definitions for ontology", () => {
+    const template = getSandboxTemplate("ontology")!;
+    const scopeId = "sandbox-ontology-test";
+    inScope(scopeId, { preludes: template.preludes, packages: template.packages });
+    try {
+      const analysis = analyze(template.files, template.defaultFile);
+      expect(analysis.diagnostics).toEqual([]);
+      expect(analysis.declarations.some(d => d.name === "Account")).toBe(true);
+      expect(analysis.declarations.some(d => d.name === "Opportunity")).toBe(true);
+      expect(analysis.declarations.some(d => d.name === "open-enterprise-deals")).toBe(true);
+
+      const src = template.files[0]!.source;
+      const loc = definition(template.files, template.defaultFile, src.indexOf("(query open-enterprise-deals") + 1);
+      expect(loc?.file).toBe("pkg:@forma/ontology/ontology.lisp");
+      expect(loc?.source?.slice(loc.formFrom, loc.formFrom + 13)).toBe("(form (query ");
+
+      // Copy-on-write override adding a custom form to @forma/ontology/ontology.lisp takes effect immediately.
+      const extraForm = `\n(type MetricIR {:kind "Metric" :name Symbol :unit String})\n(form (metric name {:keys [unit]}) :types {:name (Declares MetricDef) :unit String} :ir MetricIR {:kind "Metric" :name name :unit unit})\n`;
+      const overridden = {
+        ...template.packages,
+        "@forma/ontology": {
+          "ontology.lisp": `${template.packages["@forma/ontology"]!["ontology.lisp"]}${extraForm}`,
+        },
+      };
+      inScope(scopeId, { preludes: template.preludes, packages: overridden });
+      const after = analyze([{ id: template.defaultFile, source: `${src}\n(metric PipelineArr :unit "USD")\n` }], template.defaultFile);
+      expect(after.diagnostics).toEqual([]);
+      expect(after.declarations.some(d => d.name === "PipelineArr")).toBe(true);
+    } finally {
+      dispose(scopeId);
+      inScope("");
+    }
+  });
+
+  test("analyzes and generates real Effect TypeScript for the email template", () => {
+    const template = getSandboxTemplate("email")!;
+    const scopeId = "sandbox-email-test";
+    inScope(scopeId, { preludes: template.preludes, packages: template.packages, emitter: "email" });
+    try {
+      const analysis = analyze(template.files, template.defaultFile);
+      expect(analysis.diagnostics).toEqual([]);
+
+      const src = template.files[0]!.source;
+      const loc = definition(template.files, template.defaultFile, src.indexOf('(rule "launch-warmup-3"') + 1);
+      expect(loc?.file).toBe("pkg:@forma/email/email.lisp");
+      expect(loc?.source?.slice(loc.formFrom, loc.formFrom + 12)).toBe("(form (rule ");
+
+      const out = generated(template.files, template.defaultFile);
+      expect(out.ok).toBe(true);
+      expect(out.code).toContain("EmailContact");
+      expect(out.code).toContain("EmailDecision");
+      expect(out.code).toContain("launchWarmup3");
+      expect(out.chunks.length).toBeGreaterThan(0);
+    } finally {
+      dispose(scopeId);
+      inScope("");
+    }
+  });
+
+  test("analyzes clojure spellings template and supports copy-on-write macro overrides", () => {
+    const template = getSandboxTemplate("clojure")!;
+    const scopeId = "sandbox-clojure-test";
+    inScope(scopeId, { preludes: template.preludes, packages: template.packages });
+    try {
+      const analysis = analyze(template.files, template.defaultFile);
+      expect(analysis.diagnostics).toEqual([]);
+
+      // Copy-on-write override adding a new exported macro to @forma/clojure/index.lisp.
+      const baseIndex = template.packages["@forma/clojure"]!["index.lisp"]!;
+      const extendedIndex = baseIndex
+        .replace("(export def defn defn- if-let when-let if-not when-not comment -> ->>)", "(export def defn defn- if-let when-let if-not when-not comment -> ->> inc)")
+        + "\n(macro (inc x) `(+ ~x 1))\n";
+      const overridden = {
+        ...template.packages,
+        "@forma/clojure": {
+          ...template.packages["@forma/clojure"],
+          "index.lisp": extendedIndex,
+        },
+      };
+      inScope(scopeId, { preludes: template.preludes, packages: overridden });
+      const src = template.files[0]!.source
+        .replace("[def defn defn- if-let if-not ->]", "[def defn defn- if-let if-not -> inc]")
+        + "\n(def next-shipping (inc flat-shipping))\n";
+      const after = analyze([{ id: template.defaultFile, source: src }], template.defaultFile);
+      expect(after.diagnostics).toEqual([]);
     } finally {
       dispose(scopeId);
       inScope("");

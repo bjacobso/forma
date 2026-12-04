@@ -23,6 +23,7 @@ import {
   isPackageFile,
   type Analysis,
   type Generated,
+  type ReadingEmitter,
   type ReaderSetup,
   type SourceFile,
 } from "../reading/protocol";
@@ -813,7 +814,7 @@ function SyncSandboxSetup({
   emitter,
 }: {
   readonly packages: Readonly<Record<string, Readonly<Record<string, string>>>>;
-  readonly emitter: "effect" | "effect-ui" | null;
+  readonly emitter: ReadingEmitter | null;
 }) {
   const reader = useReader();
   useLayoutEffect(() => {
@@ -837,7 +838,7 @@ function FollowSandboxState({
   onCheck,
 }: {
   readonly activeFile: string;
-  readonly emitter: "effect" | "effect-ui" | null;
+  readonly emitter: ReadingEmitter | null;
   readonly onActiveChange: (file: string) => void;
   readonly onCheck: (check: SandboxCheck) => void;
 }) {

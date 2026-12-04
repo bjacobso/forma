@@ -56,14 +56,32 @@ export const preludeText = (id: string): string => {
   return (preludeSources as Readonly<Record<string, string>>)[id.slice("forma:".length)] ?? "";
 };
 
-/** The active prelude stack for the current setup, substituting mounted package files by filename. */
+/** True when `source` uses file-module `import` or `export` declarations (loaded on demand rather than as an ambient prelude). */
+function isModuleSource(source: string): boolean {
+  return topLevel(source).some(e => headOf(e) === "import" || headOf(e) === "export");
+}
+
+/**
+ * The active prelude stack for the current setup, substituting mounted package
+ * files by filename and appending any custom (non-module) prelude package files.
+ */
 function activePreludes(packages: ReadonlyMap<string, string>): readonly { readonly id: string; readonly name: string; readonly source: string }[] {
-  return PRELUDE_STACKS[setup.preludes].map(name => {
+  const matched = new Set<string>();
+  const stack: { readonly id: string; readonly name: string; readonly source: string }[] = PRELUDE_STACKS[setup.preludes].map(name => {
     for (const [pkgId, source] of packages) {
-      if (pkgId.endsWith(`/${name}`)) return { id: pkgId, name, source };
+      if (pkgId.endsWith(`/${name}`) && !isModuleSource(source)) {
+        matched.add(pkgId);
+        return { id: pkgId, name, source };
+      }
     }
     return { id: `forma:${name}`, name, source: preludeSources[name] };
   });
+  for (const [pkgId, source] of packages) {
+    if (matched.has(pkgId) || isModuleSource(source)) continue;
+    const name = pkgId.slice(pkgId.lastIndexOf("/") + 1);
+    stack.push({ id: pkgId, name, source });
+  }
+  return stack;
 }
 
 function buildPackageTable(packages: ReadonlyMap<string, string>): PackageTable | undefined {
