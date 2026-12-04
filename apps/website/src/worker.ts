@@ -116,6 +116,48 @@ function metaForPath(pathname: string): RouteMeta | null {
       path: "/sandbox/effect-ui",
     };
   }
+  if (pathname === "/sandbox/effect-torch") {
+    return {
+      title: "Effect Torch Sandbox - Forma",
+      description: "Edit checked tensor, layer, and model graph declarations targeting @effect-torch/core and inspect typed IR in your browser.",
+      path: "/sandbox/effect-torch",
+    };
+  }
+  if (pathname === "/sandbox/effect-pdf") {
+    return {
+      title: "Effect PDF Sandbox - Forma",
+      description: "Edit checked PDF document, page, section, and table templates with typed data bindings in your browser.",
+      path: "/sandbox/effect-pdf",
+    };
+  }
+  if (pathname === "/sandbox/workflows") {
+    return {
+      title: "Workflows Sandbox - Forma",
+      description: "Edit checked automation workflows with closed capability and error contracts in your browser.",
+      path: "/sandbox/workflows",
+    };
+  }
+  if (pathname === "/sandbox/ontology") {
+    return {
+      title: "Ontology Sandbox - Forma",
+      description: "Edit pure-IR domain entities, relations, seed records, and checked queries with @forma/ontology in your browser.",
+      path: "/sandbox/ontology",
+    };
+  }
+  if (pathname === "/sandbox/email") {
+    return {
+      title: "Email Automation Sandbox - Forma",
+      description: "Edit checked email campaign rules with typed lanes and decisions and inspect generated Effect TypeScript in your browser.",
+      path: "/sandbox/email",
+    };
+  }
+  if (pathname === "/sandbox/clojure") {
+    return {
+      title: "Clojure Spellings Sandbox - Forma",
+      description: "Edit Forma modules using Clojure macro spellings (def, defn, if-let, ->) checked by Hindley-Milner inference in your browser.",
+      path: "/sandbox/clojure",
+    };
+  }
   if (pathname === "/") {
     return {
       title: "Forma Playground",

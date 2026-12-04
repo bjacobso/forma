@@ -25,6 +25,19 @@ Each reference page is generated from the prelude source when the site builds. F
 
 <PreludeCards group="protocol" />
 
+## Prelude explorations and sandboxes
+
+These pre-alpha exploration pages pair a prelude vocabulary with an editable browser sandbox. Each sandbox mounts the prelude as a package you can inspect and modify alongside a starter module; planned preview renderers and runtimes are noted on each page.
+
+- [Forma for Effect](/effect) · <a href="/playground/sandbox/effect" target="_self">Open Effect sandbox →</a> — schemas, tagged errors, services, operations, and layers compiled to Effect TypeScript.
+- [Forma for Effect UI](/effect-ui) · <a href="/playground/sandbox/effect-ui" target="_self">Open Effect UI sandbox →</a> — Elm Architecture (`msg`, `command`, `update`, `view`, `app`) compiled to Effect UI TypeScript; live DOM preview is planned.
+- [Forma for Effect Torch](/effect-torch) · <a href="/playground/sandbox/effect-torch" target="_self">Open Effect Torch sandbox →</a> — declarative `tensor`, `layer`, and `model` forms targeting `@effect-torch/core` as typed IR; runtime execution and Preview Portal rendering are planned.
+- [Forma for Effect PDF](/effect-pdf) · <a href="/playground/sandbox/effect-pdf" target="_self">Open Effect PDF sandbox →</a> — declarative `document`, `page`, `section`, and `table` forms with checked data bindings; live PDF rendering in the Preview Portal is planned.
+- [Forma for workflows](/workflows) · <a href="/playground/sandbox/workflows" target="_self">Open Workflows sandbox →</a> — typed `workflow`, `trigger`, and `step` automations with closed capability and error contracts; live execution and Preview Portal rendering are planned.
+- [Forma for ontology modeling](/ontology) · <a href="/playground/sandbox/ontology" target="_self">Open the Ontology sandbox →</a> — pure-IR entities, links, queries, and content-addressed payload contracts using `preludes/ontology.lisp`, without TypeScript codegen.
+- [Forma for email automation](/email) · <a href="/playground/sandbox/email" target="_self">Open Email sandbox →</a> — campaign routing rules with closed lanes, first-match decisions, and Effect TypeScript generation; scheduling and rate enforcement are not implemented.
+- [Clojure spellings](/clojure) · <a href="/playground/sandbox/clojure" target="_self">Open Clojure sandbox →</a> — `preludes/modules/clojure.lisp` macro spellings (`def`, `defn`, `if-let`, threading) over Forma semantics.
+
 ## Write your own
 
 Start with [Writing a form](/writing-a-form), then read the [email prelude](/preludes/email): one form, three types, and six functions make a complete rule language. Hosts and the language server accept their own prelude paths, and [file modules](/modules) can export compile-time form libraries.

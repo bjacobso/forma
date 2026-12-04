@@ -94,6 +94,12 @@ describe("forma website worker metadata", () => {
   test.each([
     ["/playground/sandbox/effect", "Effect Sandbox - Forma", "https://forma-lang.com/playground/sandbox/effect"],
     ["/playground/sandbox/effect-ui", "Effect UI Sandbox - Forma", "https://forma-lang.com/playground/sandbox/effect-ui"],
+    ["/playground/sandbox/effect-torch", "Effect Torch Sandbox - Forma", "https://forma-lang.com/playground/sandbox/effect-torch"],
+    ["/playground/sandbox/effect-pdf", "Effect PDF Sandbox - Forma", "https://forma-lang.com/playground/sandbox/effect-pdf"],
+    ["/playground/sandbox/workflows", "Workflows Sandbox - Forma", "https://forma-lang.com/playground/sandbox/workflows"],
+    ["/playground/sandbox/ontology", "Ontology Sandbox - Forma", "https://forma-lang.com/playground/sandbox/ontology"],
+    ["/playground/sandbox/email", "Email Automation Sandbox - Forma", "https://forma-lang.com/playground/sandbox/email"],
+    ["/playground/sandbox/clojure", "Clojure Spellings Sandbox - Forma", "https://forma-lang.com/playground/sandbox/clojure"],
   ])("injects sandbox metadata for %s", async (path, title, canonical) => {
     const env = mockEnv();
     const response = await worker.fetch(new Request(`https://forma-lang.com${path}`), env);

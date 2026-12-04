@@ -16,7 +16,8 @@ pageClass: forma-index
 <p class="fh-sub">Eight macros in one file, imported like any other module.</p>
 <p class="fh-lead"><code>preludes/modules/clojure.lisp</code> gives a module <code>def</code>, <code>defn</code>, <code>defn-</code>, <code>if-let</code>, <code>when-let</code>, <code>if-not</code>, <code>when-not</code>, <code>comment</code>, and threading. Every one is an ordinary macro that expands to core Forma, so the program it produces is checked by Hindley–Milner inference and carries Forma's effects and contracts. It is <strong>spelling, not semantics</strong>: <code>if</code> takes a <code>Bool</code>, absence is <code>Option</code>, and <code>nil</code> is a <code>Unit</code> value.</p>
 <div class="fh-actions">
-<a class="fh-button fh-button--primary" href="#example">See a checked example ↓</a>
+<a class="fh-button fh-button--primary" href="/playground/sandbox/clojure" target="_self">Open Clojure sandbox <span aria-hidden="true">→</span></a>
+<a class="fh-button" href="#example">See a checked example <span aria-hidden="true">↓</span></a>
 <a class="fh-button" href="#library">Read the library</a>
 </div>
 </div>
@@ -182,6 +183,16 @@ The measurement that decides whether this goes further is an agent benchmark: do
 
 Racket, Scheme, and Common Lisp follow the same route, in that order. The homepage's [Lisp targets section](/#targets) has the short version, and RFC 0022's "Lisp targets" has the semantic gaps and the gate for each.
 
+</div>
+</section>
+
+<section class="fh-closing" aria-labelledby="closing-heading">
+<h2 id="closing-heading">Try the spellings in the browser.</h2>
+<p>The Clojure sandbox mounts <code>preludes/modules/clojure.lisp</code> as an editable package alongside a checked pipeline module.</p>
+<div class="fh-actions">
+<a class="fh-button fh-button--primary" href="/playground/sandbox/clojure" target="_self">Open Clojure sandbox <span aria-hidden="true">→</span></a>
+<a class="fh-button" href="#library">Read the library</a>
+<a class="fh-button" href="https://github.com/bjacobso/forma/tree/main/conformance/clojure-spellings">Conformance fixtures</a>
 </div>
 </section>
 

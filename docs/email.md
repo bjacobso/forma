@@ -15,7 +15,8 @@ pageClass: forma-index forma-email
 <h1 id="hero-title">Email automation you can review before it sends.</h1>
 <p class="fh-lead">Who gets an email, when, and how fast. Write a campaign rule as a small Lisp form. Forma checks every lane, every decision, and every delivery failure, then generates plain Effect TypeScript for your sender. The whole vocabulary is one short prelude, shown in full below.</p>
 <div class="fh-actions">
-<a class="fh-button fh-button--primary" href="#in-action">See it run <span aria-hidden="true">↓</span></a>
+<a class="fh-button fh-button--primary" href="/playground/sandbox/email" target="_self">Open Email sandbox <span aria-hidden="true">→</span></a>
+<a class="fh-button" href="#in-action">See it run <span aria-hidden="true">↓</span></a>
 <a class="fh-button" href="#prelude">Read the prelude</a>
 </div>
 </div>
@@ -191,7 +192,8 @@ None of this is built into the compiler. The words a rule can use (`send`, `tag?
 <h2 id="closing-heading">Read the prelude, then try to break a rule.</h2>
 <p>The prelude is the language. The conformance case shows the generated module and the mailers that exercise it.</p>
 <div class="fh-actions">
-<a class="fh-button fh-button--primary" href="#in-action">Edit the rule live</a>
+<a class="fh-button fh-button--primary" href="/playground/sandbox/email" target="_self">Open Email sandbox <span aria-hidden="true">→</span></a>
+<a class="fh-button" href="#in-action">Edit the rule live</a>
 <a class="fh-button" href="https://github.com/bjacobso/forma/tree/main/conformance/effect-typescript/cases/email-warmup">Warm-up conformance</a>
 <a class="fh-button" href="/effect">Forma for Effect</a>
 </div>
