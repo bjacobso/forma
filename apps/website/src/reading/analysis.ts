@@ -270,8 +270,24 @@ export function analyze(files: readonly SourceFile[], file: string): Analysis {
     };
   });
   // Bundled preludes are checked by `pnpm check:preludes`; analyzed in the workspace that already
-  // loads them, they would report their own forms as declared twice.
-  if (isPrelude(file)) diagnostics.length = 0;
+  // loads them, they would report their own forms as declared twice. Mounted package preludes
+  // share the same registry, so suppress diagnostics for unmodified copies and suppress false
+  // self-duplicate form errors when inspecting an edited local copy.
+  if (isPrelude(file)) {
+    diagnostics.length = 0;
+  } else if (stackIds.has(file)) {
+    const entry = activePreludes(packages).find(p => p.id === file);
+    if (entry && text === (preludeSources as Readonly<Record<string, string>>)[entry.name]) {
+      diagnostics.length = 0;
+    } else {
+      for (let i = diagnostics.length - 1; i >= 0; i--) {
+        const d = diagnostics[i]!;
+        if (d.code === "elaborate/form-definition" && /^Form '.+' is already declared$/.test(d.message)) {
+          diagnostics.splice(i, 1);
+        }
+      }
+    }
+  }
   for (const extra of moduleDiagnostics(files, file, text, packages)) {
     if (!diagnostics.some(d => d.from === extra.from && d.message === extra.message)) diagnostics.push(extra);
   }

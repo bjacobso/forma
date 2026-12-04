@@ -145,10 +145,27 @@ describe("sandbox templates, package files, and effect-ui generation", () => {
       expect(loc?.file).toBe("pkg:@forma/effect/rpc.lisp");
       expect(loc?.source?.slice(loc.formFrom, loc.formFrom + 11)).toBe("(form (rpc ");
 
-      // Opening and inspecting the package file directly works cleanly.
-      const pkgAnalysis = analyze(files, "pkg:@forma/effect/rpc.lisp");
-      expect(pkgAnalysis.source).toBe(effectTemplate.packages["@forma/effect"]!["rpc.lisp"]);
-      expect(pkgAnalysis.typed.length).toBeGreaterThan(0);
+      // Opening and inspecting mounted package prelude files directly reports zero false errors.
+      for (const relPath of Object.keys(effectTemplate.packages["@forma/effect"]!)) {
+        const pkgId = `pkg:@forma/effect/${relPath}`;
+        const pkgAnalysis = analyze(files, pkgId);
+        expect(pkgAnalysis.source).toBe(effectTemplate.packages["@forma/effect"]![relPath]);
+        expect(pkgAnalysis.diagnostics).toEqual([]);
+        expect(pkgAnalysis.typed.length).toBeGreaterThan(0);
+      }
+
+      // Editing a copy of a package prelude surfaces real errors without false duplicate-form errors.
+      const brokenPackages = {
+        ...effectTemplate.packages,
+        "@forma/effect": {
+          ...effectTemplate.packages["@forma/effect"],
+          "rpc.lisp": `${effectTemplate.packages["@forma/effect"]!["rpc.lisp"]}\n(define broken (+ 1 "nope"))\n`,
+        },
+      };
+      inScope(scopeId, { preludes: effectTemplate.preludes, packages: brokenPackages, emitter: "effect" });
+      const brokenCodes = analyze(files, "pkg:@forma/effect/rpc.lisp").diagnostics.map(d => d.code);
+      expect(brokenCodes).toContain("typecheck/type-mismatch");
+      expect(brokenCodes).not.toContain("elaborate/form-definition");
 
       // Copy-on-write override: adding a custom form to the package file takes effect immediately.
       const customForm = `\n(type PingIR {:kind "Ping" :name Symbol})\n(form (ping name) :types {:name Symbol} :ir PingIR {:kind "Ping" :name name})\n`;
