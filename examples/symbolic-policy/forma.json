@@ -1,0 +1,11 @@
+{
+  "name": "forma-symbolic-policy-example",
+  "version": "0.1.0",
+  "exports": {
+    ".": "./src/policy.lisp",
+    "./policy": "./src/policy.lisp"
+  },
+  "dependencies": {
+    "@formalang/prelude-symbolic": "^0.3.0"
+  }
+}
