@@ -1,5 +1,8 @@
 export {
   elaborateOntology,
+  ontologyScalarTypes,
+  parseOntologyType,
+  runtimeLiteralsToStrings,
   type ActionDeclaration,
   type ElaborateOntologyOptions,
   type ElaborateOntologyResult,
@@ -12,8 +15,3 @@ export {
   type QueryDeclaration,
   type RelationDeclaration,
 } from "@formalang/prelude-ontology";
-export {
-  ontologyScalarTypes,
-  parseOntologyType,
-  runtimeLiteralsToStrings,
-} from "@formalang/ts/ontology";

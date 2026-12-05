@@ -23,15 +23,19 @@ export function diagnosticCodes() {
   const add = (value, explicit = false) => {
     if (codePattern.test(value) && (explicit || namespaces.has(value.split("/")[0]))) found.add(value);
   };
-  for (const directory of ["packages/ts/src", "packages/host/src"]) for (const path of files(resolve(root, directory))) {
+  const preludeSrcDirs = readdirSync(resolve(root, "packages"), { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && entry.name.startsWith("prelude-"))
+    .map(entry => `packages/${entry.name}/src`);
+  for (const directory of ["packages/ts/src", "packages/host/src", ...preludeSrcDirs]) for (const path of files(resolve(root, directory))) {
     if (!path.endsWith(".ts") || path.includes("/diagnostic/catalog")) continue;
     const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
     const visit = node => {
       if (ts.isStringLiteralLike(node)) add(node.text, ts.isPropertyAssignment(node.parent) && node.parent.name.getText(source) === "code");
       // Bundled adapters construct namespaced codes from local suffixes.
-      const adapter = path.match(/\/(Cluster|Elm|Email|HttpApi|Rpc)\.ts$/)?.[1];
+      const normalizedPath = path.replaceAll("\\", "/");
+      const adapter = normalizedPath.match(/packages\/prelude-(cluster|elm|email|http-api|rpc)\/src\/(cluster|elm|email|http-api|rpc)\.ts$/)?.[1];
       if (adapter && ts.isCallExpression(node) && node.expression.getText(source) === "report") {
-        const prefix = { Cluster: "cluster", Elm: "elm", Email: "email", HttpApi: "http-api", Rpc: "rpc" }[adapter];
+        const prefix = adapter;
         const suffix = node.arguments[1];
         if (suffix) {
           const literal = n => {

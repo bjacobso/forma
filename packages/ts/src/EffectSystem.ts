@@ -5,20 +5,14 @@
  * the relations between them.
  */
 import type { ModuleGraph } from "./modules/graph.js";
-import { clusterExtension } from "./Cluster.js";
-import { httpApiExtension } from "./HttpApi.js";
-import { rpcExtension } from "./Rpc.js";
+import { registeredEffectExtensions } from "./effect-system/libraries.js";
 import { linkEffectSystem, type EffectExtension, type LinkedEffectSystem } from "./effect-system/link.js";
 
 export type { EffectExtension, EffectSystemGraph, SystemEdge, SystemNode } from "./effect-system/link.js";
-export { clusterExtension, httpApiExtension, rpcExtension };
-
-/** The libraries `generateEffectSystem` combines by default. */
-export const effectExtensions: readonly EffectExtension[] = [rpcExtension, httpApiExtension, clusterExtension];
 
 export interface EffectSystemOptions {
   readonly sourceId?: string;
-  /** Libraries whose forms the source may use. Defaults to RPC, HTTP API, and Cluster. */
+  /** Libraries whose forms the source may use. Defaults to registered Effect extensions. */
   readonly extensions?: readonly EffectExtension[];
 }
 
@@ -30,7 +24,7 @@ export type EffectSystemResult = LinkedEffectSystem;
  * `system` is present when generation succeeds.
  */
 export function generateEffectSystem(source: string | ModuleGraph, options: EffectSystemOptions = {}): EffectSystemResult {
-  return linkEffectSystem(source, options.extensions ?? effectExtensions, {
+  return linkEffectSystem(source, options.extensions ?? registeredEffectExtensions(), {
     sourceId: options.sourceId ?? "system.lisp", namespace: "effect-system",
   });
 }

@@ -14,6 +14,33 @@
       "dependsOn": ["^build", "build"],
       "outputs": []
     },
+    "@formalang/ts#typecheck": {
+      "dependsOn": [
+        "build",
+        "@formalang/prelude-cluster#build",
+        "@formalang/prelude-elm#build",
+        "@formalang/prelude-email#build",
+        "@formalang/prelude-http-api#build",
+        "@formalang/prelude-ontology#build",
+        "@formalang/prelude-rpc#build",
+        "@formalang/prelude-workflow-laws#build"
+      ],
+      "outputs": []
+    },
+    "@formalang/ts#test": {
+      "dependsOn": [
+        "^build",
+        "build",
+        "@formalang/prelude-cluster#build",
+        "@formalang/prelude-elm#build",
+        "@formalang/prelude-email#build",
+        "@formalang/prelude-http-api#build",
+        "@formalang/prelude-ontology#build",
+        "@formalang/prelude-rpc#build",
+        "@formalang/prelude-workflow-laws#build"
+      ],
+      "outputs": []
+    },
     "@formalang/host#test": {
       "dependsOn": ["^build", "build"],
       "inputs": [

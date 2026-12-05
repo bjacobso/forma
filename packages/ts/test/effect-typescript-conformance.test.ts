@@ -17,11 +17,14 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { Mechanics } from "../src/index.js";
-import { generateElmProgram } from "../src/Elm.js";
-import { generateClusterProgram } from "../src/Cluster.js";
-import { generateEmailProgram } from "../src/Email.js";
-import { generateHttpApiProgram, generateHttpApiBuilders } from "../src/HttpApi.js";
+import { generateElmProgram } from "@formalang/prelude-elm";
+import { generateClusterProgram } from "@formalang/prelude-cluster";
+import { generateEmailProgram } from "@formalang/prelude-email";
+import { generateHttpApiProgram, generateHttpApiBuilders } from "@formalang/prelude-http-api";
 import { generateEffectSystem } from "../src/EffectSystem.js";
+import { registerDefaultEffectLibraries } from "./helpers/register-effect-libraries.js";
+
+registerDefaultEffectLibraries();
 import { parse } from "../src/reader/parser.js";
 import { toSExprMany } from "../src/reader/to-sexpr.js";
 import { packageArtifact, validateDeclarations } from "../src/Artifact.js";

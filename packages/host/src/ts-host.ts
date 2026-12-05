@@ -1,7 +1,15 @@
 import { describeForm, describeBinding, referenceEntries, type LanguageDescription } from "./description.js";
 import { HOST_ABI_VERSION, HOST_CAPABILITIES } from "./host-contract.js";
+import { clusterExtension } from "@formalang/prelude-cluster";
+import { httpApiExtension } from "@formalang/prelude-http-api";
+import { rpcExtension } from "@formalang/prelude-rpc";
+import { registerEffectLibrary } from "@formalang/ts/prelude-sdk";
 import * as Artifact from "@formalang/ts/artifact";
 import * as Modules from "@formalang/ts/modules";
+
+registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
+registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
+registerEffectLibrary("forma:effect/cluster", () => clusterExtension);
 import { Effect, Ref } from "effect";
 import * as Builtins from "@formalang/ts/builtins";
 import { diagnosticLocator, spanLocator, KernelTypeError, type KernelError } from "@formalang/ts/diagnostic";

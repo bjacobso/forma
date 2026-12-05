@@ -141,12 +141,21 @@ importers:
       '@formalang/host':
         specifier: workspace:*
         version: link:../../packages/host
+      '@formalang/prelude-cluster':
+        specifier: workspace:*
+        version: link:../../packages/prelude-cluster
       '@formalang/prelude-elm':
         specifier: workspace:*
         version: link:../../packages/prelude-elm
       '@formalang/prelude-email':
         specifier: workspace:*
         version: link:../../packages/prelude-email
+      '@formalang/prelude-http-api':
+        specifier: workspace:*
+        version: link:../../packages/prelude-http-api
+      '@formalang/prelude-rpc':
+        specifier: workspace:*
+        version: link:../../packages/prelude-rpc
       '@formalang/ts':
         specifier: workspace:*
         version: link:../../packages/ts
@@ -315,6 +324,15 @@ importers:
 
   packages/host:
     dependencies:
+      '@formalang/prelude-cluster':
+        specifier: workspace:*
+        version: link:../prelude-cluster
+      '@formalang/prelude-http-api':
+        specifier: workspace:*
+        version: link:../prelude-http-api
+      '@formalang/prelude-rpc':
+        specifier: workspace:*
+        version: link:../prelude-rpc
       '@formalang/ts':
         specifier: workspace:*
         version: link:../ts
@@ -337,6 +355,15 @@ importers:
 
   packages/language-server:
     dependencies:
+      '@formalang/prelude-cluster':
+        specifier: workspace:*
+        version: link:../prelude-cluster
+      '@formalang/prelude-http-api':
+        specifier: workspace:*
+        version: link:../prelude-http-api
+      '@formalang/prelude-rpc':
+        specifier: workspace:*
+        version: link:../prelude-rpc
       '@formalang/ts':
         specifier: workspace:*
         version: link:../ts

@@ -58,6 +58,9 @@
     "pack:check": "node ../../scripts/pnpm-pack-check.mjs"
   },
   "dependencies": {
+    "@formalang/prelude-cluster": "workspace:*",
+    "@formalang/prelude-http-api": "workspace:*",
+    "@formalang/prelude-rpc": "workspace:*",
     "@formalang/ts": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2"
   },

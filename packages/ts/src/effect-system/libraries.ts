@@ -2,15 +2,8 @@
  * Thunks avoid initializing adapters during module loading.
  */
 import type { EffectExtension } from "./link.js";
-import { rpcExtension } from "../Rpc.js";
-import { httpApiExtension } from "../HttpApi.js";
-import { clusterExtension } from "../Cluster.js";
 
-export const effectLibraries: Record<string, () => EffectExtension> = {
-  "forma:effect/rpc": () => rpcExtension,
-  "forma:effect/http-api": () => httpApiExtension,
-  "forma:effect/cluster": () => clusterExtension,
-};
+export const effectLibraries: Record<string, () => EffectExtension> = {};
 
 export type EffectLibrary = string;
 
