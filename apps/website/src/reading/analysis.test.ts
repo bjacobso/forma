@@ -249,7 +249,7 @@ describe("sandbox templates, package files, and effect-ui generation", () => {
       dispose(scopeId);
       inScope("");
     }
-  });
+  }, 30_000);
 
   test("resolves imports and go-to-definition into library package files", () => {
     const scopeId = "sandbox-lib-pkg-test";

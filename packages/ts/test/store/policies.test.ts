@@ -31,7 +31,7 @@ import {
   defaultVerificationTrustAccount,
   toVerificationEvidencePayload,
   verifyWorkflowSource,
-} from "../../src/verification/bounded-explorer.js";
+} from "@formalang/prelude-workflow-laws";
 
 function makeSnapshot(index: DefinitionIndex, policy: BranchPolicy, hash: string): PolicySnapshotView {
   return {

@@ -1,0 +1,49 @@
+{
+  "name": "@formalang/prelude-rpc",
+  "private": true,
+  "version": "0.3.0",
+  "description": "Forma RPC prelude: unary RPC groups and contracts targeting Effect 4 RPC.",
+  "type": "module",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bjacobso/forma.git",
+    "directory": "packages/prelude-rpc"
+  },
+  "homepage": "https://forma-lang.com",
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "forma.json",
+    "src/prelude.lisp"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@formalang/ts": "workspace:*"
+  },
+  "peerDependencies": {
+    "effect": "^4.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "effect": "4.1.1",
+    "typescript": "^6.0.3",
+    "vitest": "5.0.4"
+  },
+  "sideEffects": false
+}

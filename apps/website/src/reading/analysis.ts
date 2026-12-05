@@ -9,8 +9,16 @@ import { AnalysisWorkspace } from "@formalang/ts/analysis";
 import { formSlots } from "@formalang/ts/editor";
 import { defaultBuiltins } from "@formalang/ts/builtins";
 import { generateEffectSystem } from "@formalang/ts/effect-system";
-import { generateElmProgram } from "@formalang/ts/elm";
-import { generateEmailProgram } from "@formalang/ts/email";
+import { clusterExtension } from "@formalang/prelude-cluster";
+import { generateElmProgram } from "@formalang/prelude-elm";
+import { generateEmailProgram } from "@formalang/prelude-email";
+import { httpApiExtension } from "@formalang/prelude-http-api";
+import { rpcExtension } from "@formalang/prelude-rpc";
+import { registerEffectLibrary } from "@formalang/ts/prelude-sdk";
+
+registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
+registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
+registerEffectLibrary("forma:effect/cluster", () => clusterExtension);
 import { expandMacroOnce, expandProgramSync } from "@formalang/ts/expander";
 import { formatSExpr, formatSExprMany } from "@formalang/ts/formatter";
 import {

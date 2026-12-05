@@ -44,7 +44,7 @@ export const effectLibraryAdapter: LibraryAdapter<string> = {
 
 export function moduleExtensions(module: ResolvedModule): readonly EffectExtension[] {
   return [...new Set([...module.dependencies, ...[...module.imports.values(), ...module.namespaceImports].map(b => b.identity.moduleId)])]
-    .filter(isEffectLibrary).map(id => effectLibraries[id]());
+    .filter(isEffectLibrary).map(id => effectLibraries[id]!());
 }
 
 /** Remove adapter-owned declarations before the ordinary lexical module check. */

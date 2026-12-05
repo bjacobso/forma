@@ -1,1 +1,7 @@
-export * from "@formalang/ts/rpc";
+export {
+  bootstrapRpcPreludes,
+  generateRpcProgram,
+  rpcExtension,
+  type RpcProgramOptions,
+  type RpcProgramResult,
+} from "@formalang/prelude-rpc";

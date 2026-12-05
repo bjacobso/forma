@@ -14,6 +14,11 @@ npm start
 npm test
 ```
 
+`forma.json` and `package.json` form a dual-manifest Forma package: `forma.json`
+declares the RFC 0020 package identity and exports `./prelude.lisp` as both the
+main entrypoint and package prelude, while `package.json` declares the Node ESM
+runtime and `@forma-language/forma` dependency.
+
 `index.mjs` loads `prelude.lisp` and grants only `notify`. Checking a call does
 not execute the handler; running checks first, then calls it. The prelude defines
 `greeting`, whose `:check` rejects an empty message during elaboration. The tests

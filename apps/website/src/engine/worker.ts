@@ -1,6 +1,6 @@
 import { evaluate, expand, parse, typecheck } from "@formalang/ts/engine";
 import type { PassName } from "@formalang/ts/engine";
-import { generateEmailProgram } from "@formalang/ts/email";
+import { generateEmailProgram } from "@formalang/prelude-email";
 import { generateEffectProgram } from "@formalang/ts/mechanics";
 import { compileEffectDemo } from "./effectCompiler";
 import { compilePreludeDemo } from "./preludeCompiler";

@@ -7,6 +7,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { generateEffectSystem } from "../src/EffectSystem.js";
+import { registerDefaultEffectLibraries } from "./helpers/register-effect-libraries.js";
+
+registerDefaultEffectLibraries();
 import * as Mechanics from "../src/Mechanics.js";
 import { checkModuleGraph, ModuleError, resolveModuleGraph, sourceModuleResolver } from "../src/Modules.js";
 import { parse, toSExprMany, type SExpr } from "../src/Reader.js";

@@ -3,6 +3,9 @@ import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { generateEffectSystem } from "../src/EffectSystem.js";
 import { checkModuleGraph, linkEffectModules, resolveModuleGraph, sourceModuleResolver } from "../src/Modules.js";
+import { registerDefaultEffectLibraries } from "./helpers/register-effect-libraries.js";
+
+registerDefaultEffectLibraries();
 
 const fixture = (name: string) => readFileSync(resolve(import.meta.dirname, "../../../conformance/effect-typescript/modules/library-imports", name), "utf8");
 const domain = { id: "domain.lisp", source: fixture("domain.lisp") };

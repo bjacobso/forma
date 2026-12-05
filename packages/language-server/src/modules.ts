@@ -18,6 +18,10 @@ import {
   type SymbolIndex,
   type SymbolIndexCache,
 } from "@formalang/ts/editor";
+import { clusterExtension } from "@formalang/prelude-cluster";
+import { httpApiExtension } from "@formalang/prelude-http-api";
+import { rpcExtension } from "@formalang/prelude-rpc";
+import { registerEffectLibrary } from "@formalang/ts/prelude-sdk";
 import {
   checkModuleGraph,
   ModuleError,
@@ -42,6 +46,10 @@ import {
 import { parse, toSExprMany, type SExpr } from "@formalang/ts/reader";
 import { identifySyntax, indexSyntax, type SyntaxIndex } from "@formalang/ts/syntax";
 import { builtinScheme, showScheme } from "@formalang/ts/type";
+
+registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
+registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
+registerEffectLibrary("forma:effect/cluster", () => clusterExtension);
 
 const MODULE_DIRECTIVES = new Set(["import", "export", "export-from"]);
 const DELIMITER = /[\s()[\]{}"';`~@,]/;

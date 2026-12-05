@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { generateEffectSystem, rpcExtension } from "../src/EffectSystem.js";
+import { generateEffectSystem } from "../src/EffectSystem.js";
+import { registerDefaultEffectLibraries, rpcExtension } from "./helpers/register-effect-libraries.js";
+
+registerDefaultEffectLibraries();
 
 const bank = readFileSync(resolve(import.meta.dirname, "../../../conformance/effect-typescript/cases/effect-system-bank/program.lisp"), "utf8");
 

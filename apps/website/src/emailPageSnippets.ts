@@ -1,4 +1,4 @@
-import { generateEmailProgram } from "@formalang/ts/email";
+import { generateEmailProgram } from "@formalang/prelude-email";
 import {
   warmupFallthroughSource,
   warmupLaneTypoSource,

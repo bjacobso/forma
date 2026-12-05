@@ -3,6 +3,9 @@ import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { checkModuleGraph, resolveModuleGraph, sourceModuleResolver } from "../src/Modules.js";
 import { effectLibraryAdapter } from "../src/effect-system/modules.js";
+import { registerDefaultEffectLibraries } from "./helpers/register-effect-libraries.js";
+
+registerDefaultEffectLibraries();
 import {
   createSystemGraphBuilder,
   descriptorFormAdapter,

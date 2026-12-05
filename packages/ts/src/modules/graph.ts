@@ -437,7 +437,7 @@ function resolveModuleGraphUnlocated(
       cached = completed.get(id);
     if (cached) return cached;
     if (isEffectLibrary(id)) {
-      const exports: ModuleBinding[] = effectLibraries[id]().forms.map(name => ({
+      const exports: ModuleBinding[] = effectLibraries[id]!().forms.map(name => ({
         name, identity: { moduleId: id, declaration: name }, symbol: name,
         kind: "form", constructors: [],
       }));
@@ -834,7 +834,7 @@ function resolveModuleGraphUnlocated(
       declarationNodes.set(name, node);
     }
     const effectPrelude = libraries.size
-      ? bootstrapPreludes(["compiler.lisp", ...[...libraries].map(id => effectLibraries[id]().prelude)])
+      ? bootstrapPreludes(["compiler.lisp", ...[...libraries].map(id => effectLibraries[id]!().prelude)])
       : undefined;
     const visible = new Map([...bindings, ...imports]);
     let allowResolved = false;
