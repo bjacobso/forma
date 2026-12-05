@@ -70,8 +70,11 @@
     "@formalang/prelude-elm": "workspace:*",
     "@formalang/prelude-email": "workspace:*",
     "@formalang/prelude-http-api": "workspace:*",
+    "@formalang/prelude-metakit": "workspace:*",
     "@formalang/prelude-ontology": "workspace:*",
     "@formalang/prelude-rpc": "workspace:*",
+    "@formalang/prelude-symbolic": "workspace:*",
+    "@formalang/prelude-tensor-expr": "workspace:*",
     "@formalang/prelude-workflow-laws": "workspace:*"
   },
   "pnpm": {

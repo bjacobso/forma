@@ -137,3 +137,53 @@ export const gadtExistentialListSource = `${gadtOrderCoreSource}
 (map packed-id
   [(PackOrder (DraftOrder {:id 1 :total 0}))
    (PackOrder (ShippedOrder {:id 2 :receipt "rcpt_42" :tracking "1Z999"}))])`;
+
+export const metakitAccountSource = `(type AccountStatus (Union "open" "frozen"))
+
+(type Account
+  {:status AccountStatus
+   :balance Int
+   :reserved Int})
+
+(invariant Account
+  (and (>= state.balance 0)
+       (>= state.reserved 0)
+       (<= state.reserved state.balance)))
+
+(transition Deposit
+  {:state Account
+   :input {:amount Int}
+   :when (and (= state.status "open")
+              (> input.amount 0))
+   :apply [(set :balance (+ state.balance input.amount))]})
+
+(transition Reserve
+  {:state Account
+   :input {:amount Int}
+   :when (and (= state.status "open")
+              (> input.amount 0)
+              (<= input.amount (- state.balance state.reserved)))
+   :apply [(set :reserved (+ state.reserved input.amount))]})
+
+(transition Withdraw
+  {:state Account
+   :input {:amount Int}
+   :when (and (= state.status "open")
+              (> input.amount 0)
+              (<= input.amount (- state.balance state.reserved)))
+   :apply [(set :balance (- state.balance input.amount))]})
+
+(transition Freeze
+  {:state Account
+   :input {}
+   :when (= state.status "open")
+   :apply [(set :status "frozen")]})
+
+(machine Ledger
+  {:state Account
+   :transitions [Deposit Reserve Withdraw Freeze]})`;
+
+export const metakitBrokenGuardSource = metakitAccountSource.replace(
+  "(<= input.amount (- state.balance state.reserved)))\n   :apply [(set :balance (- state.balance input.amount))]",
+  "(<= input.amount state.balance))\n   :apply [(set :balance (- state.balance input.amount))]",
+);

@@ -44,6 +44,11 @@
     "./json-abi": {
       "types": "./dist/json-abi.d.mts",
       "import": "./dist/json-abi.mjs"
+    },
+    "./verification/z3-cli": {
+      "types": "./dist/verification/z3-cli.d.mts",
+      "node": "./dist/verification/z3-cli.mjs",
+      "import": "./dist/verification/z3-cli.mjs"
     }
   },
   "files": [

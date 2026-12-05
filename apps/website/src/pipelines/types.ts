@@ -1,3 +1,4 @@
+import type { EngineDialect } from "../engine/protocol";
 import type { PreludeStack } from "../reading/protocol";
 import type { PassName } from "@formalang/ts/engine";
 
@@ -42,7 +43,7 @@ export interface PipelinePreview {
 
 export interface PipelineTarget {
   readonly targetLabel: string;
-  readonly language: "json";
+  readonly language: "json" | "typescript";
   readonly notice: string;
 }
 
@@ -70,6 +71,8 @@ export interface PipelineDef {
   readonly context?: PipelineContext | undefined;
   /** The bundled preludes the reader checks the source against. Default `effect`. */
   readonly preludes?: PreludeStack | undefined;
+  /** Whole-program compiler dialect when the pipeline runs a dedicated prelude compiler in the worker. */
+  readonly dialect?: EngineDialect | undefined;
   readonly preview?: PipelinePreview | undefined;
   readonly target?: PipelineTarget | undefined;
   readonly variants?: readonly PipelineVariant[] | undefined;

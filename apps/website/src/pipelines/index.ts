@@ -14,6 +14,8 @@ import {
   gadtExistentialListSource,
   gadtInvalidTransitionSource,
   gadtStateMachineSource,
+  metakitAccountSource,
+  metakitBrokenGuardSource,
   undeclaredCapabilitySource,
   undeclaredFailureSource,
 } from "./sources";
@@ -241,6 +243,56 @@ export const pipelines: readonly PipelineDef[] = [
       {
         stage: "target",
         md: "The target pane is generated from those parsed schema declarations through `@forma-language/forma/mechanics`, then emitted as Effect Schema code.",
+      },
+    ],
+  },
+  {
+    id: "metakit",
+    group: "domain",
+    title: "MetaKit Rules & Transitions",
+    tagline: "Declare state invariants and guarded transitions once; get 3-valued partial evaluation, bounded counterexamples, and `@doeixd/metakit` Effect 4 TypeScript.",
+    badge: "live",
+    source: metakitAccountSource,
+    passes: ["parse", "typecheck"],
+    preludes: "metakit",
+    dialect: "metakit",
+    target: {
+      targetLabel: "Generated @doeixd/metakit TypeScript",
+      language: "typescript",
+      notice: "Compiled live in your browser Web Worker with 3-valued partial evaluation and bounded invariant checking.",
+    },
+    variants: [
+      {
+        id: "safe-guard",
+        label: "Safe guard",
+        source: metakitAccountSource,
+        stage: "target",
+        description: "Withdraw checks (- state.balance state.reserved), so the Account invariant holds across Ledger.",
+      },
+      {
+        id: "broken-guard",
+        label: "Broken guard (missing - reserved)",
+        source: metakitBrokenGuardSource,
+        stage: "target",
+        description: "Weakening Withdraw to (<= input.amount state.balance) surfaces a concrete invariant counterexample.",
+      },
+    ],
+    narration: [
+      {
+        stage: "source",
+        md: "`invariant`, `transition`, and `machine` come from `@formalang/prelude-metakit`. `Account` keeps `reserved <= balance`, and `Withdraw` guards against spending reserved funds.",
+      },
+      {
+        stage: "typecheck",
+        md: "The browser Web Worker validates field references, runs 3-valued partial evaluation on `Withdraw`, and checks `Ledger` over a bounded state domain.",
+      },
+      {
+        stage: "target",
+        md: "The target pane shows live partial evaluation (`frozen` short-circuits to `False`; `open` without `amount` simplifies to an `Unknown` residual), the bounded invariant verdict, and the emitted `@doeixd/metakit` Effect 4 TypeScript.",
+      },
+      {
+        stage: "target",
+        md: "Switch to **Broken guard (missing `- reserved`)** — or delete `state.reserved` from `Withdraw` — to watch the bounded checker immediately refute `Ledger` with a concrete counterexample.",
       },
     ],
   },

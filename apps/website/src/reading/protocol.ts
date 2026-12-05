@@ -22,6 +22,7 @@ export const PRELUDE_STACKS = {
   ui: ["kernel.lisp", "compiler.lisp", "ontology.lisp", "ui.lisp"],
   email: ["kernel.lisp", "compiler.lisp", "email.lisp"],
   elm: ["kernel.lisp", "compiler.lisp", "elm.lisp"],
+  metakit: ["kernel.lisp", "compiler.lisp", "metakit.lisp"],
 } as const;
 
 export type PreludeStack = keyof typeof PRELUDE_STACKS;
