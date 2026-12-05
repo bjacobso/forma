@@ -3,6 +3,7 @@ import type { PassName } from "@formalang/ts/engine";
 import { generateEmailProgram } from "@formalang/prelude-email";
 import { generateEffectProgram } from "@formalang/ts/mechanics";
 import { compileEffectDemo } from "./effectCompiler";
+import { compileMetaKitDemo } from "./metakitCompiler";
 import { compilePreludeDemo } from "./preludeCompiler";
 import {
   hasErrors,
@@ -22,6 +23,10 @@ async function run(request: RunRequest): Promise<void> {
   try {
     if (request.prelude !== undefined) {
       post({ kind: "result", result: compilePreludeDemo(request) });
+      return;
+    }
+    if (request.dialect === "metakit") {
+      post({ kind: "result", result: compileMetaKitDemo(request) });
       return;
     }
     if (request.dialect) {

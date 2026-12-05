@@ -125,11 +125,3 @@ export type {
   LanguageSourceOptions,
   OnHostCallHook,
 } from "./language.js";
-export {
-  createZ3CliAdapter,
-  type Z3CheckSatStatus,
-  type Z3CliAdapter,
-  type Z3CliAdapterOptions,
-  type Z3SolveOptions,
-  type Z3SolverResponse,
-} from "./verification/z3-cli.js";

@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
 const root = resolve(import.meta.dirname, "..");
-const namespaces = new Set("abi artifact cluster descriptor edit edit-script effect-system elaborate email elm evaluation host-effect http http-api internal io lower mechanics module ontology parse read reader rpc session surface typecheck value-ref".split(" "));
+const namespaces = new Set("abi artifact cluster descriptor edit edit-script effect-system elaborate email elm evaluation host-effect http http-api internal io lower mechanics metakit module ontology parse read reader rpc session surface symbolic tensor typecheck value-ref".split(" "));
 
 function files(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
@@ -33,9 +33,9 @@ export function diagnosticCodes() {
       if (ts.isStringLiteralLike(node)) add(node.text, ts.isPropertyAssignment(node.parent) && node.parent.name.getText(source) === "code");
       // Bundled adapters construct namespaced codes from local suffixes.
       const normalizedPath = path.replaceAll("\\", "/");
-      const adapter = normalizedPath.match(/packages\/prelude-(cluster|elm|email|http-api|rpc)\/src\/(cluster|elm|email|http-api|rpc)\.ts$/)?.[1];
+      const adapter = normalizedPath.match(/packages\/prelude-(cluster|elm|email|http-api|metakit|rpc|tensor-expr)\/src\/(cluster|elm|email|http-api|metakit|rpc|tensor-expr)\.ts$/)?.[1];
       if (adapter && ts.isCallExpression(node) && node.expression.getText(source) === "report") {
-        const prefix = adapter;
+        const prefix = adapter === "tensor-expr" ? "tensor" : adapter;
         const suffix = node.arguments[1];
         if (suffix) {
           const literal = n => {

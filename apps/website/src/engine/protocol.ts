@@ -11,7 +11,46 @@ import type {
 
 export type EnginePassName = PassName;
 /** Dialects compiled by a whole-program generator instead of the pass pipeline. */
-export type EngineDialect = "effect" | "email";
+export type EngineDialect = "effect" | "email" | "metakit";
+
+export interface MetaKitPartialEvalCase {
+  readonly label: string;
+  readonly transition: string;
+  readonly stateSummary: string;
+  readonly inputSummary: string;
+  readonly verdict: "True" | "False" | "Unknown";
+  readonly residualSource: string;
+  readonly missingBindings: readonly string[];
+}
+
+export interface MetaKitCounterexampleSummary {
+  readonly transition: string;
+  readonly before: Readonly<Record<string, unknown>>;
+  readonly input: Readonly<Record<string, unknown>>;
+  readonly after: Readonly<Record<string, unknown>>;
+  readonly violated: string;
+}
+
+export interface MetaKitMachineCheckSummary {
+  readonly machine: string;
+  readonly entity: string;
+  readonly verdict: "holds-in-model" | "counterexample" | "inconclusive";
+  readonly validStatesChecked: number;
+  readonly totalTransitionsChecked: number;
+  readonly totalFiredTransitions: number;
+  readonly perTransition: readonly {
+    readonly transition: string;
+    readonly status: "holds-in-model" | "counterexample" | "vacuous";
+    readonly firedPairs: number;
+  }[];
+  readonly counterexample?: MetaKitCounterexampleSummary | undefined;
+  readonly reason?: string | undefined;
+}
+
+export interface MetaKitRunSummary {
+  readonly partialEval: readonly MetaKitPartialEvalCase[];
+  readonly machines: readonly MetaKitMachineCheckSummary[];
+}
 export type { AstNode, Diagnostic, Span };
 
 export type TimedPassResult =
@@ -49,6 +88,7 @@ export interface RunResult {
     readonly timings: readonly { readonly phase: string; readonly durationMs: number }[];
   };
   readonly contracts?: readonly { readonly name: string; readonly declared: string; readonly inferred: string }[];
+  readonly metakit?: MetaKitRunSummary | undefined;
 }
 
 export type WorkerRequest = RunRequest;

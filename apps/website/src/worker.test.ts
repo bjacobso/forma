@@ -319,6 +319,7 @@ describe("pipeline registry", () => {
       "domain:contracts",
       "domain:effect-ts",
       "domain:effect-schema",
+      "domain:metakit",
       "core:full-pipeline",
       "core:types",
       "core:gadt-state-machine",
@@ -342,6 +343,14 @@ describe("pipeline registry", () => {
 
   test("defers the Alchemy infrastructure preview", () => {
     expect(pipelines.map((pipeline) => pipeline.id)).not.toContain("alchemy");
+  });
+
+  test("injects MetaKit pipeline metadata on cold demo route", async () => {
+    const response = await worker.fetch(new Request("https://forma-lang.com/playground/demo/metakit"), mockEnv());
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(html).toContain("<title>MetaKit Rules &amp; Transitions - Forma</title>");
+    expect(html).toContain('<link rel="canonical" href="https://forma-lang.com/playground/demo/metakit" />');
   });
 });
 

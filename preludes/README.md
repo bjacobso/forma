@@ -74,6 +74,9 @@ Each domain prelude also ships as an isolated dual-manifest workspace package un
 - `@formalang/prelude-cluster` (`packages/prelude-cluster/`)
 - `@formalang/prelude-ontology` (`packages/prelude-ontology/`)
 - `@formalang/prelude-workflow-laws` (`packages/prelude-workflow-laws/`)
+- `@formalang/prelude-symbolic` (`packages/prelude-symbolic/`) — SMT-LIB 2 symbolic verification (`prove` / `solve`) over pure decidable fragments, with finite-domain and Z3 CLI solver adapters
+- `@formalang/prelude-metakit` (`packages/prelude-metakit/`) — declarative state-machine invariants, guarded transitions, 3-valued partial evaluation, bounded invariant checking, and `@doeixd/metakit` Effect 4 codegen
+- `@formalang/prelude-tensor-expr` (`packages/prelude-tensor-expr/`) — declarative tensor expression DSL with static shape/dtype checking and lowered IR/emitter support
 
 Every prelude package carries both manifests:
 
