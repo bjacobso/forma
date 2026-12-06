@@ -2167,3 +2167,179 @@ button.studio-tabs-aside:hover, .studio-internals-toggle[aria-expanded="true"] {
     border-bottom: 1px solid var(--forma-line);
   }
 }
+
+.metakit-summary {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--forma-line);
+  background: color-mix(in srgb, var(--forma-paper) 75%, var(--forma-surface));
+}
+
+.metakit-block {
+  display: grid;
+  gap: 8px;
+}
+
+.metakit-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--forma-muted);
+}
+
+.metakit-block-head code {
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--forma-blue);
+}
+
+.metakit-machine {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--forma-line);
+  border-radius: 6px;
+  background: var(--forma-surface);
+}
+
+.metakit-machine-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.metakit-muted {
+  color: var(--forma-muted);
+  font-size: 12px;
+}
+
+.metakit-meta {
+  font-size: 12px;
+  color: var(--forma-muted);
+}
+
+.metakit-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.metakit-pill-ok {
+  background: color-mix(in srgb, #15803d 14%, transparent);
+  color: #15803d;
+  border: 1px solid color-mix(in srgb, #15803d 32%, transparent);
+}
+
+:root[data-theme="dark"] .metakit-pill-ok {
+  color: #4ade80;
+}
+
+.metakit-pill-fail {
+  background: color-mix(in srgb, #dc2626 14%, transparent);
+  color: #b91c1c;
+  border: 1px solid color-mix(in srgb, #dc2626 35%, transparent);
+}
+
+:root[data-theme="dark"] .metakit-pill-fail {
+  color: #f87171;
+}
+
+.metakit-pill-warn {
+  background: color-mix(in srgb, #b45309 14%, transparent);
+  color: #b45309;
+  border: 1px solid color-mix(in srgb, #b45309 32%, transparent);
+}
+
+:root[data-theme="dark"] .metakit-pill-warn {
+  color: #fbbf24;
+}
+
+.metakit-counterexample {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, #dc2626 35%, var(--forma-line));
+  background: color-mix(in srgb, #dc2626 7%, var(--forma-surface));
+  font-size: 12px;
+}
+
+.metakit-ce-title {
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+:root[data-theme="dark"] .metakit-ce-title {
+  color: #f87171;
+}
+
+.metakit-ce-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.metakit-ce-grid dt {
+  color: var(--forma-muted);
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.metakit-ce-grid dd {
+  margin: 0;
+  word-break: break-word;
+}
+
+.metakit-eval-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.metakit-eval-row {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--forma-line);
+  border-radius: 6px;
+  background: var(--forma-surface);
+  font-size: 12px;
+}
+
+.metakit-eval-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metakit-eval-label {
+  font-weight: 500;
+}
+
+.metakit-eval-detail {
+  color: var(--forma-muted);
+  font-size: 11.5px;
+}
+
+.metakit-eval-residual {
+  font-size: 11.5px;
+  color: var(--forma-ink);
+}

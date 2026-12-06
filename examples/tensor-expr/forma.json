@@ -1,0 +1,10 @@
+{
+  "name": "forma-tensor-expr-example",
+  "version": "0.1.0",
+  "exports": {
+    ".": "./linear.lisp"
+  },
+  "dependencies": {
+    "@formalang/prelude-tensor-expr": "^0.3.0"
+  }
+}

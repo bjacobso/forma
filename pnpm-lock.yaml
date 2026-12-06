@@ -51,12 +51,21 @@ importers:
       '@formalang/prelude-http-api':
         specifier: workspace:*
         version: link:packages/prelude-http-api
+      '@formalang/prelude-metakit':
+        specifier: workspace:*
+        version: link:packages/prelude-metakit
       '@formalang/prelude-ontology':
         specifier: workspace:*
         version: link:packages/prelude-ontology
       '@formalang/prelude-rpc':
         specifier: workspace:*
         version: link:packages/prelude-rpc
+      '@formalang/prelude-symbolic':
+        specifier: workspace:*
+        version: link:packages/prelude-symbolic
+      '@formalang/prelude-tensor-expr':
+        specifier: workspace:*
+        version: link:packages/prelude-tensor-expr
       '@formalang/prelude-workflow-laws':
         specifier: workspace:*
         version: link:packages/prelude-workflow-laws
@@ -153,6 +162,9 @@ importers:
       '@formalang/prelude-http-api':
         specifier: workspace:*
         version: link:../../packages/prelude-http-api
+      '@formalang/prelude-metakit':
+        specifier: workspace:*
+        version: link:../../packages/prelude-metakit
       '@formalang/prelude-rpc':
         specifier: workspace:*
         version: link:../../packages/prelude-rpc
@@ -463,6 +475,25 @@ importers:
         specifier: 5.0.4
         version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
 
+  packages/prelude-metakit:
+    dependencies:
+      '@formalang/ts':
+        specifier: workspace:*
+        version: link:../ts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
   packages/prelude-ontology:
     dependencies:
       '@formalang/ts':
@@ -483,6 +514,44 @@ importers:
         version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
 
   packages/prelude-rpc:
+    dependencies:
+      '@formalang/ts':
+        specifier: workspace:*
+        version: link:../ts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/prelude-symbolic:
+    dependencies:
+      '@formalang/ts':
+        specifier: workspace:*
+        version: link:../ts
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/prelude-tensor-expr:
     dependencies:
       '@formalang/ts':
         specifier: workspace:*

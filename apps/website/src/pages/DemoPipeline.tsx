@@ -76,7 +76,7 @@ export function DemoPipeline() {
     setRunResult(null);
     const timeout = window.setTimeout(() => {
       clientRef.current
-        ?.run(source, pipeline.passes, pipeline.id)
+        ?.run(source, pipeline.passes, pipeline.id, pipeline.dialect)
         .then((result) => {
           if (token !== runToken.current) return;
           setRunResult(result);
@@ -92,7 +92,7 @@ export function DemoPipeline() {
     return () => {
       window.clearTimeout(timeout);
     };
-  }, [pipeline.id, pipeline.passes, source]);
+  }, [pipeline.dialect, pipeline.id, pipeline.passes, source]);
 
   useEffect(() => {
     return () => clientRef.current?.dispose();
@@ -244,6 +244,8 @@ export function DemoPipeline() {
               evaluateResult,
               preview: pipeline.preview,
               target: pipeline.target,
+              generatedCode: runResult?.generatedCode,
+              metakit: runResult?.metakit,
               context: pipeline.context,
               selectedSpan,
               setSelectedSpan,
@@ -343,6 +345,8 @@ function renderOutputPane({
   evaluateResult,
   preview,
   target,
+  generatedCode,
+  metakit,
   context,
   selectedSpan,
   setSelectedSpan,
@@ -359,6 +363,8 @@ function renderOutputPane({
   readonly evaluateResult: Extract<TimedPassResult, { readonly pass: "evaluate" }> | null;
   readonly preview: ReturnType<typeof getPipeline>["preview"];
   readonly target: ReturnType<typeof getPipeline>["target"];
+  readonly generatedCode: RunResult["generatedCode"];
+  readonly metakit: RunResult["metakit"];
   readonly context: ReturnType<typeof getPipeline>["context"];
   readonly selectedSpan: SpanRange | null;
   readonly setSelectedSpan: (span: SpanRange | null) => void;
@@ -408,6 +414,14 @@ function renderOutputPane({
     case "evaluate":
       return <ValueView result={evaluateResult} />;
     case "target":
-      return <TargetPane preview={preview} target={target} evaluation={evaluateResult} />;
+      return (
+        <TargetPane
+          preview={preview}
+          target={target}
+          evaluation={evaluateResult}
+          generatedCode={generatedCode}
+          metakit={metakit}
+        />
+      );
   }
 }

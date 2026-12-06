@@ -12,6 +12,8 @@ import {
   gadtExistentialListSource,
   gadtInvalidTransitionSource,
   gadtStateMachineSource,
+  metakitAccountSource,
+  metakitBrokenGuardSource,
   undeclaredCapabilitySource,
   undeclaredFailureSource,
 } from "./sources";
@@ -148,5 +150,33 @@ describe("gadt-state-machine pipeline", () => {
     });
     expect(evaluated.diagnostics).toEqual([]);
     expect(evaluated.printed).toBe("[1 2]");
+  });
+});
+
+describe("metakit pipeline", () => {
+  test("is a live domain pipeline with safe-guard and broken-guard variants", () => {
+    const pipeline = getPipeline("metakit");
+
+    expect(pipeline.group).toBe("domain");
+    expect(pipeline.badge).toBe("live");
+    expect(pipeline.dialect).toBe("metakit");
+    expect(pipeline.preludes).toBe("metakit");
+    expect(pipeline.target?.language).toBe("typescript");
+    expect(pipeline.variants?.map((variant) => variant.id)).toEqual([
+      "safe-guard",
+      "broken-guard",
+    ]);
+    expect(pipeline.variants?.map((variant) => variant.source)).toEqual([
+      metakitAccountSource,
+      metakitBrokenGuardSource,
+    ]);
+  });
+
+  test.each([
+    ["safe-guard", metakitAccountSource],
+    ["broken-guard", metakitBrokenGuardSource],
+  ])("reads the %s variant cleanly", (id, source) => {
+    const parsed = parse({ sourceId: `metakit-${id}`, source });
+    expect(parsed.diagnostics).toEqual([]);
   });
 });

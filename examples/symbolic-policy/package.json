@@ -1,0 +1,17 @@
+{
+  "name": "forma-symbolic-policy-example",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test index.test.mjs"
+  },
+  "dependencies": {
+    "@formalang/prelude-symbolic": "^0.3.0",
+    "@formalang/ts": "^0.3.0",
+    "effect": "4.1.1"
+  }
+}

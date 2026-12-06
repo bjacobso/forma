@@ -13,6 +13,7 @@ import { clusterExtension } from "@formalang/prelude-cluster";
 import { generateElmProgram } from "@formalang/prelude-elm";
 import { generateEmailProgram } from "@formalang/prelude-email";
 import { httpApiExtension } from "@formalang/prelude-http-api";
+import { preludeSource as metakitPreludeSource } from "@formalang/prelude-metakit";
 import { rpcExtension } from "@formalang/prelude-rpc";
 import { registerEffectLibrary } from "@formalang/ts/prelude-sdk";
 
@@ -58,10 +59,15 @@ function packageMap(files: readonly SourceFile[] = []): Map<string, string> {
   return map;
 }
 
+const bundledPreludeSources: Readonly<Record<string, string>> = {
+  ...preludeSources,
+  "metakit.lisp": metakitPreludeSource,
+};
+
 export const preludeText = (id: string): string => {
   if (id === EARLIER_FILE) return setup.before ?? "";
   if (isPackage(id)) return packageMap().get(id) ?? "";
-  return (preludeSources as Readonly<Record<string, string>>)[id.slice("forma:".length)] ?? "";
+  return bundledPreludeSources[id.slice("forma:".length)] ?? "";
 };
 
 /** True when `source` uses file-module `import` or `export` declarations (loaded on demand rather than as an ambient prelude). */
@@ -82,7 +88,7 @@ function activePreludes(packages: ReadonlyMap<string, string>): readonly { reado
         return { id: pkgId, name, source };
       }
     }
-    return { id: `forma:${name}`, name, source: preludeSources[name] };
+    return { id: `forma:${name}`, name, source: bundledPreludeSources[name] ?? "" };
   });
   for (const [pkgId, source] of packages) {
     if (matched.has(pkgId) || isModuleSource(source)) continue;
@@ -209,7 +215,7 @@ function baselineDiagnosticsFor(stackName: keyof typeof PRELUDE_STACKS, preludeN
   const cacheKey = `${stackName}\0${preludeName}`;
   const cached = bundledPreludeBaseline.get(cacheKey);
   if (cached) return cached;
-  const source = (preludeSources as Readonly<Record<string, string>>)[preludeName];
+  const source = bundledPreludeSources[preludeName];
   if (!source) {
     const empty = new Map<string, number>();
     bundledPreludeBaseline.set(cacheKey, empty);
@@ -217,7 +223,7 @@ function baselineDiagnosticsFor(stackName: keyof typeof PRELUDE_STACKS, preludeN
   }
   const probe = new AnalysisWorkspace();
   for (const name of PRELUDE_STACKS[stackName]) {
-    probe.setPrelude(`forma:${name}`, preludeSources[name]);
+    probe.setPrelude(`forma:${name}`, bundledPreludeSources[name] ?? "");
   }
   const counts = new Map<string, number>();
   for (const d of probe.analysis(`forma:${preludeName}`).diagnostics) {

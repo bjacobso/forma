@@ -27,6 +27,13 @@ Node runtime scripts and JavaScript package dependencies).
   `maxResultBytes`, `maxExpansionSteps`) with a hard parent termination backstop.
 - [project](./project/README.md): a standalone `.lisp` module graph with a form
   library, data, and CLI checking, evaluation, and formatting checks.
+- [symbolic-policy](./symbolic-policy/README.md): verifies access-control and
+  approval policy obligations (`prove` and `solve`) using
+  `@formalang/prelude-symbolic` with runtime counterexample revalidation and
+  optional Z3 CLI solving via `@formalang/host`.
+- [tensor-expr](./tensor-expr/linear.lisp): a dual-manifest Forma module
+  (`forma.json` + `linear.lisp`) demonstrating declarative tensor functions
+  checked and lowered by `@formalang/prelude-tensor-expr`.
 - [http-rpc](./http-rpc/README.md): a repository-based Effect HTTP/RPC exploration
   with generated contracts and explicit native handlers.
 

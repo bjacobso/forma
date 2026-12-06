@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed experiment; not implemented |
+| Status | Experimental (Stage 1 implemented in `@formalang/prelude-workflow-laws`; Stage 2 restricted solver profile implemented in `@formalang/prelude-symbolic` + `packages/host/src/verification/z3-cli.ts`) |
 | Created | 2026-11-11 |
 | Related | [RFC 0022: programmable type system](./0022-programmable-type-system.md), [RFC 0015](./0015-tests-in-forma.md), [RFC 0012](./0012-checked-evaluation.md) |
 | Scope | Finite workflow/evidence safety laws, counterexamples and a later restricted solver profile |
@@ -59,6 +59,15 @@ idempotency and retry semantics, as specified at runtime boundaries in RFCs
 0012/0016. Static brands authenticate neither the issuer nor freshness.
 
 ## Later stage: restricted solver profile
+
+> **Status note:** Stage 2 is implemented experimentally in
+> [`@formalang/prelude-symbolic`](../../packages/prelude-symbolic/) (elaborating
+> `prove` / `solve` obligations over pure boolean, integer, finite-enum, and
+> closed-record fragments to SMT-LIB 2 with runtime counterexample revalidation)
+> together with the Node Z3 CLI adapter in
+> [`packages/host/src/verification/z3-cli.ts`](../../packages/host/src/verification/z3-cli.ts)
+> and the [`examples/symbolic-policy`](../../examples/symbolic-policy/README.md)
+> example.
 
 Only after the finite experiment demonstrates a consumer, propose a precise
 `forma/refined` fragment: finite enums/sets and bounded integer intervals first,
