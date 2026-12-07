@@ -12,18 +12,18 @@
 
 import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
-import { Reader, Evaluator, VM } from "../src/index.js";
-import { Env } from "../src/Env.js";
-import { defaultBuiltins as builtins } from "../src/builtins/index.js";
-import { buildVMGlobals } from "../src/evaluator/vm-bridge.js";
-import type { KValue } from "../src/Evaluator.js";
+import { Reader, Evaluator, VM, Builtins, Env as EnvNS } from "@formalang/ts";
 import {
   canonicalizeState,
   exploreWorkflowModel,
   parseWorkflowExpr,
   type WorkflowModelSpec,
   type WorkflowValue,
-} from "../src/verification/bounded-explorer.js";
+} from "../src/bounded-explorer.js";
+
+const builtins = Builtins.defaultBuiltins;
+const { Env } = EnvNS;
+type KValue = Evaluator.KValue;
 
 // ---------------------------------------------------------------------------
 // Reader Harnesses & Canonical Value Projection
@@ -106,7 +106,7 @@ function evalBytecodeVM(source: string): KernelOutcome {
       VM.runChunkWithStats(compiled.chunk, {
         builtins: compiled.builtinRegistry.toArray(builtins),
         builtinLookup: compiled.builtinRegistry.toMap(builtins),
-        globals: buildVMGlobals(compiled.globals, env),
+        globals: new Array<KValue>(compiled.globals.count),
         strictGlobals: true,
         globalNames: Array.from({ length: compiled.globals.count }, (_, i) =>
           compiled.globals.nameAt(i),
