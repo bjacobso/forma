@@ -1494,6 +1494,20 @@ export function hmTypeToKernelType(t: Type): KernelType {
     }
     case "TVariadic":
       return KFun([hmTypeToKernelType(t.rest)], hmTypeToKernelType(t.res));
+    case "TVariant": {
+      const { fields } = flattenRow(t.row);
+      return KApp(
+        "Variant",
+        [...fields.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([, ft]) => hmTypeToKernelType(ft)),
+      );
+    }
+    case "TMatch":
+      return KApp(
+        "Match",
+        t.arms.map((arm) => hmTypeToKernelType(arm.type)),
+      );
   }
 }
 
@@ -1564,6 +1578,18 @@ function typeExprToKernelType(
       );
     case "TERowOp":
       return KRecord([]);
+    case "TEVariant":
+      return KApp(
+        "Variant",
+        [...te.cases]
+          .sort((a, b) => a.tag.localeCompare(b.tag))
+          .map((c) => (c.payload ? typeExprToKernelType(c.payload, tvarNames) : KUnit)),
+      );
+    case "TEMatch":
+      return KApp(
+        "Match",
+        te.arms.map((arm) => typeExprToKernelType(arm.type, tvarNames)),
+      );
   }
 }
 

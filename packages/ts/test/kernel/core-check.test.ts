@@ -833,8 +833,8 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
 
       (type (Order s)
         (Tagged
-          (DraftOrder {:id Int :total Int} -> (Order Draft))
-          (PaidOrder {:id Int :total Int :receipt String} -> (Order Paid))))
+          (DraftOrder {:id Int :total Int} :returns (Order Draft))
+          (PaidOrder {:id Int :total Int :receipt String} :returns (Order Paid))))
 
       (: add-item (-> (Order Draft) Int (Order Draft)))
       (define add-item [order amount]
