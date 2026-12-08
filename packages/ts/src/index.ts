@@ -31,3 +31,4 @@ export * as LSP from "./LSP.js";
 export * as CodeGen from "./CodeGen.js";
 export * as DescriptorCodegen from "./DescriptorCodegen.js";
 export * as Descriptor from "./Descriptor.js";
+export * as Kernel from "./kernel/index.js";

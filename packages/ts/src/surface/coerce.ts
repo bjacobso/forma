@@ -51,10 +51,10 @@ function runCoerceProgram(
       aliases.set(expr.items[1].name, expr.items[2]);
     }
     if (head(expr) === "define" && name(expr.items[1]) && expr.items[2]) definitions.set(name(expr.items[1])!, expr.items[2]);
-    if (head(expr) === "__sum-type" && expr.items[1]?._tag === "Sym" && expr.items[2]) {
+    if (head(expr) === "__sum-type" && expr.items[1]?._tag === "Sym" && expr.items[2] && name(expr.items[2]) !== expr.items[1].name) {
       aliases.set(expr.items[1].name, expr.items[2]);
     }
-    if (head(expr)==="__type-alias" && expr.items[1]?._tag==="List" && expr.items[2]) {
+    if (head(expr)==="__type-alias" && expr.items[1]?._tag==="List" && expr.items[2] && head(expr.items[2]) !== name(expr.items[1].items[0])) {
       const header=expr.items[1];
       aliases.set(name(header.items[0])!,list(expr,[sym(expr,"__type-function"),{...header,_tag:"Vector",items:header.items.slice(1)},expr.items[2]]));
     }

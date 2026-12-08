@@ -240,6 +240,28 @@ export {
   type TypedSpan,
   type LspError,
 } from "../lsp/hm-lsp.js";
+export {
+  extractLinearTypeQualifiers,
+  checkProgramLinearity,
+  type LinearityQualifier,
+  type LinearityDiagnosticCode,
+  type LinearityDiagnostic,
+  type CheckLinearityOptions,
+} from "./linearity.js";
+export {
+  buildLattice,
+  parseLatticeDecl,
+  checkProgramInfoFlow,
+  eraseClassifiedTypeExpr,
+  stripLatticeFormsForRuntime,
+  type InfoFlowDiagnosticCode,
+  type InfoFlowDiagnostic,
+  type LatticeEdge,
+  type SecurityLattice,
+  type InfoFlowCheckOptions,
+  type InfoFlowCheckResult,
+  type BuildLatticeResult,
+} from "./info-flow.js";
 export { descriptorFormProvider } from "./unified-form-provider.js";
 export type { DSLTypeProvider, DSLSlotInfo, SlotMode } from "./dsl-provider.js";
 
