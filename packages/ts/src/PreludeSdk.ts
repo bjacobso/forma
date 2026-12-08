@@ -13,7 +13,11 @@ export {
   emissionDatum,
   emissionSchema,
   emitFormExpression,
+  renderDeclarativeImports,
   renderTypeScript,
+  type DeclarativeImportSpec,
+  type DeclarativeImports,
+  type EmitFormTypeScriptOptions,
 } from "./descriptor/form-emitter.js";
 export { generateFormBuilders } from "./descriptor/form-builders.js";
 export { sourceLocator } from "./descriptor/elaborate.js";

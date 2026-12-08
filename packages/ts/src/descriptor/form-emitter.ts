@@ -264,13 +264,227 @@ export function emitFormExpression(
   return kValueToSExpr(result.value);
 }
 
+/** Declarative TypeScript import target for a prelude `:emit` identifier. */
+export type DeclarativeImportSpec =
+  | string
+  | { readonly from: string; readonly named?: boolean };
+
+/** Map from TypeScript identifier to its declarative import specification. */
+export type DeclarativeImports = Readonly<Record<string, DeclarativeImportSpec>>;
+
+export interface EmitFormTypeScriptOptions {
+  readonly schemaAnnotations?: ReadonlyMap<
+    string,
+    Readonly<Record<string, JsonValue>>
+  >;
+  readonly imports?: DeclarativeImports;
+}
+
+const isIdentStart = (ch: string): boolean =>
+  (ch >= "A" && ch <= "Z") ||
+  (ch >= "a" && ch <= "z") ||
+  ch === "_" ||
+  ch === "$";
+
+const isIdentPart = (ch: string): boolean =>
+  isIdentStart(ch) || (ch >= "0" && ch <= "9");
+
+const compareCodeUnits = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0;
+
+/**
+ * Collects top-level / non-property identifier references in a TypeScript
+ * snippet, ignoring comments and string/template literal text (while still
+ * scanning `${...}` template interpolations).
+ */
+export function collectReferencedIdentifiers(code: string): Set<string> {
+  const referenced = new Set<string>();
+  const len = code.length;
+
+  const scan = (start: number, stopOnClosingBrace: boolean): number => {
+    let i = start;
+    let afterDot = false;
+    let braceDepth = 0;
+
+    while (i < len) {
+      const ch = code[i]!;
+
+      if (stopOnClosingBrace) {
+        if (ch === "{") {
+          braceDepth++;
+          afterDot = false;
+          i++;
+          continue;
+        }
+        if (ch === "}") {
+          if (braceDepth === 0) return i + 1;
+          braceDepth--;
+          afterDot = false;
+          i++;
+          continue;
+        }
+      }
+
+      if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+        i++;
+        continue;
+      }
+
+      if (ch === "/" && code[i + 1] === "/") {
+        i += 2;
+        while (i < len && code[i] !== "\n") i++;
+        continue;
+      }
+
+      if (ch === "/" && code[i + 1] === "*") {
+        i += 2;
+        while (i < len && !(code[i] === "*" && code[i + 1] === "/")) i++;
+        i = Math.min(len, i + 2);
+        continue;
+      }
+
+      if (ch === '"' || ch === "'") {
+        const quote = ch;
+        i++;
+        while (i < len && code[i] !== quote) {
+          if (code[i] === "\\") i += 2;
+          else i++;
+        }
+        if (i < len) i++;
+        afterDot = false;
+        continue;
+      }
+
+      if (ch === "`") {
+        i++;
+        while (i < len && code[i] !== "`") {
+          if (code[i] === "\\") {
+            i += 2;
+          } else if (code[i] === "$" && code[i + 1] === "{") {
+            i = scan(i + 2, true);
+          } else {
+            i++;
+          }
+        }
+        if (i < len) i++;
+        afterDot = false;
+        continue;
+      }
+
+      if (ch === ".") {
+        if (code[i + 1] === "." && code[i + 2] === ".") {
+          i += 3;
+          afterDot = false;
+        } else {
+          i++;
+          afterDot = true;
+        }
+        continue;
+      }
+
+      if (isIdentStart(ch)) {
+        const begin = i;
+        i++;
+        while (i < len && isIdentPart(code[i]!)) i++;
+        if (!afterDot) {
+          referenced.add(code.slice(begin, i));
+        }
+        afterDot = false;
+        continue;
+      }
+
+      afterDot = false;
+      i++;
+    }
+
+    return i;
+  };
+
+  scan(0, false);
+  return referenced;
+}
+
+interface ModuleImportGroup {
+  readonly namespaces: Set<string>;
+  readonly named: Set<string>;
+}
+
+/**
+ * Formats an already-selected set of declarative import bindings into
+ * deduplicated, deterministically sorted TypeScript `import` statements.
+ */
+export function formatDeclarativeImports(
+  entries: Iterable<readonly [string, DeclarativeImportSpec]>,
+): string {
+  const byModule = new Map<string, ModuleImportGroup>();
+  for (const [identifier, spec] of entries) {
+    const from = typeof spec === "string" ? spec : spec.from;
+    const named = typeof spec === "string" ? false : spec.named === true;
+    let group = byModule.get(from);
+    if (!group) {
+      group = { namespaces: new Set(), named: new Set() };
+      byModule.set(from, group);
+    }
+    if (named) {
+      group.named.add(identifier);
+    } else {
+      group.namespaces.add(identifier);
+    }
+  }
+
+  const lines: string[] = [];
+  for (const from of [...byModule.keys()].sort(compareCodeUnits)) {
+    const group = byModule.get(from)!;
+    for (const ns of [...group.namespaces].sort(compareCodeUnits)) {
+      lines.push(`import * as ${ns} from ${JSON.stringify(from)};`);
+    }
+    if (group.named.size > 0) {
+      const names = [...group.named].sort(compareCodeUnits);
+      lines.push(`import { ${names.join(", ")} } from ${JSON.stringify(from)};`);
+    }
+  }
+  return lines.join("\n");
+}
+
+/**
+ * Renders TypeScript `import` statements for identifiers in `imports` that are
+ * referenced in `emittedBody`, merging named imports per module specifier and
+ * sorting deterministically by module specifier.
+ */
+export function renderDeclarativeImports(
+  emittedBody: string,
+  imports: DeclarativeImports,
+): string {
+  const entries = Object.entries(imports);
+  if (entries.length === 0) return "";
+  const referenced = collectReferencedIdentifiers(emittedBody);
+  const selected = entries.filter(([identifier]) => referenced.has(identifier));
+  return formatDeclarativeImports(selected);
+}
+
+const isSchemaAnnotationMap = (
+  value:
+    | ReadonlyMap<string, Readonly<Record<string, JsonValue>>>
+    | EmitFormTypeScriptOptions
+    | undefined,
+): value is ReadonlyMap<string, Readonly<Record<string, JsonValue>>> =>
+  value !== undefined &&
+  typeof (value as ReadonlyMap<string, unknown>).get === "function";
+
 export const emitFormTypeScript = (
   descriptor: FormDescriptor,
   ir: JsonValue,
   descriptors: readonly FormDescriptor[],
-  schemaAnnotations?: ReadonlyMap<string, Readonly<Record<string, JsonValue>>>,
-): string =>
-  renderTypeScript(
+  schemaAnnotationsOrOptions?:
+    | ReadonlyMap<string, Readonly<Record<string, JsonValue>>>
+    | EmitFormTypeScriptOptions,
+): string => {
+  const isMap = isSchemaAnnotationMap(schemaAnnotationsOrOptions);
+  const schemaAnnotations = isMap
+    ? schemaAnnotationsOrOptions
+    : schemaAnnotationsOrOptions?.schemaAnnotations;
+  const imports = isMap ? undefined : schemaAnnotationsOrOptions?.imports;
+  const body = renderTypeScript(
     emitFormExpression(
       descriptor,
       emissionDatum(ir),
@@ -278,6 +492,10 @@ export const emitFormTypeScript = (
       schemaAnnotations,
     ),
   );
+  if (!imports) return body;
+  const header = renderDeclarativeImports(body, imports);
+  return header ? `${header}\n\n${body}` : body;
+};
 
 /** Symbolic projection for the deliberately small builder subset. */
 export function projectBuilderIR(
