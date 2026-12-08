@@ -31,6 +31,8 @@ export interface FormaLock {
 export interface NodePackages {
   readonly table: PackageTable;
   readonly directories: ReadonlyMap<string, string>;
+  /** Declarative TypeScript/Effect imports merged from resolved package manifests. */
+  readonly imports?: Readonly<Record<string, FormaManifestImport>>;
 }
 export function packageError(code: string, message: string): never {
   throw new ModuleError({ code: `module/${code}`, severity: "error", phase: "typecheck", message });
@@ -255,13 +257,14 @@ export function readVendoredPackages(root: string): NodePackages {
   if (!existsSync(join(root, "forma.lock")) && dependencies.length === 0) {
     if (existsSync(join(root, "vendor")) && Object.keys(packageFiles(join(root, "vendor"), true)).length)
       return packageError("package-stale", "Vendor files exist without forma.lock.");
-    return { table: { packages: [], dependencies }, directories: new Map() };
+    return { table: { packages: [], dependencies }, directories: new Map(), imports: manifest.imports ? { ...manifest.imports } : {} };
   }
   const lock = readFormaLock(root);
   if (lock.manifest !== hashFormaManifest(root))
     return packageError("package-stale", "Forma manifest has changed since forma.lock was written; update dependencies.");
   const directories = new Map<string, string>();
   const packages = new Map<string, ModulePackage>();
+  const manifests = new Map<string, FormaManifest>();
   const visit = (name: string, spec: string, from: string) => {
     const locked = Object.hasOwn(lock.packages, name) ? lock.packages[name] : undefined;
     if (!locked) return packageError("package-stale", `Missing lock entry for ${name}.`);
@@ -292,6 +295,7 @@ export function readVendoredPackages(root: string): NodePackages {
     const pkg = readFormaManifest(directory);
     assertPackageName(name, pkg);
     directories.set(name, realpathSync(directory));
+    manifests.set(name, pkg);
     packages.set(name, { name, ...(pkg.version ? { version: pkg.version } : {}), exports: pkg.exports,
       ...(pkg.prelude ? { prelude: pkg.prelude } : {}), dependencies: Object.keys(pkg.dependencies ?? {}).sort() });
     for (const [dependency, source] of Object.entries(pkg.dependencies ?? {}).sort()) visit(dependency, source, directory);
@@ -308,7 +312,12 @@ export function readVendoredPackages(root: string): NodePackages {
       if (!expected.has(file)) return packageError("package-integrity", `Extra vendored file ${file}.`);
     }
   }
-  return { table: { packages: [...packages.values()].sort((a, b) => a.name < b.name ? -1 : 1), dependencies }, directories };
+  const imports: Record<string, FormaManifestImport> = Object.create(null);
+  for (const [, pkg] of [...manifests.entries()].sort(([a], [b]) => a < b ? -1 : 1)) {
+    if (pkg.imports) Object.assign(imports, pkg.imports);
+  }
+  if (manifest.imports) Object.assign(imports, manifest.imports);
+  return { table: { packages: [...packages.values()].sort((a, b) => a.name < b.name ? -1 : 1), dependencies }, directories, imports };
 }
 
 /** Strict semver tags, including prereleases; ranges are deliberately unsupported. */
