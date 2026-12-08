@@ -3,11 +3,10 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpat
 import { dirname, join, resolve } from "node:path";
 import { defaultPackageFetcher, gitSource, type PackageFetcher } from "./package-fetch.js";
 import {
-  assertPackageName, compareVersions, findFormaRoot, isLocalSpec, packageError, packageFiles,
-  readFormaLock, readFormaManifest, readVendoredPackages, semver, sourceParts, sourceSatisfies, validPackageName,
-  type FormaLock, type FormaManifest, type LockedPackage,
+  assertPackageName, compareVersions, findFormaRoot, hashFormaManifest, hashFormaManifestContent, isLocalSpec,
+  packageError, packageFiles, readFormaLock, readFormaManifest, readVendoredPackages, semver, sourceParts,
+  sourceSatisfies, validPackageName, type FormaLock, type FormaManifest, type LockedPackage,
 } from "./package-files.js";
-import { sha256 } from "../source/sha256.js";
 
 export type PackageCommand = { readonly command: "add"; readonly name: string; readonly source: string } |
   { readonly command: "update"; readonly name?: string } | { readonly command: "vendor" };
@@ -17,7 +16,7 @@ const entries = <T>(value: Readonly<Record<string, T>>): [string, T][] => Object
 const sameFiles = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean =>
   json(entries(a)) === json(entries(b));
 function projectRoot(start: string): string {
-  return findFormaRoot(start) ?? packageError("package-manifest", "No forma.json found at or above the current directory.");
+  return findFormaRoot(start) ?? packageError("package-manifest", 'No forma.json or package.json with a "forma" section found at or above the current directory.');
 }
 export function verifyPackages(start = process.cwd()): ReturnType<typeof readVendoredPackages> {
   return readVendoredPackages(projectRoot(start));
@@ -54,7 +53,7 @@ function snapshot(name: string, source: string, directory: string, commit: strin
   return { source, directory, manifest, locked: { source, resolved: isLocalSpec(source) ? "local" : sourceParts(source).ref, commit, files } };
 }
 /** Stage complete results before replacing any project file; roll back failed publication. */
-function publish(root: string, stage: string, candidates: ReadonlyMap<string, Candidate>, lock: FormaLock, manifest: string, writeManifest: boolean): void {
+function publish(root: string, stage: string, candidates: ReadonlyMap<string, Candidate>, lock: FormaLock, manifest: string, writeManifest: boolean, manifestFilename: "forma.json" | "package.json"): void {
   const vendor = join(stage, "new-vendor");
   mkdirSync(vendor);
   for (const [name, pkg] of candidates) {
@@ -67,7 +66,7 @@ function publish(root: string, stage: string, candidates: ReadonlyMap<string, Ca
   }
   writeFileSync(join(stage, "new-lock"), json(lock));
   if (writeManifest) writeFileSync(join(stage, "new-manifest"), manifest);
-  const changes = [["vendor", "new-vendor"], ["forma.lock", "new-lock"], ...(writeManifest ? [["forma.json", "new-manifest"]] : [])];
+  const changes = [["vendor", "new-vendor"], ["forma.lock", "new-lock"], ...(writeManifest ? [[manifestFilename, "new-manifest"]] : [])];
   const applied: { path: string; backup: string; hadOriginal: boolean; installed: boolean }[] = [];
   try {
     for (const [file, staged] of changes) {
@@ -90,18 +89,28 @@ function publish(root: string, stage: string, candidates: ReadonlyMap<string, Ca
 /** add changes the source map only after fetching succeeds; update refreshes declared refs. */
 export async function managePackages(request: PackageCommand, start = process.cwd(), options: PackageCommandOptions = {}): Promise<FormaLock> {
   const root = projectRoot(start);
-  const manifestPath = join(root, "forma.json"), lockPath = join(root, "forma.lock");
+  const manifest = readFormaManifest(root);
+  const manifestFilename: "forma.json" | "package.json" = existsSync(join(root, "forma.json")) ? "forma.json" : "package.json";
+  const manifestPath = join(root, manifestFilename), lockPath = join(root, "forma.lock");
   const originalManifest = readFileSync(manifestPath, "utf8");
   const originalLock = existsSync(lockPath) ? readFileSync(lockPath, "utf8") : undefined;
-  const manifest = readFormaManifest(root);
   if (request.command === "add" && (!validPackageName(request.name) || !request.source))
     return packageError("package-source", "Expected a valid dependency name and source spec.");
   const dependencies = Object.fromEntries(entries({ ...manifest.dependencies,
     ...(request.command === "add" ? { [request.name]: request.source } : {}) }));
-  const manifestText = request.command === "add" ? json({ ...JSON.parse(originalManifest), dependencies }) : originalManifest;
+  const manifestText = request.command === "add"
+    ? manifestFilename === "forma.json"
+      ? json({ ...JSON.parse(originalManifest), dependencies })
+      : (() => {
+          const parsed = JSON.parse(originalManifest) as Record<string, unknown>;
+          const forma = parsed.forma as Record<string, unknown>;
+          return json({ ...parsed, forma: { ...forma, dependencies } });
+        })()
+    : originalManifest;
   const oldLock = originalLock ? readFormaLock(root) : undefined;
-  if (request.command === "vendor" && (!oldLock || oldLock.manifest !== sha256(originalManifest)))
-    return packageError("package-stale", "forma vendor requires a lock matching forma.json; run forma update.");
+  const currentManifestHash = hashFormaManifest(root);
+  if (request.command === "vendor" && (!oldLock || oldLock.manifest !== currentManifestHash))
+    return packageError("package-stale", `forma vendor requires a lock matching ${manifestFilename}; run forma update.`);
   if (request.command === "update" && request.name && !Object.hasOwn(dependencies, request.name) && !Object.hasOwn(oldLock?.packages ?? {}, request.name))
     return packageError("package-not-found", `No dependency named ${request.name}.`);
   const guard = join(root, ".forma-packages-busy");
@@ -189,16 +198,19 @@ export async function managePackages(request: PackageCommand, start = process.cw
       for (const name of Object.keys(dependencies)) visit(name);
       for (const name of candidates.keys()) if (!reachable.has(name)) candidates.delete(name);
     }
+    const nextManifestHash = request.command === "add"
+      ? hashFormaManifestContent(manifestFilename, manifestText, manifestPath)
+      : currentManifestHash;
     const lock: FormaLock = request.command === "vendor" ? oldLock! : {
-      version: 1, manifest: sha256(manifestText),
+      version: 1, manifest: nextManifestHash,
       packages: Object.fromEntries([...candidates].sort(([a], [b]) => a < b ? -1 : 1).map(([name, pkg]) => [name, {
         ...pkg.locked, files: Object.fromEntries(entries(pkg.locked.files)),
       }])),
     };
     if (readFileSync(manifestPath, "utf8") !== originalManifest ||
         (existsSync(lockPath) ? readFileSync(lockPath, "utf8") : undefined) !== originalLock)
-      return packageError("package-busy", "forma.json or forma.lock changed while fetching; retry the command.");
-    publish(root, stage, candidates, lock, manifestText, request.command === "add");
+      return packageError("package-busy", `${manifestFilename} or forma.lock changed while fetching; retry the command.`);
+    publish(root, stage, candidates, lock, manifestText, request.command === "add", manifestFilename);
     return lock;
   } finally {
     if (stage) rmSync(stage, { recursive: true, force: true });
