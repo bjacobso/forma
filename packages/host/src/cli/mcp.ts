@@ -19,6 +19,41 @@ import { createNodeRepl } from "./mcp-repl.js";
 
 const failed = (code: string, message: string) => ({ ok: false, diagnostics: [{ code, severity: "error" as const, message }] });
 const hasErrors = (diagnostics: readonly { severity: string }[]) => diagnostics.some(d => d.severity === "error");
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** True when `directory` contains a `package.json` whose parsed JSON has a non-null plain object `"forma"` property. */
+export function hasPackageJsonForma(directory: string): boolean {
+  const packageJsonPath = join(directory, "package.json");
+  if (!existsSync(packageJsonPath)) return false;
+  try {
+    const parsed = JSON.parse(readFileSync(packageJsonPath, "utf8"));
+    return isPlainObject(parsed) && isPlainObject(parsed["forma"]);
+  } catch {
+    return false;
+  }
+}
+
+/** Walk upward from `dirname(filePath)` up to `root` looking for `forma.json` or `package.json#forma`. */
+export function findMcpProjectRoot(
+  filePath: string,
+  root: string,
+  confine: (candidate: string) => string = (candidate) => candidate,
+): string | undefined {
+  for (let directory = dirname(filePath); ; directory = dirname(directory)) {
+    if (existsSync(join(directory, "forma.json"))) return directory;
+    const packageJsonPath = join(directory, "package.json");
+    if (existsSync(packageJsonPath)) {
+      confine(packageJsonPath);
+      if (hasPackageJsonForma(directory)) return directory;
+    }
+    if (directory === root) return undefined;
+    const parent = dirname(directory);
+    if (parent === directory) return undefined;
+  }
+}
 const string = { type: "string" };
 const sourceProperties = { path: string, source: string, sourceId: string };
 const sourceChoice = { oneOf: [{ required: ["path"], not: { required: ["source"] } }, { required: ["source"], not: { required: ["path"] } }] };
@@ -41,26 +76,65 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
   }
   // Bound project discovery and local package dependencies before Node helpers read them.
   function packagesFor(path: string): NodePackages | undefined {
-    for (let directory = dirname(path); ; directory = dirname(directory)) {
-      if (existsSync(join(directory, "forma.json"))) {
-        const visited = new Set<string>();
-        const visit = (dir: string) => {
-          dir = confined(dir);
-          if (visited.has(dir)) return;
-          visited.add(dir);
-          confined(join(dir, "forma.json"));
-          const manifest = readFormaManifest(dir);
-          for (const [name, spec] of Object.entries(manifest.dependencies ?? {})) {
-            visit(spec.startsWith("./") || spec.startsWith("../") ? resolve(dir, spec) : join(directory, "vendor", ...name.split("/")));
-          }
-        };
-        visit(directory);
-        if (existsSync(join(directory, "forma.lock"))) confined(join(directory, "forma.lock"));
-        if (existsSync(join(directory, "vendor"))) confined(join(directory, "vendor"));
-        return readVendoredPackages(directory);
+    const directory = findMcpProjectRoot(path, root, confined);
+    if (!directory) return undefined;
+    const visited = new Set<string>();
+    const readManifest = (dir: string): { readonly dependencies?: Readonly<Record<string, string>> } => {
+      const hasFormaJson = existsSync(join(dir, "forma.json"));
+      const hasPkgForma = hasPackageJsonForma(dir);
+      if (hasFormaJson && hasPkgForma) {
+        throw new ModuleError({
+          code: "module/package-manifest",
+          severity: "error",
+          phase: "typecheck",
+          message: `Both forma.json and package.json#forma exist in ${dir}; remove one so the project has a single manifest.`,
+        });
       }
-      if (directory === root) return undefined;
+      if (hasFormaJson) return readFormaManifest(dir);
+      if (hasPkgForma) {
+        const parsed = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Record<string, unknown>;
+        const forma = parsed["forma"] as Record<string, unknown>;
+        const deps = forma["dependencies"];
+        if (deps !== undefined) {
+          if (!isPlainObject(deps) || Object.values(deps).some(v => typeof v !== "string" || !v)) {
+            throw new ModuleError({
+              code: "module/package-manifest",
+              severity: "error",
+              phase: "typecheck",
+              message: `Invalid package.json#forma dependencies in ${dir}.`,
+            });
+          }
+          return { dependencies: deps as Record<string, string> };
+        }
+        return {};
+      }
+      return readFormaManifest(dir);
+    };
+    let rootHasFormaJson = false;
+    let rootHasDependencies = false;
+    const visit = (dir: string, isRoot = false) => {
+      dir = confined(dir);
+      if (visited.has(dir)) return;
+      visited.add(dir);
+      const hasFormaJson = existsSync(join(dir, "forma.json"));
+      if (hasFormaJson) confined(join(dir, "forma.json"));
+      if (existsSync(join(dir, "package.json"))) confined(join(dir, "package.json"));
+      const manifest = readManifest(dir);
+      if (isRoot) {
+        rootHasFormaJson = hasFormaJson;
+        rootHasDependencies = Object.keys(manifest.dependencies ?? {}).length > 0;
+      }
+      for (const [name, spec] of Object.entries(manifest.dependencies ?? {})) {
+        visit(spec.startsWith("./") || spec.startsWith("../") ? resolve(dir, spec) : join(directory, "vendor", ...name.split("/")));
+      }
+    };
+    visit(directory, true);
+    if (existsSync(join(directory, "forma.lock"))) confined(join(directory, "forma.lock"));
+    if (existsSync(join(directory, "vendor"))) confined(join(directory, "vendor"));
+    if (!rootHasFormaJson && !rootHasDependencies && !existsSync(join(directory, "forma.lock"))) {
+      return { table: { packages: [], dependencies: [] }, directories: new Map() };
     }
+    return readVendoredPackages(directory);
   }
   async function checked(source: { source?: string; sourceId?: string; sessionId?: string }) {
     const response = await abi.handleJson(JSON.stringify({ op: "typecheck", ...source }));

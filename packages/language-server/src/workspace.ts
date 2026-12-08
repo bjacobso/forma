@@ -80,7 +80,7 @@ export class FormaWorkspace {
   readonly #dependents = new Map<string, Set<string>>();
   readonly #projectCache = new Map<
     string,
-    { readonly stamp: string; readonly project?: ProjectContext; readonly error?: ModuleError }
+    { readonly root: string; readonly stamp: string; readonly project?: ProjectContext; readonly error?: ModuleError }
   >();
   readonly #symbolCache = createSymbolIndexCache();
   readonly #markdownPrograms = new Map<string, ExtractedMarkdownProgram>();
@@ -144,7 +144,7 @@ export class FormaWorkspace {
     const affected = new Map<string, TextDocument>([[document.uri, document]]);
     const impactedModuleIds = this.#collectReverseDependents(moduleId);
 
-    // If this document is a project prelude (via forma.json), every open document in that project is affected.
+    // If this document is a project prelude (via forma.json or package.json#forma), every open document in that project is affected.
     for (const openUri of this.documents.keys()) {
       if (openUri === document.uri) continue;
       const openId = uriToModuleId(openUri);
@@ -404,6 +404,7 @@ export class FormaWorkspace {
     if ((this.#dependents.get(moduleId)?.size ?? 0) > 0) return true;
     if (uri.startsWith("file:")) {
       const loaded = this.#getProject(moduleId);
+      if (loaded.error) return true;
       if (loaded.project?.preludePath && loaded.project.preludePath !== moduleId) {
         return true;
       }
@@ -425,7 +426,7 @@ export class FormaWorkspace {
     if (!doc) return undefined;
     const moduleId = uriToModuleId(uri);
     const cached = this.#moduleAnalyses.get(moduleId);
-    if (cached && this.#isProjectFresh(cached.projectRoot)) {
+    if (cached && this.#isProjectFresh(cached)) {
       return cached;
     }
 
@@ -456,14 +457,17 @@ export class FormaWorkspace {
     return analysis;
   }
 
-  #isProjectFresh(projectRoot: string | undefined): boolean {
-    if (!projectRoot) return true;
-    const cached = this.#projectCache.get(projectRoot);
-    if (!cached) return false;
-    return cached.stamp === projectStamp(projectRoot);
+  #isProjectFresh(analysis: ModuleAnalysis): boolean {
+    if (!analysis.projectRoot) return true;
+    return analysis.projectStamp === projectStamp(analysis.projectRoot);
   }
 
-  #getProject(entryPath: string): { readonly project?: ProjectContext; readonly error?: ModuleError } {
+  #getProject(entryPath: string): {
+    readonly root?: string;
+    readonly stamp?: string;
+    readonly project?: ProjectContext;
+    readonly error?: ModuleError;
+  } {
     const root = findFormaProjectRoot(dirname(entryPath), this.workspaceRoot);
     if (!root) return {};
     const stamp = projectStamp(root);
@@ -471,14 +475,17 @@ export class FormaWorkspace {
     if (cached && cached.stamp === stamp) {
       return cached;
     }
+    for (const [id, analysis] of this.#moduleAnalyses) {
+      if (analysis.projectRoot === root) this.#moduleAnalyses.delete(id);
+    }
     try {
       const project = loadProjectContext(root);
-      const entry = { stamp: project.stamp, project };
+      const entry = { root, stamp: project.stamp, project };
       this.#projectCache.set(root, entry);
       return entry;
     } catch (error) {
       if (error instanceof ModuleError) {
-        const entry = { stamp, error };
+        const entry = { root, stamp, error };
         this.#projectCache.set(root, entry);
         return entry;
       }
