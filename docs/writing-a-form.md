@@ -253,6 +253,69 @@ hooks, and `generateFormBuilders` derives builders for a restricted set of
 typed holes and record projections. See [Prelude-defined HTTP APIs](./effect/http-api.md)
 for the shared emitter and builder example and its current limits.
 
+### Declarative `:emit` imports
+
+A prelude package can declare the TypeScript/Effect imports referenced by its
+`:emit` hooks in the `"imports"` map of `package.json` (`"forma"."imports"`) or
+`forma.json`. This lets pure-Lisp packages emit complete, runnable Effect 4
+TypeScript without hardcoded linker import tables.
+
+Each entry maps a valid TypeScript identifier to either a module specifier
+string (emitted as a namespace import) or an object `{ "from": "<specifier>", "named": true }`
+(emitted as a named import; omitting `"named"` or setting it to `false` emits a
+namespace import):
+
+```json
+{
+  "name": "@acme/queues",
+  "version": "1.0.0",
+  "forma": {
+    "exports": { ".": "./src/prelude.lisp" },
+    "prelude": "./src/prelude.lisp",
+    "imports": {
+      "Effect": { "from": "effect", "named": true },
+      "Queue": "effect/Queue",
+      "Schema": { "from": "effect", "named": true }
+    }
+  }
+}
+```
+
+Pair that manifest with a `:emit` hook referencing those identifiers:
+
+```lisp fragment
+(form (queue-spec name item-type)
+  :types {:name (Declares QueueSpec) :item-type Type}
+  :ir {:kind "QueueSpec" :name Symbol :item-type Type}
+  :emit (fn [ir]
+    `(Effect.map (Queue.unbounded) (ts/arrow [q] q)))
+  {:kind "QueueSpec" :name name :item-type item-type})
+```
+
+Passing the manifest's `imports` map to `emitFormTypeScript(descriptor, ir, descriptors, { imports })`
+or `renderDeclarativeImports(emittedBody, imports)` produces pruned,
+deduplicated TypeScript imports sorted deterministically by module specifier:
+
+```ts
+import { Effect } from "effect";
+import * as Queue from "effect/Queue";
+
+Effect.map(Queue.unbounded(), (q) => (q))
+```
+
+- **Automatic pruning**: `renderDeclarativeImports` lexically scans the emitted
+  body and keeps only identifiers actually referenced as free identifiers.
+  Occurrences inside comments, string literals, template text (outside
+  `${...}` interpolations), and property accesses (after `.`) are ignored—so
+  unused entries like `Schema` above are omitted.
+- **Merging and deterministic ordering**: multiple named imports from the same
+  module specifier merge into one sorted `import { A, B } from "...";`
+  statement, and import lines are deduplicated and sorted by module specifier.
+- **Effect module integration**: `generateMechanicsEffectTypeScriptModule` and
+  `generateCheckedEffectTypeScriptModule` (in `@forma-language/forma/mechanics`)
+  also accept `{ imports }` and merge referenced declarative imports with
+  built-in `"effect"` imports without duplicates.
+
 Actions use the same type syntax: `(: hire (-> Candidate (Action (Id Employee))))`.
 Their effect bodies use `do!`, `create!`, `update!`, and the other ontology
 operations. Generated Effect TypeScript exposes these operations through the

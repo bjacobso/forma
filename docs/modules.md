@@ -1,6 +1,6 @@
 # File modules
 
-Forma source files use `.lisp`; project metadata uses `forma.json` and `forma.lock`.
+Forma source files use `.lisp`; project metadata uses `forma.json` (or a `"forma"` key in `package.json`) and `forma.lock`.
 
 RFC 0002 implements isolated file modules and a stage 2 compile-time library
 slice in the TypeScript engine. A file's definitions are private. Source loading registers files;
@@ -204,7 +204,9 @@ files, and commit `forma.lock` with resolved refs, commits, and SHA-256 hashes.
 The Node adapter verifies the entire dependency closure before compiling.
 Relative dependencies stay local and are hashed too. Vendored or local edits,
 missing or extra files, and stale manifests report `module/package-integrity`
-or `module/package-stale`. No `package.json` discovery is used.
+or `module/package-stale`. Packages distributed via npm can also embed their
+Forma manifest under a `"forma"` key in `package.json` and be discovered from
+`node_modules/` (see below).
 
 With a `forma.json` in the project, use the dependency commands:
 
@@ -225,10 +227,61 @@ with git fallback. Relative dependencies work for local monorepos; fetched
 packages must declare git sources for their dependencies. `vendor` checks local
 files without changing them, so refresh local edits with `update`.
 
-Modules may import only their declared `dependencies`. Errors at the specifier
-include `module/undeclared-dependency`, `module/package-not-found`,
+Modules may import only their declared `dependencies` (or Forma packages
+installed in `node_modules/`). Errors at the specifier include
+`module/undeclared-dependency`, `module/package-not-found`,
 `module/package-private`, `module/package-escape`, and `module/specifier`.
 An optional `prelude` gives the package's own modules automatic imports.
+An optional `imports` map declares TypeScript/Effect imports for `:emit` hooks
+(see [Declarative `:emit` imports](./writing-a-form.md#declarative-emit-imports)).
+
+### `package.json` manifests (npm packages in disguise)
+
+Instead of a standalone `forma.json`, a package can declare its Forma manifest
+under a top-level `"forma"` object in `package.json`. This lets pure-Lisp Forma
+libraries and preludes ship as standard npm packages with zero TypeScript
+wrapper files:
+
+```json
+{
+  "name": "@acme/queues",
+  "version": "1.0.0",
+  "forma": {
+    "exports": { ".": "./src/prelude.lisp" },
+    "prelude": "./src/prelude.lisp",
+    "dependencies": { "@acme/ir": "gitlab.com/acme/ir@v1.0.0" },
+    "imports": {
+      "Effect": { "from": "effect", "named": true },
+      "Queue": "effect/Queue"
+    }
+  }
+}
+```
+
+- **Schema**: the `"forma"` object accepts `exports` (required), and optional
+  `prelude`, `dependencies`, and `imports`. Export and prelude paths follow the
+  same `.lisp` rules as `forma.json`.
+- **`name` and `version` inheritance**: `package.json#forma` inherits `name`
+  and `version` from top-level `package.json`. If `forma.name` or
+  `forma.version` is also set and disagrees with the top-level field, loading
+  fails with `module/package-manifest`.
+- **Dual-manifest ambiguity error**: a directory may contain either `forma.json`
+  or a `package.json` with a `"forma"` key, never both. When both are present,
+  loading throws `module/package-manifest`. A plain `package.json` without a
+  `"forma"` key does not conflict with `forma.json` and is ignored as a Forma
+  manifest.
+- **Canonical lock hashing**: for `package.json#forma` projects, `forma.lock`
+  records the SHA-256 hash of the canonicalized Forma manifest
+  (`{ name, version, ...forma }`) rather than the raw `package.json` text.
+  Unrelated edits to npm fields (`scripts`, `devDependencies`, `description`)
+  do not invalidate `forma.lock`. Standalone `forma.json` continues to hash the
+  raw file bytes.
+- **`node_modules` discovery**: explicit `forma.dependencies` verified via
+  `vendor/` and `forma.lock` always resolve first and preserve symlink-free
+  integrity checks. Alongside them, Node package resolution walks upward
+  through `node_modules/<pkg>/package.json` (including scoped `@scope/<pkg>`
+  packages), follows symlinks so pnpm workspaces and stores work out of the
+  box, and ignores ordinary npm packages that have no `"forma"` object key.
 
 Package modules have IDs such as `pkg:@acme/flows/src/index.lisp`, independent
 of hosting or checkout location. Binding identities and `contractId`s stay the
@@ -236,9 +289,10 @@ same for unchanged definitions. A graph has one version per name. Modules of
 the package being developed keep file IDs for diagnostics.
 
 `forma file <op> entry.lisp` and `readModuleGraph` in `@forma-language/forma/node` find
-the nearest `forma.json`, verify `forma.lock`, and read `vendor/` and relative
-dependencies without network access. Other hosts pass a table to
-`configureSession` and store package sources under their `pkg:` IDs:
+the nearest `forma.json` or `package.json` with a `"forma"` key, verify
+`forma.lock`, and read `vendor/`, relative, and `node_modules/` dependencies
+without network access. Other hosts pass a table to `configureSession` and
+store package sources under their `pkg:` IDs:
 
 ```typescript
 await host.configureSession({
@@ -258,7 +312,9 @@ await host.loadSourceBundle({ sessionId, sources: [
 ] });
 ```
 
-The language server does not resolve packages yet.
+The language server and MCP server recognize both `forma.json` and
+`package.json` `"forma"` project roots (and invalidate cached analysis when
+`package.json`, `forma.json`, or `forma.lock` changes).
 
 ## Host and browser use
 

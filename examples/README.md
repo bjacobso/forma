@@ -2,10 +2,11 @@
 
 ## Runnable examples
 
-Every runnable example uses the dual-manifest Forma package layout: an RFC 0020
+Runnable examples use either the dual-manifest Forma package layout—an RFC 0020
 `forma.json` (declaring package identity, `.lisp` exports, optional package
 prelude, and prelude package dependencies) alongside `package.json` (declaring
-Node runtime scripts and JavaScript package dependencies).
+Node runtime scripts and JavaScript package dependencies)—or a single
+`package.json` with a `"forma"` manifest key.
 
 - [stacked-preludes](./stacked-preludes/README.md): composes four isolated
   prelude packages (`@formalang/prelude-elm`, `@formalang/prelude-email`,

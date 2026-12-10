@@ -1,0 +1,24 @@
+{
+  "name": "@acme/effect-queues",
+  "version": "0.1.0",
+  "description": "Pure-Lisp Forma prelude published as an npm package with declarative Effect 4 imports.",
+  "license": "MIT",
+  "files": [
+    "src"
+  ],
+  "peerDependencies": {
+    "effect": "^4.1.1"
+  },
+  "forma": {
+    "prelude": "./src/prelude.lisp",
+    "exports": {
+      ".": "./src/prelude.lisp"
+    },
+    "imports": {
+      "Effect": { "from": "effect", "named": true },
+      "Schema": { "from": "effect", "named": true },
+      "Queue": "effect/Queue",
+      "Stream": "effect/Stream"
+    }
+  }
+}

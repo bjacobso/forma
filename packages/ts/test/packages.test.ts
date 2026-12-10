@@ -210,7 +210,7 @@ describe("Node packages", () => {
     expect(failure(() => readNodePackages(join(root, "src/main.lisp")))).toMatchObject({ code: "module/package-name" });
   });
 
-  test("relative dependencies stay local and package.json discovery is gone", () => {
+  test("relative dependencies stay local and plain package.json without forma key is ignored", () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "forma-local-")));
     write(root, {
       "forma.json": { name: "app", exports: {}, dependencies: { util: "./util" } },
@@ -223,7 +223,7 @@ describe("Node packages", () => {
     expect(readNodePackages(join(root, "main.lisp"))!.directories.get("util")).toBe(join(root, "util"));
     expect(checkModuleGraph(readModuleGraph(join(root, "main.lisp"))).diagnostics).toEqual([]);
     rmSync(join(root, "forma.json"));
-    write(root, { "package.json": { forma: { exports: {} } } });
+    write(root, { "package.json": { name: "app", version: "1.0.0" } });
     expect(readNodePackages(join(root, "main.lisp"))).toBeUndefined();
   });
 });

@@ -2,7 +2,7 @@
 
 > Forma is a pre-alpha programmable type system for Lisp: a typed, homoiconic Lisp whose preludes define typed forms for domain-specific languages and portable artifacts. Install the public package with `npm install @forma-language/forma effect`, or try the browser playground at https://forma-lang.com/playground.
 
-Forma source files use `.lisp`; project metadata uses `forma.json` and `forma.lock`.
+Forma source files use `.lisp`; project metadata uses `forma.json` (or a `"forma"` key in `package.json`) and `forma.lock`.
 
 APIs, package boundaries, syntax, and artifact formats are still evolving.
 The TypeScript host includes a source-built `forma` CLI (check, run, test, fmt, repl, explain, describe, mcp, and JSON commands) and daemon, with
@@ -29,7 +29,7 @@ The host layer ships `checkedRun`, `CapabilityManifest` pre-execution inspection
 typed `createLanguage` capabilities with `onHostCall` author-span hooks,
 cooperative resource budgets, and `forma-journal/v1` host-call record and
 deterministic replay. The language server resolves multi-file local imports,
-`forma:*` libraries, and `forma.json` packages; workspace analysis memoizes
+`forma:*` libraries, and `forma.json` / `package.json#forma` packages; workspace analysis memoizes
 closed HM SCCs per document. An independent trusted kernel remains unfinished.
 A fresh clone uses
 `pnpm install --frozen-lockfile` without a sibling checkout or link step.
@@ -44,7 +44,7 @@ A fresh clone uses
 - [Language guide](https://raw.githubusercontent.com/bjacobso/forma/main/docs/language.md): Syntax, values, types, macros, effects, and elaboration.
 - [Structure and Interpretation of Forma Programs](https://raw.githubusercontent.com/bjacobso/forma/main/docs/structure-and-interpretation.md): SICP-style introduction covering functions, processes, data abstraction, symbolic data, effects, streams, an interpreter, macros, and typed forms, with examples run on the current engine.
 - [Domain modeling in Forma](https://raw.githubusercontent.com/bjacobso/forma/main/docs/domain-modeling.md): A wholesale ordering workflow designed in the style of *Domain Modeling Made Functional*, with brands, refinements, tagged choices, typed errors, and service requirements, compiled to Effect TypeScript; lists current modeling limits.
-- [File modules](https://raw.githubusercontent.com/bjacobso/forma/main/docs/modules.md): Explicit imports, exports, compile-time form libraries, project preludes, and offline package imports through `forma.json`, verified `forma.lock`, committed vendor sources, and explicit add/update/verify/vendor commands.
+- [File modules](https://raw.githubusercontent.com/bjacobso/forma/main/docs/modules.md): Explicit imports, exports, compile-time form libraries, project preludes, offline package imports through `forma.json` or `package.json` `"forma"` manifests (with `name`/`version` inheritance, canonical lock hashing, `vendor/` + `forma.lock`, and `node_modules/` discovery), and explicit add/update/verify/vendor commands.
 - [Literate Markdown & ontology export](https://raw.githubusercontent.com/bjacobso/forma/main/docs/literate-markdown.md): First-class `.md` / `.forma.md` authoring, exact Markdown diagnostic remapping, lossless fence formatting, LSP support, and transactional store Markdown projection (`forma store export --format md`).
 
 ## For agents
@@ -52,7 +52,7 @@ A fresh clone uses
 - [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, and node-addressed editing tools, plus a code-mode REPL that checks, expands, generates and runs Effect programs and can evolve the language through session preludes. The REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
 - [Flagship host example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/flagship/README.md): End-to-end incident-response policy host demonstrating `describe()`, `CapabilityManifest` inspection, ungranted capability rejection, `node:worker_threads` budgets with `onHostCall` span approval, and `forma-journal/v1` deterministic replay.
 
-- [Writing a form](https://raw.githubusercontent.com/bjacobso/forma/main/docs/writing-a-form.md): Define domain vocabulary with typed forms, form-local constant extensions, checked documentation examples, and elaboration hooks.
+- [Writing a form](https://raw.githubusercontent.com/bjacobso/forma/main/docs/writing-a-form.md): Define domain vocabulary with typed forms, form-local constant extensions, checked documentation examples, elaboration hooks, and `:emit` hooks with declarative manifest `"imports"` for runnable Effect 4 TypeScript.
 - [Preludes](https://forma-lang.com/preludes/): Catalog of the repository preludes with maturity labels; each reference page is generated at site build from form descriptors, `(: name type)` signatures, docstrings, comments, and per-form examples checked by `pnpm check`.
 - [Architecture](https://raw.githubusercontent.com/bjacobso/forma/main/docs/architecture.md): Engine boundary, host ABI and JSON CLI, artifacts, and conformance goldens.
 - [Technical specification](https://raw.githubusercontent.com/bjacobso/forma/main/docs/spec.md): End-to-end technical specification of Forma's 7 layers (reader, expansion/elaboration, unified HM/Effect checker, backends/runtime, RFC 0029 content-addressed store, RFC 0027/0028 contracts and bounded verification, tooling) and maturity boundaries.

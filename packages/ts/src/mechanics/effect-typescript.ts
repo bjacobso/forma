@@ -12,6 +12,12 @@
  *
  * @module
  */
+import {
+  collectReferencedIdentifiers,
+  formatDeclarativeImports,
+  type DeclarativeImportSpec,
+  type DeclarativeImports,
+} from "../descriptor/form-emitter.js";
 import { authorNames } from "../diagnostic/diagnostic.js";
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import {
@@ -67,6 +73,8 @@ export interface MechanicsEffectTypeScriptOptions {
   readonly externalNames?: ReadonlySet<string>;
   /** Only these resolved declarations are public in a linked file module. */
   readonly exports?: ReadonlySet<string>;
+  /** Declarative imports from a prelude manifest, pruned to referenced identifiers. */
+  readonly imports?: DeclarativeImports;
 }
 
 type JsonRecord = Readonly<Record<string, JsonValue>>;
@@ -108,7 +116,7 @@ export function generateMechanicsEffectTypeScriptModule(
   if (!info) {
     throw new Error("Effect TypeScript: checked metadata is required (pass { check } or use generateCheckedEffectTypeScriptModule)");
   }
-  const generated = new Generator(declarations, info, options.externalNames, options.exports !== undefined).module();
+  const generated = new Generator(declarations, info, options.externalNames, options.exports !== undefined, options.imports).module();
   if (!options.exports) return generated;
   const publicNames = new Set([...options.exports].flatMap(name => [typeName(name), camelIdentifier(name), `${typeName(name)}Constructors`]));
   return { ...generated, code: generated.code.replace(/^export (const|class|type) ([A-Za-z_$][\w$]*)/gm, (line, kind:string, name:string) => publicNames.has(name) ? line : `${kind} ${name}`) };
@@ -213,6 +221,7 @@ class Generator {
     private readonly info: CheckedEffectInfo,
     private readonly externalNames: ReadonlySet<string> = new Set(),
     private readonly linked = false,
+    private readonly declarativeImports?: DeclarativeImports,
   ) {}
 
   module(): MechanicsEffectTypeScriptModule {
@@ -278,9 +287,25 @@ class Generator {
         "};",
       ] : []),
     ]);
-    const imports = [...this.imports].sort();
-    const header = imports.length > 0 ? [`import { ${imports.join(", ")} } from "effect";`, ""] : [];
     const body = sections.map((lines) => lines.join("\n")).join("\n\n");
+    let header: string[] = [];
+    if (this.declarativeImports) {
+      const referenced = collectReferencedIdentifiers(body);
+      const selected = new Map<string, DeclarativeImportSpec>();
+      for (const [identifier, spec] of Object.entries(this.declarativeImports)) {
+        if (referenced.has(identifier)) {
+          selected.set(identifier, spec);
+        }
+      }
+      for (const mod of this.imports) {
+        selected.set(mod, { from: "effect", named: true });
+      }
+      const rendered = formatDeclarativeImports(selected);
+      if (rendered.length > 0) header = [rendered, ""];
+    } else {
+      const imports = [...this.imports].sort();
+      header = imports.length > 0 ? [`import { ${imports.join(", ")} } from "effect";`, ""] : [];
+    }
     return {
       code: `${[...header, body].join("\n").trimEnd()}\n`,
       operationNames: operations.map((operation) => String(operation["name"])),

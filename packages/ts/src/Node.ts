@@ -76,13 +76,53 @@ export const fileModuleResolver: ModuleResolver = Object.assign(
 );
 
 export { readFormaManifest, readFormaLock, readVendoredPackages } from "./node/package-files.js";
-export type { FormaManifest, FormaLock, LockedPackage, NodePackages } from "./node/package-files.js";
-import { findFormaRoot, packageError, readVendoredPackages, type NodePackages } from "./node/package-files.js";
+export type { FormaManifest, FormaManifestImport, FormaLock, LockedPackage, NodePackages } from "./node/package-files.js";
+export {
+  collectDeclarativeImports,
+  discoverNodeModulesPackages,
+  extractBareImportSpecifiers,
+  findPackageJsonRoot,
+  resolveNodeModulesFormaPackage,
+  type DiscoveredNodePackages,
+  type DiscoverNodeModulesOptions,
+  type ResolvedNodeModulesPackage,
+} from "./node/node-modules.js";
+import { findFormaRoot, packageError, readFormaManifest, readVendoredPackages, type NodePackages } from "./node/package-files.js";
+import {
+  discoverNodeModulesPackages,
+  findPackageJsonRoot,
+  readEntryBareSpecifiers,
+  type DiscoveredNodePackages,
+} from "./node/node-modules.js";
 
-/** Read and verify the nearest Forma project's vendored dependency closure. No network. */
-export function readNodePackages(entryPath: string): NodePackages | undefined {
-  const root = findFormaRoot(dirname(realpathSync(entryPath)));
-  return root === undefined ? undefined : readVendoredPackages(root);
+/**
+ * Read and verify the nearest Forma project's vendored dependency closure,
+ * merged with `package.json#forma` packages discovered in `node_modules/`.
+ * Explicit `forma.dependencies` (`vendor/` + `forma.lock`) always take precedence.
+ * No network.
+ */
+export function readNodePackages(
+  entryPath: string,
+  options: { readonly specifiers?: readonly string[] } = {},
+): DiscoveredNodePackages | undefined {
+  const realEntry = realpathSync(entryPath);
+  const entryDir = dirname(realEntry);
+  const entrySpecifiers = options.specifiers ?? readEntryBareSpecifiers(realEntry);
+  const formaRoot = findFormaRoot(entryDir);
+  if (formaRoot !== undefined) {
+    const vendored = readVendoredPackages(formaRoot);
+    const rootManifest = readFormaManifest(formaRoot);
+    return discoverNodeModulesPackages(formaRoot, {
+      existing: vendored,
+      specifiers: entrySpecifiers,
+      ...(rootManifest.imports ? { rootImports: rootManifest.imports } : {}),
+    });
+  }
+  const pkgRoot = findPackageJsonRoot(entryDir);
+  const discovered = discoverNodeModulesPackages(pkgRoot ?? entryDir, {
+    specifiers: entrySpecifiers,
+  });
+  return discovered.table.packages.length > 0 ? discovered : undefined;
 }
 
 /** Relative imports between files, and files inside installed packages by `pkg:` ID. */

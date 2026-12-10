@@ -31,13 +31,17 @@ import { preludeSources } from "./preludes/sources.generated.js";
 // Types
 // =============================================================================
 
-/** RFC 0020 `forma.json` package manifest (browser-safe). */
+/** Declarative TypeScript/Effect import target in a Forma manifest. */
+export type FormaManifestImport = string | { readonly from: string; readonly named?: boolean };
+
+/** RFC 0020 `forma.json` / `package.json#forma` package manifest (browser-safe). */
 export interface FormaManifest {
   readonly name: string;
   readonly version: string;
   readonly exports: Readonly<Record<string, string>>;
   readonly prelude?: string | undefined;
   readonly dependencies?: Readonly<Record<string, string>> | undefined;
+  readonly imports?: Readonly<Record<string, FormaManifestImport>> | undefined;
 }
 
 /** Code or artifact generator exposed by a prelude package. */
