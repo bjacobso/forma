@@ -15,6 +15,10 @@ Human commands:
   store <init|status|branches|query|diff|export|import> ...
                                       Manage the content-addressed transactional store (.forma/store/).
                                       export supports --format lisp|md.
+  bundle-prelude --out <file> [--format ts|mjs|json] [--prelude <path>]... [--module <path>]...
+                 [--diagnostics <path>] [--name <name>] [--version <ver>] [--dir <dir>]
+                 [--no-snapshot] [--json]
+                                      Bundle preludes into a portable .ts, .mjs, or .json module.
   help                                Print this help.
 
 Machine commands (JSON):
