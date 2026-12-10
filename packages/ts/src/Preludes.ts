@@ -18,6 +18,30 @@ import { preludeSources } from "./preludes/sources.generated.js";
 
 export { preludeSources };
 export { checkPrelude, type CheckPreludeOptions, type CheckPreludeResult } from "./preludes/check.js";
+export {
+  PORTABLE_PRELUDE_SNAPSHOT_FORMAT,
+  encodePreludeSnapshot,
+  decodePreludeSnapshot,
+  type PortablePreludeSnapshot,
+  type PortableSnapshotClassTag,
+  type PortableSnapshotNode,
+  type PortableSnapshotRef,
+  type PortableSnapshotSpecial,
+  type PortableSnapshotSpecialValue,
+  type PortableSnapshotValue,
+} from "./preludes/portable-snapshot.js";
+export {
+  PRELUDE_BUNDLE_FORMAT,
+  isPreludeBundle,
+  createMemoryPreludeSnapshotCache,
+  type PreludeBundle,
+  type PreludeBundleSource,
+  type MemoryPreludeSnapshotCache,
+} from "./preludes/bundle.js";
+export {
+  setPreludeSnapshotCache,
+  type PreludeSnapshotCache,
+} from "./preludes/snapshot-cache.js";
 export * from "./prelude-package.js";
 
 /** File name of a prelude bundled with Forma, e.g. `"ontology.lisp"`. */
