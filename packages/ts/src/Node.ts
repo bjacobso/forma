@@ -194,3 +194,10 @@ export {
   computeToolchainDigest,
   defaultTypecheckToolchain,
 } from "./store/toolchain-digest.js";
+export {
+  buildPreludeBundle,
+  renderPreludeBundleModule,
+  PreludeBundleError,
+  type BuildPreludeBundleOptions,
+  type PreludeBundleModuleFormat,
+} from "./node/bundle-prelude.js";
