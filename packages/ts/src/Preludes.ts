@@ -39,6 +39,7 @@ export {
   type MemoryPreludeSnapshotCache,
 } from "./preludes/bundle.js";
 export {
+  preludeSnapshotCache,
   setPreludeSnapshotCache,
   type PreludeSnapshotCache,
 } from "./preludes/snapshot-cache.js";
