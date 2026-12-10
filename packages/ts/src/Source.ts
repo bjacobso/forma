@@ -31,3 +31,8 @@ export {
   type RemappedMarkdownPosition,
   type MarkdownBlockUpdate,
 } from "./source/markdown.js";
+
+export {
+  extractLiterateForma,
+  type ExtractLiterateFormaOptions,
+} from "./source/literate.js";
