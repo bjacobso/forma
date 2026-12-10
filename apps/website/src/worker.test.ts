@@ -48,6 +48,24 @@ describe("forma website worker metadata", () => {
     expect(response.headers.get("location")).toBe("https://forma-lang.com/playground/demo/types?source=abc");
   });
 
+  test.each(["/logos", "/logos/"])("redirects %s to the logo exploration page", async (path) => {
+    const env = mockEnv();
+    const response = await worker.fetch(new Request(`https://forma-lang.com${path}`), env);
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://forma-lang.com/playground/logos");
+    expect(env.ASSETS.fetch).not.toHaveBeenCalled();
+  });
+
+  test("injects metadata for /playground/logos", async () => {
+    const env = mockEnv();
+    const response = await worker.fetch(new Request("https://forma-lang.com/playground/logos"), env);
+    const html = await response.text();
+    expect(response.status).toBe(200);
+    expect(html).toContain("<title>Forma Logo Exploration</title>");
+    expect(html).toContain('<link rel="canonical" href="https://forma-lang.com/playground/logos" />');
+    expect(env.ASSETS.fetch).toHaveBeenCalledWith(expect.objectContaining({ url: "https://forma-lang.com/playground/" }));
+  });
+
   test("injects pipeline metadata into cold shared demo routes", async () => {
     const env = mockEnv();
 

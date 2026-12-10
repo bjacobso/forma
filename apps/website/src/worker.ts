@@ -62,6 +62,11 @@ export default {
       url.pathname = `/playground${url.pathname}`;
       return Response.redirect(url.toString(), 301);
     }
+    if (url.pathname === "/logos" || url.pathname === "/logos/") {
+      const destination = new URL("/playground/logos", url);
+      destination.search = url.search;
+      return Response.redirect(destination.toString(), 302);
+    }
     const pathname = url.pathname === "/playground" ? "/" : url.pathname.startsWith("/playground/")
       ? url.pathname.slice("/playground".length)
       : null;
@@ -171,6 +176,15 @@ function metaForPath(pathname: string): RouteMeta | null {
       title: "Forma Examples",
       description: galleryDescription,
       path: "/demo",
+    };
+  }
+
+  if (pathname === "/logos") {
+    return {
+      title: "Forma Logo Exploration",
+      description:
+        "First-principles abstract yin-yang logo studies for Forma: static avatars, favicons, lockups, and live AI motion states.",
+      path: "/logos",
     };
   }
 
