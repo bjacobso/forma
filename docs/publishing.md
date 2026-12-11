@@ -3,7 +3,7 @@
 `@forma-language/forma` **0.8.0** is the current release on npm. The canonical repository is
 [github.com/bjacobso/forma](https://github.com/bjacobso/forma).
 The engine, host, editor and language-server workspaces remain private
-`@formalang/*` implementation packages.
+`@forma-language/*` implementation packages.
 
 ## Installing from main
 
@@ -73,7 +73,7 @@ its legacy mechanics consumer):
 
 WorldVM must change the package prefix from `@formalang/ts` to
 `@forma-language/forma`. Its convergence script still vendors the private engine;
-`pnpm --filter @formalang/ts pack` remains supported during this transition.
+`pnpm --filter @forma-language/core pack` remains supported during this transition.
 
 Checking, evaluation, the ordinary CLI commands and UI-free `/editor` need only
 Forma and its required Effect peer. Tooling dependencies are optional peers:

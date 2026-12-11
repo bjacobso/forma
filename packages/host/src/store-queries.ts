@@ -1,18 +1,18 @@
 /**
  * Browser-safe read-only DefinitionIndex projection for host operations and MCP tools.
  * Delegates canonical alpha-equivalent/SCC definition hashing and index construction
- * to `@formalang/ts/store-queries` (`buildDefinitionIndexFromSources`), while
+ * to `@forma-language/core/store-queries` (`buildDefinitionIndexFromSources`), while
  * collecting parse diagnostics for malformed input documents.
  */
 import { Effect } from "effect";
-import { diagnosticFromUnknown, type Diagnostic } from "@formalang/ts/diagnostic";
-import { parseManyToSExpr } from "@formalang/ts/reader";
+import { diagnosticFromUnknown, type Diagnostic } from "@forma-language/core/diagnostic";
+import { parseManyToSExpr } from "@forma-language/core/reader";
 import {
   buildDefinitionIndexFromSources,
   type DefinitionDetails,
   type DefinitionIndex,
   type DefinitionRecord,
-} from "@formalang/ts/store-queries";
+} from "@forma-language/core/store-queries";
 
 export interface IndexedSourceDocument {
   readonly id: string;

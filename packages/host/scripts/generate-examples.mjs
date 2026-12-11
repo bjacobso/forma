@@ -30,6 +30,6 @@ export function renderExamples() {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  if (process.argv.includes("--check")) assert.equal(readFileSync(examplesOutput, "utf8"), renderExamples(), "run pnpm --filter @formalang/host examples:generate");
+  if (process.argv.includes("--check")) assert.equal(readFileSync(examplesOutput, "utf8"), renderExamples(), "run pnpm --filter @forma-language/host examples:generate");
   else writeFileSync(examplesOutput, renderExamples());
 }

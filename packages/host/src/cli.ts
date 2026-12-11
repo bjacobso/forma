@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Node transports; compiler and session behavior stays in FormaHost. */
-import { ModuleError } from "@formalang/ts/modules";
-import { enablePreludeCache } from "@formalang/ts/node";
+import { ModuleError } from "@forma-language/core/modules";
+import { enablePreludeCache } from "@forma-language/core/node";
 import { JsonAbi, hostAbiSchema, type JsonResponse } from "./json-abi.js";
 import { human } from "./cli/human.js";
 import { machine } from "./cli/machine.js";

@@ -49,7 +49,7 @@ type-arrow datum rather than resolving the threading macro of the same spelling.
 The typo fixture first passes `params` to `post-url`, so the field-access checker
 learns its closed record contract from the generated function. The error is not
 a custom check for the spelling `poost`. All diagnostic offsets and source IDs
-above are asserted in `packages/ts/test/routes.test.ts`.
+above are asserted in `packages/core/test/routes.test.ts`.
 
 Malformed template shapes (a string instead of the outer vector, or a capture
 without exactly one keyword) are also rejected. These currently throw expansion
@@ -98,7 +98,7 @@ emitter and makes no TS/Go backend or general typed-macro claim.
 From the repository root:
 
 ```sh
-pnpm --filter @formalang/ts exec vitest run test/routes.test.ts
+pnpm --filter @forma-language/core exec vitest run test/routes.test.ts
 ```
 
 The positive and negative fixtures are ordinary file modules; supply this prelude

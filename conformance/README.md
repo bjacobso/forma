@@ -1,13 +1,13 @@
 # @forma conformance suites
 
 Implementation-neutral fixtures that pin the behavior of Forma's TypeScript
-engine (`@formalang/ts`, hosted by `@formalang/host`). Forma previously had a
+engine (`@forma-language/core`, hosted by `@forma-language/host`). Forma previously had a
 second, OCaml engine; many stored expectations here were first captured from
 it and are now maintained as reviewed TypeScript expectations. See
 [Retiring the OCaml engine](../docs/engine-consolidation.md).
 
 `forma-zero/` is the smallest of these suites. It runs in
-`packages/ts/test/forma-zero.test.ts` (vitest) and in `pnpm surfaces`. The
+`packages/core/test/forma-zero.test.ts` (vitest) and in `pnpm surfaces`. The
 directory contains:
 
 - `prelude.lisp` — definitions loaded before each case;
@@ -92,4 +92,4 @@ operational-effects section of the [language guide](../docs/language.md).
 
 `form-extensions/` pins form-local constant metadata, unrelated extension
 namespaces, the named-map prelude macro, and metadata on imported forms. Its
-fixtures run in `packages/ts/test/form-extensions.test.ts`.
+fixtures run in `packages/core/test/form-extensions.test.ts`.

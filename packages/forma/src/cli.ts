@@ -5,5 +5,5 @@ if (process.argv[2] === "lsp") {
   if (!process.argv.slice(2).some((arg) => /^--(stdio|node-ipc|socket|pipe)\b/.test(arg))) process.argv.push("--stdio");
   await import("./forma-language-server.js");
 } else {
-  await import("@formalang/host/cli");
+  await import("@forma-language/host/cli");
 }

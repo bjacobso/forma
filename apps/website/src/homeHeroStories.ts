@@ -1,9 +1,9 @@
 import {
   bootstrapFromSources,
   elaborateProgram,
-} from "@formalang/ts/descriptor";
-import { generateEffectProgram } from "@formalang/ts/mechanics";
-import { preludeSource } from "@formalang/ts/preludes";
+} from "@forma-language/core/descriptor";
+import { generateEffectProgram } from "@forma-language/core/mechanics";
+import { preludeSource } from "@forma-language/core/preludes";
 import { encodePreludeDemo } from "./lib/preludeShare";
 import {
   contractSource,

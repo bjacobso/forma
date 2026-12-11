@@ -32,7 +32,7 @@ core.
 The documentation site can be started locally with `pnpm docs:dev`. Use
 `pnpm docs:build` to produce the static site in `dist-docs/`. Homepage code
 samples in `docs/snippets/home/` are generated from real engine output; run
-`pnpm --filter @formalang/website snippets:home` after changing them.
+`pnpm --filter @forma-language/website snippets:home` after changing them.
 
 ## Forma at a glance
 
@@ -386,11 +386,11 @@ for contributor commands. The frozen install needs no sibling checkout or link s
 
 | Project | Purpose |
 | --- | --- |
-| `@formalang/ts` | TypeScript reader, evaluator, VM, typechecker, and elaborator |
-| `@formalang/host` | Host ABI, JSON CLI, and daemon over the TypeScript engine |
-| `@formalang/editor` | CodeMirror and React editing components |
-| `@formalang/language-server` | Language Server Protocol implementation |
-| `@formalang/website` | Browser-based compiler explorer and project site |
+| `@forma-language/core` | TypeScript reader, evaluator, VM, typechecker, and elaborator |
+| `@forma-language/host` | Host ABI, JSON CLI, and daemon over the TypeScript engine |
+| `@forma-language/editor` | CodeMirror and React editing components |
+| `@forma-language/language-server` | Language Server Protocol implementation |
+| `@forma-language/website` | Browser-based compiler explorer and project site |
 | `conformance/` | Semantic and effect fixtures with stored goldens |
 
 ## Runtime configuration

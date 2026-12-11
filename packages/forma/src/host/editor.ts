@@ -1,1 +1,1 @@
-export * from "@formalang/host/editor";
+export * from "@forma-language/host/editor";

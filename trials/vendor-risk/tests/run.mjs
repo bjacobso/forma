@@ -1,6 +1,6 @@
 // Test runner for the vendor-risk trial. Source: the trial brief (REPORT.md).
 // Usage: PATH=/opt/node24/bin:$PATH node trials/vendor-risk/tests/run.mjs
-// Requires the built JSON CLI: pnpm --filter @formalang/ts build && pnpm --filter @formalang/host build
+// Requires the built JSON CLI: pnpm --filter @forma-language/core build && pnpm --filter @forma-language/host build
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";

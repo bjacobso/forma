@@ -1,36 +1,36 @@
 import { describeForm, describeBinding, referenceEntries, type LanguageDescription } from "./description.js";
 import { HOST_ABI_VERSION, HOST_CAPABILITIES } from "./host-contract.js";
-import { clusterExtension } from "@formalang/prelude-cluster";
-import { httpApiExtension } from "@formalang/prelude-http-api";
-import { rpcExtension } from "@formalang/prelude-rpc";
-import { registerEffectLibrary } from "@formalang/ts/prelude-sdk";
-import * as Artifact from "@formalang/ts/artifact";
-import { bootstrapFromSources } from "@formalang/ts/descriptor";
-import * as Modules from "@formalang/ts/modules";
+import { clusterExtension } from "@forma-language/prelude-cluster";
+import { httpApiExtension } from "@forma-language/prelude-http-api";
+import { rpcExtension } from "@forma-language/prelude-rpc";
+import { registerEffectLibrary } from "@forma-language/core/prelude-sdk";
+import * as Artifact from "@forma-language/core/artifact";
+import { bootstrapFromSources } from "@forma-language/core/descriptor";
+import * as Modules from "@forma-language/core/modules";
 import {
   hydratePreludeSessionState,
   preludeSnapshotCache,
   type PortablePreludeSnapshot,
-} from "@formalang/ts/preludes";
+} from "@forma-language/core/preludes";
 
 registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
 registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
 registerEffectLibrary("forma:effect/cluster", () => clusterExtension);
 import { Effect, Ref } from "effect";
-import * as Builtins from "@formalang/ts/builtins";
-import { diagnosticLocator, spanLocator, KernelTypeError, type KernelError } from "@formalang/ts/diagnostic";
-import { Env } from "@formalang/ts/env";
-import * as Evaluator from "@formalang/ts/evaluator";
-import type { BuiltinFn, KFn, KValue } from "@formalang/ts/evaluator";
-import * as Expander from "@formalang/ts/expander";
-import * as Lsp from "@formalang/ts/lsp";
-import * as Reader from "@formalang/ts/reader";
-import * as Editor from "@formalang/ts/editor";
-import * as Engine from "@formalang/ts/engine";
-import * as LanguageSession from "@formalang/ts/session";
-import * as Syntax from "@formalang/ts/syntax";
-import * as StoreQueries from "@formalang/ts/store-queries";
-import * as VM from "@formalang/ts/vm";
+import * as Builtins from "@forma-language/core/builtins";
+import { diagnosticLocator, spanLocator, KernelTypeError, type KernelError } from "@forma-language/core/diagnostic";
+import { Env } from "@forma-language/core/env";
+import * as Evaluator from "@forma-language/core/evaluator";
+import type { BuiltinFn, KFn, KValue } from "@forma-language/core/evaluator";
+import * as Expander from "@forma-language/core/expander";
+import * as Lsp from "@forma-language/core/lsp";
+import * as Reader from "@forma-language/core/reader";
+import * as Editor from "@forma-language/core/editor";
+import * as Engine from "@forma-language/core/engine";
+import * as LanguageSession from "@forma-language/core/session";
+import * as Syntax from "@forma-language/core/syntax";
+import * as StoreQueries from "@forma-language/core/store-queries";
+import * as VM from "@forma-language/core/vm";
 
 import { typeProjection } from "./abi-projections.js";
 import { buildSessionDefinitionIndex, recordToDetails, type IndexedSourceDocument } from "./store-queries.js";

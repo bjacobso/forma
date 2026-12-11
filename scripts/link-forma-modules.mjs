@@ -1,7 +1,7 @@
 /** File adapter for stage-1 linking. No project/package configuration. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { readModuleGraph } from "../packages/ts/dist/Node.mjs";
+import { readModuleGraph } from "../packages/core/dist/Node.mjs";
 import { TsLanguageHost } from "../packages/host/dist/index.mjs";
 
 const [entry, output] = process.argv.slice(2);

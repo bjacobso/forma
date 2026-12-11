@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { builtinDiagnosticCatalog } from "../packages/ts/src/diagnostic/catalog-data.ts";
+import { builtinDiagnosticCatalog } from "../packages/core/src/diagnostic/catalog-data.ts";
 import { missingDiagnosticCodes } from "./check-diagnostics.mjs";
 
 test("every source diagnostic is registered, and removing an emitted code fails", () => {

@@ -1,13 +1,13 @@
-# Symbolic Policy Example (`@formalang/prelude-symbolic`)
+# Symbolic Policy Example (`@forma-language/prelude-symbolic`)
 
 Demonstrates writing a pure onboarding completion policy (`can-complete?`) in
 Forma, proving its safety invariants and solving for a concrete blocked
-employee state with `@formalang/prelude-symbolic`, and executing the exact same
-policy function at runtime with `@formalang/ts/evaluator`.
+employee state with `@forma-language/prelude-symbolic`, and executing the exact same
+policy function at runtime with `@forma-language/core/evaluator`.
 
 ## Files
 
-- `forma.json` — Forma package manifest declaring `@formalang/prelude-symbolic`.
+- `forma.json` — Forma package manifest declaring `@forma-language/prelude-symbolic`.
 - `src/policy.lisp` — `Employee` closed record type, `can-complete?` pure
   policy, two `prove` obligations, and one `solve` obligation.
 - `index.mjs` — runs symbolic verification via `SymbolicPreludeService` +

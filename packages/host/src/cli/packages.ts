@@ -1,4 +1,4 @@
-import { managePackages, verifyPackages } from "@formalang/ts/node";
+import { managePackages, verifyPackages } from "@forma-language/core/node";
 import type { JsonResponse } from "../json-abi.js";
 
 export async function packages(command: string, args: readonly string[]): Promise<JsonResponse | undefined> {

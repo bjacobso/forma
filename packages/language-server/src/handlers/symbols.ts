@@ -1,6 +1,6 @@
 import { SymbolKind, type DocumentSymbol } from "vscode-languageserver";
 import type { TextDocument } from "vscode-languageserver-textdocument";
-import type { DocumentSymbol as FormaSymbol } from "@formalang/ts/analysis";
+import type { DocumentSymbol as FormaSymbol } from "@forma-language/core/analysis";
 
 import { spanToRange } from "../document.js";
 import type { FormaWorkspace } from "../workspace.js";

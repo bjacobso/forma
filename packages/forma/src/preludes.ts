@@ -1,1 +1,1 @@
-export * from "@formalang/ts/preludes";
+export * from "@forma-language/core/preludes";

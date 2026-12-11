@@ -28,8 +28,8 @@ function sourceIdentity(directory: string): string {
 }
 
 const packageEntries: Record<string, UserConfig["entry"]> = {
-  "@formalang/ts": ["src/*.ts"],
-  "@formalang/host": ["src/*.ts"],
+  "@forma-language/core": ["src/*.ts"],
+  "@forma-language/host": ["src/*.ts"],
 };
 
 export default defineConfig({
@@ -42,7 +42,7 @@ export default defineConfig({
   clean: true,
   platform: "node",
   target: "esnext",
-  define: packageName === "@formalang/ts" ? {__FORMA_BUILD_ID__:JSON.stringify(sourceIdentity(resolve(cwd,"src")))} : {},
-  fixedExtension: packageName === "@formalang/ts" || packageName === "@formalang/host",
+  define: packageName === "@forma-language/core" ? {__FORMA_BUILD_ID__:JSON.stringify(sourceIdentity(resolve(cwd,"src")))} : {},
+  fixedExtension: packageName === "@forma-language/core" || packageName === "@forma-language/host",
   unbundle: true,
 });

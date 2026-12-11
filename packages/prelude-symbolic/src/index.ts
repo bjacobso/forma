@@ -1,5 +1,5 @@
 /**
- * `@formalang/prelude-symbolic`
+ * `@forma-language/prelude-symbolic`
  *
  * Dual-manifest Forma symbolic verification prelude package providing the
  * `symbolic.lisp` prove/solve DSL, browser-safe embedded source, HM-backed
@@ -7,10 +7,10 @@
  * Forma evaluator revalidation, browser-safe finite-domain solver, and an
  * Effect 4 service Layer.
  *
- * @module @formalang/prelude-symbolic
+ * @module @forma-language/prelude-symbolic
  */
 
-import type { FormaPreludePackage } from "@formalang/ts/prelude-package";
+import type { FormaPreludePackage } from "@forma-language/core/prelude-package";
 import {
   SymbolicPreludeLayer,
   SymbolicPreludeService,
@@ -88,11 +88,11 @@ export {
 export type {
   BootstrapOptions,
   BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 
-/** RFC 0020 Forma package manifest for `@formalang/prelude-symbolic`. */
+/** RFC 0020 Forma package manifest for `@forma-language/prelude-symbolic`. */
 export const formaManifest = {
-  name: "@formalang/prelude-symbolic",
+  name: "@forma-language/prelude-symbolic",
   version: "0.3.0",
   exports: {
     ".": "./src/prelude.lisp",
@@ -103,10 +103,10 @@ export const formaManifest = {
 export type SymbolicFormaManifest = typeof formaManifest;
 
 /**
- * `FormaPreludePackage`-shaped descriptor for `@formalang/prelude-symbolic`.
+ * `FormaPreludePackage`-shaped descriptor for `@forma-language/prelude-symbolic`.
  */
 export const symbolicPrelude = {
-  name: "@formalang/prelude-symbolic",
+  name: "@forma-language/prelude-symbolic",
   slug: "symbolic",
   version: formaManifest.version,
   description:

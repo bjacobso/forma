@@ -2,7 +2,7 @@
 
 These fixtures were first captured from the retired OCaml engine's artifact
 gates. They are now reviewed expectations for the TypeScript artifact
-pipeline, checked by `packages/ts/test/artifacts.test.ts` (and, for
+pipeline, checked by `packages/core/test/artifacts.test.ts` (and, for
 `descriptor-cases.json`, `packages/host/test/prelude-metacheck.test.ts`).
 There is no producer script; edit them deliberately and review the diff.
 

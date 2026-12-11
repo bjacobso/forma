@@ -11,7 +11,7 @@ const temporary = await mkdtemp(join(tmpdir(), "forma-memo-profile-"));
 const median = xs => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 const source = Array.from({ length: 500 }, (_, i) => `(define value-${i} (+ ${i} 1))`).join("\n") + "\nvalue-499\n";
 try {
-  await cp(join(root, "packages/ts/dist"), join(temporary, "dist"), { recursive: true });
+  await cp(join(root, "packages/core/dist"), join(temporary, "dist"), { recursive: true });
   await symlink(join(root, "node_modules"), join(temporary, "node_modules"));
   const target = join(temporary, "dist/type/infer-program.mjs");
   let text = await readFile(target, "utf8");
@@ -22,7 +22,7 @@ try {
   text = text.replace(start, `${start}\nconst memoStarted = performance.now();`)
     .replace(end, `${end}\nglobalThis.__memoProfile.push({names:component.map(d => d.name), ms:performance.now()-memoStarted});`);
   await writeFile(target, text);
-  const { AnalysisWorkspace: Original } = await import(pathToFileURL(join(root, "packages/ts/dist/Analysis.mjs")));
+  const { AnalysisWorkspace: Original } = await import(pathToFileURL(join(root, "packages/core/dist/Analysis.mjs")));
   const { AnalysisWorkspace: Profiled } = await import(pathToFileURL(join(temporary, "dist/Analysis.mjs")));
   const original = new Original(), profiled = new Profiled();
   globalThis.__memoProfile = [];

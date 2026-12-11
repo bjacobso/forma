@@ -62,7 +62,7 @@ import {
   vendorLanguage,
   vendorSource,
 } from "../../../docs/snippets/blog/in-the-beginning/12/language.ts";
-import { typecheck as formaTypecheck, evaluate as formaEvaluate } from "@formalang/ts/engine";
+import { typecheck as formaTypecheck, evaluate as formaEvaluate } from "@forma-language/core/engine";
 import {
   compile as compile9,
   report as report9,

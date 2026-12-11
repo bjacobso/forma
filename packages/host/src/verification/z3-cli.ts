@@ -1,6 +1,6 @@
 /**
  * Node Z3 CLI adapter implementing the `SmtSolverAdapter` contract for
- * `@formalang/prelude-symbolic`.
+ * `@forma-language/prelude-symbolic`.
  *
  * Spawns `z3 -in -smt2`, captures `z3 --version` for the evidence trust
  * account, maps timeouts to `unknown`, and handles missing binaries cleanly.

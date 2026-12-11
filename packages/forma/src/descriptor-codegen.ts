@@ -1,1 +1,1 @@
-export * from "@formalang/ts/descriptor-codegen";
+export * from "@forma-language/core/descriptor-codegen";

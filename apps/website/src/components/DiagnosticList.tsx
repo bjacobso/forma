@@ -1,4 +1,4 @@
-import type { Diagnostic } from "@formalang/ts/engine";
+import type { Diagnostic } from "@forma-language/core/engine";
 
 export function DiagnosticList({
   diagnostics,

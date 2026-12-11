@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { readFormaManifest } from "@forma-language/core/node";
 import {
   OntologyPreludeLayer,
   OntologyPreludeService,
@@ -32,12 +33,9 @@ const sampleOntology = `
 (query customer-orders :from Order :select [customer total])
 `;
 
-describe("@formalang/prelude-ontology", () => {
-  it("keeps forma.json and embedded sources in sync with src/*.lisp files", () => {
-    const diskManifest = JSON.parse(
-      readFileSync(resolve(packageRoot, "forma.json"), "utf8"),
-    );
-    expect(diskManifest).toEqual(formaManifest);
+describe("@forma-language/prelude-ontology", () => {
+  it("keeps package.json#forma and embedded sources in sync with src/*.lisp files", () => {
+    expect(readFormaManifest(packageRoot)).toEqual(formaManifest);
 
     for (const [exportKey, relPath] of Object.entries(formaManifest.exports)) {
       expect(exportKey.startsWith(".")).toBe(true);
@@ -131,7 +129,7 @@ describe("@formalang/prelude-ontology", () => {
   });
 
   it("exports a FormaPreludePackage-shaped ontologyPrelude descriptor", () => {
-    expect(ontologyPrelude.name).toBe("@formalang/prelude-ontology");
+    expect(ontologyPrelude.name).toBe("@forma-language/prelude-ontology");
     expect(ontologyPrelude.slug).toBe("ontology");
     expect(ontologyPrelude.version).toBe("0.3.0");
     expect(ontologyPrelude.formaManifest).toEqual(formaManifest);

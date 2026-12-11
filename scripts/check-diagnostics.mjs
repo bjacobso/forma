@@ -26,7 +26,7 @@ export function diagnosticCodes() {
   const preludeSrcDirs = readdirSync(resolve(root, "packages"), { withFileTypes: true })
     .filter(entry => entry.isDirectory() && entry.name.startsWith("prelude-"))
     .map(entry => `packages/${entry.name}/src`);
-  for (const directory of ["packages/ts/src", "packages/host/src", ...preludeSrcDirs]) for (const path of files(resolve(root, directory))) {
+  for (const directory of ["packages/core/src", "packages/host/src", ...preludeSrcDirs]) for (const path of files(resolve(root, directory))) {
     if (!path.endsWith(".ts") || path.includes("/diagnostic/catalog")) continue;
     const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
     const visit = node => {
@@ -66,7 +66,7 @@ export function missingDiagnosticCodes(catalog) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const { builtinDiagnosticCatalog } = await import("../packages/ts/src/diagnostic/catalog-data.ts");
+  const { builtinDiagnosticCatalog } = await import("../packages/core/src/diagnostic/catalog-data.ts");
   const missing = missingDiagnosticCodes(builtinDiagnosticCatalog);
   if (missing.length) throw new Error(`Unregistered diagnostic codes:\n${missing.join("\n")}`);
   console.log(`Diagnostic catalog covers ${diagnosticCodes().length} source codes.`);

@@ -1,6 +1,6 @@
 /** Shared, versioned contract for the TypeScript host and JSON process boundary. */
 import { Schema } from "effect";
-import * as Engine from "@formalang/ts/engine";
+import * as Engine from "@forma-language/core/engine";
 import type { TypeSchemeExpr, ValueProjection, OutlineItem } from "./types.js";
 import type { JournalRequest, JournalValue } from "./journal.js";
 import type { TsLanguageHost } from "./ts-host.js";

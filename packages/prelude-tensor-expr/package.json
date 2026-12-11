@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-tensor-expr",
+  "name": "@forma-language/prelude-tensor-expr",
   "private": true,
   "version": "0.3.0",
   "description": "Forma declarative tensor expression prelude: static shape & dtype checking, pure JS reference evaluator, @effect-torch/core Effect 4 codegen, and Effect 4 service layer.",
@@ -20,14 +20,18 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
-    },
-    "./forma.json": "./forma.json"
+    }
   },
   "files": [
     "dist",
-    "forma.json",
     "src/*.lisp"
   ],
+  "forma": {
+    "exports": {
+      ".": "./src/prelude.lisp"
+    },
+    "prelude": "./src/prelude.lisp"
+  },
   "scripts": {
     "build": "tsdown",
     "test": "vitest run",
@@ -35,7 +39,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@formalang/ts": "workspace:*"
+    "@forma-language/core": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

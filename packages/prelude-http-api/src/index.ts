@@ -33,7 +33,7 @@ export {
 };
 
 export const formaManifest = {
-  name: "@formalang/prelude-http-api",
+  name: "@forma-language/prelude-http-api",
   version: "0.3.0",
   exports: {
     ".": "./src/prelude.lisp",
@@ -42,7 +42,7 @@ export const formaManifest = {
 } as const;
 
 export const httpApiPrelude = {
-  name: "@formalang/prelude-http-api",
+  name: "@forma-language/prelude-http-api",
   slug: "http-api",
   version: "0.3.0",
   description:

@@ -1,5 +1,5 @@
-import type { PackagedDeclaration } from "@formalang/ts/artifact";
-import { normalizeModuleId } from "@formalang/ts/modules";
+import type { PackagedDeclaration } from "@forma-language/core/artifact";
+import { normalizeModuleId } from "@forma-language/core/modules";
 import {
   createMemoryPreludeSnapshotCache,
   decompressPreludeSnapshot,
@@ -11,11 +11,11 @@ import {
   type PreludeBundle,
   type PreludeDiagnosticEntry,
   type PreludeSnapshotCache,
-} from "@formalang/ts/preludes";
-import { extractLiterateForma, isMarkdownPath } from "@formalang/ts/source";
+} from "@forma-language/core/preludes";
+import { extractLiterateForma, isMarkdownPath } from "@forma-language/core/source";
 import type { LanguageDescription } from "./description.js";
 export type { LanguageDescription } from "./description.js";
-export type { PreludeBundle, PreludeDiagnosticEntry } from "@formalang/ts/preludes";
+export type { PreludeBundle, PreludeDiagnosticEntry } from "@forma-language/core/preludes";
 import { TsLanguageHost } from "./ts-host.js";
 import { plainJsonFromValue } from "./value-projections.js";
 import type {

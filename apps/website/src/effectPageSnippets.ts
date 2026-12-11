@@ -5,8 +5,8 @@ import {
   generateEffectProgram,
   generateMechanicsEffectTypeScriptModule,
   mechanicsPackageableDeclarations,
-} from "@formalang/ts/mechanics";
-import { parseManyToSExpr } from "@formalang/ts/reader";
+} from "@forma-language/core/mechanics";
+import { parseManyToSExpr } from "@forma-language/core/reader";
 import { Effect } from "effect";
 import { ordersSource, ordersUndeclaredSource, strictSource } from "./effectPageSources";
 
@@ -20,7 +20,7 @@ const suiteDir = resolve(repoRoot, "conformance/effect-typescript");
  * Every code sample and number on the `/effect` page: Forma sources, the
  * TypeScript they generate, Forma's diagnostics, what `tsc` says about the
  * same mistakes when the checker is bypassed, and source/output sizes of the
- * conformance cases. Regenerate with `pnpm --filter @formalang/website snippets:home`.
+ * conformance cases. Regenerate with `pnpm --filter @forma-language/website snippets:home`.
  */
 export function effectPageSnippets(): Record<string, string> {
   return {

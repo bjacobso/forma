@@ -7,7 +7,7 @@
     "./rpc": "./rpc.lisp"
   },
   "dependencies": {
-    "@formalang/prelude-http-api": "^0.3.0",
-    "@formalang/prelude-rpc": "^0.3.0"
+    "@forma-language/prelude-http-api": "^0.3.0",
+    "@forma-language/prelude-rpc": "^0.3.0"
   }
 }

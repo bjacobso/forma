@@ -2,7 +2,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
-import { editorAppearance, type SyntaxPalette } from "@formalang/editor/codemirror";
+import { editorAppearance, type SyntaxPalette } from "@forma-language/editor/codemirror";
 import { useEffect, useRef } from "react";
 import { useTheme } from "../lib/theme";
 import type { PipelinePreview } from "../pipelines/types";

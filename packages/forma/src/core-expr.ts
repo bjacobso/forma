@@ -1,1 +1,1 @@
-export * from "@formalang/ts/core-expr";
+export * from "@forma-language/core/core-expr";

@@ -1,8 +1,8 @@
 {
-  "name": "@formalang/host",
+  "name": "@forma-language/host",
   "private": true,
   "version": "0.3.0",
-  "description": "Forma host: the language-host ABI, JSON CLI, and session facade over the TypeScript engine (@formalang/ts).",
+  "description": "Forma host: the language-host ABI, JSON CLI, and session facade over the TypeScript engine (@forma-language/core).",
   "type": "module",
   "license": "MIT",
   "publishConfig": {
@@ -63,10 +63,10 @@
     "pack:check": "node ../../scripts/pnpm-pack-check.mjs"
   },
   "dependencies": {
-    "@formalang/prelude-cluster": "workspace:*",
-    "@formalang/prelude-http-api": "workspace:*",
-    "@formalang/prelude-rpc": "workspace:*",
-    "@formalang/ts": "workspace:*",
+    "@forma-language/prelude-cluster": "workspace:*",
+    "@forma-language/prelude-http-api": "workspace:*",
+    "@forma-language/prelude-rpc": "workspace:*",
+    "@forma-language/core": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2"
   },
   "peerDependencies": {

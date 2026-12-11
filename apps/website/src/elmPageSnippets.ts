@@ -1,4 +1,4 @@
-import { generateElmProgram } from "@formalang/prelude-elm";
+import { generateElmProgram } from "@forma-language/prelude-elm";
 import { counterSource, missingUpdateSource, unmappedErrorSource, impureViewSource, invalidPayloadSource, elmCommandSource } from "./elmPageSources";
 
 export const elmSnippetDir = "docs/snippets/elm";

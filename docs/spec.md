@@ -6,22 +6,22 @@
 
 ## 1. Identity & Architecture Overview
 
-Forma is a **content-addressed, effect-tracked semantic kernel and programmable typed Lisp** whose domain vocabulary lives in ordinary preludes rather than hardcoded compiler special cases. A single TypeScript/Effect engine (`packages/ts/`) powers the CLI, Host ABI, LSP, MCP server, browser playground, and code generators. Forma programs either evaluate under capability-scoped host boundaries or elaborate into canonical typed IR and native [Effect](https://effect.website/) TypeScript.
+Forma is a **content-addressed, effect-tracked semantic kernel and programmable typed Lisp** whose domain vocabulary lives in ordinary preludes rather than hardcoded compiler special cases. A single TypeScript/Effect engine (`packages/core/`) powers the CLI, Host ABI, LSP, MCP server, browser playground, and code generators. Forma programs either evaluate under capability-scoped host boundaries or elaborate into canonical typed IR and native [Effect](https://effect.website/) TypeScript.
 
 ### End-to-End Pipeline
 
 ```text
 .lisp source (+ forma.json / forma.lock / preludes)
   │
-  ▼  Layer 1 — Lossless Reader (packages/ts/src/reader/)
+  ▼  Layer 1 — Lossless Reader (packages/core/src/reader/)
 Green/Red CST (trivia + exact spans) ──▶ SExpr + Formatter + Node IDs + Edit Scripts
   │
-  ▼  Layer 2 — Expander & Elaborator (packages/ts/src/expander/, surface/, descriptor/)
+  ▼  Layer 2 — Expander & Elaborator (packages/core/src/expander/, surface/, descriptor/)
 Hygienic macro expansion (step/time budgets, source-trace)
   ──▶ `form` descriptor reflection (:types, :scope, :check, :ir, Declares/Refers)
   ──▶ Core lowering (CoreExpr) + Canonical IR (language-ts-artifact/v1, irContractId)
   │
-  ▼  Layer 3 — Unified Type & Effect Checker (packages/ts/src/type/)
+  ▼  Layer 3 — Unified Type & Effect Checker (packages/core/src/type/)
 Single HM solver (pure + DSL + Effect) · Closed-SCC memoization
   · Closed-shape rows (Pick/Omit/Merge) · Literal refinements · Exhaustive matches
   · Operational Effect<A, E, R> · Signature polymorphism (RFC 0023 §§1–3, 5) · Typed holes (?name)
@@ -43,7 +43,7 @@ forma CLI · JSON ABI (v0.2.0) · Daemon · MCP · LSP · 23 Browser-Safe Bundle
 | Invariant | Enforcement mechanism |
 | --- | --- |
 | Domain neutrality | Domain forms (`entity`, `endpoint`, `rpc`, `cluster`, `workflow`, `rule`) are defined in `preludes/*.lisp` via `form` descriptors, not compiler special cases. |
-| Single semantic engine | One TypeScript/Effect engine (`packages/ts/`) serves Node, browser Web Workers, LSP, MCP, and Host ABI. The prior OCaml engine is retired. |
+| Single semantic engine | One TypeScript/Effect engine (`packages/core/`) serves Node, browser Web Workers, LSP, MCP, and Host ABI. The prior OCaml engine is retired. |
 | Author-anchored diagnostics | Macro expansion and elaboration preserve `source-trace` provenance; type, check, and runtime errors report author-written spans. |
 | Explicit authority | No ambient globals, dynamic `eval`, or mutable module cells; side effects are typed as closed, operation-granular `Effect<A, E, R>` requirement sets. |
 | Browser-safe core | 23 runtime-neutral exports of `@forma-language/forma` have zero `node:*`, React, CodeMirror, MCP, or LSP imports (verified in CI). |
@@ -56,11 +56,11 @@ Source files use `.lisp`; project manifests use `forma.json` and `forma.lock`.
 
 | Component | Path | Behavior |
 | --- | --- | --- |
-| Lexer & parser | `packages/ts/src/reader/lexer.ts`, `parser.ts` | Tokenizes lists `(...)`, vectors `[...]`, maps `{...}`, sets `#{...}`, symbols, keywords (`:k`), strings, numbers (`Int` vs `Float`), booleans, and comments with error recovery for partial documents. |
-| Green/Red CST | `packages/ts/src/reader/green-tree.ts`, `red-tree.ts` | Immutable syntax tree preserving all whitespace and comment trivia with exact byte/line/column `Span`s. Supports `nodeAtOffset`, `elementAtOffset`, `elementsInRange`. |
-| `SExpr` projection | `packages/ts/src/reader/to-sexpr.ts`, `types.ts` | Converts CST into `List`, `Vector`, `SMap`, `SSet`, `Sym`, `Str`, `Num`, `Bool`, `ErrorNode` retaining source locations. |
-| Formatter | `packages/ts/src/Formatter.ts` | Lossless source formatting (`forma fmt` and LSP formatting). |
-| Node identity & edit scripts | `packages/ts/src/editor/`, `packages/host/src/ts-host.ts` | Assigns stable structural node IDs, symbol references, node descriptions, slot affordances, an outline codec, and ID-addressed edit scripts (return edited source + identity without mutating session state). |
+| Lexer & parser | `packages/core/src/reader/lexer.ts`, `parser.ts` | Tokenizes lists `(...)`, vectors `[...]`, maps `{...}`, sets `#{...}`, symbols, keywords (`:k`), strings, numbers (`Int` vs `Float`), booleans, and comments with error recovery for partial documents. |
+| Green/Red CST | `packages/core/src/reader/green-tree.ts`, `red-tree.ts` | Immutable syntax tree preserving all whitespace and comment trivia with exact byte/line/column `Span`s. Supports `nodeAtOffset`, `elementAtOffset`, `elementsInRange`. |
+| `SExpr` projection | `packages/core/src/reader/to-sexpr.ts`, `types.ts` | Converts CST into `List`, `Vector`, `SMap`, `SSet`, `Sym`, `Str`, `Num`, `Bool`, `ErrorNode` retaining source locations. |
+| Formatter | `packages/core/src/Formatter.ts` | Lossless source formatting (`forma fmt` and LSP formatting). |
+| Node identity & edit scripts | `packages/core/src/editor/`, `packages/host/src/ts-host.ts` | Assigns stable structural node IDs, symbol references, node descriptions, slot affordances, an outline codec, and ID-addressed edit scripts (return edited source + identity without mutating session state). |
 
 ---
 
@@ -68,15 +68,15 @@ Source files use `.lisp`; project manifests use `forma.json` and `forma.lock`.
 
 ### Hygienic Macro Expansion
 
-`packages/ts/src/expander/expand.ts` expands user and prelude macros before lowering:
+`packages/core/src/expander/expand.ts` expands user and prelude macros before lowering:
 
 - **Hygiene:** Fresh binding counters and `GensymScope` prevent accidental capture across macro boundaries; `authorNames` recovers author-facing names for diagnostics.
 - **Expansion budgets:** `ExpansionBudget` bounds synchronous expansion by cumulative step count (`DEFAULT_MACRO_STEP_LIMIT = 10_000`, `maxExpansionSteps` → diagnostic `limit/expansion`) and wall-clock deadline (`timeoutMs` / `deadlineMs` → `limit/time`).
-- **Source provenance:** `packages/ts/src/evaluator/source-trace.ts` (`markExpansion`, `tagExpandedExpr`, `copySourceTrace`, `sourceLocOf`, `sourceOriginsOf`) links every expanded form back to its call site and origin chain.
+- **Source provenance:** `packages/core/src/evaluator/source-trace.ts` (`markExpansion`, `tagExpandedExpr`, `copySourceTrace`, `sourceLocOf`, `sourceOriginsOf`) links every expanded form back to its call site and origin chain.
 
 ### `form` Descriptors & Elaborator Reflection
 
-Preludes register domain syntax through `(form (head pattern ...) :types {...} :ir IRType body)` (`packages/ts/src/surface/form.ts`, `packages/ts/src/descriptor/`).
+Preludes register domain syntax through `(form (head pattern ...) :types {...} :ir IRType body)` (`packages/core/src/surface/form.ts`, `packages/core/src/descriptor/`).
 
 | Clause | Role |
 | --- | --- |
@@ -94,10 +94,10 @@ Preludes register domain syntax through `(form (head pattern ...) :types {...} :
 
 ### Canonical IR & Payload Contract Identity
 
-`packages/ts/src/artifact/` packages validated elaborated declarations into immutable artifacts:
+`packages/core/src/artifact/` packages validated elaborated declarations into immutable artifacts:
 
 - **Envelope:** `language-ts-artifact/v1`, digested with SHA-256 over canonical JSON (sorted object keys).
-- **`irContractId` (`packages/ts/src/artifact/contract-identity.ts`):** SHA-256 over the root IR type name and the canonical syntax (layout/comments stripped, map/set entries sorted) of every transitively reachable type definition. Forms with different surface syntax that target the same IR definitions share an `irContractId`. Metadata edits change `irContractId`.
+- **`irContractId` (`packages/core/src/artifact/contract-identity.ts`):** SHA-256 over the root IR type name and the canonical syntax (layout/comments stripped, map/set entries sorted) of every transitively reachable type definition. Forms with different surface syntax that target the same IR definitions share an `irContractId`. Metadata edits change `irContractId`.
 - **`payloadConstraintsId` (`payloadContractId`):** SHA-256 over canonical JSON of resolved descriptor payload constraints when no `:ir` type is attached.
 - **Boundary:** `irContractId` / `payloadContractId` identify a payload schema snapshot, not directional wire compatibility (handled by Layer 6 / RFC 0027) or function behavior identity (handled by Layer 5 / RFC 0029).
 
@@ -105,9 +105,9 @@ Preludes register domain syntax through `(form (head pattern ...) :types {...} :
 
 ## 4. Layer 3 — Unified Type & Effect System
 
-All pure, DSL, and Effect programs check through **one Hindley–Milner typechecker** (`packages/ts/src/type/`); the legacy `mechanics/check.ts` solver is retired (`mechanics/types.ts` remains solely as the IR/codegen projection representation).
+All pure, DSL, and Effect programs check through **one Hindley–Milner typechecker** (`packages/core/src/type/`); the legacy `mechanics/check.ts` solver is retired (`mechanics/types.ts` remains solely as the IR/codegen projection representation).
 
-| Feature | Implementation (`packages/ts/src/type/`) | Details & current limits |
+| Feature | Implementation (`packages/core/src/type/`) | Details & current limits |
 | --- | --- | --- |
 | Core HM & lowering | `lower*.ts`, `infer-core.ts`, `unify.ts`, `substitution.ts`, `scheme-ops.ts` | Parametric polymorphism, let-generalization, typeclasses (`typeclass.ts`), closed-SCC per-document memoization (`scc-memo.ts`). Numeric `Int` vs `Float` distinction (`Int` checks JS safe integer range); unannotated arithmetic widens to `Float`. |
 | Record rows | `infer-record.ts`, `data-relation.ts` | Closed-shape row operations `Pick`, `Omit`, `Merge` (RFC 0005). Optional record fields accept existing `Option` values. Qualified open-row polymorphism (RFC 0006) is deferred. |
@@ -136,7 +136,7 @@ All pure, DSL, and Effect programs check through **one Hindley–Milner typechec
 
 ### Execution & Host Safety Boundaries
 
-- **Evaluator & Bytecode VM (`packages/ts/src/evaluator/`, `packages/ts/src/vm/`):** Tree-walking evaluator for compile-time/macro evaluation and stack bytecode VM (`opcodes.ts`, `vm.ts`) for runtime execution with cooperative step and wall-clock deadline checks (`limit/steps`, `limit/time`).
+- **Evaluator & Bytecode VM (`packages/core/src/evaluator/`, `packages/core/src/vm/`):** Tree-walking evaluator for compile-time/macro evaluation and stack bytecode VM (`opcodes.ts`, `vm.ts`) for runtime execution with cooperative step and wall-clock deadline checks (`limit/steps`, `limit/time`).
 - **Embedding facade (`createLanguage`, `packages/host/src/language.ts`):** Promise-based API (`check`, `run`, `describe`, `emit`, `close`) requiring no Effect imports. Capabilities declare `arity` and a checked `typeScheme` (or explicit `untyped: true` opt-in). `check` never evaluates; `run` checks first and never retains definitions across calls.
 - **`checkedRun` & `CapabilityManifest` (`packages/host/src/ts-host.ts`):** Pre-execution static inspection produces a `CapabilityManifest` listing reachable typed capabilities plus source/prelude SHA-256 digests. Grants support per-capability modes and call-count budgets.
 - **`onHostCall` approval hooks & cooperative budgets:** Every suspended host call invokes `onHostCall({ call, args, span })` with author source spans, returning `{ action: "allow" }` or `{ action: "deny", reason }`. Cooperative budgets bound `steps`, `timeoutMs`, `hostCalls`, `maxExpansionSteps`, and `maxResultBytes`. Hard process isolation uses `node:worker_threads` (`examples/worker-isolation/`, `examples/flagship/`).
@@ -146,7 +146,7 @@ All pure, DSL, and Effect programs check through **one Hindley–Milner typechec
 
 ## 6. Layer 5 — Content-Addressed Transactional Store (RFC 0029)
 
-Implemented on branch `feat/milestone-a-contracts-verification-cli` across `packages/ts/src/store/` (browser-safe), `packages/ts/src/node/` (`.forma/store/` disk persistence), `packages/host/src/store-*.ts`, and `packages/host/src/cli/store.ts`.
+Implemented on branch `feat/milestone-a-contracts-verification-cli` across `packages/core/src/store/` (browser-safe), `packages/core/src/node/` (`.forma/store/` disk persistence), `packages/host/src/store-*.ts`, and `packages/host/src/cli/store.ts`.
 
 ### Content-Addressed Identity (`def-hash.ts`)
 
@@ -211,14 +211,14 @@ BranchRef { name, head } ──▶ Snapshot (snap:v1:<sha256>) {
 
 ## 7. Layer 6 — Contract Evolution & Bounded Verification (RFC 0027 & RFC 0028)
 
-### Directional Contract Evolution (RFC 0027 Stages 1–2, `packages/ts/src/contracts/`)
+### Directional Contract Evolution (RFC 0027 Stages 1–2, `packages/core/src/contracts/`)
 
 - **Directional diffs (`diffContractSnapshots`):** Compares two validated `ContractSnapshot` graphs and yields `CompatibilityVerdict = "compatible" | "incompatible" | "unknown"` per role/direction (`unknown` never silently passes as `compatible`).
   - **Roles & rules:** Request decoding (new server vs old client) vs response decoding (old client vs new server); field `optional` (absence) orthogonal to `nullable` (`null`); per-codec and per-record `UnknownFieldPolicy` (`"reject"` | `"ignore"`); exact `NumericInterval` and `StringRefinement` inclusion (distinct regex patterns yield `"unknown"`); error-set and requirement-set expansion; terminating pairwise comparison for recursive `ContractRefNode` graphs; stable declaration `id` / explicit rename map resolution; metadata-only changes separated from wire-breaking changes.
 - **Checked pure migrations (`checkPureMigration`, `validateValueAgainstType`):** Validates authored pure migrations from old decoded type to new type against independent before/after fixtures, rejecting invalid outputs and reporting explicit information loss; inverse migrations are checked against round-trip laws over the declared domain.
 - **Store integration:** `evaluateBranchPolicies` runs directional contract diffs for `evolution` policies on published namespaces.
 
-### Bounded Finite-Model Verification (RFC 0028 Stage 1, `preludes/workflow-laws.lisp`, `packages/ts/src/verification/bounded-explorer.ts`)
+### Bounded Finite-Model Verification (RFC 0028 Stage 1, `preludes/workflow-laws.lisp`, `packages/core/src/verification/bounded-explorer.ts`)
 
 - **Model & decidable subset:** The `workflow-laws` prelude defines finite `domains`, `initialStates`, `transitions` (`params`, `guard`, `update`), and safety `laws` (`when`, `holds`). Guards/updates/laws are restricted to `SUPPORTED_DECIDABLE_OPS` (boolean/control, structural equality, integer ordering, `+`/`-`, map/record ops, finite collection combinators, `let`, inline `fn`). Arbitrary hooks, native calls, effects, recursion, and floats are rejected as `"inconclusive"` (`unsupported-operation`).
 - **Fixed-point BFS explorer (`exploreWorkflowModel`, `verifyWorkflowSource`):** Canonicalizes states (`canonicalizeState`), retains predecessor edges, and explores reachable states to a fixed point within configurable bounds (`maxStates` default `10_000`, `maxEdges` default `100_000`, optional `maxDepth` and `maxTimeMs`).

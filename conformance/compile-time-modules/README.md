@@ -20,10 +20,10 @@ schema inspection, and deferred platform syntax. No host-bootstrap prelude stack
 is needed. The platform names are a local illustrative example, not a claim to
 implement an external Stripe/Salesforce design document.
 
-After building `@formalang/ts`:
+After building `@forma-language/core`:
 
 ```sh
-pnpm --filter @formalang/host exec vitest run test/compile-time-modules.test.ts
+pnpm --filter @forma-language/host exec vitest run test/compile-time-modules.test.ts
 ```
 
 Object keys are sorted; contracts, schemes, arrays, spans, and provenance are
@@ -31,7 +31,7 @@ retained. Ordinary `pnpm test` runs the comparison. To change the expectation,
 rewrite it from TypeScript output and review the JSON diff:
 
 ```sh
-FORMA_UPDATE_GOLDEN=1 pnpm --filter @formalang/host exec vitest run test/modules.test.ts test/compile-time-modules.test.ts
+FORMA_UPDATE_GOLDEN=1 pnpm --filter @forma-language/host exec vitest run test/modules.test.ts test/compile-time-modules.test.ts
 ```
 
 Data provenance uses JSON pointer paths into the elaborated descriptor. Arbitrary

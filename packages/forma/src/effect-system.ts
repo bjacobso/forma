@@ -1,6 +1,6 @@
-import { clusterExtension } from "@formalang/prelude-cluster";
-import { httpApiExtension } from "@formalang/prelude-http-api";
-import { rpcExtension } from "@formalang/prelude-rpc";
+import { clusterExtension } from "@forma-language/prelude-cluster";
+import { httpApiExtension } from "@forma-language/prelude-http-api";
+import { rpcExtension } from "@forma-language/prelude-rpc";
 import {
   generateEffectSystem as coreGenerateEffectSystem,
   type EffectExtension,
@@ -9,9 +9,9 @@ import {
   type EffectSystemResult,
   type SystemEdge,
   type SystemNode,
-} from "@formalang/ts/effect-system";
-import type { ModuleGraph } from "@formalang/ts/modules";
-import { registerEffectLibrary } from "@formalang/ts/prelude-sdk";
+} from "@forma-language/core/effect-system";
+import type { ModuleGraph } from "@forma-language/core/modules";
+import { registerEffectLibrary } from "@forma-language/core/prelude-sdk";
 
 registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
 registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);

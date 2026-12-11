@@ -3,9 +3,9 @@
  * (RFC 0029 Stages 2–3).
  *
  * Delegates directly to the canonical `TransactionalStore` + `evaluateBranchPolicies`
- * engine from `@formalang/ts/store-policies`. Zero `node:*` imports.
+ * engine from `@forma-language/core/store-policies`. Zero `node:*` imports.
  */
-import type { Diagnostic } from "@formalang/ts/diagnostic";
+import type { Diagnostic } from "@forma-language/core/diagnostic";
 import {
   TransactionalStore,
   evaluateBranchPolicies,
@@ -25,8 +25,8 @@ import {
   type TransactionFailureReason,
   type TransactionOp,
   type TransactionProposal,
-} from "@formalang/ts/store-policies";
-import type { DefHash, DefinitionDetails } from "@formalang/ts/store-queries";
+} from "@forma-language/core/store-policies";
+import type { DefHash, DefinitionDetails } from "@forma-language/core/store-queries";
 import { recordToDetails, type IndexedSourceDocument } from "./store-queries.js";
 
 export interface BranchRefView {

@@ -1,10 +1,10 @@
-import { createDefaultLanguageHost } from "@formalang/host/default-host";
-import { findEditorTypeAtOffset } from "@formalang/host/editor";
+import { createDefaultLanguageHost } from "@forma-language/host/default-host";
+import { findEditorTypeAtOffset } from "@forma-language/host/editor";
 import type {
   EditorAnalysisRequest,
   EditorAnalysisResult,
   EditorTypedSpan,
-} from "@formalang/host/types";
+} from "@forma-language/host/types";
 
 export interface EditorAnalysisHost {
   analyzeEditor(request: EditorAnalysisRequest): Promise<EditorAnalysisResult>;

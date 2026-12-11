@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { preludeSource, ontologyPreludeStack } from "@formalang/ts/preludes";
+import { preludeSource, ontologyPreludeStack } from "@forma-language/core/preludes";
 import { TsLanguageHost } from "../src/ts-host.js";
 
 const scenarios = JSON.parse(readFileSync(new URL("../../../conformance/session-load/scenarios.json", import.meta.url), "utf8"));

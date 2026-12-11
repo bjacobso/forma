@@ -9,19 +9,19 @@ import type {
   Hover,
   Span,
   TypedSpan,
-} from "@formalang/ts/analysis";
-import { authorNames, diagnosticFromUnknown } from "@formalang/ts/diagnostic";
+} from "@forma-language/core/analysis";
+import { authorNames, diagnosticFromUnknown } from "@forma-language/core/diagnostic";
 import {
   findReferences,
   indexSymbols,
   type SymbolDefinition,
   type SymbolIndex,
   type SymbolIndexCache,
-} from "@formalang/ts/editor";
-import { clusterExtension } from "@formalang/prelude-cluster";
-import { httpApiExtension } from "@formalang/prelude-http-api";
-import { rpcExtension } from "@formalang/prelude-rpc";
-import { registerEffectLibrary } from "@formalang/ts/prelude-sdk";
+} from "@forma-language/core/editor";
+import { clusterExtension } from "@forma-language/prelude-cluster";
+import { httpApiExtension } from "@forma-language/prelude-http-api";
+import { rpcExtension } from "@forma-language/prelude-rpc";
+import { registerEffectLibrary } from "@forma-language/core/prelude-sdk";
 import {
   checkModuleGraph,
   ModuleError,
@@ -36,16 +36,16 @@ import {
   type ModuleGraph,
   type ModuleResolver,
   type ResolvedModule,
-} from "@formalang/ts/modules";
+} from "@forma-language/core/modules";
 import {
   readFormaManifest,
   readVendoredPackages,
   type FormaManifest,
   type NodePackages,
-} from "@formalang/ts/node";
-import { parse, toSExprMany, type SExpr } from "@formalang/ts/reader";
-import { identifySyntax, indexSyntax, type SyntaxIndex } from "@formalang/ts/syntax";
-import { builtinScheme, showScheme } from "@formalang/ts/type";
+} from "@forma-language/core/node";
+import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
+import { identifySyntax, indexSyntax, type SyntaxIndex } from "@forma-language/core/syntax";
+import { builtinScheme, showScheme } from "@forma-language/core/type";
 
 registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
 registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
@@ -111,7 +111,7 @@ export interface ModuleResolverContext {
     readonly project?: ProjectContext;
     readonly error?: ModuleError;
   };
-  readonly inferOptions?: import("@formalang/ts/analysis").WorkspaceOptions["inferOptions"];
+  readonly inferOptions?: import("@forma-language/core/analysis").WorkspaceOptions["inferOptions"];
   readonly symbolCache: SymbolIndexCache;
 }
 

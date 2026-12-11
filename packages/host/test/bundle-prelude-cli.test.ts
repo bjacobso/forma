@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { bootstrapFromSources, elaborateProgram } from "@formalang/ts/descriptor";
+import { bootstrapFromSources, elaborateProgram } from "@forma-language/core/descriptor";
 import {
   PRELUDE_BUNDLE_FORMAT,
   createMemoryPreludeSnapshotCache,
@@ -11,7 +11,7 @@ import {
   isPreludeBundle,
   setPreludeSnapshotCache,
   type PreludeBundle,
-} from "@formalang/ts/preludes";
+} from "@forma-language/core/preludes";
 import { describe, expect, test } from "vitest";
 
 const CLI_PATH = resolve(import.meta.dirname, "../dist/cli.mjs");

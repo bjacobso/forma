@@ -1,8 +1,8 @@
 /**
  * CLI Markdown integration for literate `.md` / `.forma.md` sources and ontology projection.
  *
- * Re-exports the canonical browser-safe Markdown engine from `@formalang/ts/source`
- * and Markdown ontology projection from `@formalang/ts/store-policies`, and adds
+ * Re-exports the canonical browser-safe Markdown engine from `@forma-language/core/source`
+ * and Markdown ontology projection from `@forma-language/core/store-policies`, and adds
  * CLI-specific module-graph loading and diagnostic response remapping.
  */
 import { readFileSync, realpathSync } from "node:fs";
@@ -11,15 +11,15 @@ import {
   resolveModuleGraph,
   type ModuleGraph,
   type ModuleResolver,
-} from "@formalang/ts/modules";
-import { nodeModuleResolver, readNodePackages } from "@formalang/ts/node";
+} from "@forma-language/core/modules";
+import { nodeModuleResolver, readNodePackages } from "@forma-language/core/node";
 import {
   extractMarkdownProgram,
   isMarkdownPath,
   remapMarkdownDiagnostic,
   type ExtractedMarkdownProgram,
-} from "@formalang/ts/source";
-import type { Diagnostic as TsDiagnostic } from "@formalang/ts/diagnostic";
+} from "@forma-language/core/source";
+import type { Diagnostic as TsDiagnostic } from "@forma-language/core/diagnostic";
 import type { Diagnostic } from "../types.js";
 import type { JsonResponse } from "../json-abi.js";
 
@@ -41,7 +41,7 @@ export {
   type ExtractedMarkdownProgram,
   type RemappedMarkdownPosition,
   type MarkdownBlockUpdate,
-} from "@formalang/ts/source";
+} from "@forma-language/core/source";
 
 export {
   exportSnapshotToMarkdown,
@@ -51,7 +51,7 @@ export {
   type ImportMarkdownOptions,
   type MarkdownDocumentInput,
   type ProjectedMarkdownModule,
-} from "@formalang/ts/store-policies";
+} from "@forma-language/core/store-policies";
 
 // ---------------------------------------------------------------------------
 // CLI module-graph & diagnostic helpers

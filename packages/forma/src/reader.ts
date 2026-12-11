@@ -1,1 +1,1 @@
-export * from "@formalang/ts/reader";
+export * from "@forma-language/core/reader";

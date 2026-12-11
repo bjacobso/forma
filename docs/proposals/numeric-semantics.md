@@ -12,7 +12,7 @@ Run from the repository root, with installed dependencies:
 
 ```sh
 pnpm surfaces
-pnpm --filter @formalang/ts test test/numeric-types.test.ts test/check-run.test.ts test/effect-typescript-conformance.test.ts
+pnpm --filter @forma-language/core test test/numeric-types.test.ts test/check-run.test.ts test/effect-typescript-conformance.test.ts
 node docs/proposals/scripts/measure.mjs
 ```
 
@@ -23,7 +23,7 @@ every ledger entry, `numericInterventions` contains executable author-level
 repairs, `prelude` contains every standalone prelude check. These are observed
 results; alternative checker implementations have not been benchmarked.
 
-`packages/ts/src/type/builtin-schemes.ts:39–86` gives arithmetic and ordering
+`packages/core/src/type/builtin-schemes.ts:39–86` gives arithmetic and ordering
 monomorphic Float operands. `type/infer-core.ts:739–755` specializes direct
 numeric calls when their operands are already Int, but otherwise chooses Float.
 This explains why direct integer addition works while an unconstrained lambda

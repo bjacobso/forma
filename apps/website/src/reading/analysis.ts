@@ -5,23 +5,23 @@
  * here and blanked (keeping every offset) before analysis; the module graph
  * reports import errors such as a missing file or an unexported name.
  */
-import { AnalysisWorkspace } from "@formalang/ts/analysis";
-import { formSlots } from "@formalang/ts/editor";
-import { defaultBuiltins } from "@formalang/ts/builtins";
-import { generateEffectSystem } from "@formalang/ts/effect-system";
-import { clusterExtension } from "@formalang/prelude-cluster";
-import { generateElmProgram } from "@formalang/prelude-elm";
-import { generateEmailProgram } from "@formalang/prelude-email";
-import { httpApiExtension } from "@formalang/prelude-http-api";
-import { preludeSource as metakitPreludeSource } from "@formalang/prelude-metakit";
-import { rpcExtension } from "@formalang/prelude-rpc";
-import { registerEffectLibrary } from "@formalang/ts/prelude-sdk";
+import { AnalysisWorkspace } from "@forma-language/core/analysis";
+import { formSlots } from "@forma-language/core/editor";
+import { defaultBuiltins } from "@forma-language/core/builtins";
+import { generateEffectSystem } from "@forma-language/core/effect-system";
+import { clusterExtension } from "@forma-language/prelude-cluster";
+import { generateElmProgram } from "@forma-language/prelude-elm";
+import { generateEmailProgram } from "@forma-language/prelude-email";
+import { httpApiExtension } from "@forma-language/prelude-http-api";
+import { preludeSource as metakitPreludeSource } from "@forma-language/prelude-metakit";
+import { rpcExtension } from "@forma-language/prelude-rpc";
+import { registerEffectLibrary } from "@forma-language/core/prelude-sdk";
 
 registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
 registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
 registerEffectLibrary("forma:effect/cluster", () => clusterExtension);
-import { expandMacroOnce, expandProgramSync } from "@formalang/ts/expander";
-import { formatSExpr, formatSExprMany } from "@formalang/ts/formatter";
+import { expandMacroOnce, expandProgramSync } from "@forma-language/core/expander";
+import { formatSExpr, formatSExprMany } from "@forma-language/core/formatter";
 import {
   ModuleError,
   packageModuleId,
@@ -33,9 +33,9 @@ import {
   type ModulePackage,
   type ModuleResolver,
   type PackageTable,
-} from "@formalang/ts/modules";
-import { preludeSources } from "@formalang/ts/preludes";
-import { parse as read, toSExprMany } from "@formalang/ts/reader";
+} from "@forma-language/core/modules";
+import { preludeSources } from "@forma-language/core/preludes";
+import { parse as read, toSExprMany } from "@forma-language/core/reader";
 import { EARLIER_FILE, isPackageFile, PRELUDE_STACKS } from "./protocol";
 import type {
   Analysis, CompletionEntry, Completions, ExpansionStep, FileSymbol, FormInfo, Generated, GeneratedChunk, GeneratedDeclaration, Inspection, Location, Occurrence, Problems, ReaderSetup, ReadingDiagnostic, ReadingEmitter, References, RenameEdits, SnippetEntry, SourceFile,

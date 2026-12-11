@@ -1,19 +1,19 @@
 # Checker against evaluator
 
-`packages/ts/test/check-run.test.ts` calls the public in-process `Engine.typecheck`
+`packages/core/test/check-run.test.ts` calls the public in-process `Engine.typecheck`
 and `Engine.evaluate` independently on fresh environments. The evaluator runs
 unchecked, with a 10,000-step limit. No engine behavior is changed by this harness.
 
 Run the bounded CI exploration (150 programs, fixed fast-check seed 20261111):
 
 ```sh
-pnpm --filter @formalang/ts test test/check-run.test.ts
+pnpm --filter @forma-language/core test test/check-run.test.ts
 ```
 
 Run longer exploration locally:
 
 ```sh
-FORMA_CHECK_RUN_RUNS=5000 pnpm --filter @formalang/ts test test/check-run.test.ts
+FORMA_CHECK_RUN_RUNS=5000 pnpm --filter @forma-language/core test test/check-run.test.ts
 ```
 
 A failure prints the minimized program, its classification, and fast-check's seed

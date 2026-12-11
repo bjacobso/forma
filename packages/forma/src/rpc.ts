@@ -4,4 +4,4 @@ export {
   rpcExtension,
   type RpcProgramOptions,
   type RpcProgramResult,
-} from "@formalang/prelude-rpc";
+} from "@forma-language/prelude-rpc";

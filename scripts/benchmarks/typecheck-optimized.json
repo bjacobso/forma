@@ -20,7 +20,7 @@
   "startup": [
     {
       "label": "optimized",
-      "path": "packages/ts/dist/Engine.mjs",
+      "path": "packages/core/dist/Engine.mjs",
       "importMs": 256.355262,
       "firstCheckMs": 18.180293000000006
     }

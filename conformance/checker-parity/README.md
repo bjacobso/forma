@@ -1,8 +1,8 @@
 # Checker Parity Contracts
 
 Independent positive and negative conformance contracts for the shared overlap
-between Forma's Hindley-Milner (`packages/ts/src/type/`) and mechanics
-(`packages/ts/src/mechanics/`) checkers, implementing stages 2–3 of
+between Forma's Hindley-Milner (`packages/core/src/type/`) and mechanics
+(`packages/core/src/mechanics/`) checkers, implementing stages 2–3 of
 [`docs/proposals/one-checker.md`](../../docs/proposals/one-checker.md).
 
 ## What this suite pins
@@ -46,4 +46,4 @@ The raw checkers still serve distinct domains outside this shared overlap:
   `Stream`, provenance sets) are mechanics-owned and routed through
   `Engine.typecheck` and `AnalysisWorkspace`.
 - Both checkers share the primitive, literal, nominal brand, and covariant
-  `Option` assignability core via `packages/ts/src/type/data-relation.ts`.
+  `Option` assignability core via `packages/core/src/type/data-relation.ts`.

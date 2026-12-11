@@ -1,6 +1,6 @@
 /** JSON boundary for process embeddings. One host instance owns daemon sessions. */
 import { Schema } from "effect";
-import * as Engine from "@formalang/ts/engine";
+import * as Engine from "@forma-language/core/engine";
 import { TsLanguageHost } from "./ts-host.js";
 import { HOST_OPERATIONS, HOST_CAPABILITIES, HOST_ABI_VERSION, JsonRequest, JsonResponse, semverVersion } from "./host-contract.js";
 export { HOST_OPERATIONS, HOST_CAPABILITIES, HOST_ABI_VERSION, JsonRequest, JsonResponse, JsonDiagnostic, JsonValueProjection, TypeScheme, hostAbiSchema } from "./host-contract.js";

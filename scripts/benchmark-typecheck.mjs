@@ -7,7 +7,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const options = { samples: 9, warmup: 3, engine: "packages/ts/dist/Engine.mjs", label: "current" };
+const options = { samples: 9, warmup: 3, engine: "packages/core/dist/Engine.mjs", label: "current" };
 for (let i = 2; i < process.argv.length; i++) {
   const key = process.argv[i].replace(/^--/, "");
   if (!["samples", "warmup", "engine", "baseline", "output", "label"].includes(key) || !process.argv[i + 1]) {

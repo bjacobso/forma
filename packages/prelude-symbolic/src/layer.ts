@@ -2,7 +2,7 @@ import { Context, Effect, Layer } from "effect";
 import type {
   BootstrapOptions,
   BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 import {
   bootstrapSymbolicPrelude,
   elaborateSymbolicProgram,
@@ -41,7 +41,7 @@ export interface SymbolicPreludeServiceShape {
 }
 
 /**
- * Effect 4 service tag for the `@formalang/prelude-symbolic` verification
+ * Effect 4 service tag for the `@forma-language/prelude-symbolic` verification
  * prelude.
  */
 export class SymbolicPreludeService extends Context.Service<

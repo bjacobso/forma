@@ -1,8 +1,8 @@
-import type { ModuleInterface, LinkedEffectProgram, PackageTable } from "@formalang/ts/modules";
-import type { Diagnostic, Span } from "@formalang/ts/diagnostic";
-export type { Diagnostic, Span } from "@formalang/ts/diagnostic";
-import type { DefinitionDetails, DefHash } from "@formalang/ts/store-queries";
-export type { DefinitionDetails, DefHash } from "@formalang/ts/store-queries";
+import type { ModuleInterface, LinkedEffectProgram, PackageTable } from "@forma-language/core/modules";
+import type { Diagnostic, Span } from "@forma-language/core/diagnostic";
+export type { Diagnostic, Span } from "@forma-language/core/diagnostic";
+import type { DefinitionDetails, DefHash } from "@forma-language/core/store-queries";
+export type { DefinitionDetails, DefHash } from "@forma-language/core/store-queries";
 import type { HostCallJournal, JournalRequest, OnJournalEntryCallback } from "./journal.js";
 
 export type AstNode =
@@ -937,10 +937,10 @@ export type ModuleLinkResult = LinkedEffectProgram;
 export interface LanguageHost {
   describe?(request: { readonly sessionId: string; readonly sourceId?: string }): Promise<import("./description.js").LanguageDescription>;
   readonly name: string;
-  emit?(request: EmitRequest): Promise<import("@formalang/ts/artifact").EmitResult>;
-  emitMany?(request: EmitRequest): Promise<ReturnType<typeof import("@formalang/ts/artifact").emitMany>>;
-  emitBackends?(): Promise<ReturnType<typeof import("@formalang/ts/artifact").emitBackends>>;
-  artifactSummary?(request: EmitRequest): Promise<ReturnType<typeof import("@formalang/ts/artifact").artifactSummary>>;
+  emit?(request: EmitRequest): Promise<import("@forma-language/core/artifact").EmitResult>;
+  emitMany?(request: EmitRequest): Promise<ReturnType<typeof import("@forma-language/core/artifact").emitMany>>;
+  emitBackends?(): Promise<ReturnType<typeof import("@forma-language/core/artifact").emitBackends>>;
+  artifactSummary?(request: EmitRequest): Promise<ReturnType<typeof import("@forma-language/core/artifact").artifactSummary>>;
   version(): Promise<VersionResult>;
   openSession(request?: OpenSessionRequest): Promise<OpenSessionResult>;
   configureSession(request: ConfigureSessionRequest): Promise<ConfigureSessionResult>;

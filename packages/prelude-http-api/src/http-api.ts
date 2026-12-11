@@ -1,8 +1,8 @@
 /** Prelude-defined HttpApi declarations and a derived TypeScript builder DSL. */
-import type { PackageableDeclaration } from "@formalang/ts/artifact";
-import type { Diagnostic } from "@formalang/ts/diagnostic";
-import { bootstrapFromSources } from "@formalang/ts/descriptor";
-import { preludeSource } from "@formalang/ts/preludes";
+import type { PackageableDeclaration } from "@forma-language/core/artifact";
+import type { Diagnostic } from "@forma-language/core/diagnostic";
+import { bootstrapFromSources } from "@forma-language/core/descriptor";
+import { preludeSource } from "@forma-language/core/preludes";
 import {
   arrayItems,
   emitFormTypeScript,
@@ -13,7 +13,7 @@ import {
   name,
   typeName,
   type EffectExtension,
-} from "@formalang/ts/prelude-sdk";
+} from "@forma-language/core/prelude-sdk";
 import {
   checkHttpApiDeclarations,
   validateHttpArtifacts,

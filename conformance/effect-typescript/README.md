@@ -7,7 +7,7 @@ golden file, typechecked under the repository's strictest settings, and
 executed. Programs that Forma must reject are checked for their exact,
 located diagnostics.
 
-The runner is `packages/ts/test/effect-typescript-conformance.test.ts`, which
+The runner is `packages/core/test/effect-typescript-conformance.test.ts`, which
 runs as part of `pnpm test:js`. `pnpm typecheck` also typechecks every golden
 and harness through `tsconfig.json` in this directory, which extends
 `tsconfig.base.json` (`strict`, `exactOptionalPropertyTypes`,
@@ -139,7 +139,7 @@ are generated anyway:
 3. Generate the goldens:
 
    ```sh
-   cd packages/ts
+   cd packages/core
    FORMA_UPDATE_GOLDEN=1 pnpm vitest run test/effect-typescript-conformance.test.ts
    ```
 
@@ -151,7 +151,7 @@ are generated anyway:
    `pnpm surfaces --update`, and review the new golden.
 7. Regenerate the docs snippets, because the `/effect` page reports source and
    output sizes for every case:
-   `pnpm --filter @formalang/website snippets:home`.
+   `pnpm --filter @forma-language/website snippets:home`.
 
 Harnesses should test behaviour that only a correct translation produces:
 error tags and payloads, resource release order, actual concurrency bounds,

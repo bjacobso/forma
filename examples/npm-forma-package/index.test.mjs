@@ -35,14 +35,14 @@ async function typecheckWithEffect4(code) {
   const { default: ts } = await import(
     new URL("../../node_modules/typescript/lib/typescript.js", import.meta.url)
   );
-  const tsPkgDir = join(repoRoot, "packages", "ts");
-  const configPath = join(tsPkgDir, "tsconfig.json");
+  const corePkgDir = join(repoRoot, "packages", "core");
+  const configPath = join(corePkgDir, "tsconfig.json");
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   if (config.error) {
     throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
   }
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, tsPkgDir);
-  const virtualPath = join(tsPkgDir, "test", "__npm_forma_package_example__.ts");
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, corePkgDir);
+  const virtualPath = join(corePkgDir, "test", "__npm_forma_package_example__.ts");
   const host = ts.createCompilerHost(parsed.options);
   const originalGetSourceFile = host.getSourceFile.bind(host);
   host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) =>

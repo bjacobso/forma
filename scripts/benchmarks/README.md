@@ -10,7 +10,7 @@ process. Reports retain every sample and its median.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter @formalang/ts build
+pnpm --filter @forma-language/core build
 node scripts/benchmark-typecheck.mjs --output .context/typecheck-current.json
 ```
 
@@ -21,13 +21,13 @@ just `Engine.mjs` would use the wrong implementation.
 
 ```sh
 mkdir -p .context/typecheck-baseline
-cp -a packages/ts/dist .context/typecheck-baseline/dist
+cp -a packages/core/dist .context/typecheck-baseline/dist
 node scripts/benchmark-typecheck.mjs \
   --engine .context/typecheck-baseline/dist/Engine.mjs --label baseline \
   --output .context/typecheck-baseline.json
 
 # Apply the checker changes, then rebuild.
-pnpm --filter @formalang/ts build
+pnpm --filter @forma-language/core build
 node scripts/benchmark-typecheck.mjs \
   --baseline .context/typecheck-baseline/dist/Engine.mjs --label optimized \
   --output .context/typecheck-paired.json
@@ -111,7 +111,7 @@ node --cpu-prof --cpu-prof-dir=.context \
 
 ## Correctness validation
 
-`packages/ts/test/inference-state.test.ts` covers all eight combinations of
+`packages/core/test/inference-state.test.ts` covers all eight combinations of
 type/row/effect quantifier intersections, recursive substitutions through free
 variables, input ownership, constraint preservation, polymorphic functions and
 records, resolved annotations, substitution rollback, public context snapshots,
@@ -126,8 +126,8 @@ Validation commands:
 
 ```sh
 pnpm check
-pnpm --filter @formalang/ts test
-pnpm --filter @formalang/ts typecheck
+pnpm --filter @forma-language/core test
+pnpm --filter @forma-language/core typecheck
 ```
 
 At the time, validation also ran the live OCaml engine comparison, the OCaml

@@ -1,16 +1,16 @@
-# @formalang/host
+# @forma-language/host
 
-The host API and JSON boundary for Forma's TypeScript engine (`@formalang/ts`).
+The host API and JSON boundary for Forma's TypeScript engine (`@forma-language/core`).
 
 ```sh
-npm install @formalang/host effect@^4.1.1
+npm install @forma-language/host effect@^4.1.1
 ```
 
 Effect `^4.1.1` is a peer dependency shared with the application's other Forma
 libraries.
 
 ```ts
-import { createDefaultLanguageHost } from "@formalang/host";
+import { createDefaultLanguageHost } from "@forma-language/host";
 
 const host = createDefaultLanguageHost();
 const result = host.parseSync({ sourceId: "example", source: "(+ 1 2)" });
@@ -59,7 +59,7 @@ reads a module graph from an entry file and runs `typecheck`, `evaluate`,
 given `--unchecked`. Each command prints one JSON response; file commands exit
 1 when it is not `ok`. `forma help` lists the commands.
 The daemon accepts one JSON request per line, preserves sessions, and continues
-serving after request errors. `@formalang/host/json-abi` exports the boundary
+serving after request errors. `@forma-language/host/json-abi` exports the boundary
 schemas and dispatcher. See [File modules](https://forma-lang.com/modules) for
 filesystem commands, debug operations, diagnostic contracts, and load timings.
 From a source checkout, build both TypeScript packages and run
@@ -84,8 +84,8 @@ are passed through to the edit-script validator so malformed model output gets
 edit diagnostics; `editScriptSchema` returns their JSON Schema.
 
 ```ts
-import { HOST_ABI_VERSION, hostAbiSchema } from "@formalang/host";
-import { JsonAbi } from "@formalang/host/json-abi";
+import { HOST_ABI_VERSION, hostAbiSchema } from "@forma-language/host";
+import { JsonAbi } from "@forma-language/host/json-abi";
 
 const abi = new JsonAbi();
 const schema = hostAbiSchema(); // requests, responses keyed by op, session scopes
@@ -97,5 +97,5 @@ const result = await abi.handleJson(JSON.stringify({
 `hostAbiSchema()` uses Effect's JSON Schema generator. It describes every request
 and response envelope, with explicit structural editor payloads; engine debug
 payloads remain open. The reviewed snapshot is `conformance/host-abi/schema.json`.
-Run `FORMA_UPDATE_GOLDEN=1 pnpm --filter @formalang/host test test/host-contract.test.ts`
+Run `FORMA_UPDATE_GOLDEN=1 pnpm --filter @forma-language/host test test/host-contract.test.ts`
 to update it, then review the diff.

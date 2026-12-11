@@ -1,6 +1,6 @@
 /** Shared HTTP typing checks used by standalone generation and artifacts. */
-import type { JsonValue, PackageableDeclaration, ValidatorInput } from "@formalang/ts/artifact";
-import type { Diagnostic } from "@formalang/ts/diagnostic";
+import type { JsonValue, PackageableDeclaration, ValidatorInput } from "@forma-language/core/artifact";
+import type { Diagnostic } from "@forma-language/core/diagnostic";
 import {
   arrayItems,
   checkMechanicsProgram,
@@ -12,7 +12,7 @@ import {
   validatorDiagnostic,
   type MField,
   type MType,
-} from "@formalang/ts/prelude-sdk";
+} from "@forma-language/core/prelude-sdk";
 
 export type HttpDeclaration = PackageableDeclaration & { readonly formName?: string };
 export function checkHttpApiDeclarations(projected: readonly HttpDeclaration[], mechanics: readonly PackageableDeclaration[], report: (declaration: HttpDeclaration, code: string, message: string, operation?: string) => void): void {

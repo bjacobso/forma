@@ -8,7 +8,7 @@ content, including module identities, hashes, declarations, and author
 provenance; it omits the outer artifact envelope. The current fixture has five
 declarations, including two module-scoped records.
 
-`packages/ts/test/artifacts.test.ts` emits the same sources from TypeScript and
+`packages/core/test/artifacts.test.ts` emits the same sources from TypeScript and
 compares declarations, declaration type summaries, provenance, module
 identities (without source hashes), and the type summary with this file. The
 OCaml envelope metadata and MD5 hashes are not compared. The website pipeline in

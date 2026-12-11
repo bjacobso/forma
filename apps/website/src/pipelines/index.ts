@@ -1,11 +1,11 @@
 import { Effect } from "effect";
-import { PRELUDE_SOURCE } from "@formalang/ts/expander";
+import { PRELUDE_SOURCE } from "@forma-language/core/expander";
 import {
   generateEffectProgram,
   generateMechanicsEffectSchemaModule,
   mechanicsPackageableDeclarations,
-} from "@formalang/ts/mechanics";
-import { parseManyToSExpr } from "@formalang/ts/reader";
+} from "@forma-language/core/mechanics";
+import { parseManyToSExpr } from "@forma-language/core/reader";
 import { canonicalIrMediaType, schemaDeclarationsJson } from "./canonicalIr";
 import {
   contractSource,
@@ -280,7 +280,7 @@ export const pipelines: readonly PipelineDef[] = [
     narration: [
       {
         stage: "source",
-        md: "`invariant`, `transition`, and `machine` come from `@formalang/prelude-metakit`. `Account` keeps `reserved <= balance`, and `Withdraw` guards against spending reserved funds.",
+        md: "`invariant`, `transition`, and `machine` come from `@forma-language/prelude-metakit`. `Account` keeps `reserved <= balance`, and `Withdraw` guards against spending reserved funds.",
       },
       {
         stage: "typecheck",

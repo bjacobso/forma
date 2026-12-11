@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
-import { readFormaManifest } from "@formalang/ts/node";
+import { readFormaManifest } from "@forma-language/core/node";
 import {
   ElmPreludeLayer,
   ElmPreludeService,
@@ -32,12 +32,8 @@ const sampleProgram = `
   :init (with (Model {:count 0})))
 `;
 
-describe("@formalang/prelude-elm", () => {
-  test("forma.json matches manifest and embedded prelude source", () => {
-    const diskManifest = JSON.parse(
-      readFileSync(new URL("../forma.json", import.meta.url), "utf8"),
-    );
-    expect(diskManifest).toEqual(formaManifest);
+describe("@forma-language/prelude-elm", () => {
+  test("package.json#forma matches manifest and embedded prelude source", () => {
     expect(readFormaManifest(packageDir)).toEqual(formaManifest);
     const diskPrelude = readFileSync(
       new URL("../src/prelude.lisp", import.meta.url),

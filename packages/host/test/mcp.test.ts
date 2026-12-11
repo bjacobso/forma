@@ -11,9 +11,9 @@ import { examplesOutput, renderExamples } from "../scripts/generate-examples.mjs
 import { effectExamples } from "../src/cli/examples.generated.js";
 import { runGenerated } from "../src/cli/mcp-repl.js";
 import { allBundledDocs, builtinDocs, effectKeywordDocs } from "../src/repl-docs.js";
-import { effectCombinators, effectCoreFormNames } from "@formalang/ts/mechanics";
-import { bundledModuleSources } from "@formalang/ts/modules";
-import { preludeSources } from "@formalang/ts/preludes";
+import { effectCombinators, effectCoreFormNames } from "@forma-language/core/mechanics";
+import { bundledModuleSources } from "@forma-language/core/modules";
+import { preludeSources } from "@forma-language/core/preludes";
 
 const cli = resolve(import.meta.dirname, "../dist/cli.mjs");
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "forma-mcp-")));
@@ -279,7 +279,7 @@ test("repl documents forms and modules, and its examples are the conformance pro
   expect((await repl(":modules")).modules).toEqual(expect.arrayContaining([expect.objectContaining({ name: "forma:effect", exports: ["do", "bind", "pure"] })]));
   const effectSource = await repl(":source forma:effect");
   expect(effectSource.source ?? effectSource.text).toContain("(macro (pure value)");
-  expect(readFileSync(examplesOutput, "utf8"), "run pnpm --filter @formalang/host examples:generate").toBe(renderExamples());
+  expect(readFileSync(examplesOutput, "utf8"), "run pnpm --filter @forma-language/host examples:generate").toBe(renderExamples());
   const listed = await repl(":examples");
   expect(listed.ok).toBe(true);
   const examples = listed.examples ?? effectExamples;

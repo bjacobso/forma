@@ -6,10 +6,10 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from "@modelcontextprotocol/sdk/types.js";
-import { JsonAbi } from "@formalang/host/json-abi";
-import { createRepl, replTool, type ReplReply, type ReplSnapshot } from "@formalang/host/repl";
-import { engineVersion } from "@formalang/ts/engine";
-import { runEffectProgram } from "@formalang/ts/mechanics";
+import { JsonAbi } from "@forma-language/host/json-abi";
+import { createRepl, replTool, type ReplReply, type ReplSnapshot } from "@forma-language/host/repl";
+import { engineVersion } from "@forma-language/core/engine";
+import { runEffectProgram } from "@forma-language/core/mechanics";
 
 const MAX_INPUT = 20_000;
 const MAX_SNAPSHOT = 1_000_000;

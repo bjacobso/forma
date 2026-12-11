@@ -2,7 +2,7 @@ import { Context, Effect, Layer } from "effect";
 import type {
   BootstrapOptions,
   BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 import {
   bootstrapWorkflowLawsPrelude,
   exploreWorkflowModel,
@@ -46,7 +46,7 @@ export interface WorkflowLawsPreludeServiceShape {
 }
 
 /**
- * Effect 4 service tag for the `@formalang/prelude-workflow-laws` verification
+ * Effect 4 service tag for the `@forma-language/prelude-workflow-laws` verification
  * prelude.
  */
 export class WorkflowLawsPreludeService extends Context.Service<

@@ -14,7 +14,7 @@ const docs = version => ({
 async function fixture(t, { changelog = "# Forma\n\n## 0.5.0\n", extraPublic = false, docsVersion = "0.5.0", script = "scripts/check-release-plan.mjs" } = {}) {
   const root = await mkdtemp(join(tmpdir(), "forma-release-plan-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const directory of ["scripts", ".changeset", "packages/forma", "packages/ts", "docs"]) {
+  for (const directory of ["scripts", ".changeset", "packages/forma", "packages/core", "docs"]) {
     await mkdir(join(root, directory), { recursive: true });
   }
   await cp(new URL("./check-release-plan.mjs", import.meta.url), join(root, "scripts/check-release-plan.mjs"));
@@ -23,7 +23,7 @@ async function fixture(t, { changelog = "# Forma\n\n## 0.5.0\n", extraPublic = f
   await writeFile(join(root, ".changeset/config.json"), JSON.stringify({ privatePackages: { version: false, tag: false }, ignore: [] }));
   await writeFile(join(root, ".changeset/README.md"), "Changesets\n");
   await writeFile(join(root, "packages/forma/package.json"), JSON.stringify({ name: "@forma-language/forma", version: "0.5.0" }));
-  await writeFile(join(root, "packages/ts/package.json"), JSON.stringify({ name: "@formalang/ts", private: !extraPublic }));
+  await writeFile(join(root, "packages/core/package.json"), JSON.stringify({ name: "@forma-language/core", private: !extraPublic }));
   await writeFile(join(root, "packages/forma/CHANGELOG.md"), changelog);
   const result = spawnSync(process.execPath, [script], { cwd: root, encoding: "utf8" });
   return Object.assign(result, { root });
@@ -44,7 +44,7 @@ test("rejects consumed changesets without the manifest version in the changelog"
 test("still rejects a public implementation workspace after versioning", async t => {
   const result = await fixture(t, { extraPublic: true });
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /@formalang\/ts/);
+  assert.match(result.stderr, /@forma-language\/core/);
 });
 
 test("rejects a prepared release whose docs name another version", async t => {

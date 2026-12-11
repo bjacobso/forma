@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { preludeSource } from "@formalang/ts/preludes";
+import { preludeSource } from "@forma-language/core/preludes";
 import { TsLanguageHost } from "../src/ts-host.js";
 
 test("session emit, emitMany, backend discovery and summaries", async () => {

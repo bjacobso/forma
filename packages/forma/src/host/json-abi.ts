@@ -1,1 +1,1 @@
-export * from "@formalang/host/json-abi";
+export * from "@forma-language/host/json-abi";

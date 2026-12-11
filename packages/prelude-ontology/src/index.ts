@@ -1,11 +1,11 @@
 /**
- * `@formalang/prelude-ontology`
+ * `@forma-language/prelude-ontology`
  *
  * Dual-manifest Forma domain prelude package providing the ontology, UI,
  * viewspec, system, and protocol vocabularies, browser-safe embedded sources,
  * typed elaboration helpers, and an Effect 4 service Layer.
  *
- * @module @formalang/prelude-ontology
+ * @module @forma-language/prelude-ontology
  */
 
 import {
@@ -62,11 +62,11 @@ export type {
   ElaborateProgramResult,
   ElaboratedDeclaration,
   ProgramSource,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 
-/** RFC 0020 Forma package manifest for `@formalang/prelude-ontology`. */
+/** RFC 0020 Forma package manifest for `@forma-language/prelude-ontology`. */
 export const formaManifest = {
-  name: "@formalang/prelude-ontology",
+  name: "@forma-language/prelude-ontology",
   version: "0.3.0",
   exports: {
     ".": "./src/ontology.lisp",
@@ -81,10 +81,10 @@ export const formaManifest = {
 export type OntologyFormaManifest = typeof formaManifest;
 
 /**
- * `FormaPreludePackage`-shaped descriptor for `@formalang/prelude-ontology`.
+ * `FormaPreludePackage`-shaped descriptor for `@forma-language/prelude-ontology`.
  */
 export const ontologyPrelude = {
-  name: "@formalang/prelude-ontology",
+  name: "@forma-language/prelude-ontology",
   slug: "ontology",
   version: formaManifest.version,
   description:

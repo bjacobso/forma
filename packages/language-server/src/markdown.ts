@@ -1,7 +1,7 @@
 /**
  * Language Server Markdown integration for literate `.md` / `.forma.md` documents.
  *
- * Re-exports the canonical browser-safe Markdown engine from `@formalang/ts/source`.
+ * Re-exports the canonical browser-safe Markdown engine from `@forma-language/core/source`.
  */
 export {
   isMarkdownPath,
@@ -21,4 +21,4 @@ export {
   type ExtractedMarkdownProgram,
   type RemappedMarkdownPosition,
   type MarkdownBlockUpdate,
-} from "@formalang/ts/source";
+} from "@forma-language/core/source";

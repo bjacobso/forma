@@ -1,6 +1,6 @@
 /** Diagnostic text without file-system access, shared by the CLI and hosted REPLs. */
 import type { Diagnostic } from "../types.js";
-import { authorNames, diagnosticLocator } from "@formalang/ts/diagnostic";
+import { authorNames, diagnosticLocator } from "@forma-language/core/diagnostic";
 
 export function diagnosticMessage(message: string): string {
   return authorNames(message);

@@ -1,6 +1,6 @@
-import { generateEffectProgram } from "@formalang/ts/mechanics";
+import { generateEffectProgram } from "@forma-language/core/mechanics";
 import { elmCommandSource, elmCommandBrokenSource } from "./elmPageSources";
-import { generateEmailProgram } from "@formalang/prelude-email";
+import { generateEmailProgram } from "@forma-language/prelude-email";
 import { warmupLaneTypoSource, warmupSource } from "./emailPageSources";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -30,7 +30,7 @@ describe("docs homepage snippets", () => {
   test.each(Object.keys(snippets))("%s matches engine output", (name) => {
     expect(
       readFileSync(resolve(snippetDir, name), "utf8"),
-      "Run `pnpm --filter @formalang/website snippets:home` to regenerate.",
+      "Run `pnpm --filter @forma-language/website snippets:home` to regenerate.",
     ).toBe(snippets[name]);
   });
 
@@ -55,7 +55,7 @@ describe("docs /clojure page snippets", () => {
   test.each(Object.keys(snippets))("%s matches engine output", (name) => {
     expect(
       readFileSync(resolve(dir, name), "utf8"),
-      "Run `pnpm --filter @formalang/website snippets:home` to regenerate.",
+      "Run `pnpm --filter @forma-language/website snippets:home` to regenerate.",
     ).toBe(snippets[name]);
   });
 
@@ -89,7 +89,7 @@ describe("docs /effect page snippets", () => {
   test.each(Object.keys(snippets))("%s matches engine output", (name) => {
     expect(
       readFileSync(resolve(dir, name), "utf8"),
-      "Run `pnpm --filter @formalang/website snippets:home` to regenerate.",
+      "Run `pnpm --filter @forma-language/website snippets:home` to regenerate.",
     ).toBe(snippets[name]);
   });
 

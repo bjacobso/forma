@@ -1,12 +1,12 @@
 /**
- * `@formalang/prelude-metakit`
+ * `@forma-language/prelude-metakit`
  *
  * Dual-manifest Forma MetaKit prelude package providing the `metakit.lisp`
  * state-machine invariant and guarded-transition DSL, browser-safe embedded
  * source, 3-valued partial evaluator, bounded invariant checker,
  * `@doeixd/metakit` Effect 4 code generator, and Effect 4 service Layer.
  *
- * @module @formalang/prelude-metakit
+ * @module @forma-language/prelude-metakit
  */
 
 import { MetaKitPreludeLayer, MetaKitPreludeService } from "./layer.js";
@@ -98,11 +98,11 @@ export {
 export type {
   BootstrapOptions,
   BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 
-/** RFC 0020 Forma package manifest for `@formalang/prelude-metakit`. */
+/** RFC 0020 Forma package manifest for `@forma-language/prelude-metakit`. */
 export const formaManifest = {
-  name: "@formalang/prelude-metakit",
+  name: "@forma-language/prelude-metakit",
   version: "0.3.0",
   exports: {
     ".": "./src/prelude.lisp",
@@ -113,10 +113,10 @@ export const formaManifest = {
 export type MetaKitFormaManifest = typeof formaManifest;
 
 /**
- * `FormaPreludePackage` descriptor for `@formalang/prelude-metakit`.
+ * `FormaPreludePackage` descriptor for `@forma-language/prelude-metakit`.
  */
 export const metakitPrelude = {
-  name: "@formalang/prelude-metakit",
+  name: "@forma-language/prelude-metakit",
   slug: "metakit",
   version: formaManifest.version,
   description:

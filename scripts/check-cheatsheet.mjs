@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { builtinContracts } from "../packages/ts/dist/Builtins.mjs";
-import { showScheme } from "../packages/ts/dist/Type.mjs";
+import { builtinContracts } from "../packages/core/dist/Builtins.mjs";
+import { showScheme } from "../packages/core/dist/Type.mjs";
 import { TsLanguageHost } from "../packages/host/dist/ts-host.mjs";
-import { builtinDiagnosticCatalog } from "../packages/ts/dist/Diagnostic.mjs";
+import { builtinDiagnosticCatalog } from "../packages/core/dist/Diagnostic.mjs";
 
 const path = new URL("../docs/cheatsheet.md", import.meta.url);
 let page = readFileSync(path, "utf8");

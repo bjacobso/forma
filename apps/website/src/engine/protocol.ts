@@ -7,7 +7,7 @@ import type {
   PassName,
   Span,
   TypecheckResult,
-} from "@formalang/ts/engine";
+} from "@forma-language/core/engine";
 
 export type EnginePassName = PassName;
 /** Dialects compiled by a whole-program generator instead of the pass pipeline. */

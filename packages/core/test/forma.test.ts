@@ -1,0 +1,98 @@
+import { describe, expect, test } from "vitest";
+import { Effect, Result } from "effect";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Builtins, Evaluator, Formatter, Reader, Type } from "../src/index.js";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const fixturesDir = resolve(__dirname, "fixtures/language-features");
+
+const PreludeLive = Evaluator.makePreludeLayer(Builtins.defaultBuiltins);
+const opts: Evaluator.KernelOptions = {
+  stepLimit: 50_000,
+  builtins: Builtins.defaultBuiltins,
+};
+
+const run = (source: string) =>
+  Effect.runPromise(Effect.provide(Evaluator.evaluate(source, opts), PreludeLive)).then(
+    (r) => r.value,
+  );
+
+const runFixture = (name: string) => run(readFileSync(join(fixturesDir, name), "utf8"));
+
+describe("@forma-language/core reader and formatter", () => {
+  test("parses S-expressions with maps, vectors, and source locations", () => {
+    const expr = Effect.runSync(Reader.parseToSExpr('(entity Worker {:name "Maria" :active true})'));
+    expect(expr._tag).toBe("List");
+    if (expr._tag === "List") {
+      expect(expr.items[0]).toMatchObject({ _tag: "Sym", name: "entity" });
+      expect(expr.items[2]?._tag).toBe("Map");
+      expect(expr.loc.start).toBe(0);
+    }
+  });
+
+  test("formats multiple top-level forms canonically", () => {
+    const result = Effect.runSync(Formatter.formatLispSource("(define x 1)  (+ x 2)"));
+    expect(result).toBe("(define x 1)\n(+ x 2)\n");
+  });
+
+  test("returns a typed parse failure through Effect 4", () => {
+    const result = Effect.runSync(Effect.result(Reader.parseToSExpr("(unclosed")));
+    expect(Result.isFailure(result)).toBe(true);
+    if (Result.isFailure(result)) expect(result.failure).toBeInstanceOf(Reader.ParseError);
+  });
+});
+
+describe("@forma-language/core evaluator fixtures", () => {
+  test("arithmetic + let fixture", async () => {
+    const result = (await runFixture("arithmetic-let.lisp")) as ReadonlyMap<
+      string,
+      Evaluator.KValue
+    >;
+    expect(result.get(":revenue")).toBe(6000);
+    expect(result.get(":cost")).toBe(4000);
+    expect(result.get(":margin")).toBe(2000);
+    expect(result.get(":margin-pct")).toBe(33);
+  });
+
+  test("closures + map fixture", async () => {
+    expect(await runFixture("closures-map.lisp")).toEqual([3, 6, 9, 12]);
+  });
+
+  test("cond branching fixture", async () => {
+    expect(await runFixture("cond-grades.lisp")).toEqual(["A", "B", "C", "D", "F"]);
+  });
+});
+
+describe("@forma-language/core type inference", () => {
+  test("infers primitive and function types", async () => {
+    expect(await Effect.runPromise(Type.inferSourceStr("42"))).toBe("Int");
+    expect(await Effect.runPromise(Type.inferSourceStr("(fn [x] (+ x 1))"))).toBe(
+      "Int -> Int",
+    );
+  });
+
+  test("typechecks copied Lisp fixtures", async () => {
+    expect(
+      await Effect.runPromise(
+        Type.inferSourceStr(readFileSync(join(fixturesDir, "arithmetic-let.lisp"), "utf8")),
+      ),
+    ).toBe("{:cost Int :margin Int :margin-pct Int :revenue Int}");
+    expect(
+      await Effect.runPromise(
+        Type.inferSourceStr(readFileSync(join(fixturesDir, "closures-map.lisp"), "utf8")),
+      ),
+    ).toBe("List<Int>");
+    expect(
+      await Effect.runPromise(
+        Type.inferSourceStr(readFileSync(join(fixturesDir, "cond-grades.lisp"), "utf8")),
+      ),
+    ).toBe("List<String>");
+  });
+
+  test("rejects inconsistent branch types", async () => {
+    const err = await Effect.runPromise(Effect.flip(Type.inferSource('(if true 1 "two")')));
+    expect(err).toBeInstanceOf(Type.InferenceError);
+  });
+});

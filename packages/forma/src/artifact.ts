@@ -1,1 +1,1 @@
-export * from "@formalang/ts/artifact";
+export * from "@forma-language/core/artifact";

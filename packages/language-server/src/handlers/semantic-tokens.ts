@@ -1,6 +1,6 @@
 import type { SemanticTokens, SemanticTokensLegend } from "vscode-languageserver";
 import type { TextDocument } from "vscode-languageserver-textdocument";
-import { TOKEN_MODIFIERS, TOKEN_TYPES } from "@formalang/ts/analysis";
+import { TOKEN_MODIFIERS, TOKEN_TYPES } from "@forma-language/core/analysis";
 
 import type { FormaWorkspace } from "../workspace.js";
 

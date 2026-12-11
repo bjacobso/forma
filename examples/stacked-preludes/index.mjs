@@ -16,19 +16,19 @@ const { composePreludePackages } = await loadPackage(
   "../../packages/forma/dist/preludes.mjs",
 );
 const { ElmPreludeService, elmPrelude } = await loadPackage(
-  "@formalang/prelude-elm",
+  "@forma-language/prelude-elm",
   "../../packages/prelude-elm/dist/index.mjs",
 );
 const { EmailPreludeService, emailPrelude } = await loadPackage(
-  "@formalang/prelude-email",
+  "@forma-language/prelude-email",
   "../../packages/prelude-email/dist/index.mjs",
 );
 const { HttpApiPreludeService, httpApiPrelude } = await loadPackage(
-  "@formalang/prelude-http-api",
+  "@forma-language/prelude-http-api",
   "../../packages/prelude-http-api/dist/index.mjs",
 );
 const { RpcPreludeService, rpcPrelude } = await loadPackage(
-  "@formalang/prelude-rpc",
+  "@forma-language/prelude-rpc",
   "../../packages/prelude-rpc/dist/index.mjs",
 );
 

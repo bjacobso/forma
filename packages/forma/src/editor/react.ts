@@ -1,1 +1,1 @@
-export * from "@formalang/editor/react";
+export * from "@forma-language/editor/react";

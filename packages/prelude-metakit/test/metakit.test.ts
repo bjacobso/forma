@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPrelude, preludeSource as corePreludeSource } from "@formalang/ts/preludes";
+import { checkPrelude, preludeSource as corePreludeSource } from "@forma-language/core/preludes";
 import {
   bootstrapMetaKitPreludes,
   checkMachineInvariants,

@@ -15,21 +15,21 @@ export const {
   readFormaManifest,
   readNodePackages,
   resolveNodeModulesFormaPackage,
-} = await loadPackage("@formalang/ts/node", "../../packages/ts/dist/Node.mjs");
+} = await loadPackage("@forma-language/core/node", "../../packages/core/dist/Node.mjs");
 
 export const { bootstrapFromSources, elaborateProgram } = await loadPackage(
-  "@formalang/ts/descriptor",
-  "../../packages/ts/dist/Descriptor.mjs",
+  "@forma-language/core/descriptor",
+  "../../packages/core/dist/Descriptor.mjs",
 );
 
 export const { emitFormTypeScript, renderDeclarativeImports } = await loadPackage(
-  "@formalang/ts/descriptor-codegen",
-  "../../packages/ts/dist/DescriptorCodegen.mjs",
+  "@forma-language/core/descriptor-codegen",
+  "../../packages/core/dist/DescriptorCodegen.mjs",
 );
 
 export const { preludeSource } = await loadPackage(
-  "@formalang/ts/preludes",
-  "../../packages/ts/dist/Preludes.mjs",
+  "@forma-language/core/preludes",
+  "../../packages/core/dist/Preludes.mjs",
 );
 
 /**

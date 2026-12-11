@@ -1,12 +1,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
-import { ModuleError } from "@formalang/ts/modules";
+import { ModuleError } from "@forma-language/core/modules";
 import {
   buildPreludeBundle,
   PreludeBundleError,
   renderPreludeBundleModule,
   type PreludeBundleModuleFormat,
-} from "@formalang/ts/node";
+} from "@forma-language/core/node";
 import type { JsonResponse } from "../json-abi.js";
 import { displayPath, printJson, report } from "./output.js";
 

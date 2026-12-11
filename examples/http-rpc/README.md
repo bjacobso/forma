@@ -7,7 +7,7 @@ No new runtime, dependencies, deployment, or Amp workspace settings are needed.
 This example uses the dual-manifest Forma package layout:
 [`forma.json`](./forma.json) declares the RFC 0020 package identity, exports
 `./domain.lisp`, `./http.lisp`, and `./rpc.lisp`, and records its
-`@formalang/prelude-http-api` and `@formalang/prelude-rpc` prelude dependencies,
+`@forma-language/prelude-http-api` and `@forma-language/prelude-rpc` prelude dependencies,
 while [`package.json`](./package.json) declares the Node ESM runtime, scripts,
 and JavaScript dependencies.
 

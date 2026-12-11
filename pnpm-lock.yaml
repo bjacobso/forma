@@ -30,48 +30,48 @@ importers:
       '@fontsource/ibm-plex-mono':
         specifier: ^5.2.6
         version: 5.3.0
-      '@formalang/editor':
+      '@forma-language/core':
+        specifier: workspace:*
+        version: link:packages/core
+      '@forma-language/editor':
         specifier: workspace:*
         version: link:packages/editor
-      '@formalang/host':
+      '@forma-language/host':
         specifier: workspace:*
         version: link:packages/host
-      '@formalang/language-server':
+      '@forma-language/language-server':
         specifier: workspace:*
         version: link:packages/language-server
-      '@formalang/prelude-cluster':
+      '@forma-language/prelude-cluster':
         specifier: workspace:*
         version: link:packages/prelude-cluster
-      '@formalang/prelude-elm':
+      '@forma-language/prelude-elm':
         specifier: workspace:*
         version: link:packages/prelude-elm
-      '@formalang/prelude-email':
+      '@forma-language/prelude-email':
         specifier: workspace:*
         version: link:packages/prelude-email
-      '@formalang/prelude-http-api':
+      '@forma-language/prelude-http-api':
         specifier: workspace:*
         version: link:packages/prelude-http-api
-      '@formalang/prelude-metakit':
+      '@forma-language/prelude-metakit':
         specifier: workspace:*
         version: link:packages/prelude-metakit
-      '@formalang/prelude-ontology':
+      '@forma-language/prelude-ontology':
         specifier: workspace:*
         version: link:packages/prelude-ontology
-      '@formalang/prelude-rpc':
+      '@forma-language/prelude-rpc':
         specifier: workspace:*
         version: link:packages/prelude-rpc
-      '@formalang/prelude-symbolic':
+      '@forma-language/prelude-symbolic':
         specifier: workspace:*
         version: link:packages/prelude-symbolic
-      '@formalang/prelude-tensor-expr':
+      '@forma-language/prelude-tensor-expr':
         specifier: workspace:*
         version: link:packages/prelude-tensor-expr
-      '@formalang/prelude-workflow-laws':
+      '@forma-language/prelude-workflow-laws':
         specifier: workspace:*
         version: link:packages/prelude-workflow-laws
-      '@formalang/ts':
-        specifier: workspace:*
-        version: link:packages/ts
       '@types/node':
         specifier: ^25.9.1
         version: 25.9.6
@@ -144,33 +144,33 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.1
         version: 6.43.7
-      '@formalang/editor':
+      '@forma-language/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@forma-language/editor':
         specifier: workspace:*
         version: link:../../packages/editor
-      '@formalang/host':
+      '@forma-language/host':
         specifier: workspace:*
         version: link:../../packages/host
-      '@formalang/prelude-cluster':
+      '@forma-language/prelude-cluster':
         specifier: workspace:*
         version: link:../../packages/prelude-cluster
-      '@formalang/prelude-elm':
+      '@forma-language/prelude-elm':
         specifier: workspace:*
         version: link:../../packages/prelude-elm
-      '@formalang/prelude-email':
+      '@forma-language/prelude-email':
         specifier: workspace:*
         version: link:../../packages/prelude-email
-      '@formalang/prelude-http-api':
+      '@forma-language/prelude-http-api':
         specifier: workspace:*
         version: link:../../packages/prelude-http-api
-      '@formalang/prelude-metakit':
+      '@forma-language/prelude-metakit':
         specifier: workspace:*
         version: link:../../packages/prelude-metakit
-      '@formalang/prelude-rpc':
+      '@forma-language/prelude-rpc':
         specifier: workspace:*
         version: link:../../packages/prelude-rpc
-      '@formalang/ts':
-        specifier: workspace:*
-        version: link:../../packages/ts
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
@@ -224,6 +224,24 @@ importers:
         specifier: ^4.130.0
         version: 4.130.0(@cloudflare/workers-types@5.20261101.1)
 
+  packages/core:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.1.1
+        version: 4.1.1
+      fast-check:
+        specifier: ^4.9.0
+        version: 4.9.0
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
   packages/editor:
     dependencies:
       '@codemirror/autocomplete':
@@ -247,7 +265,7 @@ importers:
       '@codemirror/view':
         specifier: ^6.36.8
         version: 6.43.7
-      '@formalang/host':
+      '@forma-language/host':
         specifier: workspace:*
         version: link:../host
       '@lezer/highlight':
@@ -336,18 +354,18 @@ importers:
 
   packages/host:
     dependencies:
-      '@formalang/prelude-cluster':
+      '@forma-language/core':
+        specifier: workspace:*
+        version: link:../core
+      '@forma-language/prelude-cluster':
         specifier: workspace:*
         version: link:../prelude-cluster
-      '@formalang/prelude-http-api':
+      '@forma-language/prelude-http-api':
         specifier: workspace:*
         version: link:../prelude-http-api
-      '@formalang/prelude-rpc':
+      '@forma-language/prelude-rpc':
         specifier: workspace:*
         version: link:../prelude-rpc
-      '@formalang/ts':
-        specifier: workspace:*
-        version: link:../ts
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
@@ -367,18 +385,18 @@ importers:
 
   packages/language-server:
     dependencies:
-      '@formalang/prelude-cluster':
+      '@forma-language/core':
+        specifier: workspace:*
+        version: link:../core
+      '@forma-language/prelude-cluster':
         specifier: workspace:*
         version: link:../prelude-cluster
-      '@formalang/prelude-http-api':
+      '@forma-language/prelude-http-api':
         specifier: workspace:*
         version: link:../prelude-http-api
-      '@formalang/prelude-rpc':
+      '@forma-language/prelude-rpc':
         specifier: workspace:*
         version: link:../prelude-rpc
-      '@formalang/ts':
-        specifier: workspace:*
-        version: link:../ts
       vscode-languageserver:
         specifier: ^9.0.1
         version: 9.0.1
@@ -401,9 +419,9 @@ importers:
 
   packages/prelude-cluster:
     dependencies:
-      '@formalang/ts':
+      '@forma-language/core':
         specifier: workspace:*
-        version: link:../ts
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -420,9 +438,9 @@ importers:
 
   packages/prelude-elm:
     dependencies:
-      '@formalang/ts':
+      '@forma-language/core':
         specifier: workspace:*
-        version: link:../ts
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -439,9 +457,9 @@ importers:
 
   packages/prelude-email:
     dependencies:
-      '@formalang/ts':
+      '@forma-language/core':
         specifier: workspace:*
-        version: link:../ts
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -458,9 +476,9 @@ importers:
 
   packages/prelude-http-api:
     dependencies:
-      '@formalang/ts':
+      '@forma-language/core':
         specifier: workspace:*
-        version: link:../ts
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -477,9 +495,9 @@ importers:
 
   packages/prelude-metakit:
     dependencies:
-      '@formalang/ts':
+      '@forma-language/core':
         specifier: workspace:*
-        version: link:../ts
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -496,9 +514,9 @@ importers:
 
   packages/prelude-ontology:
     dependencies:
-      '@formalang/ts':
+      '@forma-language/core':
         specifier: workspace:*
-        version: link:../ts
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -515,9 +533,9 @@ importers:
 
   packages/prelude-rpc:
     dependencies:
-      '@formalang/ts':
+      '@forma-language/core':
         specifier: workspace:*
-        version: link:../ts
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -534,9 +552,9 @@ importers:
 
   packages/prelude-symbolic:
     dependencies:
-      '@formalang/ts':
+      '@forma-language/core':
         specifier: workspace:*
-        version: link:../ts
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -553,9 +571,9 @@ importers:
 
   packages/prelude-tensor-expr:
     dependencies:
-      '@formalang/ts':
+      '@forma-language/core':
         specifier: workspace:*
-        version: link:../ts
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -572,9 +590,9 @@ importers:
 
   packages/prelude-workflow-laws:
     dependencies:
-      '@formalang/ts':
+      '@forma-language/core':
         specifier: workspace:*
-        version: link:../ts
+        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -582,24 +600,6 @@ importers:
       effect:
         specifier: 4.1.1
         version: 4.1.1
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
-      vitest:
-        specifier: 5.0.4
-        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
-
-  packages/ts:
-    devDependencies:
-      '@types/node':
-        specifier: ^24.10.1
-        version: 24.13.3
-      effect:
-        specifier: 4.1.1
-        version: 4.1.1
-      fast-check:
-        specifier: ^4.9.0
-        version: 4.9.0
       typescript:
         specifier: ^6.0.3
         version: 6.0.3

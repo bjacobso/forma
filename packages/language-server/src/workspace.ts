@@ -14,12 +14,12 @@ import {
   type SemanticTokens,
   type Span,
   type WorkspaceOptions,
-} from "@formalang/ts/analysis";
+} from "@forma-language/core/analysis";
 import {
   createSymbolIndexCache,
   type SymbolDefinition,
-} from "@formalang/ts/editor";
-import { ModuleError, PACKAGE_ID_PREFIX } from "@formalang/ts/modules";
+} from "@forma-language/core/editor";
+import { ModuleError, PACKAGE_ID_PREFIX } from "@forma-language/core/modules";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
 import {
@@ -60,7 +60,7 @@ export interface FormaWorkspaceOptions {
 /**
  * The editor's view of a Forma workspace: the open documents, configured
  * preludes, and file-module `import` / `forma.json` graphs, analyzed by
- * `@formalang/ts`. Sources are keyed by URI, so locations in preludes and
+ * `@forma-language/core`. Sources are keyed by URI, so locations in preludes and
  * imported modules are ordinary LSP locations.
  */
 export class FormaWorkspace {

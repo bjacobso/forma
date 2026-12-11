@@ -2,4 +2,4 @@ export {
   bootstrapElmPreludes,
   generateElmProgram,
   type ElmProgramResult,
-} from "@formalang/prelude-elm";
+} from "@forma-language/prelude-elm";

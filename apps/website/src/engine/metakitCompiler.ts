@@ -1,11 +1,11 @@
-import { parse } from "@formalang/ts/engine";
+import { parse } from "@forma-language/core/engine";
 import {
   checkMachineInvariants,
   compileMetaKitProgram,
   evaluateTransitionCan,
   type MetaKitDomainMap,
   type MetaKitProgramIR,
-} from "@formalang/prelude-metakit";
+} from "@forma-language/prelude-metakit";
 import type {
   Diagnostic,
   MetaKitMachineCheckSummary,

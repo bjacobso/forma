@@ -12,13 +12,13 @@ import type {
   SnapshotHash,
   TransactionCommitMetrics,
   TransactionResult,
-} from "@formalang/ts/store-policies";
+} from "@forma-language/core/store-policies";
 import type {
   DefHash,
   DefinitionDetails,
   DefinitionRecord,
   StoreDefinitionKind,
-} from "@formalang/ts/store-queries";
+} from "@forma-language/core/store-queries";
 
 export type {
   BranchPolicy,

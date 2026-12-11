@@ -63,7 +63,7 @@ None of this is built into the compiler. The words a rule can use (`send`, `tag?
 <article><h3>The contact</h3><p><code>EmailContact</code> is what a rule can see about one recipient. Your host computes its fields, including <code>:due-in</code>, the hours until each journey's next scheduled email.</p></article>
 <article><h3>The decisions</h3><p><code>EmailDecision</code> closes the set of answers. <code>send</code>, <code>defer</code>, and <code>skip</code> are ordinary typed functions that build them.</p></article>
 <article><h3>The predicates</h3><p><code>tag?</code>, <code>domain?</code>, and <code>due?</code> are ordinary functions too. They take the contact first; a rule leaves it out.</p></article>
-<article><h3>The form</h3><p><code>rule</code> declares the syntax and an emit hook for the exported rule record. The <a href="https://github.com/bjacobso/forma/blob/main/packages/ts/src/Email.ts">linker</a> adds the rule's lanes as <code>EmailLane</code>, passes the contact to predicates, and reads <code>6h</code> or <code>2d</code> as hours.</p></article>
+<article><h3>The form</h3><p><code>rule</code> declares the syntax and an emit hook for the exported rule record. The <a href="https://github.com/bjacobso/forma/blob/main/packages/core/src/Email.ts">linker</a> adds the rule's lanes as <code>EmailLane</code>, passes the contact to predicates, and reads <code>6h</code> or <code>2d</code> as hours.</p></article>
 </div>
 <div class="fh-window fh-window--full"><div class="fh-window__bar"><span>email.lisp</span><span>bundled prelude, verbatim</span></div>
 

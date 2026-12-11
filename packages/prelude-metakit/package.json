@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-metakit",
+  "name": "@forma-language/prelude-metakit",
   "private": true,
   "version": "0.3.0",
   "description": "Forma MetaKit prelude: declarative state-machine invariants, guarded transitions, 3-valued partial evaluator, bounded invariant checker, @doeixd/metakit Effect 4 codegen, and Effect 4 service layer.",
@@ -20,14 +20,18 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
-    },
-    "./forma.json": "./forma.json"
+    }
   },
   "files": [
     "dist",
-    "forma.json",
     "src/*.lisp"
   ],
+  "forma": {
+    "exports": {
+      ".": "./src/prelude.lisp"
+    },
+    "prelude": "./src/prelude.lisp"
+  },
   "scripts": {
     "build": "tsdown",
     "test": "vitest run",
@@ -35,7 +39,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@formalang/ts": "workspace:*"
+    "@forma-language/core": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

@@ -16,11 +16,11 @@ it changes spelling, not semantics.
 The three rejected type-level fixtures report at the author's span, inside the
 `defn` body, rather than inside the macro expansion.
 
-`packages/ts/test/clojure-spellings.test.ts` checks every row above, and
+`packages/core/test/clojure-spellings.test.ts` checks every row above, and
 `apps/website/src/clojurePageSnippets.ts` regenerates the `/clojure` page's
 snippets from these same files, so the page cannot describe behavior the
 engine does not have.
 
 ```sh
-pnpm --filter @formalang/ts exec vitest run test/clojure-spellings.test.ts
+pnpm --filter @forma-language/core exec vitest run test/clojure-spellings.test.ts
 ```

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
-import { ModuleError } from "@formalang/ts/modules";
+import { ModuleError } from "@forma-language/core/modules";
 import { TsLanguageHost } from "../ts-host.js";
 import type { AstNode, Diagnostic, Span } from "../types.js";
 import { displayPath, renderDiagnostics } from "./output.js";

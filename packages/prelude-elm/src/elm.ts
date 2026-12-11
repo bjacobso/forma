@@ -1,11 +1,11 @@
 /** Prelude-defined Elm-style apps targeting Foldkit 0.168 / Effect 4.
  * This is an isolated TypeScript-engine prototype, not the general HM dialect.
  */
-import type { PackageableDeclaration } from "@formalang/ts/artifact";
-import type { Diagnostic } from "@formalang/ts/diagnostic";
-import { bootstrapFromSources, elaborateProgram, sourceLocator } from "@formalang/ts/descriptor";
-import { preludeSource } from "@formalang/ts/preludes";
-import { parse, toSExprMany, type SExpr } from "@formalang/ts/reader";
+import type { PackageableDeclaration } from "@forma-language/core/artifact";
+import type { Diagnostic } from "@forma-language/core/diagnostic";
+import { bootstrapFromSources, elaborateProgram, sourceLocator } from "@forma-language/core/descriptor";
+import { preludeSource } from "@forma-language/core/preludes";
+import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
 import {
   camelIdentifier,
   checkMechanicsProgram,
@@ -20,7 +20,7 @@ import {
   sym,
   typeName,
   vector,
-} from "@formalang/ts/prelude-sdk";
+} from "@forma-language/core/prelude-sdk";
 import { preludeSource as elmPreludeSource } from "./prelude-source.js";
 
 export const bootstrapElmPreludes = () =>

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { evaluate, expand, parse, typecheck } from "@formalang/ts/engine";
+import { evaluate, expand, parse, typecheck } from "@forma-language/core/engine";
 import { getPipeline } from ".";
 import { schemaDeclarations } from "./canonicalIr";
 import {

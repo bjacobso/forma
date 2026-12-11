@@ -9,7 +9,7 @@
   "package.json": 4,
   "packages/forma/CHANGELOG.md": 2,
   "packages/host/src/types.ts": 2,
-  "packages/ts/README.md": 1,
+  "packages/core/README.md": 1,
   "preludes/README.md": 1,
   "scripts/check-define-form.mjs": 2,
   "scripts/check-define-form.test.mjs": 8,

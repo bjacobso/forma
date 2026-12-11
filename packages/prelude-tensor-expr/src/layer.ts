@@ -2,7 +2,7 @@ import { Context, Effect, Layer } from "effect";
 import type {
   BootstrapOptions,
   BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 import {
   bootstrapTensorExprPreludes,
   evaluateTensorFn,
@@ -29,7 +29,7 @@ export interface TensorExprPreludeServiceShape {
 }
 
 /**
- * Effect 4 service tag for the `@formalang/prelude-tensor-expr` declarative
+ * Effect 4 service tag for the `@forma-language/prelude-tensor-expr` declarative
  * tensor expression prelude.
  */
 export class TensorExprPreludeService extends Context.Service<

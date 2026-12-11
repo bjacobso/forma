@@ -4,4 +4,4 @@ export {
   generateHttpApiProgram,
   httpApiExtension,
   type HttpApiProgramResult,
-} from "@formalang/prelude-http-api";
+} from "@forma-language/prelude-http-api";

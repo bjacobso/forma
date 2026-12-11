@@ -15,16 +15,16 @@ const {
   SymbolicPreludeLayer,
   SymbolicPreludeService,
 } = await loadPackage(
-  "@formalang/prelude-symbolic",
+  "@forma-language/prelude-symbolic",
   "../../packages/prelude-symbolic/dist/index.mjs",
 );
 const { defaultBuiltins } = await loadPackage(
-  "@formalang/ts/builtins",
-  "../../packages/ts/dist/Builtins.mjs",
+  "@forma-language/core/builtins",
+  "../../packages/core/dist/Builtins.mjs",
 );
 const { evaluate, makePreludeLayer } = await loadPackage(
-  "@formalang/ts/evaluator",
-  "../../packages/ts/dist/Evaluator.mjs",
+  "@forma-language/core/evaluator",
+  "../../packages/core/dist/Evaluator.mjs",
 );
 
 const policySource = readFileSync(

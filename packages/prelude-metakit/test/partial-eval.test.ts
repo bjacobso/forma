@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import { Num, SSet, parseToSExpr, type Loc, type SExpr } from "@formalang/ts/reader";
+import { Num, SSet, parseToSExpr, type Loc, type SExpr } from "@forma-language/core/reader";
 import {
   ConcreteEvalError,
   NONE,

@@ -1,1 +1,1 @@
-export * from "@formalang/ts/authoring";
+export * from "@forma-language/core/authoring";

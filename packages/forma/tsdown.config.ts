@@ -17,14 +17,14 @@ export default defineConfig({
   failOnWarn: true,
   clean: true,
   deps: {
-    alwaysBundle: [/^@formalang\//],
+    alwaysBundle: [/^@forma-language\//],
     neverBundle: [/^(effect|react|react-dom)(\/|$)/, /^@codemirror\//, /^@lezer\//, /^@modelcontextprotocol\//, /^vscode-/],
   },
-  alias: { "@formalang/host/cli": resolve("../host/dist/cli.mjs") },
+  alias: { "@forma-language/host/cli": resolve("../host/dist/cli.mjs") },
   plugins: [{
     name: "distribution-version",
     transform(code, id) {
-      if (id.endsWith("/packages/ts/dist/package.mjs")) {
+      if (id.endsWith("/packages/core/dist/package.mjs")) {
         return code.replace(/(?:const|var) version = "[^"]+"/, `var version = ${JSON.stringify(version)}`);
       }
     },

@@ -26,7 +26,7 @@ There is no published CLI. The only runner the README points to is the repositor
 ```sh
 export PATH=/opt/node24/bin:$PATH          # default node here is 22
 pnpm install --frozen-lockfile
-pnpm --filter @formalang/ts build && pnpm --filter @formalang/host build
+pnpm --filter @forma-language/core build && pnpm --filter @forma-language/host build
 node trials/vendor-risk/tests/run.mjs
 ```
 
@@ -210,11 +210,11 @@ with the reason).
 
 ```text
 Branding check passed.
-@formalang/ts:test:              Tests  1078 passed (1078)
-@formalang/host:test:            Tests  132 passed (132)
-@formalang/website:test:         Tests  94 passed (94)
-@formalang/language-server:test: Tests  13 passed (13)
-@formalang/editor:test:          Tests  2 passed (2)
+@forma-language/core:test:              Tests  1078 passed (1078)
+@forma-language/host:test:            Tests  132 passed (132)
+@forma-language/website:test:         Tests  94 passed (94)
+@forma-language/language-server:test: Tests  13 passed (13)
+@forma-language/editor:test:          Tests  2 passed (2)
 ℹ tests 7  ℹ pass 7  ℹ fail 0   (node test suites, twice)
 Surfaces pass: 249 comparisons, 0 failures, 0 runner failures.
 Prelude docs pass: 133 form docstrings, 133 checked examples; protocol preludes exempt.

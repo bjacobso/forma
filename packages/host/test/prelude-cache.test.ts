@@ -39,9 +39,9 @@ test("CLI prelude snapshots survive fresh processes and corrupt entries fall bac
 
 test("persisted descriptors reconstruct executable hooks and fresh mutable registries", () => {
   const dir = mkdtempSync(join(tmpdir(),"forma-descriptors-"));
-  const node = resolve(import.meta.dirname,"../../ts/dist/Node.mjs");
-  const preludes = resolve(import.meta.dirname,"../../ts/dist/Preludes.mjs");
-  const descriptor = resolve(import.meta.dirname,"../../ts/dist/Descriptor.mjs");
+  const node = resolve(import.meta.dirname,"../../core/dist/Node.mjs");
+  const preludes = resolve(import.meta.dirname,"../../core/dist/Preludes.mjs");
+  const descriptor = resolve(import.meta.dirname,"../../core/dist/Descriptor.mjs");
   const script = `import {enablePreludeCache} from ${JSON.stringify(node)};
     import {bootstrapOntologyPreludes} from ${JSON.stringify(preludes)};
     import {elaborateProgram} from ${JSON.stringify(descriptor)};

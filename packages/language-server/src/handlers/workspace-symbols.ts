@@ -1,5 +1,5 @@
 import { SymbolKind, type SymbolInformation, type WorkspaceSymbolParams } from "vscode-languageserver";
-import type { SearchQuery, SearchResult } from "@formalang/ts/analysis";
+import type { SearchQuery, SearchResult } from "@forma-language/core/analysis";
 
 import { spanToLocation } from "../document.js";
 import type { FormaWorkspace } from "../workspace.js";

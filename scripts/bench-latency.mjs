@@ -44,8 +44,8 @@ let results;
 try {
   const file = join(temporary, "definitions.lisp");
   await writeFile(file, source);
-  const engine = await import(pathToFileURL(join(root, "packages/ts/dist/Engine.mjs")));
-  const { AnalysisWorkspace } = await import(pathToFileURL(join(root, "packages/ts/dist/Analysis.mjs")));
+  const engine = await import(pathToFileURL(join(root, "packages/core/dist/Engine.mjs")));
+  const { AnalysisWorkspace } = await import(pathToFileURL(join(root, "packages/core/dist/Analysis.mjs")));
   const workspace = new AnalysisWorkspace();
   workspace.setDocument(file, source);
   assert.deepEqual(workspace.analysis(file).diagnostics, []);
@@ -80,7 +80,7 @@ async function distFiles(dir) {
   }
   return files.sort();
 }
-const files = await distFiles(join(root, "packages/ts/dist"));
+const files = await distFiles(join(root, "packages/core/dist"));
 let distBytes = 0;
 let distGzipBytes = 0;
 for (const file of files) {

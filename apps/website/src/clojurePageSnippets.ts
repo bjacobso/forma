@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { diagnosticFromUnknown, type Diagnostic } from "@formalang/ts/diagnostic";
+import { diagnosticFromUnknown, type Diagnostic } from "@forma-language/core/diagnostic";
 import {
   checkModuleGraph,
   resolveModuleGraph,
@@ -8,7 +8,7 @@ import {
   ModuleError,
   type ModuleCheckResult,
   type ModuleSource,
-} from "@formalang/ts/modules";
+} from "@forma-language/core/modules";
 
 /** Directory, relative to the repository root, that the docs `/clojure` page imports. */
 export const clojureSnippetDir = "docs/snippets/clojure";
@@ -108,7 +108,7 @@ const setLiteralSource = [
  * Every code block on the `/clojure` page that is not a checked-in source
  * file: the example's inferred interface and the diagnostics for the Clojure
  * habits the library does not carry over. Regenerate with
- * `pnpm --filter @formalang/website snippets:home`.
+ * `pnpm --filter @forma-language/website snippets:home`.
  */
 export function clojurePageSnippets(): Record<string, string> {
   return {

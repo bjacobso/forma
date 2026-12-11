@@ -1,1 +1,1 @@
-export * from "@formalang/ts/lsp";
+export * from "@forma-language/core/lsp";

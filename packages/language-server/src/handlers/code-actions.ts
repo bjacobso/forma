@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { CodeActionKind, type CodeAction, type CodeActionParams, type TextEdit } from "vscode-languageserver";
-import type { Diagnostic as FormaDiagnostic, DiagnosticTextEdit, RepairPlan } from "@formalang/ts/diagnostic";
+import type { Diagnostic as FormaDiagnostic, DiagnosticTextEdit, RepairPlan } from "@forma-language/core/diagnostic";
 import type { TextDocument } from "vscode-languageserver-textdocument";
 
 import { spanToRange } from "../document.js";

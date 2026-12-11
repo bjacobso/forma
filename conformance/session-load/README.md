@@ -3,7 +3,7 @@
 Engine-neutral sources and expected results, first ported from the retired
 OCaml engine's artifact-cache and incremental-edit gate scripts and now
 maintained as reviewed TypeScript expectations. `scenarios.json` is exercised
-by `packages/ts/test/session-edits.test.ts` and
+by `packages/core/test/session-edits.test.ts` and
 `packages/host/test/session-edits.test.ts` through the host and analysis
 workspace, comparing every edit with a fresh session or analysis. They assert
 results rather than cache counters: TypeScript has a module value cache and

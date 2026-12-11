@@ -13,5 +13,5 @@ are supplied through its `checkForm` extension callback. They remain owned by
 the artifact workspace. Prelude/session loading decides when to call the stage
 and whether reference checking should wait until dependencies are registered.
 
-`packages/ts/test/check-descriptors.test.ts` and
+`packages/core/test/check-descriptors.test.ts` and
 `packages/host/test/prelude-metacheck.test.ts` check every case.

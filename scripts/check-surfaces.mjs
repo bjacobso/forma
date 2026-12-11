@@ -15,7 +15,7 @@ import { stableJson, validateGolden } from "./surfaces/goldens.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const suiteDir = resolve(repoRoot, "conformance/surfaces");
-const tsEntry = resolve(repoRoot, "packages/ts/dist/index.mjs");
+const tsEntry = resolve(repoRoot, "packages/core/dist/index.mjs");
 const hostEntry = resolve(repoRoot, "packages/host/dist/index.mjs");
 const defaultReport = resolve(repoRoot, ".context/surfaces-report.json");
 const sourceIdPrefix = "surfaces";
@@ -175,7 +175,7 @@ async function main() {
     console.log("session-load/<case>: loadSource (all cases in conformance/session-load/loads.json)");
     return;
   }
-  for (const [path, build] of [[tsEntry, "pnpm --filter @formalang/ts build"], [hostEntry, "pnpm --filter @formalang/host build"]]) {
+  for (const [path, build] of [[tsEntry, "pnpm --filter @forma-language/core build"], [hostEntry, "pnpm --filter @forma-language/host build"]]) {
     if (!existsSync(path)) {
       console.error(`Missing ${path}. Run ${build}.`);
       process.exitCode = 2;

@@ -5,15 +5,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir, cpus } from "node:os";
 import { execFileSync } from "node:child_process";
 import { Effect } from "effect";
-import * as Engine from "../../../packages/ts/dist/Engine.mjs";
-import * as Type from "../../../packages/ts/dist/Type.mjs";
-import * as Mechanics from "../../../packages/ts/dist/Mechanics.mjs";
-import * as Reader from "../../../packages/ts/dist/Reader.mjs";
-import * as Evaluator from "../../../packages/ts/dist/Evaluator.mjs";
-import * as VM from "../../../packages/ts/dist/VM.mjs";
-import { Env } from "../../../packages/ts/dist/Env.mjs";
-import { defaultBuiltins as builtins } from "../../../packages/ts/dist/Builtins.mjs";
-import { buildVMGlobals } from "../../../packages/ts/dist/evaluator/vm-bridge.mjs";
+import * as Engine from "../../../packages/core/dist/Engine.mjs";
+import * as Type from "../../../packages/core/dist/Type.mjs";
+import * as Mechanics from "../../../packages/core/dist/Mechanics.mjs";
+import * as Reader from "../../../packages/core/dist/Reader.mjs";
+import * as Evaluator from "../../../packages/core/dist/Evaluator.mjs";
+import * as VM from "../../../packages/core/dist/VM.mjs";
+import { Env } from "../../../packages/core/dist/Env.mjs";
+import { defaultBuiltins as builtins } from "../../../packages/core/dist/Builtins.mjs";
+import { buildVMGlobals } from "../../../packages/core/dist/evaluator/vm-bridge.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 process.chdir(root);
@@ -108,7 +108,7 @@ const numericInterventions = await Promise.all(Object.entries(interventions).map
 const temporary = mkdtempSync(resolve(tmpdir(), "forma-trust-"));
 let timing;
 try {
-  const vmPath = resolve("packages/ts/dist/vm/vm.mjs");
+  const vmPath = resolve("packages/core/dist/vm/vm.mjs");
   let code = read(vmPath).replace(/(from |import )"(\.[^"]+)"/g, (_, prefix, p) => `${prefix}"${pathToFileURL(resolve(dirname(vmPath), p)).href}"`)
     .replace('from "effect"', `from "${import.meta.resolve("effect")}"`);
   for (const [before, after] of [

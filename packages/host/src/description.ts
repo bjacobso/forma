@@ -1,11 +1,11 @@
-import { printSExpr } from "@formalang/ts/evaluator";
-import { extractPreludeReference, type Entry, type FormDescriptor } from "@formalang/ts/descriptor";
-import { authorNames } from "@formalang/ts/diagnostic";
-import type { ModuleBinding, ModuleTypeSyntax } from "@formalang/ts/modules";
-import type { PreludeDiagnosticEntry } from "@formalang/ts/preludes";
+import { printSExpr } from "@forma-language/core/evaluator";
+import { extractPreludeReference, type Entry, type FormDescriptor } from "@forma-language/core/descriptor";
+import { authorNames } from "@forma-language/core/diagnostic";
+import type { ModuleBinding, ModuleTypeSyntax } from "@forma-language/core/modules";
+import type { PreludeDiagnosticEntry } from "@forma-language/core/preludes";
 import type { Diagnostic } from "./types.js";
 
-export type { PreludeDiagnosticEntry } from "@formalang/ts/preludes";
+export type { PreludeDiagnosticEntry } from "@forma-language/core/preludes";
 
 export interface DescribedForm {
   readonly name: string;

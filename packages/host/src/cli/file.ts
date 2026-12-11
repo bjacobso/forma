@@ -1,9 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import type { NodePackages } from "@formalang/ts/node";
-import { moduleMechanicsDeclarations, type ModuleGraph } from "@formalang/ts/modules";
-import { isKFloat, isKKeyword, isKSymbol, mapKeyValue, type KValue } from "@formalang/ts/evaluator";
+import type { NodePackages } from "@forma-language/core/node";
+import { moduleMechanicsDeclarations, type ModuleGraph } from "@forma-language/core/modules";
+import { isKFloat, isKKeyword, isKSymbol, mapKeyValue, type KValue } from "@forma-language/core/evaluator";
 import { JsonAbi, type JsonResponse } from "../json-abi.js";
-import { authorNames } from "@formalang/ts/diagnostic";
+import { authorNames } from "@forma-language/core/diagnostic";
 import { parseJournalJsonl, serializeJournalJsonl, type HostCallJournal, type JournalRequest } from "../journal.js";
 import type { EvaluationState } from "../types.js";
 import { readCliModuleGraph, remapDiagnosticsForMarkdown, remapResponseForMarkdown } from "./markdown.js";

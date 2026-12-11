@@ -1,6 +1,6 @@
 import type { EngineDialect } from "../engine/protocol";
 import type { PreludeStack } from "../reading/protocol";
-import type { PassName } from "@formalang/ts/engine";
+import type { PassName } from "@forma-language/core/engine";
 
 export type StageKey = "source" | PassName | "target";
 export type PipelineBadge = "live" | "preview";

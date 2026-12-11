@@ -39,7 +39,7 @@ try {
   }
   assert.equal(packed.publishConfig.access, "public");
   assert.equal(packed.repository.url, "git+https://github.com/bjacobso/forma.git");
-  assert(!/@formalang\/|workspace:/.test(JSON.stringify(packed)), "private reference in manifest");
+  assert(!/@formalang\/|@forma-language\/(?!forma\b)|workspace:/.test(JSON.stringify(packed)), "private reference in manifest");
   for (const target of [packed.main, packed.types, ...targets(packed.exports), ...targets(packed.bin)]) {
     assert(entries.includes(`package/${target.replace(/^\.\//, "")}`), `missing target ${target}`);
   }
@@ -48,17 +48,17 @@ try {
     assert(/^package\/(dist\/[^\n]+|package.json|README.md|LICENSE)$/.test(entry), `unexpected archive entry ${entry}`);
     if (!/\.(?:mjs|mts|json)$/.test(entry)) continue;
     const source = run("tar", ["-xOzf", archive, entry]);
-    assert(!/@formalang\/|["'`]workspace:[*^~.\/]|(?:from\s*|import\s*\()["'][^"']*(?:\/src\/|packages\/)/.test(source), `private/source reference in ${entry}`);
+    assert(!/@formalang\/|@forma-language\/(?!forma\b)|["'`]workspace:[*^~.\/]|(?:from\s*|import\s*\()["'][^"']*(?:\/src\/|packages\/)/.test(source), `private/source reference in ${entry}`);
   }
   const consumer = join(temporary, "consumer");
   await mkdir(consumer);
   // Reproduce the tested dependency closure offline. Cached registry metadata can
   // otherwise select newer range-compatible tarballs that are not in the store.
-  const trees = JSON.parse(run("pnpm", ["list", "--filter", "@formalang/host", "--filter", "@formalang/editor", "--filter", "@formalang/language-server", "--prod", "--depth", "Infinity", "--json"]));
+  const trees = JSON.parse(run("pnpm", ["list", "--filter", "@forma-language/host", "--filter", "@forma-language/editor", "--filter", "@forma-language/language-server", "--prod", "--depth", "Infinity", "--json"]));
   const overrides = {};
   const collect = tree => {
     for (const [dependency, value] of Object.entries(tree.dependencies ?? {})) {
-      if (!dependency.startsWith("@formalang/")) overrides[dependency] = value.version;
+      if (!dependency.startsWith("@forma-language/")) overrides[dependency] = value.version;
       collect(value);
     }
   };

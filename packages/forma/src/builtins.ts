@@ -1,1 +1,1 @@
-export * from "@formalang/ts/builtins";
+export * from "@forma-language/core/builtins";

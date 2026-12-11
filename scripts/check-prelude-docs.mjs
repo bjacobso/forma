@@ -1,11 +1,13 @@
 // Run after the engine and prelude package builds, as pnpm check does. Protocol preludes are exempt from doc checks.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { Effect } from "effect";
 import { loadPreludes, renderPrelude } from "../docs/.vitepress/preludes.ts";
-import { parseManyToSExpr } from "../packages/ts/dist/Reader.mjs";
-import { preludeSource } from "../packages/ts/dist/Preludes.mjs";
-import { elaborateProgram } from "../packages/ts/dist/Descriptor.mjs";
+import { parseManyToSExpr } from "../packages/core/dist/Reader.mjs";
+import { preludeSource } from "../packages/core/dist/Preludes.mjs";
+import { elaborateProgram } from "../packages/core/dist/Descriptor.mjs";
+import { readFormaManifest } from "../packages/core/dist/Node.mjs";
 import { bootstrapElmPreludes, generateElmProgram } from "../packages/prelude-elm/dist/index.mjs";
 import { bootstrapEmailPreludes, generateEmailProgram } from "../packages/prelude-email/dist/index.mjs";
 import { bootstrapHttpApiPreludes, generateHttpApiProgram } from "../packages/prelude-http-api/dist/index.mjs";
@@ -35,6 +37,46 @@ const packageSources = {
   viewspec: "packages/prelude-ontology/src/viewspec.lisp",
   system: "packages/prelude-ontology/src/system.lisp",
 };
+const repoRoot = resolve(import.meta.dirname, "..");
+const packagesDir = resolve(repoRoot, "packages");
+const preludePackageDirs = readdirSync(packagesDir, { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && entry.name.startsWith("prelude-"))
+  .map(entry => entry.name)
+  .sort();
+assert.ok(preludePackageDirs.length >= 10, `Expected at least 10 packages/prelude-* packages, found ${preludePackageDirs.length}`);
+for (const dirName of preludePackageDirs) {
+  const pkgDir = resolve(packagesDir, dirName);
+  assert.equal(existsSync(resolve(pkgDir, "forma.json")), false, `${dirName}: stray forma.json must not coexist with package.json#forma`);
+  const pkg = JSON.parse(readFileSync(resolve(pkgDir, "package.json"), "utf8"));
+  assert.ok(pkg.forma && typeof pkg.forma === "object", `${dirName}: package.json must declare a "forma" manifest`);
+  assert.equal(pkg.exports?.["./forma.json"], undefined, `${dirName}: package.json exports must not expose "./forma.json"`);
+  assert.equal(Array.isArray(pkg.files) && pkg.files.includes("forma.json"), false, `${dirName}: package.json files must not include "forma.json"`);
+  const manifest = readFormaManifest(pkgDir);
+  assert.equal(manifest.name, pkg.name, `${dirName}: forma manifest name must inherit package.json name`);
+  assert.equal(manifest.version, pkg.version, `${dirName}: forma manifest version must inherit package.json version`);
+  for (const relPath of Object.values(manifest.exports)) {
+    assert.ok(existsSync(resolve(pkgDir, relPath)), `${dirName}: missing exported file ${relPath}`);
+  }
+  if (manifest.prelude) {
+    assert.ok(existsSync(resolve(pkgDir, manifest.prelude)), `${dirName}: missing prelude file ${manifest.prelude}`);
+  }
+}
+const allOverlappingSources = [
+  ...Object.entries(packageSources).map(([slug, pkgPath]) => [`preludes/${slug}.lisp`, pkgPath]),
+  ...[
+    "action-protocol.lisp",
+    "canonical-runtime-protocol.lisp",
+    "content-protocol.lisp",
+    "ontology-ir.lisp",
+    "query-protocol.lisp",
+    "viewspec-protocol.lisp",
+  ].map(file => [`preludes/${file}`, `packages/prelude-ontology/src/${file}`]),
+];
+for (const [canonicalPath, packagePath] of allOverlappingSources) {
+  const canonicalSource = readFileSync(resolve(repoRoot, canonicalPath), "utf8");
+  const packageSource = readFileSync(resolve(repoRoot, packagePath), "utf8");
+  assert.equal(packageSource, canonicalSource, `${packagePath} drifted from ${canonicalPath}`);
+}
 const linkers = { elm: generateElmProgram, email: generateEmailProgram, "http-api": generateHttpApiProgram, rpc: generateRpcProgram, cluster: generateClusterProgram };
 const parse = source => Effect.runSync(parseManyToSExpr(source));
 const syntax = source => JSON.parse(JSON.stringify(parse(source), (key, value) => key === "loc" ? undefined : value));
@@ -75,4 +117,4 @@ for (const prelude of loadPreludes().filter(prelude => prelude.group === "domain
     forms++;
   }
 }
-console.log(`Prelude docs pass: ${forms} form docstrings, ${examples} checked examples; protocol preludes exempt.`);
+console.log(`Prelude docs pass: ${forms} form docstrings, ${examples} checked examples, ${preludePackageDirs.length} package.json#forma packages, ${allOverlappingSources.length} synced prelude copies; protocol preludes exempt.`);
