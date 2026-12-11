@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-51 -51 102 102"><style>.d{display:none}@media (prefers-color-scheme:dark){.l{display:none}.d{display:inline}}</style><g class="l"><defs>
+<linearGradient id="sltd" x1="0" y1="-50" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+ <stop offset="0" stop-color="#5a7dff"/><stop offset=".55" stop-color="#2b55e6"/><stop offset="1" stop-color="#1d3fc4"/></linearGradient>
+<linearGradient id="sltl" x1="0" y1="50" x2="-50" y2="-50" gradientUnits="userSpaceOnUse">
+ <stop offset="0" stop-color="#86c8ff"/><stop offset=".5" stop-color="#b9e1ff"/><stop offset="1" stop-color="#e9f6ff"/></linearGradient>
+<radialGradient id="slthi" cx="-18" cy="-24" r="62" gradientUnits="userSpaceOnUse">
+ <stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<radialGradient id="sltsh" cx="0" cy="0" r="50" gradientUnits="userSpaceOnUse">
+ <stop offset=".72" stop-color="#0a1a5c" stop-opacity="0"/><stop offset="1" stop-color="#0a1a5c" stop-opacity=".10"/></radialGradient>
+<clipPath id="sltc"><circle r="50"/></clipPath></defs><g clip-path="url(#sltc)"><circle r="50" fill="url(#sltl)"/><g transform="rotate(23.4)"><path d="M0,-50 A50,50 0 0 1 0,50 A25,25 0 0 1 0,0 A25,25 0 0 0 0,-50 Z" fill="url(#sltd)"/></g><circle r="50" fill="url(#slthi)" opacity="0.35"/><circle r="50" fill="url(#sltsh)"/></g><circle r="49.6" fill="none" stroke="rgba(29,63,196,0.16)" stroke-width=".8"/></g><g class="d"><defs>
+<linearGradient id="sdtd" x1="0" y1="-50" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+ <stop offset="0" stop-color="#7c95ff"/><stop offset=".55" stop-color="#4a72ff"/><stop offset="1" stop-color="#2c4fe0"/></linearGradient>
+<linearGradient id="sdtl" x1="0" y1="50" x2="-50" y2="-50" gradientUnits="userSpaceOnUse">
+ <stop offset="0" stop-color="#9fd6ff"/><stop offset=".5" stop-color="#d6efff"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+<radialGradient id="sdthi" cx="-18" cy="-24" r="62" gradientUnits="userSpaceOnUse">
+ <stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<radialGradient id="sdtsh" cx="0" cy="0" r="50" gradientUnits="userSpaceOnUse">
+ <stop offset=".72" stop-color="#0a1a5c" stop-opacity="0"/><stop offset="1" stop-color="#0a1a5c" stop-opacity=".10"/></radialGradient>
+<clipPath id="sdtc"><circle r="50"/></clipPath><filter id="sdtg" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs><g clip-path="url(#sdtc)"><circle r="50" fill="url(#sdtl)"/><g transform="rotate(23.4)"><path d="M0,-50 A50,50 0 0 1 0,50 A25,25 0 0 1 0,0 A25,25 0 0 0 0,-50 Z" fill="url(#sdtd)"/></g><circle r="50" fill="url(#sdthi)" opacity="0.35"/><circle r="50" fill="url(#sdtsh)"/></g><circle r="49.6" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width=".8"/></g></svg>

@@ -129,7 +129,6 @@ body {
   width: 24px;
   height: 24px;
   margin-right: 8px;
-  border-radius: 5px;
 }
 
 .VPNavBarTitle .title {
@@ -137,15 +136,6 @@ body {
   font-weight: 620;
   letter-spacing: -0.035em;
 }
-
-.VPNavBarTitle .title span::before,
-.VPNavBarTitle .title span::after {
-  font-weight: 400;
-  color: var(--vp-c-text-3);
-}
-
-.VPNavBarTitle .title span::before { content: "("; margin-right: 1px; }
-.VPNavBarTitle .title span::after { content: ")"; margin-left: 1px; }
 
 .VPNavBarMenuLink,
 .VPNavBarMenuGroup .text {
