@@ -79,7 +79,7 @@ test("the playground uses the reader's panel surfaces and readable syntax in bot
           return (Math.max(light, backgroundLight) + .05) / (Math.min(light, backgroundLight) + .05);
         })) };
       });
-      expect(report.background).toBe(theme === "dark" ? "rgb(24, 29, 25)" : "rgb(255, 255, 255)");
+      expect(report.background).toBe(theme === "dark" ? "rgb(20, 26, 40)" : "rgb(255, 255, 255)");
       expect(report.colors.length).toBeGreaterThanOrEqual(3);
       expect(report.minContrast).toBeGreaterThanOrEqual(4.5);
       reports.push({ theme, selector, ...report });

@@ -95,8 +95,8 @@ onBeforeUnmount(() => {
   align-items: center;
   height: 36px;
   padding: 0 24px;
-  border-top: 1px solid rgba(233, 236, 229, 0.1);
-  color: #a3aba2;
+  border-top: 1px solid rgba(230, 235, 248, 0.1);
+  color: #a0a9bf;
   font-family: var(--vp-font-family-base);
   font-size: 12px;
 }

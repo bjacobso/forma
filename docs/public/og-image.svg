@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="#faf8f3"/>
-  <path d="M72 92h1056" stroke="#d9d5cb"/>
+  <rect width="1200" height="630" fill="#f7f9fc"/>
+  <path d="M72 92h1056" stroke="#d3dbe9"/>
   <image href="logo-light.svg" x="72" y="118" width="60" height="60"/>
   <text x="144" y="160" fill="#2b55e6" font-family="sans-serif" font-size="36">forma</text>
-  <g fill="#1d2621" font-family="sans-serif" font-size="68" font-weight="600">
+  <g fill="#141b2e" font-family="sans-serif" font-size="68" font-weight="600">
     <text x="72" y="295">Define your domain.</text>
     <text x="72" y="380">Check its programs.</text>
   </g>
-  <text x="72" y="484" fill="#4d5750" font-family="sans-serif" font-size="28">A pre-alpha typed Lisp. Domain languages as preludes.</text>
+  <text x="72" y="484" fill="#4a5470" font-family="sans-serif" font-size="28">A pre-alpha typed Lisp. Domain languages as preludes.</text>
   <text x="72" y="558" fill="#2b55e6" font-family="monospace" font-size="24">forma-lang.com</text>
 </svg>

@@ -18,7 +18,7 @@ export function editorAppearance(mode: "light" | "dark", palette: SyntaxPalette 
     { tag: [tags.number, tags.bool], color: colors[2] },
     { tag: [tags.atom, tags.typeName, tags.propertyName, tags.function(tags.variableName)], color: colors[3] },
     { tag: tags.lineComment, color: dark ? "#94a3b8" : "#64748b", fontStyle: "italic" },
-    { tag: [tags.paren, tags.squareBracket, tags.brace], color: dark ? "#94a3b8" : "#78716c" },
-    { tag: tags.variableName, color: dark ? "#e2e8f0" : "#292524" },
+    { tag: [tags.paren, tags.squareBracket, tags.brace], color: dark ? "#94a3b8" : "#666f88" },
+    { tag: tags.variableName, color: dark ? "#e2e8f0" : "#1f2638" },
   ]))];
 }

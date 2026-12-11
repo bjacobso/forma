@@ -389,7 +389,7 @@ onUnmounted(() => {
   padding: 12px 18px;
   border-bottom: 1px solid var(--fh-win-line);
   font-size: 12px;
-  color: #b8c1b8;
+  color: #b5bdd2;
 }
 .hs-bar .hs-bad,
 .hs-message.hs-bad {
@@ -412,7 +412,7 @@ onUnmounted(() => {
 .hs .hs-file {
   font-size: 11px;
   line-height: 1.5;
-  color: #b8c1b8;
+  color: #b5bdd2;
   margin-bottom: 12px;
 }
 .hs pre {
@@ -454,7 +454,7 @@ onUnmounted(() => {
 .hs-location {
   display: block;
   font: 11px/1.8 var(--vp-font-family-mono);
-  color: #b8c1b8;
+  color: #b5bdd2;
 }
 .hs .hs-consumer h3 {
   color: var(--fh-win-ink);

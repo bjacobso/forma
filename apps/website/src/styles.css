@@ -4,6 +4,21 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* The playground's stone and neutral utilities use Tailwind's slate values, cool grays to sit with the logo. */
+@theme {
+  --color-stone-50: oklch(98.4% 0.003 247.858); --color-neutral-50: oklch(98.4% 0.003 247.858);
+  --color-stone-100: oklch(96.8% 0.007 247.896); --color-neutral-100: oklch(96.8% 0.007 247.896);
+  --color-stone-200: oklch(92.9% 0.013 255.508); --color-neutral-200: oklch(92.9% 0.013 255.508);
+  --color-stone-300: oklch(86.9% 0.022 252.894); --color-neutral-300: oklch(86.9% 0.022 252.894);
+  --color-stone-400: oklch(70.4% 0.04 256.788); --color-neutral-400: oklch(70.4% 0.04 256.788);
+  --color-stone-500: oklch(55.4% 0.046 257.417); --color-neutral-500: oklch(55.4% 0.046 257.417);
+  --color-stone-600: oklch(44.6% 0.043 257.281); --color-neutral-600: oklch(44.6% 0.043 257.281);
+  --color-stone-700: oklch(37.2% 0.044 257.287); --color-neutral-700: oklch(37.2% 0.044 257.287);
+  --color-stone-800: oklch(27.9% 0.041 260.031); --color-neutral-800: oklch(27.9% 0.041 260.031);
+  --color-stone-900: oklch(20.8% 0.042 265.755); --color-neutral-900: oklch(20.8% 0.042 265.755);
+  --color-stone-950: oklch(12.9% 0.042 264.695); --color-neutral-950: oklch(12.9% 0.042 264.695);
+}
+
 @layer base {
   :root {
     color-scheme: light;
@@ -626,26 +641,26 @@
 }
 :root {
   --forma-sans: "DM Sans Variable", "DM Sans", system-ui, sans-serif;
-  --forma-paper: #faf8f3;
-  --forma-ink: #1d2621;
-  --forma-muted: #4d5750;
-  --forma-line: #e4dfd2;
+  --forma-paper: #f7f9fc;
+  --forma-ink: #141b2e;
+  --forma-muted: #4a5470;
+  --forma-line: #dde3ef;
   --forma-blue: #2b55e6;
   --forma-blue-strong: #1d3fc4;
   --forma-soft: rgba(43, 85, 230, 0.08);
   --forma-surface: #ffffff;
-  --forma-code: #1e2622;
+  --forma-code: #0f1422;
 }
 :root[data-theme="dark"] {
-  --forma-paper: #141815;
-  --forma-ink: #eef0ea;
-  --forma-muted: #b5bcb4;
-  --forma-line: rgba(238, 240, 234, 0.11);
+  --forma-paper: #0f1320;
+  --forma-ink: #eef1fa;
+  --forma-muted: #b3bbd0;
+  --forma-line: rgba(232, 236, 250, 0.11);
   --forma-blue: #7c95ff;
   --forma-blue-strong: #a3b4ff;
   --forma-soft: rgba(124, 149, 255, 0.12);
-  --forma-surface: #1e2420;
-  --forma-code: #111613;
+  --forma-surface: #182033;
+  --forma-code: #0b0f1a;
 }
 body {
   background: var(--forma-paper);
@@ -693,10 +708,10 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--forma-blue); ou
 .primary-action:hover { border-color: var(--forma-blue-strong); background: var(--forma-blue-strong); }
 .secondary-action:hover, .icon-button:hover { border-color: var(--forma-blue); color: var(--forma-ink); }
 .hero-specimen { overflow: hidden; border: 1px solid var(--forma-line); border-radius: 8px; background: var(--forma-code); color: #e6edf3; font-family: "IBM Plex Mono", monospace; }
-.hero-specimen > span { display: block; padding: 14px 20px; border-bottom: 1px solid #2f3a34; color: #e6edf3; font-size: 13px; }
+.hero-specimen > span { display: block; padding: 14px 20px; border-bottom: 1px solid #2a3246; color: #e6edf3; font-size: 13px; }
 .hero-specimen pre { padding: 22px 20px; overflow-x: auto; font-size: 13px; line-height: 1.75; }
-.hero-specimen div { padding: 12px 20px; border-top: 1px solid #2f3a34; color: #8a948d; font-size: 11px; }
-.hero-specimen strong { display: block; margin: 0 16px 16px; padding: 14px 16px; border: 1px solid #3a4640; border-radius: 6px; background: #26302b; color: #d8ddd6; font-size: 13px; font-weight: 500; line-height: 1.6; }
+.hero-specimen div { padding: 12px 20px; border-top: 1px solid #2a3246; color: #858da3; font-size: 11px; }
+.hero-specimen strong { display: block; margin: 0 16px 16px; padding: 14px 16px; border: 1px solid #353f55; border-radius: 6px; background: #1c2436; color: #d6dcea; font-size: 13px; font-weight: 500; line-height: 1.6; }
 .claim-row { border-color: var(--forma-line); }
 .claim-row a { color: var(--forma-ink); font-size: 13px; }
 .claim-row a:hover { color: var(--forma-blue); }
@@ -784,11 +799,11 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--forma-blue); ou
 
 /* Embeddable live workbench. Appearance follows the site; token palettes are independent. */
 .live-workbench {
-  --wb-bg: #fffdf8;
-  --wb-muted: #f2eee4;
-  --wb-border: #c7bfaf;
-  --wb-text: #292524;
-  --wb-secondary: #57534e;
+  --wb-bg: #fdfeff;
+  --wb-muted: #eef2fa;
+  --wb-border: #bfc9dc;
+  --wb-text: #1f2638;
+  --wb-secondary: #515a72;
   --wb-accent: #1d3fc4;
   --wb-error: #a32125;
   --wb-warning: #805900;
@@ -802,11 +817,11 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--forma-blue); ou
   font-size: 13px;
 }
 [data-theme="dark"] .live-workbench {
-  --wb-bg: #111613;
-  --wb-muted: #1a1f1b;
-  --wb-border: #414a43;
-  --wb-text: #eef0ea;
-  --wb-secondary: #b5bcb4;
+  --wb-bg: #0b0f1a;
+  --wb-muted: #141a2a;
+  --wb-border: #3a4358;
+  --wb-text: #eef1fa;
+  --wb-secondary: #b3bbd0;
   --wb-accent: #a3b4ff;
   --wb-error: #ff9b98;
   --wb-warning: #e3c078;
@@ -858,19 +873,19 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--forma-blue); ou
 .prelude-playground.rd-page { width: 100%; max-width: none; margin: 0; gap: 14px; height: calc(100dvh - 73px); min-height: 600px; padding-top: 18px; }
 /* The playground's own appearance wins over the site's, in both directions. */
 :root .prelude-playground[data-theme="light"], :root .prelude-playground[data-theme="light"] .rd-reader {
-  --rd-bg: #fbf9f4; --rd-panel: #ffffff; --rd-ink: #22201c; --rd-muted: #6b665d; --rd-faint: #a39d92; --rd-line: #e7e1d4;
+  --rd-bg: #f8fafd; --rd-panel: #ffffff; --rd-ink: #1a2032; --rd-muted: #5f6880; --rd-faint: #9aa3b8; --rd-line: #e2e8f3;
   --rd-accent: #2b55e6; --rd-accent-soft: rgba(43, 85, 230, 0.07); --rd-type: #2b55e6; --rd-var: #8a3fb8; --rd-kw: #a35a00; --rd-lit: #2f7a3d;
   --rd-error: #b4232a; --rd-error-soft: rgba(180, 35, 42, 0.08); --rd-req: #0f766e; --rd-req-soft: rgba(15, 118, 110, 0.09);
-  --rd-shadow: 0 1px 2px rgba(34, 32, 28, 0.06), 0 12px 32px -12px rgba(34, 32, 28, 0.22);
-  --rd-b0: #7a6e5c; --rd-b1: #2b55e6; --rd-b2: #9a6020; --rd-b3: #8e56b8;
+  --rd-shadow: 0 1px 2px rgba(26, 32, 50, 0.06), 0 12px 32px -12px rgba(26, 32, 50, 0.22);
+  --rd-b0: #666f88; --rd-b1: #2b55e6; --rd-b2: #9a6020; --rd-b3: #8e56b8;
   color-scheme: light;
 }
 :root .prelude-playground[data-theme="dark"], :root .prelude-playground[data-theme="dark"] .rd-reader {
-  --rd-bg: #121613; --rd-panel: #181d19; --rd-ink: #e9ece5; --rd-muted: #a3aba2; --rd-faint: #6f786f; --rd-line: rgba(233, 236, 229, 0.1);
+  --rd-bg: #0e121d; --rd-panel: #141a28; --rd-ink: #e8ecf6; --rd-muted: #a0a9bf; --rd-faint: #6c7590; --rd-line: rgba(230, 235, 248, 0.1);
   --rd-accent: #7c95ff; --rd-accent-soft: rgba(124, 149, 255, 0.1); --rd-type: #7c95ff; --rd-var: #d6a8f5; --rd-kw: #e7b46a; --rd-lit: #9fd3a8;
   --rd-error: #ff9d97; --rd-error-soft: rgba(255, 157, 151, 0.1); --rd-req: #6fd6c6; --rd-req-soft: rgba(111, 214, 198, 0.1);
   --rd-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px -12px rgba(0, 0, 0, 0.6);
-  --rd-b0: #8f9a8e; --rd-b1: #7c95ff; --rd-b2: #d9a35f; --rd-b3: #c79be8;
+  --rd-b0: #8e97ad; --rd-b1: #7c95ff; --rd-b2: #d9a35f; --rd-b3: #c79be8;
   color-scheme: dark;
 }
 .prelude-playground .cm-editor { background: var(--rd-panel); }

@@ -13,12 +13,12 @@
 /* Match PreludePlayground's explicit light/dark theme overrides */
 :root .sandbox-page[data-theme="light"],
 :root .sandbox-page[data-theme="light"] .rd-reader {
-  --rd-bg: #fbf9f4;
+  --rd-bg: #f8fafd;
   --rd-panel: #ffffff;
-  --rd-ink: #22201c;
-  --rd-muted: #6b665d;
-  --rd-faint: #a39d92;
-  --rd-line: #e7e1d4;
+  --rd-ink: #1a2032;
+  --rd-muted: #5f6880;
+  --rd-faint: #9aa3b8;
+  --rd-line: #e2e8f3;
   --rd-accent: #2b55e6;
   --rd-accent-soft: rgba(43, 85, 230, 0.07);
   --rd-type: #2b55e6;
@@ -29,17 +29,17 @@
   --rd-error-soft: rgba(180, 35, 42, 0.08);
   --rd-req: #0f766e;
   --rd-req-soft: rgba(15, 118, 110, 0.09);
-  --rd-shadow: 0 1px 2px rgba(34, 32, 28, 0.06), 0 12px 32px -12px rgba(34, 32, 28, 0.22);
-  --rd-b0: #7a6e5c;
+  --rd-shadow: 0 1px 2px rgba(26, 32, 50, 0.06), 0 12px 32px -12px rgba(26, 32, 50, 0.22);
+  --rd-b0: #666f88;
   --rd-b1: #2b55e6;
   --rd-b2: #9a6020;
   --rd-b3: #8e56b8;
   --portal-core: #2b55e6;
   --portal-mid: #0f766e;
   --portal-edge: #8a3fb8;
-  --portal-surface: #f7f4ec;
-  --sandbox-banner-ro-bg: rgba(107, 102, 93, 0.08);
-  --sandbox-banner-ro-border: #e7e1d4;
+  --portal-surface: #f3f6fb;
+  --sandbox-banner-ro-bg: rgba(95, 104, 128, 0.08);
+  --sandbox-banner-ro-border: #e2e8f3;
   --sandbox-banner-edit-bg: rgba(163, 90, 0, 0.08);
   --sandbox-banner-edit-border: rgba(163, 90, 0, 0.28);
   color-scheme: light;
@@ -47,12 +47,12 @@
 
 :root .sandbox-page[data-theme="dark"],
 :root .sandbox-page[data-theme="dark"] .rd-reader {
-  --rd-bg: #121613;
-  --rd-panel: #181d19;
-  --rd-ink: #e9ece5;
-  --rd-muted: #a3aba2;
-  --rd-faint: #6f786f;
-  --rd-line: rgba(233, 236, 229, 0.1);
+  --rd-bg: #0e121d;
+  --rd-panel: #141a28;
+  --rd-ink: #e8ecf6;
+  --rd-muted: #a0a9bf;
+  --rd-faint: #6c7590;
+  --rd-line: rgba(230, 235, 248, 0.1);
   --rd-accent: #7c95ff;
   --rd-accent-soft: rgba(124, 149, 255, 0.1);
   --rd-type: #7c95ff;
@@ -64,16 +64,16 @@
   --rd-req: #6fd6c6;
   --rd-req-soft: rgba(111, 214, 198, 0.1);
   --rd-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px -12px rgba(0, 0, 0, 0.6);
-  --rd-b0: #8f9a8e;
+  --rd-b0: #8e97ad;
   --rd-b1: #7c95ff;
   --rd-b2: #d9a35f;
   --rd-b3: #c79be8;
   --portal-core: #7c95ff;
   --portal-mid: #6fd6c6;
   --portal-edge: #d6a8f5;
-  --portal-surface: #141915;
-  --sandbox-banner-ro-bg: rgba(233, 236, 229, 0.05);
-  --sandbox-banner-ro-border: rgba(233, 236, 229, 0.12);
+  --portal-surface: #10151f;
+  --sandbox-banner-ro-bg: rgba(230, 235, 248, 0.05);
+  --sandbox-banner-ro-border: rgba(230, 235, 248, 0.12);
   --sandbox-banner-edit-bg: rgba(231, 180, 106, 0.1);
   --sandbox-banner-edit-border: rgba(231, 180, 106, 0.3);
   color-scheme: dark;

@@ -12,8 +12,8 @@ const codeTheme = {
   name: "forma-code",
   type: "dark" as const,
   settings: [
-    { settings: { background: "#111613", foreground: "#eef0ea" } },
-    { scope: ["comment", "punctuation"], settings: { foreground: "#b5bcb4" } },
+    { settings: { background: "#0b0f1a", foreground: "#eef1fa" } },
+    { scope: ["comment", "punctuation"], settings: { foreground: "#b3bbd0" } },
     { scope: ["keyword", "storage", "constant.language"], settings: { foreground: "#d2bbef" } },
     { scope: ["string"], settings: { foreground: "#b0d7b5" } },
     { scope: ["constant.numeric", "entity.name.function", "entity.name.type", "support", "constant.other"], settings: { foreground: "#9fd6ff" } },
@@ -73,7 +73,7 @@ export default defineConfig({
     ["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
     ["link", { rel: "apple-touch-icon", href: "/apple-touch-icon.png" }],
     ["link", { rel: "manifest", href: "/site.webmanifest" }],
-    ["meta", { name: "theme-color", content: "#faf8f3" }],
+    ["meta", { name: "theme-color", content: "#f7f9fc" }],
     ["meta", { property: "og:site_name", content: "Forma" }],
   ],
   markdown: {
