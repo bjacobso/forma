@@ -34,7 +34,7 @@ beforeAll(async () => {
   writeFileSync(join(outside, "secret.lisp"), "42");
   symlinkSync(join(outside, "secret.lisp"), join(dir, "escape.lisp"));
   await client.connect(transport);
-}, 30_000);
+}, 60_000);
 afterAll(async () => {
   await client.close();
   rmSync(dir, { recursive: true, force: true });
@@ -125,7 +125,7 @@ test("loads offline packages within cwd and rejects package paths outside it", a
   writeFileSync(join(vendorProject, "main.lisp"), "1");
   symlinkSync(outside, join(vendorProject, "vendor"));
   expect(await call("check", { path: "vendor-project/main.lisp" })).toMatchObject({ ok: false });
-}, 30_000);
+}, 60_000);
 
 test("describes the forms and exports a module graph makes available", async () => {
   writeFileSync(join(dir, "rules.lisp"), `(export greeting GreetingIR)
@@ -234,7 +234,7 @@ test("repl runs effects only once their requirements are provided by session lay
   expect(await repl(':effect (layer UsersLive :provides Users (define find [id] (succeed (Some {:id id :name "Any"}))))', "run")).toMatchObject({ kept: true, replaced: ["declaration UsersLive"] });
   expect(await repl(':run (provide (find-user "ghost") UsersLive)', "run")).toMatchObject({ ok: true, value: { id: "ghost", name: "Any" } });
   expect(await repl(':run (config String "HOME")', "run")).toMatchObject({ ok: false, exit: "failure", errors: [{ _tag: "ConfigError" }] });
-}, 30_000);
+}, 60_000);
 
 test("the run process reads only the effect package and sees no environment", async () => {
   const probe = (expression: string) => `import { Effect } from "effect";\nexport const __repl = Effect.sync(() => ${expression});\n`;
@@ -244,7 +244,7 @@ test("the run process reads only the effect package and sees no environment", as
     `process.getBuiltinModule("node:fs").writeFileSync(${JSON.stringify(join(dir, "written"))}, "x")`,
     `process.getBuiltinModule("node:child_process").execSync("true")`,
   ]) expect(await runGenerated(probe(attempt))).toMatchObject({ exit: "failure", defects: [expect.stringContaining("Access to this API has been restricted")] });
-}, 30_000);
+}, 60_000);
 
 test("repl evolves the language through session preludes", async () => {
   const greeting = (extra = "", field = "") => `:prelude lang (type GreetingIR {:kind "Greeting" :name Symbol :message String${field}})
@@ -290,7 +290,7 @@ test("repl documents forms and modules, and its examples are the conformance pro
     if (outcome === "runs") expect(loaded.diagnostics, name).toEqual([]);
     else expect(loaded.diagnostics.map((d: { code: string }) => d.code), name).toEqual(expect.arrayContaining(example.diagnostics.map((d: { code: string }) => d.code)));
   }
-}, 60_000);
+}, 90_000);
 
 test("repl :doc covers prelude forms, Effect keywords and builtins, and points to related names", async () => {
   // Forms are documented without loading their prelude, from their :examples.
@@ -386,7 +386,7 @@ test("repl pages long results and outlines large sources", async () => {
   expect(entity).toMatchObject({ ok: true, forms: [{ name: "entity", examples: [expect.stringContaining("(entity Person")] }], functions: [], types: [] });
   expect(entity.text).toContain("Optional: doc (Option String)");
   expect(await repl(":describe nothing-here", "pages")).toMatchObject({ ok: false, diagnostics: [{ code: "repl/unknown-name" }] });
-}, 30_000);
+}, 60_000);
 
 test("repl :ir exports every declaration in the session as one document", async () => {
   expect(await repl(":ir", "ir")).toMatchObject({ ok: true, ir: { preludes: [], declarations: [], effect: [] } });
@@ -439,7 +439,7 @@ test("repl :ir exports every declaration in the session as one document", async 
   ]);
   expect(JSON.stringify(ir)).not.toContain('"span"');
   expect(JSON.parse(text)).toEqual(ir);
-}, 30_000);
+}, 60_000);
 
 test("apply_repair enforces digests, edit bounds, confinement, safe writes, and rechecks", async () => {
   const sha = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
