@@ -430,3 +430,103 @@ export function decodePreludeSnapshot<T = unknown>(snapshot: PortablePreludeSnap
 
   return resolve(snapshot["root"]) as T;
 }
+
+async function runByteTransform(
+  bytes: Uint8Array,
+  transform: {
+    readonly readable: { getReader(): { read(): Promise<{ readonly done: boolean; readonly value?: Uint8Array }> } };
+    readonly writable: {
+      getWriter(): {
+        write(chunk: Uint8Array): Promise<void>;
+        close(): Promise<void>;
+        abort(reason?: unknown): Promise<void>;
+      };
+    };
+  },
+): Promise<Uint8Array> {
+  const writer = transform.writable.getWriter();
+  const reader = transform.readable.getReader();
+  const chunks: Uint8Array[] = [];
+
+  const readAll = (async () => {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) chunks.push(value);
+    }
+  })();
+
+  const writeAll = (async () => {
+    try {
+      await writer.write(bytes);
+      await writer.close();
+    } catch (error) {
+      await writer.abort(error).catch(() => {});
+      throw error;
+    }
+  })();
+
+  await Promise.all([writeAll, readAll]);
+
+  let totalLength = 0;
+  for (const chunk of chunks) {
+    totalLength += chunk.length;
+  }
+  const combined = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return combined;
+}
+
+/**
+ * Gzip-compress a `PortablePreludeSnapshot` into a base64 string using
+ * Web-standard `CompressionStream("gzip")` (zero `node:*` imports).
+ */
+export async function compressPreludeSnapshot(
+  snapshot: PortablePreludeSnapshot,
+): Promise<string> {
+  if (typeof CompressionStream === "undefined") {
+    throw new Error("CompressionStream is not available in this runtime");
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify(snapshot));
+  const compressed = await runByteTransform(bytes, new CompressionStream("gzip"));
+  return encodeBase64(compressed);
+}
+
+/**
+ * Decompress a base64-encoded gzipped `PortablePreludeSnapshot` using
+ * Web-standard `DecompressionStream("gzip")` (zero `node:*` imports).
+ */
+export async function decompressPreludeSnapshot(
+  compressed: string,
+): Promise<PortablePreludeSnapshot> {
+  if (typeof DecompressionStream === "undefined") {
+    throw new Error("DecompressionStream is not available in this runtime");
+  }
+  const compressedBytes = decodeBase64(compressed);
+  const decompressedBytes = await runByteTransform(
+    compressedBytes,
+    new DecompressionStream("gzip"),
+  );
+  const json = new TextDecoder().decode(decompressedBytes);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch (error) {
+    throw new Error(
+      `Corrupt compressed portable prelude snapshot: invalid JSON (${error instanceof Error ? error.message : String(error)})`,
+    );
+  }
+  if (
+    !isPlainRecord(parsed) ||
+    parsed["format"] !== PORTABLE_PRELUDE_SNAPSHOT_FORMAT ||
+    !("root" in parsed) ||
+    !Array.isArray(parsed["nodes"])
+  ) {
+    throw new Error("Corrupt compressed portable prelude snapshot: invalid snapshot envelope");
+  }
+  return parsed as unknown as PortablePreludeSnapshot;
+}

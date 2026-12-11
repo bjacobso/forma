@@ -2,13 +2,36 @@
 
 ## Current foundation
 
-- One public distribution, `@forma-language/forma`, prepared but not yet on npm.
-  Use a source checkout or a tarball packed from `main`; see [Publishing](/publishing).
+- One public distribution, `@forma-language/forma`, published on npm at
+  `0.8.0` (#173; install with `npm install @forma-language/forma effect`). See
+  [Publishing](/publishing).
 - One TypeScript engine: lossless reader, formatter, macros, Hindley–Milner
-  inference, descriptor-aware checking, evaluation, and a VM.
-- A human CLI: `check`, `run`, `test`, `fmt`, `repl`, `explain`, and `describe`;
-  `forma mcp` exposes language tools to agents. JSON commands and the daemon
-  remain available for automation.
+  inference, descriptor-aware checking, evaluation, and a VM, plus the RFC 0022
+  Stage 1 trusted core kernel (`packages/ts/src/kernel/`), linear/affine
+  capability types, and PII information-flow lattice (#210).
+- Type-system extensions in the unified HM checker: direct-style algebraic
+  effects and unified tail-resumptive `handle` (RFC 0003 Stage 1, #207),
+  structural open polymorphic variants (`(Variant ...)` / `(variant :Tag val)`,
+  RFC 0030, #207), native GADTs and existential types (#201), first-class
+  intersection types (#205), and lightweight finite-domain Pi types (#206).
+- A human CLI: `check`, `run`, `test`, `fmt`, `repl`, `explain`, `describe`,
+  `bundle-prelude`, and `store`; `forma mcp` exposes language tools to agents.
+  JSON commands and the daemon remain available for automation.
+- Packaging, prelude distribution, and symmetric codegen:
+  - `package.json#forma` manifests, upward `node_modules/` Forma package
+    discovery, and declarative `:emit` Effect imports (#216).
+  - Universal `PreludeBundle` and pure-JS portable prelude snapshots
+    (`PortablePreludeSnapshot`), runtime-neutral literate Markdown extraction
+    (`extractLiterateForma`), batch `checkMany`/`emitMany`, and the
+    `forma bundle-prelude` CLI (#218).
+  - Symmetric `emitFormLisp` (`:print` hook + auto-inversion), browser-safe
+    `generateTypeSchemas`, relaxed `generateFormBuilders` (`mode: "ir"`,
+    `allowCheckedForms`), and the `@forma-language/forma/descriptor-codegen`
+    subpath export (#219).
+- Content-addressed codebase store (RFC 0029 Stages 0–3, #196, #197, #208):
+  `DefHash` index, `exec:v1` executable-vs-contract hash separation, evidence
+  cache, transactional snapshots, `.lisp` and literate `.md` projections, branch
+  policies, MCP writes, and the browser store demo (#199).
 - `createLanguage` is the embedding facade, with typed capabilities, `onHostCall`
   approval hooks with author spans, typed holes, and diagnostics that carry
   source spans, help, and repair information.
@@ -28,9 +51,9 @@
 - Operational Effect inference, Effect signature polymorphism (RFC 0023 stages
   1–3 and 5), `forma:effect` lowering (`class`, `layer`, `catch`), portable
   artifacts, editor services, a multi-file language server (resolving local
-  imports, `forma:*` libraries, and `forma.json` packages), closed-SCC HM
-  memoization per workspace document, and the browser playground. Conformance
-  fixtures pin observable behavior.
+  imports, `forma:*` libraries, and `forma.json` / `package.json#forma`
+  packages), closed-SCC HM memoization per workspace document, and the browser
+  playground. Conformance fixtures pin observable behavior.
 - Native unary RPC/group generation through the [RPC prelude](./effect/rpc.md).
 - Prototype Effect Cluster entities with in-memory state and checked delivery
   rules through the [cluster prelude](./effect/cluster.md).
@@ -42,16 +65,18 @@
 
 Forma's active roadmap focuses on one end-to-end path: **Forma → Effect
 TypeScript + Content-Addressed Transactional Store + Verification/Contracts**.
-Items below are proposed or in-progress work, not features already merged to
-`main` or compatibility commitments.
+Each item below distinguishes shipped milestones on `main` from remaining
+proposed or in-progress work (planned items are not compatibility commitments).
 
 ### 1. Content-addressed store, contract evolution, workflow laws, and cacheable Effect tests
 
 - **Content-addressed transactional store & CLI**
   ([RFC 0029](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0029-content-addressed-codebase-store.md),
-  proposed; not merged to `main`): layer an optional content-addressed codebase
-  store beneath `.lisp` projections with hash-keyed checking/test/verification
-  evidence, optimistic-concurrency transactions, and CLI workflows.
+  Stages 0–3 shipped; remote sync planned): `DefHash` indexing, `exec:v1`
+  executable-vs-contract hash separation, evidence caching, optimistic
+  transactional snapshots, `.lisp`/`.md` projections, branch policies, and MCP
+  writes have shipped (#196, #197, #208). Remote sync, distributed caches, and
+  multi-repo federation remain planned.
 - **Directional contract evolution**
   ([RFC 0027](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0027-contract-evolution.md),
   proposed; not merged to `main`): comparable contract snapshots, directional
@@ -74,27 +99,32 @@ Items below are proposed or in-progress work, not features already merged to
 
 - **Independent trusted core checker**
   ([RFC 0022: programmable type system, Stage 1](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md),
-  proposed; not implemented): specify and implement a small independent checker
-  that re-checks elaborated core programs, separating checking trust from the
-  inference/elaboration pipeline.
-- **Live browser store demo** (proposed; not implemented): demonstrate the
-  content-addressed transactional store, cached evidence, and Effect TypeScript
-  compilation directly in the browser playground.
+  Stage 1 shipped; later stages planned): Stage 1 has shipped in
+  `packages/ts/src/kernel/` alongside linear/affine capability types and the
+  PII information-flow lattice (#210), separating core checking trust from the
+  inference/elaboration pipeline. Later stages (the full elaborator protocol and
+  end-to-end kernel verification of all surface/prelude hooks) remain planned.
+- **Live browser store demo** (shipped, #199; ongoing): the browser playground
+  includes the Effect Meta-IDE store demo exercising the content-addressed
+  transactional store, evidence, and Effect TypeScript compilation directly in
+  the browser; deeper interactive workflows remain ongoing.
 
 ### 3. Multi-agent Effect TypeScript benchmark (Gate 3) & npm publication
 
-- **Multi-agent Effect TypeScript benchmark (Gate 3)**: target agent repair on
-  the hard tier of **at least 7 of 8 tasks**, with a **median of at most 2
-  repair rounds**. These are acceptance targets, not reported results. Typed
-  holes ([RFC 0026](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0026-typed-holes.md)),
+- **Multi-agent Effect TypeScript benchmark (Gate 3)** (planned): target agent
+  repair on the hard tier of **at least 7 of 8 tasks**, with a **median of at
+  most 2 repair rounds**. These are acceptance targets, not reported results.
+  Typed holes ([RFC 0026](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0026-typed-holes.md)),
   located diagnostics ([RFC 0017](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0017-diagnostic-catalog.md)),
   `forma test`, and MCP provide the repair loop; the benchmark must measure
   whether that loop works.
 - **`@forma-language/forma` npm publication**
   ([RFC 0025](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0025-single-npm-distribution.md),
-  accepted; implementation in progress): validate the single package in a clean
-  consumer, stabilize the host ABI and artifact schema around end-to-end
-  consumer examples, and prepare its first npm publication.
+  shipped at `0.8.0`, #173): `@forma-language/forma@0.8.0` is published on npm
+  with `package.json#forma` / `node_modules/` discovery (#216), universal
+  `PreludeBundle` and portable snapshots (#218), and symmetric
+  `@forma-language/forma/descriptor-codegen` exports (#219). Stabilizing the
+  host ABI and artifact schema toward 1.0 remains ongoing.
 
 Agent execution safety belongs to
 [RFC 0012](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0012-checked-evaluation.md)'s
@@ -109,10 +139,11 @@ not authenticate evidence or secure an in-process native host.
 
 ### Trust work in progress
 
-Shared data-type relations, numeric branch-join coercion, and VM fallback
-retirement have landed, while remaining raw throw boundaries and full checker
-convergence are active work. They are not claims of a verified language.
-The independent trusted kernel and elaborator protocol remain proposed.
+Shared data-type relations, numeric branch-join coercion, VM fallback
+retirement, and the RFC 0022 Stage 1 trusted core kernel (`packages/ts/src/kernel/`,
+#210) have landed, while remaining raw throw boundaries, the full elaborator
+protocol, and end-to-end kernel verification of all surface hooks are active or
+planned work. They are not claims of a fully verified language.
 Cross-file persistent caching remains future work beyond per-document SCC
 memoization; a VS Code extension is on hold.
 
@@ -165,7 +196,7 @@ remain supported as-is; the remaining proposal work is parked.
 
 | RFC | Topic | Shipped baseline | Deferral reason |
 | --- | --- | --- | --- |
-| [RFC 0003](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0003-direct-style-effects.md) | Direct-style effects | None | Explicit `Effect`/`do!` is the shipped foundation. |
+| [RFC 0003](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0003-direct-style-effects.md) | Direct-style effects | Stage 1 direct-style effect bodies and unified tail-resumptive `handle` on Effect 4 TS (#207) | General multi-shot continuations and evidence-passing/native backends remain planned. |
 | [RFC 0006](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0006-qualified-rows.md) | Qualified rows and generic record programs | Closed-shape `Pick`/`Omit`/`Merge` ([RFC 0005](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0005-row-operations.md)) | Parked until after Milestones A–C. |
 | [RFC 0007](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0007-type-normalization.md) | Shared type normalization for record consumers | None | Parked until after Milestones A–C. |
 | [RFC 0008](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0008-typed-form-results.md) | Typed declaration reflection and form result templates | FX2 authored-syntax retention | Typed result templates parked until after Milestones A–C. |

@@ -22,6 +22,8 @@ export {
   PORTABLE_PRELUDE_SNAPSHOT_FORMAT,
   encodePreludeSnapshot,
   decodePreludeSnapshot,
+  compressPreludeSnapshot,
+  decompressPreludeSnapshot,
   type PortablePreludeSnapshot,
   type PortableSnapshotClassTag,
   type PortableSnapshotNode,
@@ -32,10 +34,17 @@ export {
 } from "./preludes/portable-snapshot.js";
 export {
   PRELUDE_BUNDLE_FORMAT,
+  PORTABLE_PRELUDE_SESSION_FORMAT,
   isPreludeBundle,
+  isPreludeDiagnosticEntry,
+  normalizePreludeDiagnostics,
+  hydratePreludeSessionState,
   createMemoryPreludeSnapshotCache,
   type PreludeBundle,
   type PreludeBundleSource,
+  type PreludeDiagnosticEntry,
+  type PortablePreludeSessionState,
+  type HydratedPreludeSession,
   type MemoryPreludeSnapshotCache,
 } from "./preludes/bundle.js";
 export {

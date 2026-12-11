@@ -1,14 +1,19 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildPreludeBundle } from "@formalang/ts/node";
 import {
   PRELUDE_BUNDLE_FORMAT,
   PORTABLE_PRELUDE_SNAPSHOT_FORMAT,
+  compressPreludeSnapshot,
   createMemoryPreludeSnapshotCache,
   encodePreludeSnapshot,
   preludeSnapshotCache,
   setPreludeSnapshotCache,
   type PortablePreludeSnapshot,
   type PreludeBundle,
+  type PreludeDiagnosticEntry,
   type PreludeSnapshotCache,
 } from "@formalang/ts/preludes";
 import {
@@ -344,6 +349,137 @@ describe("createLanguage with PreludeBundle and batch .lisp/.md validation", () 
       expect(mixedEmit.diagnostics.some((d) => d.severity === "error")).toBe(true);
     } finally {
       await lang.close();
+    }
+  });
+
+  it("hydrates from snapshotGzip / sessionSnapshotGzip and falls back gracefully on corrupt gzip", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "forma-lang-gzip-"));
+    try {
+      const preludePath = join(dir, "items-prelude.lisp");
+      const extraPath = join(dir, "extra-prelude.lisp");
+      writeFileSync(preludePath, itemPreludeSource, "utf8");
+      writeFileSync(extraPath, extraPreludeSource, "utf8");
+
+      const compressedBundle = buildPreludeBundle({
+        rootDir: dir,
+        preludes: ["items-prelude.lisp", "extra-prelude.lisp"],
+        compressSnapshot: true,
+      });
+      expect(compressedBundle.snapshot).toBeUndefined();
+      expect(compressedBundle.sessionSnapshot).toBeUndefined();
+      expect(typeof compressedBundle.snapshotGzip).toBe("string");
+      expect(typeof compressedBundle.sessionSnapshotGzip).toBe("string");
+
+      // JSON round-trip compressed bundle and hydrate
+      const roundTripped: PreludeBundle = JSON.parse(JSON.stringify(compressedBundle));
+      const lang = await createLanguage({ preludeBundle: roundTripped });
+      try {
+        expect(await lang.check('(item "gz-1" "ok")')).toMatchObject({ ok: true, diagnostics: [] });
+        expect(
+          await lang.run('(item-summary {:kind "Item" :id "gz-1" :value "ok"})'),
+        ).toMatchObject({ ok: true, value: "gz-1:ok" });
+        const emitted = await lang.emit('(item "gz-1" "ok")');
+        expect(emitted.ok).toBe(true);
+      } finally {
+        await lang.close();
+      }
+
+      // Also verify compressPreludeSnapshot -> snapshotGzip round-trip
+      const uncompressedBundle = buildPreludeBundle({
+        rootDir: dir,
+        preludes: ["items-prelude.lisp"],
+        compressSnapshot: false,
+      });
+      const manualGzip = await compressPreludeSnapshot(uncompressedBundle.snapshot!);
+      const manualSessionGzip = await compressPreludeSnapshot(uncompressedBundle.sessionSnapshot!);
+      const { snapshot: _s, sessionSnapshot: _ss, ...restBundle } = uncompressedBundle;
+      const manualLang = await createLanguage({
+        preludeBundle: {
+          ...restBundle,
+          snapshotGzip: manualGzip,
+          sessionSnapshotGzip: manualSessionGzip,
+        },
+      });
+      try {
+        expect(await manualLang.check('(item "m-gz" "ok")')).toMatchObject({
+          ok: true,
+          diagnostics: [],
+        });
+      } finally {
+        await manualLang.close();
+      }
+
+      // Corrupt snapshotGzip / sessionSnapshotGzip falls back gracefully
+      const fallbackLang = await createLanguage({
+        preludeBundle: {
+          ...compressedBundle,
+          snapshotGzip: "not-valid-gzip!!!",
+          sessionSnapshotGzip: "not-valid-gzip!!!",
+        },
+      });
+      try {
+        expect(await fallbackLang.check('(item "fb" "ok")')).toMatchObject({
+          ok: true,
+          diagnostics: [],
+        });
+      } finally {
+        await fallbackLang.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("surfaces Onboarded-style diagnostics.json arrays on language.describe().diagnosticCatalog", async () => {
+    const diagnosticsArray: readonly PreludeDiagnosticEntry[] = [
+      {
+        code: "onboarded/missing-owner",
+        summary: "Journey step is missing an owner.",
+        explanation: "Every journey step must assign a responsible role.",
+        stability: "stable",
+      },
+      {
+        code: "onboarded/duplicate-step",
+        summary: "Duplicate journey step identifier.",
+        stability: "unstable",
+      },
+    ];
+
+    // 1. Direct array on PreludeBundle.diagnostics
+    const directLang = await createLanguage({
+      preludeBundle: makeBundle({ diagnostics: diagnosticsArray }),
+    });
+    try {
+      expect(directLang.describe().diagnosticCatalog).toEqual(diagnosticsArray);
+      expect(directLang.describe().diagnostics).toEqual([]);
+    } finally {
+      await directLang.close();
+    }
+
+    // 2. Built via buildPreludeBundle({ diagnosticsPath }) from a JSON array file
+    const dir = mkdtempSync(join(tmpdir(), "forma-lang-diag-"));
+    try {
+      writeFileSync(join(dir, "items-prelude.lisp"), itemPreludeSource, "utf8");
+      const diagPath = join(dir, "diagnostics.json");
+      writeFileSync(diagPath, JSON.stringify(diagnosticsArray, null, 2), "utf8");
+
+      const builtBundle = buildPreludeBundle({
+        rootDir: dir,
+        preludes: ["items-prelude.lisp"],
+        diagnosticsPath: "diagnostics.json",
+      });
+
+      const builtLang = await createLanguage({ preludeBundle: builtBundle });
+      try {
+        const catalog = builtLang.describe().diagnosticCatalog;
+        expect(catalog).toBeDefined();
+        expect(catalog).toHaveLength(2);
+        expect(catalog).toEqual(expect.arrayContaining([...diagnosticsArray]));
+      } finally {
+        await builtLang.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

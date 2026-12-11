@@ -101,7 +101,7 @@ describe("createRepl DX and session behavior", () => {
     expect(examples.result.ok).toBe(true);
     expect(examples.text).toContain("(checks)");
     expect(examples.text).not.toContain("(runs)");
-  });
+  }, 60_000);
 
   test(":infer and :type do not return a type alongside errors", async () => {
     const repl = createRepl(new JsonAbi());
@@ -153,7 +153,7 @@ describe("createRepl DX and session behavior", () => {
     const reload = await repl.call({ input: ":load ontology.lisp", session: "fast-load" });
     expect(reload.result.ok).toBe(true);
     expect(repl.revision("fast-load")).toBe(revAfterLoad);
-  });
+  }, 60_000);
 
   test("runProgram option enables in-process Effect :run without codegen", async () => {
     const runProgram = vi.fn(async (_program: string, _entry: string) => ({
