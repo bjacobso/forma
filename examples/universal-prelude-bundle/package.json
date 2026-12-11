@@ -1,0 +1,19 @@
+{
+  "name": "@forma-example/universal-prelude-bundle",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "test": "node --test verify.mjs"
+  },
+  "forma": {
+    "exports": {
+      ".": "./prelude/config.lisp",
+      "./journeys": "./prelude/journeys.lisp"
+    },
+    "prelude": "./prelude/config.lisp"
+  }
+}

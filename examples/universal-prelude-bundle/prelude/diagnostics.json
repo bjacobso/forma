@@ -1,0 +1,14 @@
+{
+  "account/invalid-tier": {
+    "title": "Unknown account tier",
+    "hint": "Use one of \"free\", \"pro\", or \"enterprise\"."
+  },
+  "account/invalid-seats": {
+    "title": "Non-positive seat limit",
+    "hint": "Set max-seats to an integer greater than zero."
+  },
+  "journey/empty-steps": {
+    "title": "Journey has no steps",
+    "hint": "Provide a non-empty list of step names."
+  }
+}

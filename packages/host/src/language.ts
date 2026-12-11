@@ -1,6 +1,17 @@
+import type { PackagedDeclaration } from "@formalang/ts/artifact";
 import { normalizeModuleId } from "@formalang/ts/modules";
+import {
+  createMemoryPreludeSnapshotCache,
+  isPreludeBundle,
+  preludeSnapshotCache,
+  setPreludeSnapshotCache,
+  type PreludeBundle,
+  type PreludeSnapshotCache,
+} from "@formalang/ts/preludes";
+import { extractLiterateForma, isMarkdownPath } from "@formalang/ts/source";
 import type { LanguageDescription } from "./description.js";
 export type { LanguageDescription } from "./description.js";
+export type { PreludeBundle } from "@formalang/ts/preludes";
 import { TsLanguageHost } from "./ts-host.js";
 import { plainJsonFromValue } from "./value-projections.js";
 import type {
@@ -48,6 +59,8 @@ export type OnHostCallHook = (
 ) => HostCallDecision | Promise<HostCallDecision>;
 
 export interface LanguageOptions {
+  /** Portable prelude bundle (preludes, optional modules, and optional snapshot). */
+  readonly preludeBundle?: PreludeBundle | undefined;
   readonly preludes?: readonly { readonly id: string; readonly source: string }[];
   /** In-memory file modules. Only their exports become automatic imports. IDs are bundle-relative paths. */
   readonly modules?: readonly { readonly id: string; readonly source: string }[];
@@ -58,6 +71,12 @@ export interface LanguageOptions {
 
 export interface LanguageSourceOptions {
   readonly sourceId?: string;
+}
+
+export interface LanguageBatchSource {
+  readonly path: string;
+  readonly source: string;
+  readonly format?: "lisp" | "markdown" | "auto" | undefined;
 }
 
 export interface LanguageRunOptions extends LanguageSourceOptions {
@@ -87,11 +106,46 @@ export interface LanguageRunResult extends LanguageCheckResult {
   readonly journal?: HostCallJournal | undefined;
 }
 
+export interface LanguageBatchCheckFileResult extends LanguageCheckResult {
+  readonly path: string;
+  readonly format: "lisp" | "markdown";
+}
+
+export interface LanguageBatchCheckResult {
+  readonly ok: boolean;
+  readonly files: readonly LanguageBatchCheckFileResult[];
+  readonly diagnostics: readonly Diagnostic[];
+}
+
+export type LanguageEmitResult = Awaited<ReturnType<NonNullable<LanguageHost["emit"]>>>;
+
+export type LanguageBatchEmitDeclaration = PackagedDeclaration & {
+  readonly path: string;
+};
+
+export interface LanguageBatchEmitFileResult {
+  readonly path: string;
+  readonly format: "lisp" | "markdown";
+  readonly ok: boolean;
+  readonly result: LanguageEmitResult;
+  readonly declarations: readonly LanguageBatchEmitDeclaration[];
+  readonly diagnostics: readonly Diagnostic[];
+}
+
+export interface LanguageBatchEmitResult {
+  readonly ok: boolean;
+  readonly files: readonly LanguageBatchEmitFileResult[];
+  readonly declarations: readonly LanguageBatchEmitDeclaration[];
+  readonly diagnostics: readonly Diagnostic[];
+}
+
 export interface Language {
   check(source: string, options?: LanguageSourceOptions): Promise<LanguageCheckResult>;
+  checkMany(sources: readonly LanguageBatchSource[]): Promise<LanguageBatchCheckResult>;
   run(source: string, options?: LanguageRunOptions): Promise<LanguageRunResult>;
   describe(): LanguageDescription;
-  emit(source: string, options?: LanguageSourceOptions & { readonly backend?: string }): Promise<Awaited<ReturnType<NonNullable<LanguageHost["emit"]>>>>;
+  emit(source: string, options?: LanguageSourceOptions & { readonly backend?: string }): Promise<LanguageEmitResult>;
+  emitMany(sources: readonly LanguageBatchSource[], options?: { readonly backend?: string }): Promise<LanguageBatchEmitResult>;
   close(): Promise<void>;
 }
 
@@ -114,12 +168,50 @@ export class LanguageInitializationError extends Error {
  * close releases the session; await active operations before closing it.
  */
 export async function createLanguage(options: LanguageOptions = {}): Promise<Language> {
+  const bundle = options.preludeBundle;
+  if (bundle !== undefined && !isPreludeBundle(bundle)) {
+    throw new TypeError("Invalid preludeBundle: expected a forma-prelude-bundle:v1 payload.");
+  }
+  const preludes = [...(bundle?.preludes ?? []), ...(options.preludes ?? [])];
+  const modules = [...(bundle?.modules ?? []), ...(options.modules ?? [])];
+  const bundleMemoryCache =
+    bundle?.snapshot !== undefined && bundle.snapshotKey !== undefined
+      ? createMemoryPreludeSnapshotCache([[bundle.snapshotKey, bundle.snapshot]])
+      : undefined;
+  const withBundleSnapshotCache = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (!bundleMemoryCache) return work();
+    const previousCache = preludeSnapshotCache;
+    const hydratedCache: PreludeSnapshotCache = {
+      get<V>(key: string): V | undefined {
+        try {
+          const hit = bundleMemoryCache.get<V>(key);
+          if (hit !== undefined) return hit;
+        } catch {
+          // Corrupt snapshot: fall back gracefully to compiling preludes.
+        }
+        return previousCache?.get<V>(key);
+      },
+      set(key: string, value: unknown): void {
+        try {
+          bundleMemoryCache.set(key, value);
+        } catch {
+          // Ignore non-portable transient cache writes.
+        }
+      },
+    };
+    setPreludeSnapshotCache(hydratedCache);
+    try {
+      return await work();
+    } finally {
+      setPreludeSnapshotCache(previousCache);
+    }
+  };
   const host = new TsLanguageHost();
   const { sessionId } = await host.openSession();
   const capabilities = new Map(Object.entries(options.capabilities ?? {}));
   let description: LanguageDescription;
   let modulePrelude: string | undefined;
-  const moduleIds = new Set((options.modules ?? []).map(module => normalizeModuleId(module.id)));
+  const moduleIds = new Set(modules.map(module => normalizeModuleId(module.id)));
   let defaultSourceId = "main.lisp";
   while (moduleIds.has(defaultSourceId)) defaultSourceId = `_${defaultSourceId}`;
   const programIds = new Set<string>();
@@ -139,50 +231,52 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
     ok: false, manifest, diagnostics: [{ code, severity: "error", message, phase: "evaluate" }],
   });
   try {
-    for (const [name, capability] of capabilities) {
-      if (!capability.typeScheme && capability.untyped !== true) {
-        throw new TypeError(`Capability "${name}" requires a typeScheme (or explicit untyped: true).`);
+    await withBundleSnapshotCache(async () => {
+      for (const [name, capability] of capabilities) {
+        if (!capability.typeScheme && capability.untyped !== true) {
+          throw new TypeError(`Capability "${name}" requires a typeScheme (or explicit untyped: true).`);
+        }
       }
-    }
-    await host.configureSession({ sessionId, hostBuiltins: [...capabilities].map(([name, capability]) => ({
-      name, arity: capability.arity, typeScheme: capability.typeScheme ?? {
-        kind: typeof capability.arity === "number" ? "function" : "variadic-function",
-        params: Array.from({ length: typeof capability.arity === "number" ? capability.arity : capability.arity.min }, () => ({ kind: "any" as const })),
-        rest: { kind: "any" }, result: { kind: "any" },
-      },
-      ...(capability.purity ? { purity: capability.purity } : {}),
-      handler: { kind: "host-effect", effect: name },
-    })) });
-    for (const prelude of options.preludes ?? []) {
-      const loaded = await host.loadSource({ sessionId, sourceId: prelude.id, source: prelude.source, kind: "prelude" });
-      if (loaded.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(loaded.diagnostics);
-    }
-    if (options.modules?.some(module => module.id.startsWith("/") || module.id.includes("\\") || normalizeModuleId(module.id).startsWith("../"))) {
-      throw new TypeError("Module IDs must be bundle-relative paths.");
-    }
-    if (options.modules?.length) {
-      const loaded = await host.loadSourceBundle({ sessionId, sources: options.modules.map(module => ({ sourceId: module.id, source: module.source })) });
-      if (loaded.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(loaded.diagnostics);
-      modulePrelude = "__language_prelude__.lisp";
-      while (options.modules.some(module => normalizeModuleId(module.id) === modulePrelude)) modulePrelude = `_${modulePrelude}`;
-      const reexports: string[] = [];
-      const exported = new Map<string, string>();
-      for (const module of options.modules) {
-        const checked = await host.moduleGraph({ sessionId, sourceId: module.id });
-        if (checked.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(checked.diagnostics);
-        const names = checked.interfaces.find(entry => entry.moduleId === normalizeModuleId(module.id))!.exports.flatMap(binding => {
-          const identity = JSON.stringify(binding.identity);
-          if (exported.get(binding.name) === identity) return [];
-          exported.set(binding.name, identity);
-          return [binding.name];
-        });
-        if (names.length) reexports.push(`(export-from ${JSON.stringify(`./${normalizeModuleId(module.id)}`)} [${names.join(" ")}])`);
+      await host.configureSession({ sessionId, hostBuiltins: [...capabilities].map(([name, capability]) => ({
+        name, arity: capability.arity, typeScheme: capability.typeScheme ?? {
+          kind: typeof capability.arity === "number" ? "function" : "variadic-function",
+          params: Array.from({ length: typeof capability.arity === "number" ? capability.arity : capability.arity.min }, () => ({ kind: "any" as const })),
+          rest: { kind: "any" }, result: { kind: "any" },
+        },
+        ...(capability.purity ? { purity: capability.purity } : {}),
+        handler: { kind: "host-effect", effect: name },
+      })) });
+      for (const prelude of preludes) {
+        const loaded = await host.loadSource({ sessionId, sourceId: prelude.id, source: prelude.source, kind: "prelude" });
+        if (loaded.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(loaded.diagnostics);
       }
-      const barrel = await host.loadSource({ sessionId, sourceId: modulePrelude, source: reexports.join("\n") });
-      if (barrel.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(barrel.diagnostics);
-    }
-    description = await host.describe({ sessionId, ...(modulePrelude ? { sourceId: modulePrelude } : {}) });
-    if (description.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(description.diagnostics);
+      if (modules.some(module => module.id.startsWith("/") || module.id.includes("\\") || normalizeModuleId(module.id).startsWith("../"))) {
+        throw new TypeError("Module IDs must be bundle-relative paths.");
+      }
+      if (modules.length) {
+        const loaded = await host.loadSourceBundle({ sessionId, sources: modules.map(module => ({ sourceId: module.id, source: module.source })) });
+        if (loaded.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(loaded.diagnostics);
+        modulePrelude = "__language_prelude__.lisp";
+        while (modules.some(module => normalizeModuleId(module.id) === modulePrelude)) modulePrelude = `_${modulePrelude}`;
+        const reexports: string[] = [];
+        const exported = new Map<string, string>();
+        for (const module of modules) {
+          const checked = await host.moduleGraph({ sessionId, sourceId: module.id });
+          if (checked.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(checked.diagnostics);
+          const names = checked.interfaces.find(entry => entry.moduleId === normalizeModuleId(module.id))!.exports.flatMap(binding => {
+            const identity = JSON.stringify(binding.identity);
+            if (exported.get(binding.name) === identity) return [];
+            exported.set(binding.name, identity);
+            return [binding.name];
+          });
+          if (names.length) reexports.push(`(export-from ${JSON.stringify(`./${normalizeModuleId(module.id)}`)} [${names.join(" ")}])`);
+        }
+        const barrel = await host.loadSource({ sessionId, sourceId: modulePrelude, source: reexports.join("\n") });
+        if (barrel.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(barrel.diagnostics);
+      }
+      description = await host.describe({ sessionId, ...(modulePrelude ? { sourceId: modulePrelude } : {}) });
+      if (description.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(description.diagnostics);
+    });
   } catch (error) {
     await host.closeSession({ sessionId });
     throw error;
@@ -197,14 +291,59 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
       manifest: checked.manifest ?? emptyManifest,
       diagnostics: checked.diagnostics };
   };
+  const emit: Language["emit"] = async (source, request = {}) => {
+    assertOpen();
+    await prepare(request.sourceId ?? defaultSourceId);
+    const emitRequest: EmitRequest = { sessionId, source, sourceId: request.sourceId ?? defaultSourceId, ...request };
+    return withBundleSnapshotCache(() => host.emit!(emitRequest));
+  };
   return {
     check,
-    describe() { assertOpen(); return description; },
-    async emit(source, request = {}) {
+    async checkMany(sources) {
       assertOpen();
-      await prepare(request.sourceId ?? defaultSourceId);
-      const emitRequest: EmitRequest = { sessionId, source, sourceId: request.sourceId ?? defaultSourceId, ...request };
-      return host.emit!(emitRequest);
+      const files: LanguageBatchCheckFileResult[] = [];
+      for (const entry of sources) {
+        const resolved = resolveBatchSource(entry);
+        const checked = await check(resolved.source, { sourceId: entry.path });
+        files.push({ path: entry.path, format: resolved.format, ...checked });
+      }
+      const diagnostics = files.flatMap(file => file.diagnostics);
+      const ok = files.every(file => file.ok) && !diagnostics.some(d => d.severity === "error");
+      return { ok, files, diagnostics };
+    },
+    describe() { assertOpen(); return description; },
+    emit,
+    async emitMany(sources, request = {}) {
+      assertOpen();
+      const files: LanguageBatchEmitFileResult[] = [];
+      for (const entry of sources) {
+        const resolved = resolveBatchSource(entry);
+        const result = await emit(resolved.source, {
+          sourceId: entry.path,
+          ...(request.backend !== undefined ? { backend: request.backend } : {}),
+        });
+        const fileDeclarations: LanguageBatchEmitDeclaration[] = result.ok
+          ? result.artifacts.flatMap(artifact =>
+              artifact.content.declarations.map(declaration => ({
+                ...declaration,
+                path: entry.path,
+              })),
+            )
+          : [];
+        const fileOk = result.ok && !result.diagnostics.some(d => d.severity === "error");
+        files.push({
+          path: entry.path,
+          format: resolved.format,
+          ok: fileOk,
+          result,
+          declarations: fileDeclarations,
+          diagnostics: result.diagnostics,
+        });
+      }
+      const diagnostics = files.flatMap(file => file.diagnostics);
+      const declarations = files.flatMap(file => file.declarations);
+      const ok = files.every(file => file.ok) && !diagnostics.some(d => d.severity === "error");
+      return { ok, files, declarations, diagnostics };
     },
     async run(source, request = {}) {
       const timeoutMs = request.limits?.timeoutMs;
@@ -298,6 +437,17 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
     async close() {
       if (!closed) { closed = true; await host.closeSession({ sessionId }); }
     },
+  };
+}
+
+function resolveBatchSource(entry: LanguageBatchSource): { readonly source: string; readonly format: "lisp" | "markdown" } {
+  const format: "lisp" | "markdown" =
+    entry.format === "markdown" || ((entry.format === undefined || entry.format === "auto") && isMarkdownPath(entry.path))
+      ? "markdown"
+      : "lisp";
+  return {
+    format,
+    source: format === "markdown" ? extractLiterateForma(entry.source) : entry.source,
   };
 }
 

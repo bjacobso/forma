@@ -28,6 +28,21 @@ export {
   type ManifestDigest,
 } from "@formalang/host";
 export {
+  extractLiterateForma,
+  isMarkdownPath,
+  type ExtractLiterateFormaOptions,
+} from "@formalang/ts/source";
+export {
+  PRELUDE_BUNDLE_FORMAT,
+  isPreludeBundle,
+  PORTABLE_PRELUDE_SNAPSHOT_FORMAT,
+  encodePreludeSnapshot,
+  decodePreludeSnapshot,
+  createMemoryPreludeSnapshotCache,
+  type PreludeBundle,
+  type PortablePreludeSnapshot,
+} from "@formalang/ts/preludes";
+export {
   createLanguage,
   JOURNAL_FORMAT,
   LanguageInitializationError,
@@ -45,8 +60,15 @@ export {
   type JournalRequest,
   type JournalValue,
   type Language,
+  type LanguageBatchCheckFileResult,
+  type LanguageBatchCheckResult,
+  type LanguageBatchEmitDeclaration,
+  type LanguageBatchEmitFileResult,
+  type LanguageBatchEmitResult,
+  type LanguageBatchSource,
   type LanguageCapability,
   type LanguageCheckResult,
+  type LanguageEmitResult,
   type LanguageOptions,
   type LanguageRunOptions,
   type LanguageRunResult,
