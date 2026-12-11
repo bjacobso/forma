@@ -79,6 +79,10 @@
       "types": "./dist/descriptor.d.mts",
       "import": "./dist/descriptor.mjs"
     },
+    "./descriptor-codegen": {
+      "types": "./dist/descriptor-codegen.d.mts",
+      "import": "./dist/descriptor-codegen.mjs"
+    },
     "./preludes": {
       "types": "./dist/preludes.d.mts",
       "import": "./dist/preludes.mjs"

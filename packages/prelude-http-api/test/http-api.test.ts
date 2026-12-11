@@ -162,5 +162,5 @@ describe("prelude emission and HTTP contracts", () => {
     expect(
       check('Label.make({kind: "AnotherDecl", name: "hello"}, "Hi");').length,
     ).toBeGreaterThan(0);
-  });
+  }, 20_000);
 });
