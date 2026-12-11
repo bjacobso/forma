@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { readFormaManifest } from "@forma-language/core/node";
 import { composePreludePackages } from "@forma-language/core/prelude-package";
 import {
   SYMBOLIC_SEMANTICS_VERSION,
@@ -27,7 +28,8 @@ function spanText(source: string, span?: { startOffset: number; endOffset: numbe
 }
 
 describe("@forma-language/prelude-symbolic package & manifest", () => {
-  it("keeps prelude-source.ts in sync with src/prelude.lisp and has zero node:* imports in src/", () => {
+  it("keeps package.json#forma and prelude-source.ts in sync with src/prelude.lisp and has zero node:* imports in src/", () => {
+    expect(readFormaManifest(pkgRoot)).toEqual(formaManifest);
     const onDisk = readFileSync(resolve(pkgRoot, "src/prelude.lisp"), "utf8");
     expect(preludeSource).toBe(onDisk);
 

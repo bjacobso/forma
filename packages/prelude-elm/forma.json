@@ -1,8 +1,0 @@
-{
-  "name": "@forma-language/prelude-elm",
-  "version": "0.3.0",
-  "exports": {
-    ".": "./src/prelude.lisp"
-  },
-  "prelude": "./src/prelude.lisp"
-}

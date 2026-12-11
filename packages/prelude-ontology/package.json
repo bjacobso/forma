@@ -20,14 +20,22 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
-    },
-    "./forma.json": "./forma.json"
+    }
   },
   "files": [
     "dist",
-    "forma.json",
     "src/*.lisp"
   ],
+  "forma": {
+    "exports": {
+      ".": "./src/ontology.lisp",
+      "./ir": "./src/ontology-ir.lisp",
+      "./ui": "./src/ui.lisp",
+      "./viewspec": "./src/viewspec.lisp",
+      "./system": "./src/system.lisp"
+    },
+    "prelude": "./src/ontology.lisp"
+  },
   "scripts": {
     "build": "tsdown",
     "test": "vitest run",

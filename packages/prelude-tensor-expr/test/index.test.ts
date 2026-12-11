@@ -24,11 +24,7 @@ const sampleProgram = `
 `;
 
 describe("@forma-language/prelude-tensor-expr", () => {
-  it("keeps forma.json and embedded preludeSource in sync with src/prelude.lisp", () => {
-    const diskManifest = JSON.parse(
-      readFileSync(resolve(packageRoot, "forma.json"), "utf8"),
-    );
-    expect(diskManifest).toEqual(formaManifest);
+  it("keeps package.json#forma and embedded preludeSource in sync with src/prelude.lisp", () => {
     expect(readFormaManifest(packageRoot)).toEqual(formaManifest);
 
     const diskSource = readFileSync(

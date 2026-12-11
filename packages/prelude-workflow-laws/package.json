@@ -20,14 +20,18 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
-    },
-    "./forma.json": "./forma.json"
+    }
   },
   "files": [
     "dist",
-    "forma.json",
     "src/*.lisp"
   ],
+  "forma": {
+    "exports": {
+      ".": "./src/prelude.lisp"
+    },
+    "prelude": "./src/prelude.lisp"
+  },
   "scripts": {
     "build": "tsdown",
     "test": "vitest run",

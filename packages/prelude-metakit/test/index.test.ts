@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { readFormaManifest } from "@forma-language/core/node";
 import type { FormaPreludePackage } from "@forma-language/core/prelude-package";
 import {
   MetaKitPreludeLayer,
@@ -42,11 +43,8 @@ const sampleMetaKitSource = `
 `;
 
 describe("@forma-language/prelude-metakit", () => {
-  it("keeps forma.json and embedded preludeSource in sync with src/prelude.lisp", () => {
-    const diskManifest = JSON.parse(
-      readFileSync(resolve(packageRoot, "forma.json"), "utf8"),
-    );
-    expect(diskManifest).toEqual(formaManifest);
+  it("keeps package.json#forma and embedded preludeSource in sync with src/prelude.lisp", () => {
+    expect(readFormaManifest(packageRoot)).toEqual(formaManifest);
 
     const diskSource = readFileSync(
       resolve(packageRoot, formaManifest.exports["."]),
