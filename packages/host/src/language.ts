@@ -2,16 +2,20 @@ import type { PackagedDeclaration } from "@formalang/ts/artifact";
 import { normalizeModuleId } from "@formalang/ts/modules";
 import {
   createMemoryPreludeSnapshotCache,
+  decompressPreludeSnapshot,
   isPreludeBundle,
+  normalizePreludeDiagnostics,
   preludeSnapshotCache,
   setPreludeSnapshotCache,
+  type PortablePreludeSnapshot,
   type PreludeBundle,
+  type PreludeDiagnosticEntry,
   type PreludeSnapshotCache,
 } from "@formalang/ts/preludes";
 import { extractLiterateForma, isMarkdownPath } from "@formalang/ts/source";
 import type { LanguageDescription } from "./description.js";
 export type { LanguageDescription } from "./description.js";
-export type { PreludeBundle } from "@formalang/ts/preludes";
+export type { PreludeBundle, PreludeDiagnosticEntry } from "@formalang/ts/preludes";
 import { TsLanguageHost } from "./ts-host.js";
 import { plainJsonFromValue } from "./value-projections.js";
 import type {
@@ -172,11 +176,33 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
   if (bundle !== undefined && !isPreludeBundle(bundle)) {
     throw new TypeError("Invalid preludeBundle: expected a forma-prelude-bundle:v1 payload.");
   }
-  const preludes = [...(bundle?.preludes ?? []), ...(options.preludes ?? [])];
+  const bundlePreludes = bundle?.preludes ?? [];
+  const extraPreludes = options.preludes ?? [];
+  const preludes = [...bundlePreludes, ...extraPreludes];
   const modules = [...(bundle?.modules ?? []), ...(options.modules ?? [])];
+
+  let resolvedSnapshot: PortablePreludeSnapshot | undefined = bundle?.snapshot;
+  if (resolvedSnapshot === undefined && bundle?.snapshotGzip !== undefined) {
+    try {
+      resolvedSnapshot = await decompressPreludeSnapshot(bundle.snapshotGzip);
+    } catch {
+      // Corrupt compressed snapshot: fall back gracefully to compiling preludes.
+      resolvedSnapshot = undefined;
+    }
+  }
+  let resolvedSessionSnapshot: PortablePreludeSnapshot | undefined = bundle?.sessionSnapshot;
+  if (resolvedSessionSnapshot === undefined && bundle?.sessionSnapshotGzip !== undefined) {
+    try {
+      resolvedSessionSnapshot = await decompressPreludeSnapshot(bundle.sessionSnapshotGzip);
+    } catch {
+      // Corrupt compressed session snapshot: fall back gracefully to compiling preludes.
+      resolvedSessionSnapshot = undefined;
+    }
+  }
+
   const bundleMemoryCache =
-    bundle?.snapshot !== undefined && bundle.snapshotKey !== undefined
-      ? createMemoryPreludeSnapshotCache([[bundle.snapshotKey, bundle.snapshot]])
+    resolvedSnapshot !== undefined && bundle?.snapshotKey !== undefined
+      ? createMemoryPreludeSnapshotCache([[bundle.snapshotKey, resolvedSnapshot]])
       : undefined;
   const withBundleSnapshotCache = async <T>(work: () => Promise<T>): Promise<T> => {
     if (!bundleMemoryCache) return work();
@@ -246,7 +272,24 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
         ...(capability.purity ? { purity: capability.purity } : {}),
         handler: { kind: "host-effect", effect: name },
       })) });
-      for (const prelude of preludes) {
+      let preludesToLoad: readonly { readonly id: string; readonly source: string }[] = preludes;
+      if (
+        bundlePreludes.length > 0 &&
+        bundleMemoryCache !== undefined &&
+        bundle?.snapshotKey !== undefined &&
+        resolvedSessionSnapshot !== undefined
+      ) {
+        const hydrated = await host.hydratePreludeSession({
+          sessionId,
+          preludes: bundlePreludes,
+          snapshotKey: bundle.snapshotKey,
+          sessionSnapshot: resolvedSessionSnapshot,
+        });
+        if (hydrated.hydrated) {
+          preludesToLoad = extraPreludes;
+        }
+      }
+      for (const prelude of preludesToLoad) {
         const loaded = await host.loadSource({ sessionId, sourceId: prelude.id, source: prelude.source, kind: "prelude" });
         if (loaded.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(loaded.diagnostics);
       }
@@ -276,6 +319,10 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
       }
       description = await host.describe({ sessionId, ...(modulePrelude ? { sourceId: modulePrelude } : {}) });
       if (description.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(description.diagnostics);
+      const diagnosticCatalog = normalizePreludeDiagnostics(bundle?.diagnostics);
+      if (diagnosticCatalog !== undefined) {
+        description = { ...description, diagnosticCatalog };
+      }
     });
   } catch (error) {
     await host.closeSession({ sessionId });

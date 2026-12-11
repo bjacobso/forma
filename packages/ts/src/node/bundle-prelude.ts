@@ -13,6 +13,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import { bootstrapFromSources } from "../descriptor/bootstrap.js";
 import { ElaborationFailure } from "../descriptor/elaborate.js";
 import { diagnosticFromUnknown, type Diagnostic } from "../diagnostic/diagnostic.js";
@@ -26,7 +27,9 @@ import {
 import { Env } from "../Env.js";
 import { ModuleError } from "../modules/graph.js";
 import {
+  PORTABLE_PRELUDE_SESSION_FORMAT,
   PRELUDE_BUNDLE_FORMAT,
+  type PortablePreludeSessionState,
   type PreludeBundle,
   type PreludeBundleSource,
 } from "../preludes/bundle.js";
@@ -39,6 +42,8 @@ import {
   setPreludeSnapshotCache,
   type PreludeSnapshotCache,
 } from "../preludes/snapshot-cache.js";
+import type { SExpr } from "../reader/types.js";
+import { hashSourceText } from "../source/source.js";
 import { hasFormaManifest, readFormaManifest } from "./package-files.js";
 
 export type PreludeBundleModuleFormat = "ts" | "mjs" | "json";
@@ -58,6 +63,8 @@ export interface BuildPreludeBundleOptions {
   readonly version?: string;
   /** Compile preludes and embed a portable snapshot + snapshotKey. Defaults to `true`. */
   readonly includeSnapshot?: boolean;
+  /** Gzip-compress embedded snapshots (`snapshotGzip` / `sessionSnapshotGzip`) instead of raw JSON objects. Defaults to `false`. */
+  readonly compressSnapshot?: boolean;
 }
 
 /** Structured error thrown when prelude bundling fails validation or I/O. */
@@ -192,6 +199,7 @@ function tryReadFallbackPackageMeta(rootDir: string): { readonly name?: string; 
 export function buildPreludeBundle(options: BuildPreludeBundleOptions = {}): PreludeBundle {
   const rootDir = resolve(options.rootDir ?? process.cwd());
   const includeSnapshot = options.includeSnapshot ?? true;
+  const compressSnapshot = options.compressSnapshot ?? false;
 
   let resolvedPreludePaths: string[];
   let resolvedModulePaths: string[];
@@ -279,12 +287,14 @@ export function buildPreludeBundle(options: BuildPreludeBundleOptions = {}): Pre
 
   // 1. Parse and validate surface syntax of every prelude file.
   const parseErrors: Diagnostic[] = [];
+  const parsedPreludes: [string, readonly SExpr[]][] = [];
   for (const prelude of preludes) {
     const parsed = parseSource({ sourceId: prelude.id, source: prelude.source });
     for (const d of parsed.diagnostics) {
       if (d.severity === "error") parseErrors.push(d);
     }
     if (!parsed.diagnostics.some((d) => d.severity === "error")) {
+      parsedPreludes.push([prelude.id, parsed.exprs]);
       for (const expr of parsed.exprs) {
         for (const d of validateSurface(prelude.id, expr)) {
           if (d.severity === "error") parseErrors.push(locate(d));
@@ -309,7 +319,10 @@ export function buildPreludeBundle(options: BuildPreludeBundleOptions = {}): Pre
   // 3. Bootstrap preludes with reference validation + metacheck, and capture
   //    the portable snapshot via `setPreludeSnapshotCache` when requested.
   let snapshot: PortablePreludeSnapshot | undefined;
+  let snapshotGzip: string | undefined;
   let snapshotKey: string | undefined;
+  let sessionSnapshot: PortablePreludeSnapshot | undefined;
+  let sessionSnapshotGzip: string | undefined;
 
   const previousCache = preludeSnapshotCache;
   let capturedKey: string | undefined;
@@ -349,7 +362,47 @@ export function buildPreludeBundle(options: BuildPreludeBundleOptions = {}): Pre
         ]);
       }
       snapshotKey = capturedKey;
-      snapshot = encodePreludeSnapshot(capturedValue);
+      const encodedDescriptorSnapshot = encodePreludeSnapshot(capturedValue);
+
+      // Also capture the compiled prelude session state (typeEnv, macroEnv,
+      // inferenceState, mechanicsSources, parsedPreludes) so
+      // `createLanguage({ preludeBundle })` can hydrate without re-parsing,
+      // re-typechecking, or re-metachecking every prelude file.
+      let encodedSessionSnapshot: PortablePreludeSnapshot | undefined;
+      if (typechecked.scope) {
+        try {
+          const sessionState: PortablePreludeSessionState = {
+            format: PORTABLE_PRELUDE_SESSION_FORMAT,
+            preludes: preludes.map((entry) => ({
+              id: entry.id,
+              hash: hashSourceText(entry.source),
+            })),
+            parsedPreludes,
+            typeEnv: typechecked.scope.typeEnv,
+            macroEnv: typechecked.scope.macroEnv,
+            inferenceState: typechecked.scope.inferenceState,
+            mechanicsSources: typechecked.scope.mechanicsSources,
+          };
+          encodedSessionSnapshot = encodePreludeSnapshot(sessionState);
+        } catch {
+          // Graceful fallback if a prelude contains a non-portable value.
+          encodedSessionSnapshot = undefined;
+        }
+      }
+
+      if (compressSnapshot) {
+        snapshotGzip = gzipSync(Buffer.from(canonicalJsonString(encodedDescriptorSnapshot), "utf8")).toString(
+          "base64",
+        );
+        if (encodedSessionSnapshot !== undefined) {
+          sessionSnapshotGzip = gzipSync(
+            Buffer.from(canonicalJsonString(encodedSessionSnapshot), "utf8"),
+          ).toString("base64");
+        }
+      } else {
+        snapshot = encodedDescriptorSnapshot;
+        sessionSnapshot = encodedSessionSnapshot;
+      }
     }
   } catch (error) {
     if (error instanceof PreludeBundleError) throw error;
@@ -383,7 +436,10 @@ export function buildPreludeBundle(options: BuildPreludeBundleOptions = {}): Pre
     ...(modules.length > 0 ? { modules } : {}),
     ...(diagnostics !== undefined ? { diagnostics } : {}),
     ...(snapshot !== undefined ? { snapshot } : {}),
+    ...(snapshotGzip !== undefined ? { snapshotGzip } : {}),
     ...(snapshotKey !== undefined ? { snapshotKey } : {}),
+    ...(sessionSnapshot !== undefined ? { sessionSnapshot } : {}),
+    ...(sessionSnapshotGzip !== undefined ? { sessionSnapshotGzip } : {}),
   };
 }
 

@@ -2,7 +2,10 @@ import { printSExpr } from "@formalang/ts/evaluator";
 import { extractPreludeReference, type Entry, type FormDescriptor } from "@formalang/ts/descriptor";
 import { authorNames } from "@formalang/ts/diagnostic";
 import type { ModuleBinding, ModuleTypeSyntax } from "@formalang/ts/modules";
+import type { PreludeDiagnosticEntry } from "@formalang/ts/preludes";
 import type { Diagnostic } from "./types.js";
+
+export type { PreludeDiagnosticEntry } from "@formalang/ts/preludes";
 
 export interface DescribedForm {
   readonly name: string;
@@ -26,6 +29,8 @@ export interface LanguageDescription {
   readonly functions: readonly DescribedDefinition[];
   readonly types: readonly DescribedDefinition[];
   readonly diagnostics: readonly Diagnostic[];
+  /** Custom prelude diagnostic catalog entries surfaced from `PreludeBundle.diagnostics`. */
+  readonly diagnosticCatalog?: readonly PreludeDiagnosticEntry[] | undefined;
 }
 
 export const referenceEntries = (sourceId: string, source: string) => extractPreludeReference(sourceId, source).entries;
@@ -62,6 +67,13 @@ export function descriptionMarkdown(description: LanguageDescription): string {
   for (const [heading, entries] of [["Functions", description.functions], ["Types", description.types]] as const) {
     out.push(`## ${heading}`, "");
     for (const entry of entries) out.push(`### ${entry.name}`, "", entry.doc ?? "", "", "```lisp", entry.signature, "```", "");
+  }
+  if (description.diagnosticCatalog && description.diagnosticCatalog.length > 0) {
+    out.push("## Diagnostics", "");
+    for (const entry of description.diagnosticCatalog) {
+      out.push(`### ${entry.code}`, "", entry.summary, "");
+      if (entry.explanation) out.push(entry.explanation, "");
+    }
   }
   return out.join("\n");
 }

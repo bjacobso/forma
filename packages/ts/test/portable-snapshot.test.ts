@@ -20,13 +20,17 @@ import {
   PORTABLE_PRELUDE_SNAPSHOT_FORMAT,
   PRELUDE_BUNDLE_FORMAT,
   bootstrapOntologyPreludes,
+  compressPreludeSnapshot,
   createMemoryPreludeSnapshotCache,
   decodePreludeSnapshot,
+  decompressPreludeSnapshot,
   encodePreludeSnapshot,
   isPreludeBundle,
+  normalizePreludeDiagnostics,
   setPreludeSnapshotCache,
   type PortablePreludeSnapshot,
   type PreludeBundle,
+  type PreludeDiagnosticEntry,
 } from "../src/Preludes.js";
 import { preludeSnapshotCache } from "../src/preludes/snapshot-cache.js";
 
@@ -368,6 +372,36 @@ describe("portable prelude snapshot codec", () => {
       setPreludeSnapshotCache(previousCache);
     }
   });
+
+  test("compressPreludeSnapshot and decompressPreludeSnapshot round-trip with significant size reduction", async () => {
+    const previousCache = preludeSnapshotCache;
+    try {
+      const producerCache = createMemoryPreludeSnapshotCache();
+      setPreludeSnapshotCache(producerCache);
+
+      bootstrapOntologyPreludes();
+      const entry = [...producerCache.entries.entries()].find(([key]) =>
+        key.startsWith('["descriptors",'),
+      );
+      expect(entry).toBeDefined();
+      const [, snapshot] = entry!;
+
+      const uncompressedJson = JSON.stringify(snapshot);
+      const compressed = await compressPreludeSnapshot(snapshot);
+      expect(typeof compressed).toBe("string");
+      // Base64-encoded gzip should achieve substantial compression (> 3x) on real snapshots
+      expect(compressed.length).toBeLessThan(uncompressedJson.length / 3);
+
+      const decompressed = await decompressPreludeSnapshot(compressed);
+      expect(decompressed).toEqual(snapshot);
+
+      // Rejects corrupt compressed data
+      await expect(decompressPreludeSnapshot("not-valid-base64!")).rejects.toThrow(/base64/i);
+      await expect(decompressPreludeSnapshot("AAAA")).rejects.toThrow();
+    } finally {
+      setPreludeSnapshotCache(previousCache);
+    }
+  });
 });
 
 describe("PreludeBundle contract", () => {
@@ -404,6 +438,25 @@ describe("PreludeBundle contract", () => {
       }),
     ).toBe(true);
 
+    // Array-form diagnostics (e.g. diagnostics.json array) and gzip snapshot fields are valid
+    const arrayDiagnostics: readonly PreludeDiagnosticEntry[] = [
+      {
+        code: "domain/missing-doc",
+        summary: "Missing doc string",
+        explanation: "Add a :doc string for public forms.",
+        stability: "unstable",
+      },
+    ];
+    expect(isPreludeBundle({ ...bundle, diagnostics: arrayDiagnostics })).toBe(true);
+    expect(isPreludeBundle({ ...bundle, diagnostics: [] })).toBe(true);
+    expect(isPreludeBundle({ ...bundle, snapshotGzip: "H4sIAAAAAAAA/w==", sessionSnapshotGzip: "H4sIAAAAAAAA/w==" })).toBe(true);
+    expect(normalizePreludeDiagnostics(arrayDiagnostics)).toEqual(arrayDiagnostics);
+    expect(
+      normalizePreludeDiagnostics({
+        "domain/missing-doc": arrayDiagnostics[0],
+      }),
+    ).toEqual(arrayDiagnostics);
+
     // Invalid bundles
     expect(isPreludeBundle(null)).toBe(false);
     expect(isPreludeBundle([])).toBe(false);
@@ -413,7 +466,10 @@ describe("PreludeBundle contract", () => {
     expect(isPreludeBundle({ ...bundle, digest: undefined })).toBe(false);
     expect(isPreludeBundle({ ...bundle, preludes: [{ id: "x" }] })).toBe(false);
     expect(isPreludeBundle({ ...bundle, modules: "bad" })).toBe(false);
-    expect(isPreludeBundle({ ...bundle, diagnostics: [] })).toBe(false);
+    expect(isPreludeBundle({ ...bundle, diagnostics: ["not-an-entry"] })).toBe(false);
+    expect(isPreludeBundle({ ...bundle, diagnostics: [{ code: "only-code" }] })).toBe(false);
+    expect(isPreludeBundle({ ...bundle, snapshotGzip: 123 })).toBe(false);
+    expect(isPreludeBundle({ ...bundle, sessionSnapshotGzip: 123 })).toBe(false);
     expect(
       isPreludeBundle({ ...bundle, snapshot: { format: "wrong", root: null, nodes: [] } }),
     ).toBe(false);
