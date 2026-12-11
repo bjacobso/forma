@@ -173,7 +173,7 @@ function parseUnifiedFormInner(e: SExpr, types: ReadonlyMap<string, SExpr>, help
   while (i < e.items.length - 1) {
     const key = name(e.items[i]);
     if (!key?.startsWith(":")) throw surfaceError(`form ${formName}: expected a :key value option`, e.items[i]!, "elaborate/form-definition");
-    if (![":types", ":ir", ":type", ":infer-fn", ":scope", ":check", ":examples", ":emit", ":graph", ":extensions"].includes(key)) throw surfaceError(`form ${formName}: unknown option ${key}`, e.items[i]!, "elaborate/form-definition");
+    if (![":types", ":ir", ":type", ":infer-fn", ":scope", ":check", ":examples", ":emit", ":print", ":graph", ":extensions"].includes(key)) throw surfaceError(`form ${formName}: unknown option ${key}`, e.items[i]!, "elaborate/form-definition");
     if (options.has(key)) throw surfaceError(`form ${formName}: duplicate option ${key}`, e.items[i]!, "elaborate/form-definition");
     const value = e.items[++i]!; // The option loop leaves at least one following expression.
     options.set(key, value);
