@@ -9,7 +9,7 @@
  * declarations are checked and reported at the referring declaration.
  */
 
-import type { DeclarationOrigin, JsonValue } from "@formalang/ts/artifact";
+import type { DeclarationOrigin, JsonValue } from "@forma-language/core/artifact";
 import {
   bootstrapFromSources,
   declarationDiagnostic,
@@ -21,9 +21,9 @@ import {
   type ElaborateProgramResult,
   type ElaboratedDeclaration,
   type ProgramSource,
-} from "@formalang/ts/descriptor";
-import type { Diagnostic, Span } from "@formalang/ts/diagnostic";
-import { preludeSource as corePreludeSource } from "@formalang/ts/preludes";
+} from "@forma-language/core/descriptor";
+import type { Diagnostic, Span } from "@forma-language/core/diagnostic";
+import { preludeSource as corePreludeSource } from "@forma-language/core/preludes";
 import { ontologyBootstrapOrder, ontologySources } from "./prelude-sources.js";
 
 /** A field or input type written in ontology source. */

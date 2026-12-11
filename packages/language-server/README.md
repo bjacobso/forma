@@ -1,4 +1,4 @@
-# `@formalang/language-server`
+# `@forma-language/language-server`
 
 Language Server Protocol support for Forma, backed by the TypeScript engine.
 It provides diagnostics, hover, completion (including the open slots of
@@ -22,12 +22,12 @@ Document formatting is enabled by default. It returns a full-document edit
 and declines documents that do not parse.
 
 ```sh
-npm install -g @formalang/language-server
+npm install -g @forma-language/language-server
 forma-language-server --stdio
 ```
 
 Every feature is a query over an `AnalysisWorkspace` from
-`@formalang/ts/analysis`. Documents are typed in the scope of the configured
+`@forma-language/core/analysis`. Documents are typed in the scope of the configured
 preludes: their macros expand, their definitions keep their inferred types,
 and their descriptor forms are typed and validated. Names that macros and
 descriptor forms introduce resolve like any other definition, across open
@@ -44,6 +44,6 @@ Environment variables:
 - `FORMA_LANGUAGE_SERVER_PRELUDES` supplies consumer-owned prelude files.
 
 ```sh
-pnpm --filter @formalang/language-server test
-pnpm --filter @formalang/language-server typecheck
+pnpm --filter @forma-language/language-server test
+pnpm --filter @forma-language/language-server typecheck
 ```

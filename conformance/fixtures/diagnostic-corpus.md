@@ -6,7 +6,7 @@ These assertions were originally encoded in the retired OCaml corpus gate
 scripts and are now reviewed TypeScript expectations. They include expected
 codes and author offsets; warning fixtures also pin severity and message.
 
-TypeScript runs every case in `packages/ts/test/shared-corpus.test.ts` as part
+TypeScript runs every case in `packages/core/test/shared-corpus.test.ts` as part
 of `pnpm test`. For successful typecheck cases it also compares the displayed
 type with `normalized.type`. The rest of each `normalized` snapshot is
 historical OCaml output and is not compared.

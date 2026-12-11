@@ -1,1 +1,1 @@
-export * from "@formalang/ts/sexpr";
+export * from "@forma-language/core/sexpr";

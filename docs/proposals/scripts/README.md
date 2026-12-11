@@ -53,9 +53,9 @@ existing diagnostic presentation defects; proposals use descriptive prose.
 | `pnpm surfaces` | Pass: 249 comparisons, 0 failures, 0 runner failures; rebuilds ts/host |
 | `node docs/proposals/scripts/measure.mjs` | Pass: 464 inputs, 15 tree/VM differences; 0 counter differences; 149 checker fixtures |
 | `pnpm bench:latency --out docs/proposals/scripts/latency.json` | Pass: report written; baseline not updated |
-| `pnpm --filter @formalang/ts test test/numeric-types.test.ts test/check-run.test.ts test/effect-typescript-conformance.test.ts` | Pass: 3 files, 155 tests |
+| `pnpm --filter @forma-language/core test test/numeric-types.test.ts test/check-run.test.ts test/effect-typescript-conformance.test.ts` | Pass: 3 files, 155 tests |
 | `ALCHEMY_HOME=$(mktemp -d) pnpm check` | Failed in test phase: 8 test timeouts at 5000 ms; 1153 ts tests passed. Earlier branding, legacy-form guard, alchemy, diagnostic and type checks passed. Later gates were not reached. |
-| `pnpm --filter @formalang/ts test test/descriptor-typing.test.ts test/effect-typescript-codegen.test.ts test/effect4-schema-codegen.test.ts test/http-api.test.ts --maxWorkers=1` | Pass: all 4 failed-suite files rerun; 85 tests passed |
+| `pnpm --filter @forma-language/core test test/descriptor-typing.test.ts test/effect-typescript-codegen.test.ts test/effect4-schema-codegen.test.ts test/http-api.test.ts --maxWorkers=1` | Pass: all 4 failed-suite files rerun; 85 tests passed |
 | `pnpm check:preludes` | Pass: 135 form docstrings and 135 checked examples |
 | `pnpm docs:build` | Pass: bundles/pages and llms structure/source/link checks |
 | `pnpm website:build` | Pass: website/docs build, assembled site and llms checks |
@@ -70,7 +70,7 @@ Full-check failure tail:
 ```text
 Test Files  4 failed | 58 passed (62)
 Tests  8 failed | 1153 passed (1161)
-Failed: @formalang/ts#test
+Failed: @forma-language/core#test
 ERROR run failed: command exited (1)
 ```
 
@@ -93,7 +93,7 @@ Site-test failure tail:
 ```text
 [WebServer] [ERROR] Failed to bind to 127.0.0.1:9229: permission denied.
 Error: Process from config.webServer was not able to start. Exit code: 1
-ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL @formalang/website test:site
+ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL @forma-language/website test:site
 Exit status 1
 ```
 

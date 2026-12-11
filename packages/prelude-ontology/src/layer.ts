@@ -4,7 +4,7 @@ import type {
   BootstrappedPrelude,
   ElaborateProgramResult,
   ProgramSource,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 import {
   bootstrapOntologyPreludes,
   elaborateOntology,
@@ -36,7 +36,7 @@ export interface OntologyPreludeServiceShape {
 }
 
 /**
- * Effect 4 service tag for the `@formalang/prelude-ontology` domain prelude.
+ * Effect 4 service tag for the `@forma-language/prelude-ontology` domain prelude.
  */
 export class OntologyPreludeService extends Context.Service<
   OntologyPreludeService,

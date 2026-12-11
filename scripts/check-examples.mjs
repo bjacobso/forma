@@ -20,11 +20,11 @@ try {
   const store = run("pnpm", ["store", "path"]).trim().replace(/[\\/]v\d+$/, "");
   // Pin the installed dependency closure, as in check-packages.mjs: cached
   // metadata may select newer versions whose tarballs are unavailable offline.
-  const trees = JSON.parse(run("pnpm", ["list", "--filter", "@formalang/editor", "--filter", "@formalang/language-server", "--prod", "--depth", "Infinity", "--json"]));
+  const trees = JSON.parse(run("pnpm", ["list", "--filter", "@forma-language/editor", "--filter", "@forma-language/language-server", "--prod", "--depth", "Infinity", "--json"]));
   const overrides = {};
   const collect = tree => {
     for (const [name, value] of Object.entries(tree.dependencies ?? {})) {
-      if (!name.startsWith("@formalang/")) overrides[name] = value.version;
+      if (!name.startsWith("@forma-language/")) overrides[name] = value.version;
       collect(value);
     }
   };

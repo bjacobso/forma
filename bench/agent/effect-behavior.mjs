@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import ts from "typescript";
 import { Effect } from "effect";
-import { generateMechanicsEffectTypeScriptModule } from "@formalang/ts/mechanics";
+import { generateMechanicsEffectTypeScriptModule } from "@forma-language/core/mechanics";
 
 // Compile the checked declarations returned by the CLI, then exercise real
 // Effect programs with in-memory services. No authored text is inspected.

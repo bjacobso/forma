@@ -27,7 +27,7 @@ export {
 };
 
 export const formaManifest = {
-  name: "@formalang/prelude-rpc",
+  name: "@forma-language/prelude-rpc",
   version: "0.3.0",
   exports: {
     ".": "./src/prelude.lisp",
@@ -36,7 +36,7 @@ export const formaManifest = {
 } as const;
 
 export const rpcPrelude = {
-  name: "@formalang/prelude-rpc",
+  name: "@forma-language/prelude-rpc",
   slug: "rpc",
   version: "0.3.0",
   description:

@@ -1,7 +1,7 @@
 {
-  "name": "@formalang/language-server",
+  "name": "@forma-language/language-server",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Language Server Protocol implementation for Forma, backed by the TypeScript engine.",
   "license": "MIT",
   "publishConfig": { "access": "public" },
@@ -36,10 +36,10 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@formalang/prelude-cluster": "workspace:*",
-    "@formalang/prelude-http-api": "workspace:*",
-    "@formalang/prelude-rpc": "workspace:*",
-    "@formalang/ts": "workspace:*",
+    "@forma-language/prelude-cluster": "workspace:*",
+    "@forma-language/prelude-http-api": "workspace:*",
+    "@forma-language/prelude-rpc": "workspace:*",
+    "@forma-language/core": "workspace:*",
     "vscode-languageserver": "^9.0.1",
     "vscode-languageserver-textdocument": "^1.0.12"
   },

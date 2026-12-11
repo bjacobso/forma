@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { generateTypeSchemas } from "@formalang/ts/mechanics";
+import { generateTypeSchemas } from "@forma-language/core/mechanics";
 import type { JsonResponse } from "../json-abi.js";
 
 export function schemaBuild(args: readonly string[]): JsonResponse {

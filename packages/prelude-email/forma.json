@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-email",
+  "name": "@forma-language/prelude-email",
   "version": "0.3.0",
   "exports": {
     ".": "./src/prelude.lisp"

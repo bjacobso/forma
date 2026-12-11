@@ -6,7 +6,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, Prec, StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, keymap, type Command, type DecorationSet, type ViewUpdate } from "@codemirror/view";
-import { barfForwardAtOffset, raiseAtOffset, slurpForwardAtOffset, spliceAtOffset, type StructuralEditResult } from "@formalang/ts/editor";
+import { barfForwardAtOffset, raiseAtOffset, slurpForwardAtOffset, spliceAtOffset, type StructuralEditResult } from "@forma-language/core/editor";
 
 export type FormNode = ReturnType<typeof syntaxTree>["topNode"];
 export interface Range { readonly from: number; readonly to: number }

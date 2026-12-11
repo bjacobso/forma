@@ -1,1 +1,1 @@
-export * from "@formalang/ts/session";
+export * from "@forma-language/core/session";

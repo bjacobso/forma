@@ -1,5 +1,5 @@
 /**
- * Symbolic elaborator for `@formalang/prelude-symbolic`.
+ * Symbolic elaborator for `@forma-language/prelude-symbolic`.
  *
  * Parses a Forma module, runs Forma's HM typechecker on its definitions to
  * resolve type aliases, nullary Tagged enums, closed records, and function
@@ -15,14 +15,14 @@ import {
   elaborateProgram,
   type BootstrapOptions,
   type BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 import {
   diagnosticLocator,
   type Diagnostic,
   type Span,
-} from "@formalang/ts/diagnostic";
-import { lowerProgram, resetNodeIds, type CoreExpr } from "@formalang/ts/core-expr";
-import { preludeSource as corePreludeSource } from "@formalang/ts/preludes";
+} from "@forma-language/core/diagnostic";
+import { lowerProgram, resetNodeIds, type CoreExpr } from "@forma-language/core/core-expr";
+import { preludeSource as corePreludeSource } from "@forma-language/core/preludes";
 import {
   parse,
   toSExprMany,
@@ -31,8 +31,8 @@ import {
   type SExpr,
   type SMap,
   type Vector,
-} from "@formalang/ts/reader";
-import * as Type from "@formalang/ts/type";
+} from "@forma-language/core/reader";
+import * as Type from "@forma-language/core/type";
 import { preludeSource as defaultSymbolicSource } from "./prelude-source.js";
 import type {
   FlattenedVar,

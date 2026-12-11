@@ -1,5 +1,5 @@
-import { bundledModuleSources } from "@formalang/ts/modules";
-import { preludeSources } from "@formalang/ts/preludes";
+import { bundledModuleSources } from "@forma-language/core/modules";
+import { preludeSources } from "@forma-language/core/preludes";
 import { ordersSource } from "../effectPageSources";
 import { counterSource } from "../elmPageSources";
 import type { PackageFiles, PreludeStack, ReadingEmitter, SourceFile } from "../reading/protocol";

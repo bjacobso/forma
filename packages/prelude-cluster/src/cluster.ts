@@ -5,15 +5,15 @@
  * state, payload, success, and errors. It adds no Cluster cases to mechanics
  * and no runtime helper: the output is Entity.make, Rpc.make, and Entity.toLayer.
  */
-import type { PackageableDeclaration } from "@formalang/ts/artifact";
-import type { Diagnostic } from "@formalang/ts/diagnostic";
+import type { PackageableDeclaration } from "@forma-language/core/artifact";
+import type { Diagnostic } from "@forma-language/core/diagnostic";
 import {
   bootstrapFromSources,
   type DeclarationSyntax,
   type ElaboratedDeclaration,
-} from "@formalang/ts/descriptor";
-import { preludeSource } from "@formalang/ts/preludes";
-import type { SExpr } from "@formalang/ts/reader";
+} from "@forma-language/core/descriptor";
+import { preludeSource } from "@forma-language/core/preludes";
+import type { SExpr } from "@forma-language/core/reader";
 import {
   arrayItems,
   emissionDatum,
@@ -28,7 +28,7 @@ import {
   typeName,
   vector,
   type EffectExtension,
-} from "@formalang/ts/prelude-sdk";
+} from "@forma-language/core/prelude-sdk";
 import { preludeSource as clusterPreludeSource } from "./prelude-source.js";
 
 export const bootstrapClusterPreludes = () =>

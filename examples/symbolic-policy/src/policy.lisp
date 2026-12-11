@@ -1,5 +1,5 @@
 ; Onboarding completion policy with symbolic safety proofs.
-; Proved with @formalang/prelude-symbolic and executed directly at runtime.
+; Proved with @forma-language/prelude-symbolic and executed directly at runtime.
 
 (type Employee
   {:review-required? Bool

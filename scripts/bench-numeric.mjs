@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Effect } from "effect";
 
 const root = resolve(process.argv[2] ?? fileURLToPath(new URL("..", import.meta.url)));
-const load = name => import(pathToFileURL(resolve(root, `packages/ts/dist/${name}.mjs`)).href);
+const load = name => import(pathToFileURL(resolve(root, `packages/core/dist/${name}.mjs`)).href);
 const { parse, toSExprMany } = await load("Reader");
 const { compileProgram, runChunk } = await load("VM");
 const { defaultBuiltins } = await load("Builtins");

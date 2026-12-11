@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-symbolic",
+  "name": "@forma-language/prelude-symbolic",
   "private": true,
   "version": "0.3.0",
   "description": "Forma symbolic verification prelude: prove/solve obligations, SMT-LIB2 elaboration, model revalidation, finite-domain solver, and Effect 4 service layer.",
@@ -35,7 +35,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@formalang/ts": "workspace:*"
+    "@forma-language/core": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

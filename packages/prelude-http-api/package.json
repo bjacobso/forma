@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-http-api",
+  "name": "@forma-language/prelude-http-api",
   "private": true,
   "version": "0.3.0",
   "description": "Forma HttpApi prelude: declarative HTTP APIs, groups, endpoints, and handlers targeting Effect 4 HttpApi.",
@@ -34,7 +34,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@formalang/ts": "workspace:*"
+    "@forma-language/core": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

@@ -7,7 +7,7 @@ import {
   openNodeTransactionalStore,
   type EvidenceCache,
   type EvidenceCacheStats,
-} from "@formalang/ts/node";
+} from "@forma-language/core/node";
 import {
   evaluateBranchPolicies,
   exportSnapshotToSources,
@@ -17,7 +17,7 @@ import {
   type Snapshot,
   type SnapshotDiff,
   type TransactionResult,
-} from "@formalang/ts/store-policies";
+} from "@forma-language/core/store-policies";
 import {
   findDependencies,
   findDependents,
@@ -27,7 +27,7 @@ import {
   type DefinitionDetails,
   type DefinitionIndexSource,
   type DefinitionRecord,
-} from "@formalang/ts/store-queries";
+} from "@forma-language/core/store-queries";
 import type { JsonResponse } from "../json-abi.js";
 import { printJson } from "./output.js";
 import {

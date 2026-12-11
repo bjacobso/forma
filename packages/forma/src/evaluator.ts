@@ -1,1 +1,1 @@
-export * from "@formalang/ts/evaluator";
+export * from "@forma-language/core/evaluator";

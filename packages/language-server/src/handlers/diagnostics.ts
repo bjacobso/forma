@@ -5,7 +5,7 @@ import {
   type PublishDiagnosticsParams,
 } from "vscode-languageserver";
 import type { TextDocument } from "vscode-languageserver-textdocument";
-import type { Diagnostic as FormaDiagnostic } from "@formalang/ts/analysis";
+import type { Diagnostic as FormaDiagnostic } from "@forma-language/core/analysis";
 
 import { spanToLocation, spanToRange } from "../document.js";
 import type { FormaWorkspace } from "../workspace.js";

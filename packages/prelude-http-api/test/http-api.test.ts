@@ -4,8 +4,8 @@ import {
   generateHttpApiProgram,
   generateHttpApiBuilders,
 } from "../src/index.js";
-import { bootstrapFromSources, elaborateProgram } from "@formalang/ts/descriptor";
-import { emitFormTypeScript, generateFormBuilders } from "@formalang/ts/prelude-sdk";
+import { bootstrapFromSources, elaborateProgram } from "@forma-language/core/descriptor";
+import { emitFormTypeScript, generateFormBuilders } from "@forma-language/core/prelude-sdk";
 import ts from "typescript";
 import { resolve } from "node:path";
 

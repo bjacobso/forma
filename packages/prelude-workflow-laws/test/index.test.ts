@@ -43,7 +43,7 @@ const unsafeWorkflowSource = `
     :holds state.authorized))
 `;
 
-describe("@formalang/prelude-workflow-laws", () => {
+describe("@forma-language/prelude-workflow-laws", () => {
   it("keeps forma.json and embedded preludeSource in sync with src/prelude.lisp", () => {
     const diskManifest = JSON.parse(
       readFileSync(resolve(packageRoot, "forma.json"), "utf8"),
@@ -116,7 +116,7 @@ describe("@formalang/prelude-workflow-laws", () => {
   });
 
   it("exports a FormaPreludePackage-shaped workflowLawsPrelude descriptor", () => {
-    expect(workflowLawsPrelude.name).toBe("@formalang/prelude-workflow-laws");
+    expect(workflowLawsPrelude.name).toBe("@forma-language/prelude-workflow-laws");
     expect(workflowLawsPrelude.slug).toBe("workflow-laws");
     expect(workflowLawsPrelude.version).toBe("0.3.0");
     expect(workflowLawsPrelude.formaManifest).toEqual(formaManifest);

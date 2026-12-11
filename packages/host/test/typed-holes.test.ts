@@ -3,7 +3,7 @@ import { createLanguage } from "../src/language.js";
 import { JsonAbi } from "../src/json-abi.js";
 import { TsLanguageHost } from "../src/ts-host.js";
 import { renderDiagnostics } from "../src/cli/output.js";
-import { evaluate } from "@formalang/ts/engine";
+import { evaluate } from "@forma-language/core/engine";
 
 const source = '(: repair (-> Int Int)) (define repair [a] ?todo)';
 

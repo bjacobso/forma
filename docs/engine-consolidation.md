@@ -1,6 +1,6 @@
 # Retiring the OCaml engine
 
-Forma had two engines: TypeScript/Effect (`packages/ts`, hosted by
+Forma had two engines: TypeScript/Effect (`packages/core`, hosted by
 `packages/host`) and OCaml (`packages/ocaml`, built natively and to JavaScript
 and WebAssembly). **The OCaml engine has been removed. TypeScript is the only
 implementation.** The TypeScript host's JSON CLI (the `forma` bin in
@@ -46,7 +46,7 @@ checked and updated by TypeScript tests with reviewed diffs.
   [RFC 0004](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0004-one-analysis-architecture.md), is not implemented.
   Warm operations still repeat parsing, expansion, compilation, and inference.
 - **VM bookkeeping.** The VM step counter still uses an Effect `Ref` update per
-  opcode (`packages/ts/src/vm/vm.ts`). The experiment below suggests a large
+  opcode (`packages/core/src/vm/vm.ts`). The experiment below suggests a large
   dispatch improvement from a local counter, provided step budgets and
   interruption remain explicit.
 - **CLI startup.** `forma version` takes roughly 330–470 ms on the TypeScript

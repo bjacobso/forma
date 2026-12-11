@@ -12,7 +12,7 @@ import { bracketMatching, foldGutter } from "@codemirror/language";
 import { setDiagnostics } from "@codemirror/lint";
 import { Compartment, EditorSelection, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers, type Command } from "@codemirror/view";
-import { editorAppearance, lispSupport } from "@formalang/editor/codemirror";
+import { editorAppearance, lispSupport } from "@forma-language/editor/codemirror";
 import { useTheme } from "../lib/theme";
 import { ReadingClient } from "./client";
 import type { OutlineEntry, Subject } from "./Inspector";

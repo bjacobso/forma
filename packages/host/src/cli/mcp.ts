@@ -6,10 +6,10 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { JsonSchemaType } from "@modelcontextprotocol/sdk/validation/types.js";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv-provider.js";
-import { applyRepairPlan, computeSourceDigest, diagnosticCatalog, diagnosticFromUnknown } from "@formalang/ts/diagnostic";
-import { formatLispSource } from "@formalang/ts/formatter";
-import { ModuleError, resolveModuleGraph } from "@formalang/ts/modules";
-import { nodeModuleResolver, readFormaManifest, readVendoredPackages, type NodePackages } from "@formalang/ts/node";
+import { applyRepairPlan, computeSourceDigest, diagnosticCatalog, diagnosticFromUnknown } from "@forma-language/core/diagnostic";
+import { formatLispSource } from "@forma-language/core/formatter";
+import { ModuleError, resolveModuleGraph } from "@forma-language/core/modules";
+import { nodeModuleResolver, readFormaManifest, readVendoredPackages, type NodePackages } from "@forma-language/core/node";
 import { Effect } from "effect";
 import { JsonAbi } from "../json-abi.js";
 import type { EvaluationState } from "../types.js";

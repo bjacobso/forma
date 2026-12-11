@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-ontology",
+  "name": "@forma-language/prelude-ontology",
   "version": "0.3.0",
   "exports": {
     ".": "./src/ontology.lisp",

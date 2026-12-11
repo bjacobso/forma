@@ -13,7 +13,7 @@ export {
   type EvaluateResult,
   type Diagnostic,
   type Span,
-} from "@formalang/ts/engine";
+} from "@forma-language/core/engine";
 export {
   createDefaultLanguageHost,
   type CapabilityManifest,
@@ -26,12 +26,12 @@ export {
   type LanguageHost,
   type ManifestCapability,
   type ManifestDigest,
-} from "@formalang/host";
+} from "@forma-language/host";
 export {
   extractLiterateForma,
   isMarkdownPath,
   type ExtractLiterateFormaOptions,
-} from "@formalang/ts/source";
+} from "@forma-language/core/source";
 export {
   PRELUDE_BUNDLE_FORMAT,
   isPreludeBundle,
@@ -45,7 +45,7 @@ export {
   type PreludeBundle,
   type PreludeDiagnosticEntry,
   type PortablePreludeSnapshot,
-} from "@formalang/ts/preludes";
+} from "@forma-language/core/preludes";
 export {
   createLanguage,
   JOURNAL_FORMAT,
@@ -79,4 +79,4 @@ export {
   type LanguageRunResult,
   type OnHostCallHook,
   type OnJournalEntryCallback,
-} from "@formalang/host";
+} from "@forma-language/host";

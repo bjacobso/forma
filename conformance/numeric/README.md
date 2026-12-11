@@ -6,7 +6,7 @@ and runs in the normal suite; Stage 3 remains an opt-in proposal.
 Run the Stage 2 contract from the repository root:
 
 ```sh
-FORMA_NUMERIC_SPEC=2 pnpm --filter @formalang/ts test test/numeric-spec.test.ts
+FORMA_NUMERIC_SPEC=2 pnpm --filter @forma-language/core test test/numeric-spec.test.ts
 ```
 
 `expected.json` records the expected type and printed result independently of

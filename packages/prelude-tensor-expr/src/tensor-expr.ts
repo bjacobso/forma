@@ -2,18 +2,18 @@
  * This is an isolated TypeScript-engine prototype, not the general HM dialect.
  * Strictly browser-safe: zero node:* imports.
  */
-import type { PackageableDeclaration } from "@formalang/ts/artifact";
-import type { Diagnostic } from "@formalang/ts/diagnostic";
+import type { PackageableDeclaration } from "@forma-language/core/artifact";
+import type { Diagnostic } from "@forma-language/core/diagnostic";
 import {
   bootstrapFromSources,
   elaborateProgram,
   sourceLocator,
   type BootstrapOptions,
   type BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
-import { preludeSource as corePreludeSource } from "@formalang/ts/preludes";
-import { parse, toSExprMany, type Loc, type SExpr } from "@formalang/ts/reader";
-import { camelIdentifier, head, name, typeName } from "@formalang/ts/prelude-sdk";
+} from "@forma-language/core/descriptor";
+import { preludeSource as corePreludeSource } from "@forma-language/core/preludes";
+import { parse, toSExprMany, type Loc, type SExpr } from "@forma-language/core/reader";
+import { camelIdentifier, head, name, typeName } from "@forma-language/core/prelude-sdk";
 import { preludeSource as defaultTensorExprPreludeSource } from "./prelude-source.js";
 
 // =============================================================================

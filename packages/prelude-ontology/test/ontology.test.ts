@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { formatDiagnostic } from "@formalang/ts/descriptor";
+import { formatDiagnostic } from "@forma-language/core/descriptor";
 import {
   elaborateOntology,
   ontologySources,

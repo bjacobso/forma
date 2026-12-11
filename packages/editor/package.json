@@ -1,8 +1,8 @@
 {
-  "name": "@formalang/editor",
+  "name": "@forma-language/editor",
   "private": true,
   "version": "0.3.0",
-  "description": "Forma editor: CodeMirror + React editor integration for the Forma language (via @formalang/host).",
+  "description": "Forma editor: CodeMirror + React editor integration for the Forma language (via @forma-language/host).",
   "license": "MIT",
   "publishConfig": { "access": "public" },
   "repository": { "type": "git", "url": "git+https://github.com/bjacobso/forma.git", "directory": "packages/editor" },
@@ -49,7 +49,7 @@
     "@codemirror/lint": "^6.8.5",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.36.8",
-    "@formalang/host": "workspace:*",
+    "@forma-language/host": "workspace:*",
     "@lezer/highlight": "^1.2.1",
     "@lezer/lr": "^1.4.2"
   },

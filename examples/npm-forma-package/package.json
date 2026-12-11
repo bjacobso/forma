@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@acme/effect-queues": "file:./packages/effect-queues",
-    "@formalang/ts": "^0.3.0",
+    "@forma-language/core": "^0.3.0",
     "effect": "4.1.1"
   },
   "forma": {

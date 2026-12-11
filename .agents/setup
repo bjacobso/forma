@@ -35,13 +35,13 @@ echo "[setup] Dependencies ready in ${SECONDS}s"
 
 echo "[setup] Installing Playwright Chromium"
 SECONDS=0
-pnpm --filter @formalang/website exec playwright install chromium
-chromium="$(pnpm --filter @formalang/website exec node --input-type=module -e 'import { chromium } from "@playwright/test"; console.log(chromium.executablePath())')"
+pnpm --filter @forma-language/website exec playwright install chromium
+chromium="$(pnpm --filter @forma-language/website exec node --input-type=module -e 'import { chromium } from "@playwright/test"; console.log(chromium.executablePath())')"
 # Avoid apt updates on warm snapshots; install system libraries only if missing.
 if ldd "$chromium" | grep 'not found' >/dev/null; then
-  pnpm --filter @formalang/website exec playwright install-deps chromium
+  pnpm --filter @forma-language/website exec playwright install-deps chromium
 fi
-pnpm --filter @formalang/website exec node --input-type=module -e '
+pnpm --filter @forma-language/website exec node --input-type=module -e '
   import { chromium } from "@playwright/test";
   const browser = await chromium.launch();
   await browser.close();

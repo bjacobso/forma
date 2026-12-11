@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { javascript } from "@codemirror/lang-javascript";
 import { Compartment, EditorState, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, lineNumbers } from "@codemirror/view";
-import { editorAppearance } from "@formalang/editor/codemirror";
+import { editorAppearance } from "@forma-language/editor/codemirror";
 import {
   ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Braces, ChevronsLeftRight, ChevronsRightLeft, CornerLeftUp, FileCode2, Lock, PanelBottom, PanelLeft,
   Parentheses, Plus, Scissors, Search, X,

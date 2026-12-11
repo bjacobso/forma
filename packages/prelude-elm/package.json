@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-elm",
+  "name": "@forma-language/prelude-elm",
   "private": true,
   "version": "0.3.0",
   "description": "Forma Elm prelude: Elm-style MVU applications targeting Foldkit and Effect 4.",
@@ -34,7 +34,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@formalang/ts": "workspace:*"
+    "@forma-language/core": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

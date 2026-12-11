@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-rpc",
+  "name": "@forma-language/prelude-rpc",
   "private": true,
   "version": "0.3.0",
   "description": "Forma RPC prelude: unary RPC groups and contracts targeting Effect 4 RPC.",
@@ -34,7 +34,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@formalang/ts": "workspace:*"
+    "@forma-language/core": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

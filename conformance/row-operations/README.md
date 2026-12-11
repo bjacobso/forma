@@ -2,7 +2,7 @@
 
 These authored programs exercise closed-shape `Pick`, `Omit`, and disjoint
 `Merge`, plus `Tagged` discriminator collisions. `pnpm surfaces` and
-`packages/ts/test/row-operations.test.ts` run them; both are part of
+`packages/core/test/row-operations.test.ts` run them; both are part of
 `pnpm check`.
 
 The single manifest is `../surfaces/cases.json`: entries whose ids start

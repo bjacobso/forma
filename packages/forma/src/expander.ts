@@ -1,1 +1,1 @@
-export * from "@formalang/ts/expander";
+export * from "@forma-language/core/expander";

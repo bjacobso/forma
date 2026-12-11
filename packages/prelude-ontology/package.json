@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-ontology",
+  "name": "@forma-language/prelude-ontology",
   "private": true,
   "version": "0.3.0",
   "description": "Forma ontology domain prelude: entity, relation, action, query, UI, viewspec, system, and protocol vocabularies with Effect 4 service layer.",
@@ -35,7 +35,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@formalang/ts": "workspace:*"
+    "@forma-language/core": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

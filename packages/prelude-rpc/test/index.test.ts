@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
-import { readFormaManifest } from "@formalang/ts/node";
+import { readFormaManifest } from "@forma-language/core/node";
 import {
   RpcPreludeLayer,
   RpcPreludeService,
@@ -24,7 +24,7 @@ const sampleProgram = `
   (rpc "Label" :payload {:name String} :success String))
 `;
 
-describe("@formalang/prelude-rpc", () => {
+describe("@forma-language/prelude-rpc", () => {
   test("forma.json matches manifest and embedded prelude source", () => {
     const diskManifest = JSON.parse(
       readFileSync(new URL("../forma.json", import.meta.url), "utf8"),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPrelude, preludeSource as corePreludeSource } from "@formalang/ts/preludes";
+import { checkPrelude, preludeSource as corePreludeSource } from "@forma-language/core/preludes";
 import {
   EVIDENCE_FORMAT_VERSION,
   EvidenceCache,
@@ -8,7 +8,7 @@ import {
   computeToolchainDigest,
   type EvidenceRecord,
   type VerificationEvidencePayload,
-} from "@formalang/ts/store-policies";
+} from "@forma-language/core/store-policies";
 import {
   TRANSITION_SEMANTICS_VERSION,
   bootstrapWorkflowLawsPrelude,

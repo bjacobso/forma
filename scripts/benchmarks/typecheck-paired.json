@@ -28,7 +28,7 @@
     },
     {
       "label": "optimized",
-      "path": "packages/ts/dist/Engine.mjs",
+      "path": "packages/core/dist/Engine.mjs",
       "importMs": 56.952556000000016,
       "firstCheckMs": 16.875935000000027
     }

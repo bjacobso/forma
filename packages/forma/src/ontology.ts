@@ -14,4 +14,4 @@ export {
   type OntologyType,
   type QueryDeclaration,
   type RelationDeclaration,
-} from "@formalang/prelude-ontology";
+} from "@forma-language/prelude-ontology";

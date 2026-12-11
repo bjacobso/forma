@@ -1,12 +1,12 @@
 # T5: converge checker boundaries before replacing rules
 
-Status: stages 1–4 implemented under RFC 0004; pure, DSL, and Effect programs now check through the single HM checker (`packages/ts/src/type/`) and `mechanics/check.ts` is retired.
+Status: stages 1–4 implemented under RFC 0004; pure, DSL, and Effect programs now check through the single HM checker (`packages/core/src/type/`) and `mechanics/check.ts` is retired.
 
 ## Evidence and reproduction
 
 ```sh
 node docs/proposals/scripts/measure.mjs
-pnpm --filter @formalang/ts test test/numeric-types.test.ts test/check-run.test.ts test/effect-typescript-conformance.test.ts
+pnpm --filter @forma-language/core test test/numeric-types.test.ts test/check-run.test.ts test/effect-typescript-conformance.test.ts
 pnpm surfaces
 ```
 
@@ -21,7 +21,7 @@ It directly invokes `Type.inferSource` and
 public facade against itself. Mechanics acceptance requires at least one
 projected declaration, preventing empty projections from counting as success.
 
-`packages/ts/src/type/types.ts:15–111` represents curried functions, HM
+`packages/core/src/type/types.ts:15–111` represents curried functions, HM
 variables, open record rows and effect rows. `mechanics/types.ts:39–85`
 represents schema literals, brands, unions, nominal errors/services, Effect
 provenance sets, Ref/Fiber/Stream/Layer and numeric-id variables. A printer
@@ -153,14 +153,14 @@ Stages 2–4 are now also implemented:
 
 - **Stage 2 (Contract parity):** Cross-pass contracts and fixtures pin shared
   behavior across pure, DSL, and Effect entry points.
-- **Stage 3 (Shared data-type relation):** `packages/ts/src/type/data-relation.ts`
+- **Stage 3 (Shared data-type relation):** `packages/core/src/type/data-relation.ts`
   provides the shared primitive, literal, Int/Float, nominal brand, and Option
   relation.
-- **Stage 4 (Solver retirement):** Effect checking (`packages/ts/src/type/effect-check.ts`,
+- **Stage 4 (Solver retirement):** Effect checking (`packages/core/src/type/effect-check.ts`,
   `infer-effect.ts`, `effect-sets.ts`) now runs inside the single HM checker,
   downstream Effect TypeScript and Schema generators consume the solver-neutral
   `CheckedEffectProgram` contract (`mechanics/checked-contract.ts`), and the
-  legacy `packages/ts/src/mechanics/check.ts` and `mechanics/builtins.ts` files
+  legacy `packages/core/src/mechanics/check.ts` and `mechanics/builtins.ts` files
   have been deleted. `mechanics/types.ts` remains only as the IR/codegen
   projection type representation. The 149-fixture direct-checker matrix above is
   retained as the historical baseline that motivated this staged migration.

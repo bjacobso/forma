@@ -1,6 +1,6 @@
 # Diagnostic repair protocol
 
-`packages/ts/test/diagnostic-repairs.test.ts` checks these author-source fixtures:
+`packages/core/test/diagnostic-repairs.test.ts` checks these author-source fixtures:
 
 | Fixture | Expected diagnostic |
 | --- | --- |

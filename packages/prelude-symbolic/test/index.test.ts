@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import { composePreludePackages } from "@formalang/ts/prelude-package";
+import { composePreludePackages } from "@forma-language/core/prelude-package";
 import {
   SYMBOLIC_SEMANTICS_VERSION,
   SymbolicPreludeLayer,
@@ -26,7 +26,7 @@ function spanText(source: string, span?: { startOffset: number; endOffset: numbe
   return source.slice(span.startOffset, span.endOffset);
 }
 
-describe("@formalang/prelude-symbolic package & manifest", () => {
+describe("@forma-language/prelude-symbolic package & manifest", () => {
   it("keeps prelude-source.ts in sync with src/prelude.lisp and has zero node:* imports in src/", () => {
     const onDisk = readFileSync(resolve(pkgRoot, "src/prelude.lisp"), "utf8");
     expect(preludeSource).toBe(onDisk);
@@ -87,7 +87,7 @@ describe("onboarding can-complete? policy (Bool + closed Employee record)", () =
     expect(report.diagnostics).toEqual([]);
     expect(report.semanticsVersion).toBe(SYMBOLIC_SEMANTICS_VERSION);
     expect(report.sourceHash).toMatch(/^symbolic-source:v1:[0-9a-f]{64}$/);
-    expect(report.trust.producer).toBe("@formalang/prelude-symbolic:forma-finite-domain");
+    expect(report.trust.producer).toBe("@forma-language/prelude-symbolic:forma-finite-domain");
     expect(report.trust.deterministic).toBe(true);
     expect(report.results).toHaveLength(1);
     expect(report.results[0]?.verdict).toBe("valid");

@@ -1,1 +1,1 @@
-export { createDefaultEditorAnalysisHost, getDefaultEditorAnalysisHost, type EditorAnalysisHost } from "@formalang/editor/analysis-host";
+export { createDefaultEditorAnalysisHost, getDefaultEditorAnalysisHost, type EditorAnalysisHost } from "@forma-language/editor/analysis-host";

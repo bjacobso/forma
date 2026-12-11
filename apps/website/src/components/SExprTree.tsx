@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AstNode } from "@formalang/ts/engine";
+import type { AstNode } from "@forma-language/core/engine";
 import { nodeToSource, sameSpan, spanRange, type SpanRange } from "../lib/artifacts";
 
 export function SExprTree({

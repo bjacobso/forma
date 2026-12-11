@@ -14,8 +14,8 @@ The conformance fixtures and example corpus load these files as their domain
 stack. Applications are not required to use this domain vocabulary: hosts and the language server accept their own prelude
 paths, and the language server loads none by default.
 
-`@formalang/ts/preludes` embeds only the top-level `.lisp` files here (excluding `modules/`) as strings. Regenerate it with
-`pnpm --filter @formalang/ts preludes:generate` after changing a prelude.
+`@forma-language/core/preludes` embeds only the top-level `.lisp` files here (excluding `modules/`) as strings. Regenerate it with
+`pnpm --filter @forma-language/core preludes:generate` after changing a prelude.
 
 `modules/kernel.lisp` is an ordinary exported macro library for file modules. It is
 regenerated from `kernel.lisp` by the same command above. File modules explicitly
@@ -47,12 +47,12 @@ it with `compiler.lisp`, separately from the ontology's older `api` form.
 See [the HTTP API spike](../docs/effect/http-api.md).
 
 `rpc.lisp` defines unary Effect RPC contracts and named groups using the same
-typed forms and emit hooks. `@formalang/ts/rpc` assembles standalone modules or
+typed forms and emit hooks. `@forma-language/core/rpc` assembles standalone modules or
 imports shared schemas; handlers and transports remain native Effect code.
 See [Prelude-defined RPC](../docs/effect/rpc.md).
 
 `cluster.lisp` declares Effect Cluster entities: state, commands, queries, and
-delivery rules. `@formalang/ts/cluster` lowers each transition to a checked
+delivery rules. `@forma-language/core/cluster` lowers each transition to a checked
 Effect function and emits native `Entity.make` and `toLayer` code. Runners and
 storage remain native. See [Prelude-defined Cluster entities](../docs/effect/cluster.md).
 
@@ -67,23 +67,23 @@ it has an entry there.
 
 Each domain prelude also ships as an isolated dual-manifest workspace package under `packages/prelude-*`:
 
-- `@formalang/prelude-elm` (`packages/prelude-elm/`)
-- `@formalang/prelude-email` (`packages/prelude-email/`)
-- `@formalang/prelude-http-api` (`packages/prelude-http-api/`)
-- `@formalang/prelude-rpc` (`packages/prelude-rpc/`)
-- `@formalang/prelude-cluster` (`packages/prelude-cluster/`)
-- `@formalang/prelude-ontology` (`packages/prelude-ontology/`)
-- `@formalang/prelude-workflow-laws` (`packages/prelude-workflow-laws/`)
-- `@formalang/prelude-symbolic` (`packages/prelude-symbolic/`) — SMT-LIB 2 symbolic verification (`prove` / `solve`) over pure decidable fragments, with finite-domain and Z3 CLI solver adapters
-- `@formalang/prelude-metakit` (`packages/prelude-metakit/`) — declarative state-machine invariants, guarded transitions, 3-valued partial evaluation, bounded invariant checking, and `@doeixd/metakit` Effect 4 codegen
-- `@formalang/prelude-tensor-expr` (`packages/prelude-tensor-expr/`) — declarative tensor expression DSL with static shape/dtype checking and lowered IR/emitter support
+- `@forma-language/prelude-elm` (`packages/prelude-elm/`)
+- `@forma-language/prelude-email` (`packages/prelude-email/`)
+- `@forma-language/prelude-http-api` (`packages/prelude-http-api/`)
+- `@forma-language/prelude-rpc` (`packages/prelude-rpc/`)
+- `@forma-language/prelude-cluster` (`packages/prelude-cluster/`)
+- `@forma-language/prelude-ontology` (`packages/prelude-ontology/`)
+- `@forma-language/prelude-workflow-laws` (`packages/prelude-workflow-laws/`)
+- `@forma-language/prelude-symbolic` (`packages/prelude-symbolic/`) — SMT-LIB 2 symbolic verification (`prove` / `solve`) over pure decidable fragments, with finite-domain and Z3 CLI solver adapters
+- `@forma-language/prelude-metakit` (`packages/prelude-metakit/`) — declarative state-machine invariants, guarded transitions, 3-valued partial evaluation, bounded invariant checking, and `@doeixd/metakit` Effect 4 codegen
+- `@forma-language/prelude-tensor-expr` (`packages/prelude-tensor-expr/`) — declarative tensor expression DSL with static shape/dtype checking and lowered IR/emitter support
 
 Every prelude package carries both manifests:
 
 - `forma.json` (RFC 0020 Forma package manifest naming the package, exported `.lisp` entries, and default prelude)
 - `package.json` (TypeScript/ESM package exposing browser-safe embedded sources, bootstrap/generator entrypoints, an Effect 4 `Context.Service` + `Layer`, and a `FormaPreludePackage` descriptor)
 
-Multiple prelude packages can be stacked with `composePreludePackages` from `@formalang/ts/preludes` (or `@forma-language/forma/preludes`), which topologically orders packages by `dependsOn`, bootstraps their Lisp sources in order, merges their Effect 4 `Layer`s via `Layer.mergeAll`, and builds an RFC 0020 `packageTable` and `moduleSources` for module resolution.
+Multiple prelude packages can be stacked with `composePreludePackages` from `@forma-language/core/preludes` (or `@forma-language/forma/preludes`), which topologically orders packages by `dependsOn`, bootstraps their Lisp sources in order, merges their Effect 4 `Layer`s via `Layer.mergeAll`, and builds an RFC 0020 `packageTable` and `moduleSources` for module resolution.
 
 `pnpm check:preludes` verifies that every domain prelude's copy in `packages/prelude-<slug>/src/` stays byte-identical to its canonical source in `preludes/`.
 

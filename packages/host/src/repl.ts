@@ -5,16 +5,16 @@
  * This module has no Node dependencies: `forma mcp` and the hosted server at
  * forma-lang.com/mcp both use it, and each supplies its own way to run effects.
  */
-import { diagnosticCatalog } from "@formalang/ts/diagnostic";
-import { printSExpr } from "@formalang/ts/evaluator";
-import { formatLispSource } from "@formalang/ts/formatter";
+import { diagnosticCatalog } from "@forma-language/core/diagnostic";
+import { printSExpr } from "@forma-language/core/evaluator";
+import { formatLispSource } from "@forma-language/core/formatter";
 import {
   elaborateEffectProgram, expandEffectDeclarations, expandEffectLibrary, generateEffectProgram, showMechanicsType,
   type EffectProgramDiagnostic, type EffectProgramElaboration, type MechanicsType,
-} from "@formalang/ts/mechanics";
-import { bundledModuleSources } from "@formalang/ts/modules";
-import { preludeSources } from "@formalang/ts/preludes";
-import { parse, toSExprMany, type SExpr } from "@formalang/ts/reader";
+} from "@forma-language/core/mechanics";
+import { bundledModuleSources } from "@forma-language/core/modules";
+import { preludeSources } from "@forma-language/core/preludes";
+import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
 import { Effect } from "effect";
 import type { JsonAbi } from "./json-abi.js";
 import type { Diagnostic } from "./types.js";

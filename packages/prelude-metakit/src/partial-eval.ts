@@ -13,7 +13,7 @@
  * Browser-safe: contains zero `node:*` imports.
  */
 
-import type { Span } from "@formalang/ts/diagnostic";
+import type { Span } from "@forma-language/core/diagnostic";
 import {
   Bool,
   List,
@@ -24,7 +24,7 @@ import {
   Vector,
   type Loc,
   type SExpr,
-} from "@formalang/ts/reader";
+} from "@forma-language/core/reader";
 
 // ---------------------------------------------------------------------------
 // Data Model & Supported Operations

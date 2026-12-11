@@ -1,5 +1,5 @@
-import { parse, typeProjection, type ExpressionType } from "@formalang/ts/engine";
-import { generateEffectProgram, showMechanicsType } from "@formalang/ts/mechanics";
+import { parse, typeProjection, type ExpressionType } from "@forma-language/core/engine";
+import { generateEffectProgram, showMechanicsType } from "@forma-language/core/mechanics";
 import type { Diagnostic, RunRequest, RunResult } from "./protocol";
 
 /** A whole-program generator over the mechanics checker: the Effect dialect or a prelude linker. */

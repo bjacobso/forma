@@ -9,7 +9,7 @@ import {
   canonicalJson,
   sha256,
   type JsonValue,
-} from "@formalang/ts/artifact";
+} from "@forma-language/core/artifact";
 import {
   bootstrapFromSources,
   elaborateProgram,
@@ -17,14 +17,14 @@ import {
   type BootstrappedPrelude,
   type DeclarationSyntax,
   type ElaboratedDeclaration,
-} from "@formalang/ts/descriptor";
-import type { Span } from "@formalang/ts/diagnostic";
-import { preludeSource as corePreludeSource } from "@formalang/ts/preludes";
-import { parse, toSExprMany, type SExpr } from "@formalang/ts/reader";
+} from "@forma-language/core/descriptor";
+import type { Span } from "@forma-language/core/diagnostic";
+import { preludeSource as corePreludeSource } from "@forma-language/core/preludes";
+import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
 import type {
   EvidenceTrustAccount,
   VerificationEvidencePayload,
-} from "@formalang/ts/store-policies";
+} from "@forma-language/core/store-policies";
 import { preludeSource as defaultWorkflowLawsSource } from "./prelude-source.js";
 
 // ---------------------------------------------------------------------------
@@ -40,9 +40,9 @@ export const SOURCE_HASH_VERSION = "workflow-source:v1" as const;
  * independent RFC 0022 trusted core checker exists.
  */
 export const DEFAULT_TRUSTED_COMPONENTS: readonly string[] = [
-  "@formalang/ts/reader",
-  "@formalang/ts/descriptor-elaborator",
-  `@formalang/ts/verification/bounded-explorer (${TRANSITION_SEMANTICS_VERSION})`,
+  "@forma-language/core/reader",
+  "@forma-language/core/descriptor-elaborator",
+  `@forma-language/core/verification/bounded-explorer (${TRANSITION_SEMANTICS_VERSION})`,
 ];
 
 /**
@@ -1789,7 +1789,7 @@ export function defaultVerificationTrustAccount(
   report?: BoundedVerificationReport,
 ): EvidenceTrustAccount {
   return {
-    producer: "@formalang/ts/verification/bounded-explorer",
+    producer: "@forma-language/core/verification/bounded-explorer",
     version: TRANSITION_SEMANTICS_VERSION,
     profile: "finite-workflow-laws-v1",
     deterministic: report?.bounds.maxTimeMs === undefined,

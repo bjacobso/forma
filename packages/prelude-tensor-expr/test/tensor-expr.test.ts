@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { checkPrelude } from "@formalang/ts/preludes";
+import { checkPrelude } from "@forma-language/core/preludes";
 import {
   broadcastShapes,
   defaultTensorExprPreludeSource,

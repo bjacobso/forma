@@ -5,6 +5,6 @@
     ".": "./linear.lisp"
   },
   "dependencies": {
-    "@formalang/prelude-tensor-expr": "^0.3.0"
+    "@forma-language/prelude-tensor-expr": "^0.3.0"
   }
 }

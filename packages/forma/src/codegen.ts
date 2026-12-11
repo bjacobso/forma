@@ -1,1 +1,1 @@
-export * from "@formalang/ts/codegen";
+export * from "@forma-language/core/codegen";

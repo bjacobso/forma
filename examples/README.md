@@ -9,8 +9,8 @@ Node runtime scripts and JavaScript package dependencies)—or a single
 `package.json` with a `"forma"` manifest key.
 
 - [stacked-preludes](./stacked-preludes/README.md): composes four isolated
-  prelude packages (`@formalang/prelude-elm`, `@formalang/prelude-email`,
-  `@formalang/prelude-http-api`, `@formalang/prelude-rpc`) via
+  prelude packages (`@forma-language/prelude-elm`, `@forma-language/prelude-email`,
+  `@forma-language/prelude-http-api`, `@forma-language/prelude-rpc`) via
   `composePreludePackages`, inspects the RFC 0020 `packageTable`, provides the
   merged Effect `Layer` to invoke multiple prelude services together, and emits
   TypeScript for each domain.
@@ -35,11 +35,11 @@ Node runtime scripts and JavaScript package dependencies)—or a single
   library, data, and CLI checking, evaluation, and formatting checks.
 - [symbolic-policy](./symbolic-policy/README.md): verifies access-control and
   approval policy obligations (`prove` and `solve`) using
-  `@formalang/prelude-symbolic` with runtime counterexample revalidation and
-  optional Z3 CLI solving via `@formalang/host`.
+  `@forma-language/prelude-symbolic` with runtime counterexample revalidation and
+  optional Z3 CLI solving via `@forma-language/host`.
 - [tensor-expr](./tensor-expr/linear.lisp): a dual-manifest Forma module
   (`forma.json` + `linear.lisp`) demonstrating declarative tensor functions
-  checked and lowered by `@formalang/prelude-tensor-expr`.
+  checked and lowered by `@forma-language/prelude-tensor-expr`.
 - [http-rpc](./http-rpc/README.md): a repository-based Effect HTTP/RPC exploration
   with generated contracts and explicit native handlers.
 

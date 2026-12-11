@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import { readFormaManifest } from "@formalang/ts/node";
-import { composePreludePackages } from "@formalang/ts/prelude-package";
+import { readFormaManifest } from "@forma-language/core/node";
+import { composePreludePackages } from "@forma-language/core/prelude-package";
 import {
   TensorExprPreludeLayer,
   TensorExprPreludeService,
@@ -23,7 +23,7 @@ const sampleProgram = `
   (relu (add (matmul x w) b)))
 `;
 
-describe("@formalang/prelude-tensor-expr", () => {
+describe("@forma-language/prelude-tensor-expr", () => {
   it("keeps forma.json and embedded preludeSource in sync with src/prelude.lisp", () => {
     const diskManifest = JSON.parse(
       readFileSync(resolve(packageRoot, "forma.json"), "utf8"),
@@ -84,7 +84,7 @@ describe("@formalang/prelude-tensor-expr", () => {
   });
 
   it("exports a FormaPreludePackage-compatible tensorExprPrelude descriptor", () => {
-    expect(tensorExprPrelude.name).toBe("@formalang/prelude-tensor-expr");
+    expect(tensorExprPrelude.name).toBe("@forma-language/prelude-tensor-expr");
     expect(tensorExprPrelude.slug).toBe("tensor-expr");
     expect(tensorExprPrelude.version).toBe("0.3.0");
     expect(tensorExprPrelude.formaManifest).toEqual(formaManifest);

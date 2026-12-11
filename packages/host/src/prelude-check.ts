@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { checkPrelude } from "@formalang/ts/preludes";
-import { DiagnosticCatalog, type DiagnosticCatalogEntry } from "@formalang/ts/diagnostic";
+import { checkPrelude } from "@forma-language/core/preludes";
+import { DiagnosticCatalog, type DiagnosticCatalogEntry } from "@forma-language/core/diagnostic";
 import type { JsonResponse } from "./json-abi.js";
 
 export function preludeCheck(args: readonly string[]): JsonResponse {

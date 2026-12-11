@@ -1,12 +1,12 @@
 /**
- * `@formalang/prelude-tensor-expr`
+ * `@forma-language/prelude-tensor-expr`
  *
  * Dual-manifest Forma prelude package providing the `tensor-expr.lisp`
  * declarative tensor expression DSL, browser-safe embedded source, static
  * shape & dtype checker, pure JS reference evaluator, `@effect-torch/core`
  * Effect 4 TypeScript code generator, and Effect 4 service Layer.
  *
- * @module @formalang/prelude-tensor-expr
+ * @module @forma-language/prelude-tensor-expr
  */
 
 import {
@@ -55,11 +55,11 @@ export {
 export type {
   BootstrapOptions,
   BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 
-/** RFC 0020 Forma package manifest for `@formalang/prelude-tensor-expr`. */
+/** RFC 0020 Forma package manifest for `@forma-language/prelude-tensor-expr`. */
 export const formaManifest = {
-  name: "@formalang/prelude-tensor-expr",
+  name: "@forma-language/prelude-tensor-expr",
   version: "0.3.0",
   exports: {
     ".": "./src/prelude.lisp",
@@ -70,10 +70,10 @@ export const formaManifest = {
 export type TensorExprFormaManifest = typeof formaManifest;
 
 /**
- * `FormaPreludePackage`-shaped descriptor for `@formalang/prelude-tensor-expr`.
+ * `FormaPreludePackage`-shaped descriptor for `@forma-language/prelude-tensor-expr`.
  */
 export const tensorExprPrelude = {
-  name: "@formalang/prelude-tensor-expr",
+  name: "@forma-language/prelude-tensor-expr",
   slug: "tensor-expr",
   version: formaManifest.version,
   description:

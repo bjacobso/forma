@@ -1,4 +1,4 @@
-; Generated from kernel.lisp by packages/ts/scripts/generate-preludes.mjs.
+; Generated from kernel.lisp by packages/core/scripts/generate-preludes.mjs.
 (export not when unless cond and or -> ->>)
 
 ; kernel.lisp

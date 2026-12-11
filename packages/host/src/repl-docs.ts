@@ -4,11 +4,11 @@
  * blocks), and the catalog below for Effect program keywords and builtins,
  * which have no Forma source to read docs from.
  */
-import { builtinContracts } from "@formalang/ts/builtins";
-import { extractPreludeReference, type Entry } from "@formalang/ts/descriptor";
-import { showMechanicsType } from "@formalang/ts/mechanics";
-import { bundledModuleSources } from "@formalang/ts/modules";
-import { preludeSources } from "@formalang/ts/preludes";
+import { builtinContracts } from "@forma-language/core/builtins";
+import { extractPreludeReference, type Entry } from "@forma-language/core/descriptor";
+import { showMechanicsType } from "@forma-language/core/mechanics";
+import { bundledModuleSources } from "@forma-language/core/modules";
+import { preludeSources } from "@forma-language/core/preludes";
 
 /**
  * An Effect program keyword. An example that starts with a declaration

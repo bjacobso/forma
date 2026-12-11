@@ -1,6 +1,6 @@
 # Descriptor families in file modules
 
-`packages/ts/test/file-module-families.test.ts` loads these neutral inputs:
+`packages/core/test/file-module-families.test.ts` loads these neutral inputs:
 
 - `qualified.lisp`: slash-qualified helpers, forms, exports and namespace access.
 - `references.lisp`: forward semantic references through optional lists and a

@@ -1,11 +1,11 @@
 /**
- * `@formalang/prelude-workflow-laws`
+ * `@forma-language/prelude-workflow-laws`
  *
  * Dual-manifest Forma verification prelude package providing the
  * `workflow-laws.lisp` finite workflow safety-law DSL, browser-safe embedded
  * source, bounded fixed-point exploration, and an Effect 4 service Layer.
  *
- * @module @formalang/prelude-workflow-laws
+ * @module @forma-language/prelude-workflow-laws
  */
 
 import {
@@ -67,11 +67,11 @@ export {
 export type {
   BootstrapOptions,
   BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 
-/** RFC 0020 Forma package manifest for `@formalang/prelude-workflow-laws`. */
+/** RFC 0020 Forma package manifest for `@forma-language/prelude-workflow-laws`. */
 export const formaManifest = {
-  name: "@formalang/prelude-workflow-laws",
+  name: "@forma-language/prelude-workflow-laws",
   version: "0.3.0",
   exports: {
     ".": "./src/prelude.lisp",
@@ -82,10 +82,10 @@ export const formaManifest = {
 export type WorkflowLawsFormaManifest = typeof formaManifest;
 
 /**
- * `FormaPreludePackage`-shaped descriptor for `@formalang/prelude-workflow-laws`.
+ * `FormaPreludePackage`-shaped descriptor for `@forma-language/prelude-workflow-laws`.
  */
 export const workflowLawsPrelude = {
-  name: "@formalang/prelude-workflow-laws",
+  name: "@forma-language/prelude-workflow-laws",
   slug: "workflow-laws",
   version: formaManifest.version,
   description:

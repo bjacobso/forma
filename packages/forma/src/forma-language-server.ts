@@ -19,5 +19,5 @@ for (const [name, entry, range] of [
 if (!missing && (process.argv.includes("--help") || process.argv.includes("--version"))) {
   console.log(`forma-language-server ${__FORMA_DISTRIBUTION_VERSION__}\nUsage: forma-language-server --stdio`);
 } else if (!missing) {
-  await import("@formalang/language-server/server");
+  await import("@forma-language/language-server/server");
 }

@@ -25,12 +25,12 @@ match nearby formatting. Turbo builds dependent JavaScript packages as needed.
 
 For site changes, also run `pnpm website:build` and `pnpm test:site` (install
 Playwright Chromium first with
-`pnpm --filter @formalang/website exec playwright install chromium`). CI covers
+`pnpm --filter @forma-language/website exec playwright install chromium`). CI covers
 visual tests, assembled-site browser tests, and the Wrangler deployment dry run.
 
 ## Layout and conventions
 
-- `packages/ts/`: the language engine.
+- `packages/core/`: the language engine.
 - `packages/host/`, `packages/editor/`, `packages/language-server/`: host ABI and editor tooling.
 - `apps/website/`: compiler playground, production Worker, and site tests.
 - `docs/`: VitePress source; `docs/agents.md` generates `/llms.txt` at build time.
@@ -44,7 +44,7 @@ vocabulary belongs in preludes and descriptors, not hardcoded compiler concepts.
 Keep diagnostics tied to author source and pin semantic changes in meaningful
 fixtures. Stored goldens are reviewed expectations: when `pnpm surfaces --update`
 or a test's update flag rewrites them, review and explain the diff. Regenerate
-homepage samples with `pnpm --filter @formalang/website snippets:home` when their
+homepage samples with `pnpm --filter @forma-language/website snippets:home` when their
 inputs change.
 
 ## Boundaries

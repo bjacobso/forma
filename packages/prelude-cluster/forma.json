@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-cluster",
+  "name": "@forma-language/prelude-cluster",
   "version": "0.3.0",
   "exports": {
     ".": "./src/prelude.lisp"

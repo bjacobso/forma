@@ -8,7 +8,7 @@ comparison. The domain fixtures also use the shared `preludes/ontology.lisp`.
 `typescript-expectations.json` stores result types, diagnostic codes, and the
 exact authored text covered by each diagnostic; it is the authoritative
 expectation, edited deliberately with a reviewed diff. The TypeScript suite in
-`packages/ts/test/descriptor-typing.test.ts` runs every source through the
+`packages/core/test/descriptor-typing.test.ts` runs every source through the
 analysis workspace, including descriptors and macros in preludes. Additional tests cover source-local hooks, session typing, lexical
 scope, polymorphic inference, invalid hook results, and hover annotations.
 

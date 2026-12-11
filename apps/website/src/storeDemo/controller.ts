@@ -1,4 +1,4 @@
-import { generateEffectProgram } from "@formalang/ts/mechanics";
+import { generateEffectProgram } from "@forma-language/core/mechanics";
 import {
   EvidenceCache,
   InMemoryEvidenceBackend,
@@ -17,7 +17,7 @@ import {
   type SnapshotHash,
   type TransactionOp,
   type TransactionResult,
-} from "@formalang/ts/store-policies";
+} from "@forma-language/core/store-policies";
 import {
   findDependencies,
   findDependents,
@@ -26,7 +26,7 @@ import {
   queryByError,
   type DefinitionIndex,
   type DefinitionRecord,
-} from "@formalang/ts/store-queries";
+} from "@forma-language/core/store-queries";
 import type {
   AgentId,
   CustomEditInput,
@@ -324,7 +324,7 @@ export function createStoreDemoController(): StoreDemoController {
 
     const definitions = defs.map(summarize);
 
-    // Apply semantic query filter using real @formalang/ts/store-queries functions
+    // Apply semantic query filter using real @forma-language/core/store-queries functions
     let filteredRecords: readonly DefinitionRecord[];
     switch (queryFilter.kind) {
       case "capability":

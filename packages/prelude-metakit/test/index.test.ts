@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import type { FormaPreludePackage } from "@formalang/ts/prelude-package";
+import type { FormaPreludePackage } from "@forma-language/core/prelude-package";
 import {
   MetaKitPreludeLayer,
   MetaKitPreludeService,
@@ -41,7 +41,7 @@ const sampleMetaKitSource = `
    :transitions [Withdraw]})
 `;
 
-describe("@formalang/prelude-metakit", () => {
+describe("@forma-language/prelude-metakit", () => {
   it("keeps forma.json and embedded preludeSource in sync with src/prelude.lisp", () => {
     const diskManifest = JSON.parse(
       readFileSync(resolve(packageRoot, "forma.json"), "utf8"),
@@ -102,7 +102,7 @@ describe("@formalang/prelude-metakit", () => {
   it("exports a FormaPreludePackage metakitPrelude descriptor", () => {
     const pkg: FormaPreludePackage<MetaKitPreludeService, MetaKitCompileResult> =
       metakitPrelude;
-    expect(pkg.name).toBe("@formalang/prelude-metakit");
+    expect(pkg.name).toBe("@forma-language/prelude-metakit");
     expect(pkg.slug).toBe("metakit");
     expect(pkg.version).toBe("0.3.0");
     expect(pkg.formaManifest).toEqual(formaManifest);

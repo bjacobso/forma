@@ -1,1 +1,1 @@
-export * from "@formalang/editor/codemirror";
+export * from "@forma-language/editor/codemirror";

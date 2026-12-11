@@ -12,7 +12,7 @@
 
 import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
-import { Reader, Evaluator, VM, Builtins, Env as EnvNS } from "@formalang/ts";
+import { Reader, Evaluator, VM, Builtins, Env as EnvNS } from "@forma-language/core";
 import {
   canonicalizeState,
   exploreWorkflowModel,

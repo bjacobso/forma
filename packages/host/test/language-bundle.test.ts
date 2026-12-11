@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildPreludeBundle } from "@formalang/ts/node";
+import { buildPreludeBundle } from "@forma-language/core/node";
 import {
   PRELUDE_BUNDLE_FORMAT,
   PORTABLE_PRELUDE_SNAPSHOT_FORMAT,
@@ -15,7 +15,7 @@ import {
   type PreludeBundle,
   type PreludeDiagnosticEntry,
   type PreludeSnapshotCache,
-} from "@formalang/ts/preludes";
+} from "@forma-language/core/preludes";
 import {
   createLanguage,
   LanguageInitializationError,

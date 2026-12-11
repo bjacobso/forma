@@ -18,11 +18,11 @@ with reported warm-edit medians 153 → 114 ms. That is historical evidence,
 not a measurement of this proposal.
 
 Evidence is at revision `8a44902`. Implementation paths without a repository
-prefix below are relative to `packages/ts/src/`.
+prefix below are relative to `packages/core/src/`.
 
 | State | Ownership and behavior today |
 | --- | --- |
-| Environment | `packages/ts/src/type/infer-program.ts:131` owns the evolving name → scheme map; components apply substitutions, seed recursive names, generalize, and publish it (203–279). Generalization reads **all environment free variables**, not only referenced names (`type/scheme-ops.ts:16`). |
+| Environment | `packages/core/src/type/infer-program.ts:131` owns the evolving name → scheme map; components apply substitutions, seed recursive names, generalize, and publish it (203–279). Generalization reads **all environment free variables**, not only referenced names (`type/scheme-ops.ts:16`). |
 | Substitution and supply | `type/context.ts:105` owns substitution and fresh type/row/effect variables; `type/substitution.ts:25` has three maps. Snapshots preserve these and counters (`type/inference-snapshot.ts:8`). |
 | Pending constraints | `type/context.ts:139` stores class obligations with origins; instantiation appends them (`type/scheme-ops.ts:139`), generalization moves eligible obligations into schemes (45), and program end discharges residuals (`type/infer-program.ts:325`). Row obligations currently live in row/effect substitutions and immediate unification (`type/unify.ts:264`), not a separate pending-row queue. Numeric applications currently check arguments and specialize callbacks inline (`type/infer-core.ts:771`, 807); there is no separate numeric-obligation queue on this branch. |
 | Holes/effects | `type/context.ts:61`, 96, 107 stores each hole's expression, expected type, captured environment/global names and ambient effect state. Candidate search runs after inference and restores trial substitutions (`type/holes.ts:22`). A new unrelated binding can change hole candidates. |
@@ -117,7 +117,7 @@ yet the module checker: do not claim this design completes LSP import parity.
 The brief identifies open PRs #155/#158 for prelude snapshot caching; their
 live status was not queried (offline task). Locally available refs contain
 `fb266ae` (`feat/prelude-cache-and-check`) and `e18a772` (RFC 0029).
-The former's `packages/ts/src/node/prelude-cache.ts:51` keys persisted snapshots
+The former's `packages/core/src/node/prelude-cache.ts:51` keys persisted snapshots
 by build/Node/V8 identity. Compose by treating a validated prelude snapshot as
 an upstream scope input; include ordered source and semantic scope digests,
 not object identity or disk-cache hit status. Prelude changes invalidate scope
@@ -145,10 +145,10 @@ onto new nodes. Initial HM caching leaves mechanics documents on full analysis.
 Reproduction (no dependencies added):
 
 ```sh
-pnpm --filter @formalang/ts build && pnpm --filter @formalang/host build
+pnpm --filter @forma-language/core build && pnpm --filter @forma-language/host build
 pnpm bench:latency --out docs/proposals/scripts/memo-latency.json
 node docs/proposals/scripts/memo-profile.mjs
-pnpm --filter @formalang/ts test test/analysis-equivalence.test.ts
+pnpm --filter @forma-language/core test test/analysis-equivalence.test.ts
 pnpm docs:build
 ```
 

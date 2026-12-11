@@ -9,7 +9,7 @@ This example demonstrates a **pure-Lisp Forma prelude distributed as a standard 
 
 ## Running
 
-From the repository root (after `pnpm install --frozen-lockfile` and `pnpm --filter @formalang/ts build`):
+From the repository root (after `pnpm install --frozen-lockfile` and `pnpm --filter @forma-language/core build`):
 
 ```sh
 node --test examples/npm-forma-package/index.test.mjs

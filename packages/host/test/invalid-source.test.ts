@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
-import { diagnosticCatalog } from "@formalang/ts/diagnostic";
-import { bootstrapFromSources, elaborateProgram } from "@formalang/ts/descriptor";
+import { diagnosticCatalog } from "@forma-language/core/diagnostic";
+import { bootstrapFromSources, elaborateProgram } from "@forma-language/core/descriptor";
 import { TsLanguageHost } from "../src/ts-host.js";
 
 const cli = resolve(import.meta.dirname, "../dist/cli.mjs");

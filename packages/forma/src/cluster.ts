@@ -3,4 +3,4 @@ export {
   clusterExtension,
   generateClusterProgram,
   type ClusterProgramResult,
-} from "@formalang/prelude-cluster";
+} from "@forma-language/prelude-cluster";

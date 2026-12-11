@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { resolve } from "node:path";
 import ts from "typescript";
-import { typecheck } from "@formalang/ts/engine";
+import { typecheck } from "@forma-language/core/engine";
 import { serializablePassResult, timeoutRunResult } from "./engine/protocol";
 import { getPipeline, pipelines } from "./pipelines";
 import worker from "./worker";

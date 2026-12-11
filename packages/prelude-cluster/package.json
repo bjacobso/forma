@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-cluster",
+  "name": "@forma-language/prelude-cluster",
   "private": true,
   "version": "0.3.0",
   "description": "Forma Cluster prelude: stateful cluster entities, commands, and queries targeting Effect 4 Cluster.",
@@ -34,7 +34,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@formalang/ts": "workspace:*"
+    "@forma-language/core": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Effect } from "effect";
-import { formatLispSource } from "@formalang/ts/formatter";
-import { diagnosticFromUnknown } from "@formalang/ts/diagnostic";
+import { formatLispSource } from "@forma-language/core/formatter";
+import { diagnosticFromUnknown } from "@forma-language/core/diagnostic";
 import type { Diagnostic } from "../types.js";
 import type { JsonResponse } from "../json-abi.js";
 import {

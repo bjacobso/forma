@@ -32,7 +32,7 @@ const sampleOntology = `
 (query customer-orders :from Order :select [customer total])
 `;
 
-describe("@formalang/prelude-ontology", () => {
+describe("@forma-language/prelude-ontology", () => {
   it("keeps forma.json and embedded sources in sync with src/*.lisp files", () => {
     const diskManifest = JSON.parse(
       readFileSync(resolve(packageRoot, "forma.json"), "utf8"),
@@ -131,7 +131,7 @@ describe("@formalang/prelude-ontology", () => {
   });
 
   it("exports a FormaPreludePackage-shaped ontologyPrelude descriptor", () => {
-    expect(ontologyPrelude.name).toBe("@formalang/prelude-ontology");
+    expect(ontologyPrelude.name).toBe("@forma-language/prelude-ontology");
     expect(ontologyPrelude.slug).toBe("ontology");
     expect(ontologyPrelude.version).toBe("0.3.0");
     expect(ontologyPrelude.formaManifest).toEqual(formaManifest);

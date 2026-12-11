@@ -1,6 +1,6 @@
-import { bootstrapFromSources, elaborateProgram } from "@formalang/ts/descriptor";
-import { parse } from "@formalang/ts/engine";
-import { formatSExpr } from "@formalang/ts/formatter";
+import { bootstrapFromSources, elaborateProgram } from "@forma-language/core/descriptor";
+import { parse } from "@forma-language/core/engine";
+import { formatSExpr } from "@forma-language/core/formatter";
 import type { RunRequest, RunResult } from "./protocol";
 
 export function compilePreludeDemo(request: RunRequest): RunResult {

@@ -1,4 +1,4 @@
-import { diagnosticCatalog } from "@formalang/ts/diagnostic";
+import { diagnosticCatalog } from "@forma-language/core/diagnostic";
 import { printJson, report } from "./output.js";
 
 export function explain(code: string, json: boolean) {

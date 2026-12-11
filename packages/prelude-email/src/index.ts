@@ -23,7 +23,7 @@ export {
 };
 
 export const formaManifest = {
-  name: "@formalang/prelude-email",
+  name: "@forma-language/prelude-email",
   version: "0.3.0",
   exports: {
     ".": "./src/prelude.lisp",
@@ -32,7 +32,7 @@ export const formaManifest = {
 } as const;
 
 export const emailPrelude = {
-  name: "@formalang/prelude-email",
+  name: "@forma-language/prelude-email",
   slug: "email",
   version: "0.3.0",
   description:

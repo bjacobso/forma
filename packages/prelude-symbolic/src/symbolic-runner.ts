@@ -6,17 +6,17 @@
  */
 
 import { Effect } from "effect";
-import { sha256 } from "@formalang/ts/artifact";
-import { defaultBuiltins } from "@formalang/ts/builtins";
-import type { Diagnostic } from "@formalang/ts/diagnostic";
+import { sha256 } from "@forma-language/core/artifact";
+import { defaultBuiltins } from "@forma-language/core/builtins";
+import type { Diagnostic } from "@forma-language/core/diagnostic";
 import {
   evaluate,
   isKMap,
   makePreludeLayer,
   printSExpr,
-} from "@formalang/ts/evaluator";
-import type { SExpr } from "@formalang/ts/reader";
-import type { EvidenceTrustAccount } from "@formalang/ts/store-policies";
+} from "@forma-language/core/evaluator";
+import type { SExpr } from "@forma-language/core/reader";
+import type { EvidenceTrustAccount } from "@forma-language/core/store-policies";
 import {
   elaborateSymbolicProgram,
   type ElaborateSymbolicOptions,
@@ -556,13 +556,13 @@ export async function verifySymbolicProgram(
   }
 
   const trust: EvidenceTrustAccount = {
-    producer: `@formalang/prelude-symbolic:${solver.name}`,
+    producer: `@forma-language/prelude-symbolic:${solver.name}`,
     version: solverVersion,
     profile: SYMBOLIC_SEMANTICS_VERSION,
     deterministic: solver.deterministic ?? true,
     assumptions: [
       "Decidable pure fragment (Bool, Int, finite enums, closed records, acyclic pure defines).",
-      "Every witness and counterexample is revalidated by @formalang/ts/evaluator.",
+      "Every witness and counterexample is revalidated by @forma-language/core/evaluator.",
     ],
   };
 

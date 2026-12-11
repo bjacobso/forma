@@ -2,7 +2,7 @@ import { Context, Effect, Layer } from "effect";
 import type {
   BootstrapOptions,
   BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
+} from "@forma-language/core/descriptor";
 import {
   bootstrapMetaKitPreludes,
   checkMachineInvariants,
@@ -42,7 +42,7 @@ export interface MetaKitPreludeServiceShape {
 }
 
 /**
- * Effect 4 service tag for the `@formalang/prelude-metakit` state-machine
+ * Effect 4 service tag for the `@forma-language/prelude-metakit` state-machine
  * verification and `@doeixd/metakit` codegen prelude.
  */
 export class MetaKitPreludeService extends Context.Service<

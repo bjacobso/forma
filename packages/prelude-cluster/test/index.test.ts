@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
-import { readFormaManifest } from "@formalang/ts/node";
+import { readFormaManifest } from "@forma-language/core/node";
 import {
   ClusterPreludeLayer,
   ClusterPreludeService,
@@ -43,7 +43,7 @@ const sampleProgram = `
   (query Balance :success Int :reply state.balance))
 `;
 
-describe("@formalang/prelude-cluster", () => {
+describe("@forma-language/prelude-cluster", () => {
   test("forma.json matches manifest and embedded prelude source", () => {
     const diskManifest = JSON.parse(
       readFileSync(new URL("../forma.json", import.meta.url), "utf8"),

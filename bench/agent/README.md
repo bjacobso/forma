@@ -13,7 +13,7 @@ No model SDK, API call, or agent dependency is part of this repository.
 Use Node 24 and the installed pnpm 10.20 dependencies. Rebuild first:
 
 ```sh
-pnpm --filter @formalang/ts build && pnpm --filter @formalang/host build
+pnpm --filter @forma-language/core build && pnpm --filter @forma-language/host build
 pnpm bench:validate
 node bench/agent/run.mjs --tier hard --agent-cmd 'codex exec --full-auto "$(cat brief.md)"' --out hard-results.json
 node bench/agent/run.mjs --agent-cmd 'codex exec --full-auto "$(cat brief.md)"' --out results.json

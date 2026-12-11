@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-rpc",
+  "name": "@forma-language/prelude-rpc",
   "version": "0.3.0",
   "exports": {
     ".": "./src/prelude.lisp"

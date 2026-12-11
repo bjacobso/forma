@@ -11,16 +11,16 @@
  *
  * Strictly browser-safe: zero `node:*` imports.
  */
-import type { PackageableDeclaration } from "@formalang/ts/artifact";
+import type { PackageableDeclaration } from "@forma-language/core/artifact";
 import {
   bootstrapFromSources,
   elaborateProgram,
   sourceLocator,
   type BootstrapOptions,
   type BootstrappedPrelude,
-} from "@formalang/ts/descriptor";
-import type { Diagnostic } from "@formalang/ts/diagnostic";
-import { preludeSource as corePreludeSource } from "@formalang/ts/preludes";
+} from "@forma-language/core/descriptor";
+import type { Diagnostic } from "@forma-language/core/diagnostic";
+import { preludeSource as corePreludeSource } from "@forma-language/core/preludes";
 import {
   Bool,
   List,
@@ -31,7 +31,7 @@ import {
   toSExprMany,
   type Loc,
   type SExpr,
-} from "@formalang/ts/reader";
+} from "@forma-language/core/reader";
 import {
   bindKnown,
   bindUnknown,
@@ -1251,7 +1251,7 @@ function buildTransitionPartialEnv(
 
 /**
  * Live 3-valued partial evaluation of a transition's `:when` guard using
- * `packages/ts/src/verification/partial-eval.ts` (`judge` + `residualize`).
+ * `packages/core/src/verification/partial-eval.ts` (`judge` + `residualize`).
  */
 export function evaluateTransitionCan(
   program: MetaKitProgramIR,

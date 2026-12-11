@@ -7,4 +7,4 @@ checks `Option Item` and nested lists. `wrong-field.lisp` and
 `42` and `{}` respectively. Tests also cover generic aliases and verify that
 brands and tagged types reject unconstructed structural values.
 
-These fixtures are exercised by `packages/ts/test/form-alias-records.test.ts`.
+These fixtures are exercised by `packages/core/test/form-alias-records.test.ts`.

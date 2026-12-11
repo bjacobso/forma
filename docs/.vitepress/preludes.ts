@@ -4,8 +4,8 @@
 // the source text it shows is the authored text.
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { extractPreludeReference, type Entry } from "@formalang/ts/descriptor";
-export type { Entry, Slot } from "@formalang/ts/descriptor";
+import { extractPreludeReference, type Entry } from "@forma-language/core/descriptor";
+export type { Entry, Slot } from "@forma-language/core/descriptor";
 
 const root = resolve(import.meta.dirname, "../..");
 const preludeDir = resolve(root, "preludes");

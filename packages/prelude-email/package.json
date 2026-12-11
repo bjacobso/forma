@@ -1,5 +1,5 @@
 {
-  "name": "@formalang/prelude-email",
+  "name": "@forma-language/prelude-email",
   "private": true,
   "version": "0.3.0",
   "description": "Forma Email prelude: typed email automation rules and lane routing targeting Effect 4.",
@@ -34,7 +34,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@formalang/ts": "workspace:*"
+    "@forma-language/core": "workspace:*"
   },
   "peerDependencies": {
     "effect": "^4.1.1"

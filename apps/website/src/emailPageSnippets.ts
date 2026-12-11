@@ -1,4 +1,4 @@
-import { generateEmailProgram } from "@formalang/prelude-email";
+import { generateEmailProgram } from "@forma-language/prelude-email";
 import {
   warmupFallthroughSource,
   warmupLaneTypoSource,
@@ -13,7 +13,7 @@ export const emailSnippetDir = "docs/snippets/email";
 /**
  * The `/email` page's rule, generated TypeScript, and located
  * diagnostics, all from `generateEmailProgram`. Regenerate with
- * `pnpm --filter @formalang/website snippets:home`.
+ * `pnpm --filter @forma-language/website snippets:home`.
  */
 export function emailPageSnippets(): Record<string, string> {
   const result = generateEmailProgram(warmupSource, { sourceId: "warmup.lisp" });

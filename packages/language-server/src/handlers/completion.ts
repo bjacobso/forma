@@ -7,7 +7,7 @@ import {
   type CompletionParams,
 } from "vscode-languageserver";
 import type { TextDocument } from "vscode-languageserver-textdocument";
-import type { CompletionKind } from "@formalang/ts/analysis";
+import type { CompletionKind } from "@forma-language/core/analysis";
 
 import { positionToOffset, spanToRange } from "../document.js";
 import type { FormaWorkspace } from "../workspace.js";

@@ -20,10 +20,10 @@ test("forma.json and package.json form a dual-manifest stacked-preludes package"
     "./api": "./src/api.lisp",
   });
   for (const dep of [
-    "@formalang/prelude-elm",
-    "@formalang/prelude-email",
-    "@formalang/prelude-http-api",
-    "@formalang/prelude-rpc",
+    "@forma-language/prelude-elm",
+    "@forma-language/prelude-email",
+    "@forma-language/prelude-http-api",
+    "@forma-language/prelude-rpc",
   ]) {
     assert.ok(formaManifest.dependencies[dep], `forma.json missing ${dep}`);
     assert.ok(pkgJson.dependencies[dep], `package.json missing ${dep}`);
@@ -34,26 +34,26 @@ test("composePreludePackages builds an RFC 0020 packageTable and bootstrapped st
   const stack = buildPreludeStack();
 
   assert.deepEqual(Object.keys(stack.packageTable), [
-    "@formalang/prelude-elm",
-    "@formalang/prelude-email",
-    "@formalang/prelude-http-api",
-    "@formalang/prelude-rpc",
+    "@forma-language/prelude-elm",
+    "@forma-language/prelude-email",
+    "@forma-language/prelude-http-api",
+    "@forma-language/prelude-rpc",
   ]);
 
   assert.equal(
-    stack.packageTable["@formalang/prelude-elm"].manifest.prelude,
+    stack.packageTable["@forma-language/prelude-elm"].manifest.prelude,
     "./src/prelude.lisp",
   );
   assert.equal(
-    stack.packageTable["@formalang/prelude-email"].manifest.exports["."],
+    stack.packageTable["@forma-language/prelude-email"].manifest.exports["."],
     "./src/prelude.lisp",
   );
   assert.equal(
-    stack.packageTable["@formalang/prelude-http-api"].manifest.exports["."],
+    stack.packageTable["@forma-language/prelude-http-api"].manifest.exports["."],
     "./src/prelude.lisp",
   );
   assert.equal(
-    stack.packageTable["@formalang/prelude-rpc"].manifest.exports["."],
+    stack.packageTable["@forma-language/prelude-rpc"].manifest.exports["."],
     "./src/prelude.lisp",
   );
 
@@ -67,7 +67,7 @@ test("composePreludePackages builds an RFC 0020 packageTable and bootstrapped st
   assert.equal(stack.modulePackageTable.packages.length, 4);
   assert.ok(
     stack.moduleSources.some(
-      (entry) => entry.id === "pkg:@formalang/prelude-elm/src/prelude.lisp",
+      (entry) => entry.id === "pkg:@forma-language/prelude-elm/src/prelude.lisp",
     ),
   );
 });

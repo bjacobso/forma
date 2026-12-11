@@ -1,10 +1,10 @@
 import { Effect } from "effect";
-import { typecheck, type Diagnostic } from "@formalang/ts/engine";
+import { typecheck, type Diagnostic } from "@forma-language/core/engine";
 import {
   generateMechanicsEffectTypeScriptModule,
   mechanicsPackageableDeclarations,
-} from "@formalang/ts/mechanics";
-import { parseManyToSExpr } from "@formalang/ts/reader";
+} from "@forma-language/core/mechanics";
+import { parseManyToSExpr } from "@forma-language/core/reader";
 import { schemaDeclarationsJson } from "./pipelines/canonicalIr";
 import { homeHeroStories } from "./homeHeroStories";
 import {
@@ -21,7 +21,7 @@ export const homeSnippetDir = "docs/snippets/home";
  * Every code sample on the docs homepage, keyed by file name. Each one is a
  * checked-in source or real engine output, so the homepage cannot drift from
  * what the compiler does. Regenerate with
- * `pnpm --filter @formalang/website snippets:home`.
+ * `pnpm --filter @forma-language/website snippets:home`.
  */
 export function homeSnippets(): Record<string, string> {
   return {

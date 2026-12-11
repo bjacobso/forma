@@ -7,7 +7,7 @@
   [Publishing](/publishing).
 - One TypeScript engine: lossless reader, formatter, macros, Hindley–Milner
   inference, descriptor-aware checking, evaluation, and a VM, plus the RFC 0022
-  Stage 1 trusted core kernel (`packages/ts/src/kernel/`), linear/affine
+  Stage 1 trusted core kernel (`packages/core/src/kernel/`), linear/affine
   capability types, and PII information-flow lattice (#210).
 - Type-system extensions in the unified HM checker: direct-style algebraic
   effects and unified tail-resumptive `handle` (RFC 0003 Stage 1, #207),
@@ -100,7 +100,7 @@ proposed or in-progress work (planned items are not compatibility commitments).
 - **Independent trusted core checker**
   ([RFC 0022: programmable type system, Stage 1](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md),
   Stage 1 shipped; later stages planned): Stage 1 has shipped in
-  `packages/ts/src/kernel/` alongside linear/affine capability types and the
+  `packages/core/src/kernel/` alongside linear/affine capability types and the
   PII information-flow lattice (#210), separating core checking trust from the
   inference/elaboration pipeline. Later stages (the full elaborator protocol and
   end-to-end kernel verification of all surface/prelude hooks) remain planned.
@@ -140,7 +140,7 @@ not authenticate evidence or secure an in-process native host.
 ### Trust work in progress
 
 Shared data-type relations, numeric branch-join coercion, VM fallback
-retirement, and the RFC 0022 Stage 1 trusted core kernel (`packages/ts/src/kernel/`,
+retirement, and the RFC 0022 Stage 1 trusted core kernel (`packages/core/src/kernel/`,
 #210) have landed, while remaining raw throw boundaries, the full elaborator
 protocol, and end-to-end kernel verification of all surface hooks are active or
 planned work. They are not claims of a fully verified language.
@@ -221,7 +221,7 @@ on 2026-11-11, not open PRs or another thread's local edits:
 
 | Review claim | Verified disposition and owner |
 | --- | --- |
-| Two checker representations remain | Resolved for solving: pure, DSL, and Effect programs now check through the single HM checker (`packages/ts/src/type/`), and `mechanics/check.ts` is retired. `mechanics/types.ts` remains only as the IR/codegen projection representation; RFC 0022 owns independent core re-checking. |
+| Two checker representations remain | Resolved for solving: pure, DSL, and Effect programs now check through the single HM checker (`packages/core/src/type/`), and `mechanics/check.ts` is retired. `mechanics/types.ts` remains only as the IR/codegen projection representation; RFC 0022 owns independent core re-checking. |
 | Hooks can supply unjustified types/scope | Yes: `surface/form.ts` resolves hook-returned type syntax and scope; no independent core re-checker validates the claimed term. Projection IR is validated separately. RFC 0008 adds proposed static hook contracts. |
 | Optional hook inputs are raw, not Options | Yes: the current hook ABI is documented in Writing a form; do not silently change it. |
 | Numeric, generic-row and Effect-wrapper gaps remain | Numeric argument inference in `type/infer-core.ts` can widen unannotated arguments to Float; RFCs 0018/0019 own that choice. Existing open record inference is not RFC 0006's qualified operations. Mechanics operation signatures still use closed sets; RFC 0023 owns polymorphism. |
