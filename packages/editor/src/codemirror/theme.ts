@@ -133,9 +133,9 @@ export const appDarkHighlightStyle = HighlightStyle.define([
   { tag: t.url, color: "#7dd3fc" },
   { tag: t.emphasis, fontStyle: "italic" },
   { tag: t.strong, fontWeight: "700" },
-  { tag: t.atom, color: "#9bbaf5" },
+  { tag: t.atom, color: "#9fd6ff" },
   { tag: t.string, color: "#b0d7b5" },
-  { tag: t.number, color: "#9bbaf5" },
+  { tag: t.number, color: "#9fd6ff" },
   { tag: t.bool, color: "#d2bbef" },
   { tag: t.lineComment, color: "#b5bcb4", fontStyle: "italic" },
   { tag: t.paren, color: "#b5bcb4" },
@@ -143,9 +143,9 @@ export const appDarkHighlightStyle = HighlightStyle.define([
   { tag: t.brace, color: "#b5bcb4" },
   { tag: t.meta, color: "#f472b6" },
   // For semantic highlights
-  { tag: t.typeName, color: "#9bbaf5" },
-  { tag: t.function(t.variableName), color: "#9bbaf5" },
-  { tag: t.propertyName, color: "#9bbaf5" },
+  { tag: t.typeName, color: "#9fd6ff" },
+  { tag: t.function(t.variableName), color: "#9fd6ff" },
+  { tag: t.propertyName, color: "#9fd6ff" },
 ]);
 
 export const appLightHighlightStyle = HighlightStyle.define([

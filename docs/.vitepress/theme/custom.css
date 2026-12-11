@@ -23,10 +23,10 @@
   --vp-font-family-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   /* The playground reader's sans, for live Forma blocks. */
   --forma-sans: var(--vp-font-family-base);
-  --vp-c-brand-1: #1f5fd1;
-  --vp-c-brand-2: #174ba8;
-  --vp-c-brand-3: #133f8f;
-  --vp-c-brand-soft: rgba(31, 95, 209, 0.1);
+  --vp-c-brand-1: #2b55e6;
+  --vp-c-brand-2: #1d3fc4;
+  --vp-c-brand-3: #1a35a3;
+  --vp-c-brand-soft: rgba(43, 85, 230, 0.1);
   --vp-c-bg: #faf8f3;
   --vp-c-bg-alt: #f2eee4;
   --vp-c-bg-elv: #ffffff;
@@ -45,18 +45,18 @@
   --vp-code-tab-text-color: #b5bcb4;
   --vp-code-tab-hover-text-color: #ffffff;
   --vp-code-tab-active-text-color: #ffffff;
-  --vp-code-tab-active-bar-color: #7ea6f2;
-  --vp-button-brand-bg: #1f5fd1;
-  --vp-button-brand-hover-bg: #174ba8;
+  --vp-code-tab-active-bar-color: #7c95ff;
+  --vp-button-brand-bg: #2b55e6;
+  --vp-button-brand-hover-bg: #1d3fc4;
   --vp-nav-height: 76px;
   --vp-layout-max-width: 1320px;
 }
 
 .dark {
-  --vp-c-brand-1: #7ea6f2;
-  --vp-c-brand-2: #9bbaf5;
-  --vp-c-brand-3: #b8cdf8;
-  --vp-c-brand-soft: rgba(126, 166, 242, 0.14);
+  --vp-c-brand-1: #7c95ff;
+  --vp-c-brand-2: #a3b4ff;
+  --vp-c-brand-3: #c3ceff;
+  --vp-c-brand-soft: rgba(124, 149, 255, 0.14);
   --vp-c-bg: #141815;
   --vp-c-bg-alt: #1a1f1b;
   --vp-c-bg-elv: #1e2420;
@@ -71,8 +71,8 @@
   --vp-code-bg: rgba(238, 240, 234, 0.08);
   --vp-code-color: #eef0ea;
   --vp-code-block-bg: #111613;
-  --vp-button-brand-bg: #2a66d6;
-  --vp-button-brand-hover-bg: #1f5fd1;
+  --vp-button-brand-bg: #2c4fe0;
+  --vp-button-brand-hover-bg: #3a5ff0;
 }
 
 body {
@@ -101,7 +101,7 @@ body {
 
 .vp-doc div[class*="language-"] button.copy:focus-visible {
   opacity: 1;
-  outline: 2px solid #9bbaf5;
+  outline: 2px solid #a3b4ff;
   outline-offset: -3px;
 }
 
@@ -223,7 +223,7 @@ body {
   --fh-win-ink: #eef0ea;
   --fh-win-muted: #b5bcb4;
   --fh-win-line: #414a43;
-  --fh-win-accent: #9bbaf5;
+  --fh-win-accent: #9fd6ff;
 }
 
 .forma-home {

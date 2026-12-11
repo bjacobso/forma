@@ -16,7 +16,7 @@ const codeTheme = {
     { scope: ["comment", "punctuation"], settings: { foreground: "#b5bcb4" } },
     { scope: ["keyword", "storage", "constant.language"], settings: { foreground: "#d2bbef" } },
     { scope: ["string"], settings: { foreground: "#b0d7b5" } },
-    { scope: ["constant.numeric", "entity.name.function", "entity.name.type", "support", "constant.other"], settings: { foreground: "#9bbaf5" } },
+    { scope: ["constant.numeric", "entity.name.function", "entity.name.type", "support", "constant.other"], settings: { foreground: "#9fd6ff" } },
   ],
 };
 
