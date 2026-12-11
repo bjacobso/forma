@@ -5,10 +5,9 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <a className="site-brand" href="/" aria-label="Forma home">
-        <img className="site-brand-mark" src="/mark.svg" alt="" width={24} height={24} />
-        <span className="site-brand-paren" aria-hidden="true">(</span>
+        <img className="site-brand-mark site-brand-mark-light" src="/logo-light.svg" alt="" width={24} height={24} />
+        <img className="site-brand-mark site-brand-mark-dark" src="/logo-dark.svg" alt="" width={24} height={24} />
         <span>forma</span>
-        <span className="site-brand-paren" aria-hidden="true">)</span>
       </a>
       <nav aria-label="Main navigation" className="site-nav">
         {navigation.map(item => <a key={item.text} href={item.link}>{item.text}</a>)}

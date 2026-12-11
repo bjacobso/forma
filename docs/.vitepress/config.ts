@@ -69,7 +69,10 @@ export default defineConfig({
   lastUpdated: true,
   outDir: resolve(import.meta.dirname, "../../dist-docs"),
   head: [
-    ["link", { rel: "icon", type: "image/svg+xml", href: "/mark.svg" }],
+    ["link", { rel: "icon", href: "/favicon.ico", sizes: "48x48" }],
+    ["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
+    ["link", { rel: "apple-touch-icon", href: "/apple-touch-icon.png" }],
+    ["link", { rel: "manifest", href: "/site.webmanifest" }],
     ["meta", { name: "theme-color", content: "#faf8f3" }],
     ["meta", { property: "og:site_name", content: "Forma" }],
   ],
@@ -120,7 +123,7 @@ export default defineConfig({
       ? [] : pageMetadata(pageData);
   },
   themeConfig: {
-    logo: "/mark.svg",
+    logo: { light: "/logo-light.svg", dark: "/logo-dark.svg", alt: "" },
     siteTitle: "forma",
     nav: navigation.map(item => ({ ...item, target: "_self", rel: "" })),
     sidebar: {

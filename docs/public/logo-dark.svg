@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-60 -60 120 120" role="img" aria-label="Forma"><defs>
+<linearGradient id="fd" x1="0" y1="-50" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+ <stop offset="0" stop-color="#7c95ff"/><stop offset=".55" stop-color="#4a72ff"/><stop offset="1" stop-color="#2c4fe0"/></linearGradient>
+<linearGradient id="fl" x1="0" y1="50" x2="-50" y2="-50" gradientUnits="userSpaceOnUse">
+ <stop offset="0" stop-color="#9fd6ff"/><stop offset=".5" stop-color="#d6efff"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+<radialGradient id="fhi" cx="-18" cy="-24" r="62" gradientUnits="userSpaceOnUse">
+ <stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".6" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<radialGradient id="fsh" cx="0" cy="0" r="50" gradientUnits="userSpaceOnUse">
+ <stop offset=".72" stop-color="#0a1a5c" stop-opacity="0"/><stop offset="1" stop-color="#0a1a5c" stop-opacity=".10"/></radialGradient>
+<clipPath id="fc"><circle r="50"/></clipPath><filter id="fg" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs><circle r="48" fill="#4a72ff" opacity=".45" filter="url(#fg)"/><g clip-path="url(#fc)"><circle r="50" fill="url(#fl)"/><g transform="rotate(23.4)"><path d="M0,-50 A50,50 0 0 1 0,50 A25,25 0 0 1 0,0 A25,25 0 0 0 0,-50 Z" fill="url(#fd)"/></g><circle r="50" fill="url(#fhi)" opacity="0.35"/><circle r="50" fill="url(#fsh)"/></g><circle r="49.6" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width=".8"/></svg>

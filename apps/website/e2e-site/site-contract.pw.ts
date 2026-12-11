@@ -35,7 +35,7 @@ test("docs and playground share their shell, branding, metadata and theme", asyn
     for (const item of navigation) {
       await expect(footer.getByRole("link", { name: item.text, exact: true })).toHaveAttribute("href", item.link);
     }
-    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/mark.svg");
+    await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute("href", "/favicon.svg");
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", `https://forma-lang.com${path}`);
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://forma-lang.com/og-image.png");
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /.+/);

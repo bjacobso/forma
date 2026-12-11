@@ -1,5 +1,8 @@
 <p>
-  <img src="docs/public/mark.svg" alt="Forma logo" width="64" height="64" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-dark.svg" />
+    <img src="docs/public/logo-light.svg" alt="Forma logo" width="64" height="64" />
+  </picture>
 </p>
 
 # Forma
