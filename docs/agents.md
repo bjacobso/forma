@@ -5,7 +5,7 @@
 Forma source files use `.lisp`; project metadata uses `forma.json` (or a `"forma"` key in `package.json`) and `forma.lock`.
 
 APIs, package boundaries, syntax, and artifact formats are still evolving.
-The TypeScript host includes a source-built `forma` CLI (check, run, test, fmt, repl, explain, describe, mcp, and JSON commands) and daemon, with
+The TypeScript host includes a source-built `forma` CLI (check, run, test, fmt, repl, explain, describe, bundle-prelude, mcp, and JSON commands) and daemon, with
 filesystem module commands described in [File modules](https://forma-lang.com/modules).
 The TypeScript engine is the only implementation; it also powers the browser
 tools and language server. The earlier OCaml engine was removed.
@@ -27,8 +27,11 @@ Perceus-FBIP native/Wasm backends, `without` row subtraction, and general
 multi-shot continuations remain planned.
 The host layer ships `checkedRun`, `CapabilityManifest` pre-execution inspection,
 typed `createLanguage` capabilities with `onHostCall` author-span hooks,
-cooperative resource budgets, and `forma-journal/v1` host-call record and
-deterministic replay. The language server resolves multi-file local imports,
+cooperative resource budgets, `forma-journal/v1` host-call record and
+deterministic replay, and portable `PreludeBundle` / `PortablePreludeSnapshot`
+hydration (`forma bundle-prelude`, `createLanguage({ preludeBundle })`,
+`extractLiterateForma`, and batch `checkMany`/`emitMany` over mixed `.lisp` and
+literate `.md` sources). The language server resolves multi-file local imports,
 `forma:*` libraries, and `forma.json` / `package.json#forma` packages; workspace analysis memoizes
 closed HM SCCs per document. An independent trusted kernel remains unfinished.
 A fresh clone uses

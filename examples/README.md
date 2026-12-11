@@ -17,6 +17,11 @@ Node runtime scripts and JavaScript package dependencies)—or a single
 - [embed-node](./embed-node/README.md): a Node ESM application using the
   experimental `createLanguage` facade, a checked form prelude, and one granted
   capability. No Effect imports are needed in the embedding code.
+- [universal-prelude-bundle](./universal-prelude-bundle/README.md): compiles a
+  multi-file domain prelude and diagnostic metadata into a JSON-portable
+  `PreludeBundle` with a precompiled `PortablePreludeSnapshot`, hydrates
+  `createLanguage({ preludeBundle })` in memory, and validates literate `.md`
+  and `.lisp` files via `checkMany` and `emitMany`.
 - [flagship](./flagship/README.md): an end-to-end incident-response policy
   automation host using only `@forma-language/forma` — domain prelude and helper
   module discovery (`describe()`), `CapabilityManifest` inspection, ungranted

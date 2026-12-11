@@ -348,6 +348,44 @@ CLI use canonical filesystem paths. Cycles report the complete import chain;
 missing files, private exports, collisions, and namespace mistakes report the
 importing author's span.
 
+### Portable prelude bundles & batch validation
+
+To ship a validated domain prelude into browsers, Cloudflare Workers, or other
+zero-filesystem runtimes without recompiling prelude sources on cold start,
+compile it at build time with `forma bundle-prelude` (or `buildPreludeBundle`
+and `renderPreludeBundleModule` from `@forma-language/forma/node`):
+
+```sh
+forma bundle-prelude --prelude ./prelude/config.lisp --out ./dist/prelude.bundle.mjs
+```
+
+`forma bundle-prelude` validates the prelude sources, optionally embeds a
+JSON-portable `PortablePreludeSnapshot` (`forma-prelude-snapshot:v1`), and
+writes a deterministic, zero-`node:*` `.ts`, `.mjs`, or `.json`
+`PreludeBundle` (`forma-prelude-bundle:v1`).
+
+At runtime, pass the bundle to `createLanguage({ preludeBundle })` from
+`@forma-language/forma`. The bundle hydrates its precompiled snapshot in memory
+via `createMemoryPreludeSnapshotCache`, and `checkMany` / `emitMany` validate
+or emit batches of `.lisp` and literate Markdown (`.md`, extracted with
+`extractLiterateForma`) sources while remapping diagnostics back to exact
+Markdown line and column coordinates:
+
+```typescript
+import { createLanguage } from "@forma-language/forma";
+import { preludeBundle } from "./dist/prelude.bundle.mjs";
+
+const language = await createLanguage({ preludeBundle });
+const result = await language.emitMany([
+  { path: "account.md", source: accountMarkdown },
+  { path: "journeys.lisp", source: journeysLisp },
+]);
+await language.close();
+```
+
+See [universal-prelude-bundle](https://github.com/bjacobso/forma/tree/main/examples/universal-prelude-bundle)
+for a complete runnable example.
+
 Kernel module evaluation initializes pure definitions once per runtime instance
 and dependency version. Entry expressions run on explicit evaluation; importing
 that file does not run those expressions. Updating a file creates new instances
