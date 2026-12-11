@@ -12,7 +12,7 @@ assert.equal(manifest.name, "@forma-language/forma");
 assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
 assert.deepEqual(Object.keys(manifest.exports).sort(), [
   ".", "engine", "reader", "modules", "diagnostic", "formatter",
-  "editor-services", "analysis", "descriptor", "preludes", "mechanics", "http-api", "rpc", "cluster",
+  "editor-services", "analysis", "descriptor", "descriptor-codegen", "preludes", "mechanics", "http-api", "rpc", "cluster",
   "effect-system", "type", "email", "elm", "expander", "node", "host", "host/types", "host/json-abi",
   "editor", "editor/codemirror", "editor/react", "language-server",
 ].map(key => key === "." ? key : `./${key}`).sort());
@@ -49,6 +49,27 @@ await browserResolution("root");
 for (const entry of ["node", "language-server"]) {
   await assert.rejects(browserResolution(entry), /resolve|export|condition/i);
 }
+const descriptorCodegen = await import(
+  new URL("packages/forma/dist/descriptor-codegen.mjs", root).href
+);
+for (const fnName of [
+  "emitFormLisp",
+  "generateTypeSchemas",
+  "generateEffectSchemaModule",
+  "generateFormBuilders",
+]) {
+  assert.equal(
+    typeof descriptorCodegen[fnName],
+    "function",
+    `descriptor-codegen must export function ${fnName}`,
+  );
+}
+const policySchemas = descriptorCodegen.generateTypeSchemas({
+  source: "(type Policy {:name String})",
+});
+assert.match(policySchemas.code, /import \{ Schema \} from "effect";/);
+assert.match(policySchemas.code, /export const PolicySchema = Schema\.Struct\(/);
+assert.match(policySchemas.code, /name: Schema\.String/);
 console.log(`Browser bundles: ${neutral.length} runtime-neutral exports passed; Node exports are conditional`);
 
 // Runtime verification: build a portable PreludeBundle, round-trip through JSON,

@@ -248,10 +248,52 @@ pattern and hole types. Add another form by writing another definition;
 registration tables and separate payload contracts are unnecessary.
 
 Forms can also define `:emit (fn [ir] ...)`, returning a quasiquoted target
-TypeScript expression over projected IR. `emitFormTypeScript` evaluates these
-hooks, and `generateFormBuilders` derives builders for a restricted set of
-typed holes and record projections. See [Prelude-defined HTTP APIs](./effect/http-api.md)
-for the shared emitter and builder example and its current limits.
+TypeScript expression over projected IR, and `:print (fn [ir] ...)`, returning
+a quasiquoted Forma S-expression to reverse-print projected IR back to canonical
+Lisp. All descriptor codegen and printing primitives are exported from the
+browser-safe `@forma-language/forma/descriptor-codegen` entry point. See
+[Prelude-defined HTTP APIs](./effect/http-api.md) for the shared emitter and
+builder example.
+
+### Reverse-printing IR with `:print` and `emitFormLisp`
+
+`emitFormLisp(descriptor, irJson, descriptors, options)` (and `printFormSExpr`
+for the unformatted S-expression) is symmetric to `emitFormTypeScript`: it maps
+elaborated IR JSON back to formatted Forma Lisp using a three-tier resolution
+order:
+
+1. Custom JavaScript printer overrides in `options.printers` (keyed by IR `kind`,
+   `descriptor.name`, or hole type name).
+2. An authored `:print (fn [ir] ...)` hook on the form descriptor.
+3. Automatic projection inversion for simple declarative forms whose projection
+   is a direct record mapping of positional arguments, keyword options, and
+   children—no `:print` hook is required for those forms.
+
+```lisp fragment
+(form (greeting name message {:keys [doc]})
+  :types {:name (Declares Greeting) :message String :doc (Option String)}
+  :ir GreetingIR
+  :print (fn [ir]
+    (if (nil? (get ir :doc))
+      `(greeting ~(sym (get ir :name)) ~(get ir :message))
+      `(greeting ~(sym (get ir :name)) ~(get ir :message) :doc ~(get ir :doc))))
+  {:kind "Greeting" :name name :message message :doc doc})
+```
+
+### Type schemas and IR form builders
+
+- **`generateTypeSchemas(options)`**: compiles Forma `(type Name ...)`
+  declarations directly into an Effect v4 `Schema` TypeScript module (supporting
+  records, unions, generics, recursive types, refinements, and `include` /
+  `typeOverrides`), complementing `generateEffectSchemaModule` for form
+  descriptors.
+- **`generateFormBuilders(options)`**: generates typed TypeScript builders from
+  form descriptors. In default `mode: "emit"`, forms require `:emit` hooks and
+  produce `{ reference?, ir, value }` builders; pass `allowCheckedForms: true`
+  to include forms with `:check`, `:scope`, or computed `:type` hooks (annotating
+  them with `@remarks` JSDoc). Pass `mode: "ir"` to generate typed IR record
+  builders directly without `:emit` hooks, optionally mapping form names to
+  generated schema types via `returnTypeOverrides`.
 
 ### Declarative `:emit` imports
 
