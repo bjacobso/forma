@@ -5,7 +5,13 @@ import { httpApiExtension } from "@formalang/prelude-http-api";
 import { rpcExtension } from "@formalang/prelude-rpc";
 import { registerEffectLibrary } from "@formalang/ts/prelude-sdk";
 import * as Artifact from "@formalang/ts/artifact";
+import { bootstrapFromSources } from "@formalang/ts/descriptor";
 import * as Modules from "@formalang/ts/modules";
+import {
+  hydratePreludeSessionState,
+  preludeSnapshotCache,
+  type PortablePreludeSnapshot,
+} from "@formalang/ts/preludes";
 
 registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
 registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
@@ -426,6 +432,81 @@ export class TsLanguageHost implements LanguageHost {
       bindingCount: request.variables?.length ?? 0,
       builtinCount: session.hostBuiltins.length,
     };
+  }
+
+  /**
+   * Hydrate a session's prelude state directly from precompiled portable
+   * descriptor + session snapshots, skipping prelude parsing, typechecking,
+   * evaluation, and metacheck when the snapshots match `request.preludes`.
+   */
+  async hydratePreludeSession(request: {
+    readonly sessionId: string;
+    readonly preludes: readonly { readonly id: string; readonly source: string }[];
+    readonly snapshotKey: string;
+    readonly sessionSnapshot: PortablePreludeSnapshot;
+  }): Promise<{ readonly hydrated: boolean }> {
+    const session = this.#requireSession(request.sessionId);
+    if (request.preludes.length === 0) return { hydrated: false };
+    try {
+      const expectedDescriptorKey = JSON.stringify([
+        "descriptors",
+        ["", "", ...request.preludes.map((prelude) => prelude.source)],
+      ]);
+      // Only hydrate if the bundle's descriptor snapshotKey matches these
+      // exact preludes and the snapshot cache is active; avoids double-decoding.
+      if (!preludeSnapshotCache || request.snapshotKey !== expectedDescriptorKey) {
+        return { hydrated: false };
+      }
+      const descriptorPrelude = bootstrapFromSources(
+        "",
+        "",
+        ...request.preludes.map((prelude) => prelude.source),
+      );
+      const hydrated = hydratePreludeSessionState(
+        request.preludes,
+        request.sessionSnapshot,
+        descriptorPrelude,
+      );
+      if (!hydrated) return { hydrated: false };
+      for (let i = 0; i < request.preludes.length; i++) {
+        const prelude = request.preludes[i]!;
+        const parsedEntry = hydrated.parsedPreludes[i];
+        if (!parsedEntry || parsedEntry[0] !== prelude.id) return { hydrated: false };
+      }
+      const candidate = LanguageSession.openSession({ id: session.sessionId });
+      for (let i = 0; i < request.preludes.length; i++) {
+        const prelude = request.preludes[i]!;
+        const [, exprs] = hydrated.parsedPreludes[i]!;
+        candidate.rememberSource({ id: prelude.id, text: prelude.source, kind: "prelude" });
+        candidate.rememberParsedSource("prelude", prelude.id, exprs);
+      }
+      const evaluated = await Effect.runPromise(
+        Evaluator.evaluateExprs(candidate.coreExpressions(), {
+          env: session.language.configurationEnv,
+          builtins: Builtins.defaultBuiltins,
+          stepLimit: session.defaultStepLimit,
+        }),
+      );
+      let env = evaluated.env;
+      const macros = hydrated.scope.macroEnv;
+      for (const name of macros?.bindingNames() ?? []) {
+        const value = macros!.lookup(name);
+        if (value !== undefined && Evaluator.isKMacro(value) && !env.has(name)) {
+          env = env.bind(name, value);
+        }
+      }
+      for (let i = 0; i < request.preludes.length; i++) {
+        const prelude = request.preludes[i]!;
+        const [, exprs] = hydrated.parsedPreludes[i]!;
+        session.language.rememberSource({ id: prelude.id, text: prelude.source, kind: "prelude" });
+        session.language.rememberParsedSource("prelude", prelude.id, exprs);
+      }
+      session.language.env = env;
+      session.language.scope = hydrated.scope;
+      return { hydrated: true };
+    } catch {
+      return { hydrated: false };
+    }
   }
 
   async #loadSourceUnlocated(request: LoadSourceRequest): Promise<LoadSourceResult> {
@@ -929,8 +1010,11 @@ export class TsLanguageHost implements LanguageHost {
     const functions: LanguageDescription["functions"][number][] = [];
     const types: LanguageDescription["types"][number][] = [];
     const diagnostics: Diagnostic[] = [];
-    for (const source of session.language.orderedSources("prelude")) {
-      for (const entry of referenceEntries(source.id, source.text)) {
+    const preludeEntries = session.language
+      .orderedSources("prelude")
+      .map((source) => ({ id: source.id, entries: referenceEntries(source.id, source.text) }));
+    for (const { id: sourceId, entries } of preludeEntries) {
+      for (const entry of entries) {
         if (entry.kind === "function" && ["TFun", "TVariadic"].includes(session.language.scope.typeEnv.get(entry.name)?.type._tag ?? "")) {
           const checked = entry.signature ? undefined : await this.typecheck({ sessionId: request.sessionId, source: entry.name });
           const vars = new Map<string, string>();
@@ -938,13 +1022,13 @@ export class TsLanguageHost implements LanguageHost {
             if (!vars.has(name)) vars.set(name, `a${vars.size}`);
             return vars.get(name)!;
           }) ?? entry.pattern ?? entry.name;
-          functions.push({ name: entry.name, sourceId: source.id, signature, ...(entry.doc ? { doc: entry.doc } : {}) });
-        } else if (entry.kind === "type") types.push({ name: entry.name, sourceId: source.id, signature: entry.source, ...(entry.doc ? { doc: entry.doc } : {}) });
+          functions.push({ name: entry.name, sourceId, signature, ...(entry.doc ? { doc: entry.doc } : {}) });
+        } else if (entry.kind === "type") types.push({ name: entry.name, sourceId, signature: entry.source, ...(entry.doc ? { doc: entry.doc } : {}) });
       }
     }
     for (const descriptor of session.language.scope.prelude?.descriptions.list() ?? []) {
       if (descriptor.resultType.kind === "none" && !descriptor.surface) continue;
-      const sourceId = session.language.orderedSources("prelude").find(source => referenceEntries(source.id, source.text).some(entry => entry.kind === "form" && entry.name === descriptor.name))?.id ?? "prelude";
+      const sourceId = preludeEntries.find(({ entries }) => entries.some(entry => entry.kind === "form" && entry.name === descriptor.name))?.id ?? "prelude";
       forms.push(describeForm(descriptor.name, sourceId, descriptor));
     }
     const roots = request.sourceId ? [request.sourceId] : session.language.orderedSources("source").map(source => source.id);

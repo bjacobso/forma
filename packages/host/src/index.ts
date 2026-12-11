@@ -132,4 +132,5 @@ export type {
   LanguageSourceOptions,
   OnHostCallHook,
   PreludeBundle,
+  PreludeDiagnosticEntry,
 } from "./language.js";

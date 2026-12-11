@@ -35,11 +35,15 @@ export {
 export {
   PRELUDE_BUNDLE_FORMAT,
   isPreludeBundle,
+  normalizePreludeDiagnostics,
   PORTABLE_PRELUDE_SNAPSHOT_FORMAT,
   encodePreludeSnapshot,
   decodePreludeSnapshot,
+  compressPreludeSnapshot,
+  decompressPreludeSnapshot,
   createMemoryPreludeSnapshotCache,
   type PreludeBundle,
+  type PreludeDiagnosticEntry,
   type PortablePreludeSnapshot,
 } from "@formalang/ts/preludes";
 export {
@@ -68,6 +72,7 @@ export {
   type LanguageBatchSource,
   type LanguageCapability,
   type LanguageCheckResult,
+  type LanguageDescription,
   type LanguageEmitResult,
   type LanguageOptions,
   type LanguageRunOptions,
