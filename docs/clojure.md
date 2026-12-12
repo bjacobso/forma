@@ -11,10 +11,10 @@ pageClass: forma-index
 
 <header class="fh-hero" aria-labelledby="hero-title">
 <div class="fh-hero__copy">
-<p class="fh-eyebrow">Clojure in Forma <span>· a shipped library · pre-alpha</span></p>
+<p class="fh-eyebrow">Optional compatibility prelude <span>· forma:clojure · pre-alpha</span></p>
 <h1 id="hero-title">Clojure's spellings. Forma's types.</h1>
-<p class="fh-sub">Eight macros in one file, imported like any other module.</p>
-<p class="fh-lead"><code>preludes/modules/clojure.lisp</code> gives a module <code>def</code>, <code>defn</code>, <code>defn-</code>, <code>if-let</code>, <code>when-let</code>, <code>if-not</code>, <code>when-not</code>, <code>comment</code>, and threading. Every one is an ordinary macro that expands to core Forma, so the program it produces is checked by Hindley–Milner inference and carries Forma's effects and contracts. It is <strong>spelling, not semantics</strong>: <code>if</code> takes a <code>Bool</code>, absence is <code>Option</code>, and <code>nil</code> is a <code>Unit</code> value.</p>
+<p class="fh-sub">An optional compatibility macro library — not core Forma syntax.</p>
+<p class="fh-lead">Canonical Forma uses <code>define</code> and <code>fn</code>. If you want Clojure habits in a module, the optional compatibility library <code>forma:clojure</code> (<code>preludes/modules/clojure.lisp</code>) adds <code>def</code>, <code>defn</code>, <code>defn-</code>, <code>if-let</code>, <code>when-let</code>, <code>if-not</code>, <code>when-not</code>, <code>comment</code>, and threading. Every one is an ordinary macro that expands to core Forma, so the program it produces is checked by Hindley–Milner inference and carries Forma's effects and contracts. It is <strong>spelling, not semantics</strong>: <code>if</code> takes a <code>Bool</code>, absence is <code>Option</code>, and <code>nil</code> is a <code>Unit</code> value.</p>
 <div class="fh-actions">
 <a class="fh-button fh-button--primary" href="/playground/sandbox/clojure" target="_self">Open Clojure sandbox <span aria-hidden="true">→</span></a>
 <a class="fh-button" href="#example">See a checked example <span aria-hidden="true">↓</span></a>

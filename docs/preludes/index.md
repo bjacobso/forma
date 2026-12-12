@@ -36,7 +36,7 @@ These pre-alpha exploration pages pair a prelude vocabulary with an editable bro
 - [Forma for workflows](/workflows) · <a href="/playground/sandbox/workflows" target="_self">Open Workflows sandbox →</a> — typed `workflow`, `trigger`, and `step` automations with closed capability and error contracts; live execution and Preview Portal rendering are planned.
 - [Forma for ontology modeling](/ontology) · <a href="/playground/sandbox/ontology" target="_self">Open the Ontology sandbox →</a> — pure-IR entities, links, queries, and content-addressed payload contracts using `preludes/ontology.lisp`, without TypeScript codegen.
 - [Forma for email automation](/email) · <a href="/playground/sandbox/email" target="_self">Open Email sandbox →</a> — campaign routing rules with closed lanes, first-match decisions, and Effect TypeScript generation; scheduling and rate enforcement are not implemented.
-- [Clojure spellings](/clojure) · <a href="/playground/sandbox/clojure" target="_self">Open Clojure sandbox →</a> — `preludes/modules/clojure.lisp` macro spellings (`def`, `defn`, `if-let`, threading) over Forma semantics.
+- [Clojure spellings](/clojure) · <a href="/playground/sandbox/clojure" target="_self">Open Clojure sandbox →</a> — optional compatibility prelude (`forma:clojure` / `preludes/modules/clojure.lisp`) providing macro spellings (`def`, `defn`, `if-let`, threading) over canonical Forma (`define`/`fn`).
 
 ## Write your own
 
