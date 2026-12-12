@@ -15,12 +15,12 @@ import type { PackageableDeclaration } from "@forma-language/core/artifact";
 import {
   bootstrapFromSources,
   elaborateProgram,
-  sourceLocator,
   type BootstrapOptions,
   type BootstrappedPrelude,
 } from "@forma-language/core/descriptor";
 import type { Diagnostic } from "@forma-language/core/diagnostic";
 import { preludeSource as corePreludeSource } from "@forma-language/core/preludes";
+import { createSourceLocator, maskNonDomainForms } from "@forma-language/core/prelude-sdk";
 import {
   Bool,
   List,
@@ -560,15 +560,7 @@ export function compileMetaKitProgram(
   options: { readonly sourceId?: string } = {},
 ): MetaKitCompileResult {
   const sourceId = options.sourceId ?? "metakit.lisp";
-  const sourceSpan = sourceLocator(source, sourceId);
-  const locate = (loc: SExpr["loc"]) => {
-    const prefix = source.slice(0, loc.start);
-    return sourceSpan({
-      ...loc,
-      line: prefix.split("\n").length,
-      col: loc.start - prefix.lastIndexOf("\n"),
-    });
-  };
+  const locate = createSourceLocator(source, sourceId);
   const diagnostics: Diagnostic[] = [];
   let declarations: readonly PackageableDeclaration[] = [];
 
@@ -612,15 +604,7 @@ export function compileMetaKitProgram(
 
     // Mask non-domain forms (like `type`) so the descriptor elaborator checks
     // only MetaKit surface forms while preserving exact authored source spans.
-    let domainSource = source;
-    for (const expr of [...authored].reverse()) {
-      if (!domainForms.includes(expr)) {
-        domainSource =
-          domainSource.slice(0, expr.loc.start) +
-          source.slice(expr.loc.start, expr.loc.end).replace(/[^\r\n]/g, " ") +
-          domainSource.slice(expr.loc.end);
-      }
-    }
+    const domainSource = maskNonDomainForms(source, authored, domainForms);
 
     const projected = elaborateProgram(domainSource, { prelude, sourceId });
     diagnostics.push(...projected.diagnostics);

@@ -8,6 +8,9 @@ import type {
   ProtocolTypeDescriptor,
   ProtocolUnionDescriptor,
 } from "./protocol-descriptor.js";
+import { primitiveEffectSchema, safeFieldName } from "./schema-naming.js";
+
+export const safeProtocolFieldName = safeFieldName;
 
 export type ProtocolSchemaRefResolver = (ref: string) => string;
 
@@ -466,16 +469,9 @@ export function schemaProtocolType(
   type: ProtocolTypeDescriptor,
   options: EmitProtocolSchemaOptions = {},
 ): string {
+  const primitive = primitiveEffectSchema(type.kind);
+  if (primitive !== undefined) return primitive;
   switch (type.kind) {
-    case "string":
-      return "Schema.String";
-    case "integer": return "Schema.Int";
-    case "number":
-      return "Schema.Number";
-    case "boolean":
-      return "Schema.Boolean";
-    case "null":
-      return "Schema.Null";
     case "unknown":
       return "Schema.Unknown";
     case "literal":
@@ -487,12 +483,10 @@ export function schemaProtocolType(
     case "record":
       return `Schema.Record(Schema.String, ${schemaProtocolType(type.value, options)})`;
     case "object":
-      return `Schema.Struct({ ${type.fields.map(field => `${safeProtocolFieldName(field.name)}: ${field.required ? schemaProtocolType(field.type, options) : `Schema.optionalKey(${schemaProtocolType(field.type, options)})`}`).join(", ")} })`;
+      return `Schema.Struct({ ${type.fields.map(field => `${safeFieldName(field.name)}: ${field.required ? schemaProtocolType(field.type, options) : `Schema.optionalKey(${schemaProtocolType(field.type, options)})`}`).join(", ")} })`;
     case "union":
       return `Schema.Union(${type.variants.map((variant) => schemaProtocolType(variant, options)).join(", ")})`;
+    default:
+      return "Schema.Unknown";
   }
-}
-
-export function safeProtocolFieldName(name: string): string {
-  return /^[$A-Z_][0-9A-Z_$]*$/i.test(name) ? name : JSON.stringify(name);
 }
