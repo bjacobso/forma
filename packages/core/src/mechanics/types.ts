@@ -1,14 +1,8 @@
 /**
- * Types for checking mechanics programs before they are generated as Effect
- * TypeScript.
+ * Solver-free Mechanics type data view (`MType`) for IR projection, Effect
+ * TypeScript / Schema code generation, REPL inspection, and HTTP validation.
  *
- * The checker works over the portable mechanics IR, so its types mirror what
- * the IR can express: schema data, tagged errors, services, and the Effect,
- * Option, Result, Ref, Fiber, and Layer shapes used by operation bodies.
- * Assignability follows TypeScript where TypeScript is sound (width subtyping
- * for structs, covariant success values, error and requirement set inclusion)
- * and is stricter where Forma knows more: `Int` can be assigned to `Float`
- * rather than the same type, and brands are nominal.
+ * Browser-safe: zero `node:*` imports.
  *
  * @module
  */
@@ -19,6 +13,13 @@ import {
   type DataLiteral,
   type DataNode,
 } from "../type/data-relation.js";
+import {
+  isSetVariableKey,
+  setVariableKey,
+  setVariableName,
+} from "../type/effect-sets.js";
+
+export { isSetVariableKey as isSetVariable, setVariableKey, setVariableName };
 
 export type PrimitiveName =
   | "String"
@@ -42,11 +43,7 @@ export interface MField {
 /** Errors and requirements carry the span where they first entered a type. */
 export type Provenance = ReadonlyMap<string, JsonValue | undefined>;
 
-/**
- * Literal-checkable refinements carried by a primitive that was written with
- * `:min`, `:max`, `:min-length`, `:max-length`, or `:pattern`. They only affect
- * the compile-time check of literals; assignability ignores them.
- */
+/** Refinements carried by a primitive projected from HM. */
 export interface Refinement {
   readonly min?: number;
   readonly max?: number;
@@ -76,21 +73,11 @@ export type MType =
   | { readonly kind: "result"; readonly success: MType; readonly failure: MType }
   | { readonly kind: "error"; readonly name: string }
   | { readonly kind: "class"; readonly name: string }
-  | {
-      readonly kind: "effect";
-      readonly success: MType;
-      readonly errors: Provenance;
-      readonly requirements: Provenance;
-    }
+  | { readonly kind: "effect"; readonly success: MType; readonly errors: Provenance; readonly requirements: Provenance }
   | { readonly kind: "function"; readonly params: readonly MType[]; readonly result: MType }
   | { readonly kind: "ref"; readonly item: MType }
   | { readonly kind: "fiber"; readonly success: MType; readonly errors: Provenance }
-  | {
-      readonly kind: "stream";
-      readonly item: MType;
-      readonly errors: Provenance;
-      readonly requirements: Provenance;
-    }
+  | { readonly kind: "stream"; readonly item: MType; readonly errors: Provenance; readonly requirements: Provenance }
   | { readonly kind: "layer"; readonly layer: LayerType }
   | {
       readonly kind: "match";
@@ -106,6 +93,16 @@ export interface LayerType {
   readonly requirements: Provenance;
 }
 
+/** Schema, error, and class declarations visible to type operations. */
+export interface TypeEnvironment {
+  readonly schemas: ReadonlyMap<string, MType>;
+  readonly errors: ReadonlySet<string>;
+  /** `__class` names: nominal types whose fields live in `classes`. */
+  readonly classes: ReadonlyMap<string, readonly MField[]>;
+  /** Generalized variables in function signatures, allocated per projector instance. */
+  readonly variables?: Map<string, number>;
+}
+
 export const prim = (name: PrimitiveName): MType => ({ kind: "prim", name });
 export const tString = prim("String");
 export const tInt = prim("Int");
@@ -118,44 +115,17 @@ export const tNever: MType = { kind: "never" };
 export const tUnknown: MType = { kind: "unknown" };
 export const emptySet: Provenance = new Map();
 
-/**
- * Error-set and requirement-set variables (RFC 0023) live in a `Provenance`
- * under a `$`-prefixed key, which no declared error or service can spell, so
- * unions, spans and inclusion treat a variable as an opaque member.
- */
-export const isSetVariable = (key: string): boolean => key.startsWith("$");
-export const setVariableName = (key: string): string => key.slice(1);
-export const setVariableKey = (name: string): string => `$${name}`;
-export const hasSetVariable = (set: Provenance): boolean => [...set.keys()].some(isSetVariable);
-const showSetKeys = (set: Provenance): string => [...set.keys()].map((key) => (isSetVariable(key) ? setVariableName(key) : key)).join(" ");
+const showSetKeys = (set: Provenance): string =>
+  [...set.keys()].map((key) => (isSetVariableKey(key) ? setVariableName(key) : key)).join(" ");
 
 function withSetVariables(set: Provenance, variables: JsonValue | undefined): Provenance {
-  const items = arrayItems(variables).flatMap((item) => (isRecord(item) && item["kind"] === "Var" && typeof item["name"] === "string" ? [item["name"]] : []));
+  const items = arrayItems(variables).flatMap((item) =>
+    isRecord(item) && item["kind"] === "Var" && typeof item["name"] === "string" ? [item["name"]] : [],
+  );
   if (items.length === 0) return set;
   const merged = new Map(set);
   for (const name of items) if (!merged.has(setVariableKey(name))) merged.set(setVariableKey(name), undefined);
   return merged;
-}
-
-function refinementFromMetadata(metadata: JsonValue | undefined): Refinement | undefined {
-  if (!isRecord(metadata)) return undefined;
-  const refine: { -readonly [K in keyof Refinement]: Refinement[K] } = {};
-  if (typeof metadata["min"] === "number") refine.min = metadata["min"];
-  if (typeof metadata["max"] === "number") refine.max = metadata["max"];
-  if (typeof metadata["gt"] === "number") refine.gt = metadata["gt"];
-  if (typeof metadata["lt"] === "number") refine.lt = metadata["lt"];
-  if (typeof metadata["min-length"] === "number") refine.minLength = metadata["min-length"];
-  if (typeof metadata["max-length"] === "number") refine.maxLength = metadata["max-length"];
-  if (typeof metadata["pattern"] === "string") refine.pattern = metadata["pattern"];
-  if (metadata["finite"] === true) refine.finite = true;
-  if (metadata["unique"] === true) refine.unique = true;
-  return Object.keys(refine).length > 0 ? refine : undefined;
-}
-
-function withRefinement(type: MType, refine: Refinement): MType {
-  if (type.kind === "prim") return { ...type, refine: { ...type.refine, ...refine } };
-  if (type.kind === "brand") return { ...type, base: withRefinement(type.base, refine) };
-  return type;
 }
 
 export const effectOf = (
@@ -167,9 +137,7 @@ export const effectOf = (
 export function unionSets(...sets: readonly Provenance[]): Provenance {
   const merged = new Map<string, JsonValue | undefined>();
   for (const set of sets) {
-    for (const [name, span] of set) {
-      if (!merged.has(name)) merged.set(name, span);
-    }
+    for (const [name, span] of set) if (!merged.has(name)) merged.set(name, span);
   }
   return merged;
 }
@@ -178,23 +146,31 @@ export function setOf(names: readonly string[], span?: JsonValue): Provenance {
   return new Map(names.map((name) => [name, span]));
 }
 
-/** Schema, error, and service declarations visible to type operations. */
-export interface TypeEnvironment {
-  readonly schemas: ReadonlyMap<string, MType>;
-  readonly errors: ReadonlySet<string>;
-  /** `__class` names: nominal types whose fields live in `classFields`. */
-  readonly classes: ReadonlyMap<string, readonly MField[]>;
-  /** Generalized variables in function signatures, allocated per checker instance. */
-  readonly variables?: Map<string, number>;
+function flattenUnion(members: readonly MType[]): MType {
+  const flat: MType[] = [];
+  const seen = new Set<string>();
+  for (const member of members) {
+    for (const item of member.kind === "union" ? member.members : [member]) {
+      if (item.kind === "never") continue;
+      if (item.kind === "unknown") return tUnknown;
+      const key = showType(item);
+      if (!seen.has(key)) {
+        seen.add(key);
+        flat.push(item);
+      }
+    }
+  }
+  if (flat.length === 0) return tNever;
+  return flat.length === 1 ? flat[0]! : { kind: "union", members: flat };
 }
 
-/** Converts an IR type or schema node into a checker type. */
+/** Converts an IR type or schema node into a mechanics `MType`. */
 export function typeFromJson(json: JsonValue | undefined, env: TypeEnvironment): MType {
   if (!isRecord(json)) return tUnknown;
   switch (json["kind"]) {
     case "Numeric": {
       const type = typeFromJson(json["type"], env);
-      return type.kind === "var" ? {...type, numeric:true} : tInt;
+      return type.kind === "var" ? { ...type, numeric: true } : tInt;
     }
     case "Primitive":
       return primitiveType(json["name"]);
@@ -206,7 +182,7 @@ export function typeFromJson(json: JsonValue | undefined, env: TypeEnvironment):
       if (env.schemas.has(name)) return refArgs.length > 0 ? { kind: "named", name, args: refArgs } : { kind: "named", name };
       if (/^[a-z]/.test(name) && !name.includes("__forma_") && env.variables) {
         if (!env.variables.has(name)) env.variables.set(name, -(env.variables.size + 1));
-        return {kind:"var",id:env.variables.get(name)!};
+        return { kind: "var", id: env.variables.get(name)! };
       }
       if (name === "Duration") return prim("Duration");
       return refArgs.length > 0 ? { kind: "named", name, args: refArgs } : { kind: "named", name };
@@ -232,61 +208,60 @@ export function typeFromJson(json: JsonValue | undefined, env: TypeEnvironment):
           if (!isRecord(field) || typeof field["name"] !== "string") return [];
           const schema = field["schema"];
           const optional = isRecord(schema) && schema["kind"] === "Optional";
-          return [
-            {
-              name: field["name"],
-              optional,
-              type: typeFromJson(optional && isRecord(schema) ? schema["item"] : schema, env),
-            },
-          ];
+          return [{
+            name: field["name"],
+            optional,
+            type: typeFromJson(optional && isRecord(schema) ? schema["item"] : schema, env),
+          }];
         }),
       };
     case "Array":
       return { kind: "array", item: typeFromJson(json["item"], env) };
     case "Optional":
-      return union([typeFromJson(json["item"], env), tUnit]);
+      return flattenUnion([typeFromJson(json["item"], env), tUnit]);
     case "Option":
       return { kind: "option", item: typeFromJson(json["item"], env) };
     case "Map":
-      return { kind: "map", value: typeFromJson(json["value"], env), ...(json["key"] ? {key: typeFromJson(json["key"], env)} : {}) };
+      return { kind: "map", value: typeFromJson(json["value"], env), ...(json["key"] ? { key: typeFromJson(json["key"], env) } : {}) };
     case "Literal": {
       const values = arrayItems(json["values"]).filter(
         (value): value is string | number | boolean =>
           typeof value === "string" || typeof value === "number" || typeof value === "boolean",
       );
-      return union(values.map((value) => ({ kind: "literal", value })));
+      return flattenUnion(values.map((value) => ({ kind: "literal", value })));
     }
     case "Tuple":
       return { kind: "tuple", items: arrayItems(json["items"]).map((item) => typeFromJson(item, env)) };
     case "Union":
-      return union(arrayItems(json["variants"]).map((variant) => typeFromJson(variant, env)));
-    case "Intersect":
-      return intersect(arrayItems(json["members"]).map((member) => typeFromJson(member, env)));
+      return flattenUnion(arrayItems(json["variants"]).map((variant) => typeFromJson(variant, env)));
+    case "Intersect": {
+      const flat = arrayItems(json["members"])
+        .map((member) => typeFromJson(member, env))
+        .flatMap((member) => (member.kind === "intersect" ? member.members : [member]))
+        .filter((member) => member.kind !== "unknown");
+      if (flat.some((member) => member.kind === "never")) return tNever;
+      if (flat.length === 0) return tUnknown;
+      return flat.length === 1 ? flat[0]! : { kind: "intersect", members: flat };
+    }
     case "TaggedUnion": {
-      const discriminator =
-        typeof json["discriminator"] === "string" ? json["discriminator"] : "tag";
-      return union(
+      const discriminator = typeof json["discriminator"] === "string" ? json["discriminator"] : "tag";
+      return flattenUnion(
         arrayItems(json["variants"]).flatMap((variant) => {
           if (!isRecord(variant) || typeof variant["tag"] !== "string") return [];
           const base = resolve(typeFromJson(variant["schema"], env), env);
           const fields = base.kind === "struct" ? base.fields : [];
-          return [
-            {
-              kind: "struct" as const,
-              fields: [
-                { name: discriminator, optional: false, type: { kind: "literal" as const, value: variant["tag"] } },
-                ...fields.filter((field) => field.name !== discriminator),
-              ],
-            },
-          ];
+          return [{
+            kind: "struct" as const,
+            fields: [
+              { name: discriminator, optional: false, type: { kind: "literal" as const, value: variant["tag"] } },
+              ...fields.filter((field) => field.name !== discriminator),
+            ],
+          }];
         }),
       );
     }
-    case "Annotated": {
-      const inner = typeFromJson(json["schema"], env);
-      const refine = refinementFromMetadata(json["metadata"]);
-      return refine ? withRefinement(inner, refine) : inner;
-    }
+    case "Annotated":
+      return typeFromJson(json["schema"], env);
     case "Effect":
       return effectOf(
         typeFromJson(json["success"], env),
@@ -294,11 +269,7 @@ export function typeFromJson(json: JsonValue | undefined, env: TypeEnvironment):
         withSetVariables(setOf(stringItems(json["requirements"])), json["requirementVariables"]),
       );
     case "Result":
-      return {
-        kind: "result",
-        success: typeFromJson(json["success"], env),
-        failure: typeFromJson(json["failure"], env),
-      };
+      return { kind: "result", success: typeFromJson(json["success"], env), failure: typeFromJson(json["failure"], env) };
     case "RefCell":
       return { kind: "ref", item: typeFromJson(json["item"], env) };
     case "Stream":
@@ -309,11 +280,7 @@ export function typeFromJson(json: JsonValue | undefined, env: TypeEnvironment):
         requirements: withSetVariables(setOf(stringItems(json["requirements"])), json["requirementVariables"]),
       };
     case "Fiber":
-      return {
-        kind: "fiber",
-        success: typeFromJson(json["success"], env),
-        errors: setOf(stringItems(json["errors"])),
-      };
+      return { kind: "fiber", success: typeFromJson(json["success"], env), errors: setOf(stringItems(json["errors"])) };
     case "Function":
       return {
         kind: "function",
@@ -348,7 +315,8 @@ function primitiveType(name: JsonValue | undefined): MType {
     case "Bytes":
     case "DateTime":
       return prim(name);
-    case "Float": return tFloat;
+    case "Float":
+      return tFloat;
     default:
       return tUnknown;
   }
@@ -378,52 +346,6 @@ export function resolve(type: MType, env: TypeEnvironment, seen = new Set<string
   return resolve(definition, env, seen);
 }
 
-export function intersect(members: readonly MType[]): MType {
-  const flat: MType[] = [];
-  const seen = new Set<string>();
-  for (const member of members) {
-    for (const item of member.kind === "intersect" ? member.members : [member]) {
-      if (item.kind === "unknown") continue;
-      if (item.kind === "never") return tNever;
-      const key = typeKey(item);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      flat.push(item);
-    }
-  }
-  if (flat.length === 0) return tUnknown;
-  if (flat.length === 1) return flat[0]!;
-  return { kind: "intersect", members: flat };
-}
-
-export function union(members: readonly MType[]): MType {
-  const flat: MType[] = [];
-  const seen = new Set<string>();
-  for (const member of members) {
-    for (const item of member.kind === "union" ? member.members : [member]) {
-      if (item.kind === "never") continue;
-      if (item.kind === "unknown") return tUnknown;
-      const key = typeKey(item);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      flat.push(item);
-    }
-  }
-  if (flat.length === 0) return tNever;
-  if (flat.length === 1) return flat[0]!;
-  return { kind: "union", members: flat };
-}
-
-/**
- * Least upper bound used to join branch results. Literal types are kept, so
- * branches producing `"pro"` and `"enterprise"` still fit an enum.
- */
-export function join(left: MType, right: MType, env: TypeEnvironment): MType {
-  if (isAssignable(left, right, env)) return right;
-  if (isAssignable(right, left, env)) return left;
-  return union([left, right]);
-}
-
 function toMechanicsLiteral(type: MType & { readonly kind: "literal" }): DataLiteral {
   if (typeof type.value === "string") return { kind: "string", value: type.value };
   if (typeof type.value === "boolean") return { kind: "boolean", value: type.value };
@@ -434,359 +356,124 @@ function toMechanicsLiteral(type: MType & { readonly kind: "literal" }): DataLit
 
 function toMechanicsDataNode(type: MType): DataNode<MType> {
   switch (type.kind) {
-    case "unknown":
-      return { kind: "unknown", raw: type };
-    case "never":
-      return { kind: "never", raw: type };
-    case "prim":
-      return { kind: "prim", name: type.name, raw: type };
-    case "literal":
-      return { kind: "literal", literal: toMechanicsLiteral(type), raw: type };
-    case "brand":
-      return { kind: "brand", name: type.name, base: type.base, raw: type };
-    case "option":
-      return { kind: "option", item: type.item, raw: type };
-    default:
-      return { kind: "other", raw: type };
+    case "unknown": return { kind: "unknown", raw: type };
+    case "never": return { kind: "never", raw: type };
+    case "prim": return { kind: "prim", name: type.name, raw: type };
+    case "literal": return { kind: "literal", literal: toMechanicsLiteral(type), raw: type };
+    case "brand": return { kind: "brand", name: type.name, base: type.base, raw: type };
+    case "option": return { kind: "option", item: type.item, raw: type };
+    default: return { kind: "other", raw: type };
   }
 }
 
-/** Widens a literal produced by inference to its primitive (`"a"` → String). */
+/** Widens a literal produced by projection to its primitive (`"a"` -> `String`). */
 export function widenLiteral(type: MType): MType {
   if (type.kind !== "literal") return type;
   const base = literalBasePrimitive(toMechanicsLiteral(type));
   return base === "Keyword" ? tString : prim(base);
 }
 
-/**
- * Widens literal types everywhere inside a type, the way TypeScript widens
- * values it infers without a contextual type (`{ role: "admin" }` has
- * `role: string`).
- */
-export function widenDeep(type: MType): MType {
-  switch (type.kind) {
-    case "literal":
-      return widenLiteral(type);
-    case "struct":
-      return { kind: "struct", fields: type.fields.map((field) => ({ ...field, type: widenDeep(field.type) })) };
-    case "array":
-      return { kind: "array", item: widenDeep(type.item) };
-    case "option":
-      return { kind: "option", item: widenDeep(type.item) };
-    case "map":
-      return { ...type, value: widenDeep(type.value) };
-    case "tuple":
-      return { kind: "tuple", items: type.items.map(widenDeep) };
-    case "union":
-      return union(type.members.map(widenDeep));
-    case "intersect":
-      return intersect(type.members.map(widenDeep));
-    default:
-      return type;
-  }
-}
-
 /** Whether a type mentions literal types, so values of it need a contextual type in TypeScript. */
 export function containsLiterals(type: MType, env: TypeEnvironment, seen = new Set<string>()): boolean {
   switch (type.kind) {
-    case "literal":
-      return true;
+    case "literal": return true;
     case "named":
       if (seen.has(type.name)) return false;
       seen.add(type.name);
       return containsLiterals(resolve(type, env), env, seen);
-    case "struct":
-      return type.fields.some((field) => containsLiterals(field.type, env, seen));
+    case "struct": return type.fields.some((field) => containsLiterals(field.type, env, seen));
     case "array":
-    case "option":
-      return containsLiterals(type.item, env, seen);
-    case "map":
-      return containsLiterals(type.value, env, seen);
-    case "tuple":
-      return type.items.some((item) => containsLiterals(item, env, seen));
+    case "option": return containsLiterals(type.item, env, seen);
+    case "map": return containsLiterals(type.value, env, seen);
+    case "tuple": return type.items.some((item) => containsLiterals(item, env, seen));
     case "union":
-    case "intersect":
-      return type.members.some((member) => containsLiterals(member, env, seen));
-    case "match":
-      return type.arms.some((arm) => containsLiterals(arm.type, env, seen));
-    default:
-      return false;
+    case "intersect": return type.members.some((member) => containsLiterals(member, env, seen));
+    case "match": return type.arms.some((arm) => containsLiterals(arm.type, env, seen));
+    default: return false;
   }
 }
 
-export type Substitution = Map<number, MType>;
-
-export function applySubstitution(type: MType, subst: Substitution): MType {
-  switch (type.kind) {
-    case "var": {
-      const bound = subst.get(type.id);
-      return bound ? applySubstitution(bound, subst) : type;
-    }
-    case "array":
-      return { kind: "array", item: applySubstitution(type.item, subst) };
-    case "map":
-      return { ...type, value: applySubstitution(type.value, subst), ...(type.key ? {key: applySubstitution(type.key, subst)} : {}) };
-    case "option":
-      return { kind: "option", item: applySubstitution(type.item, subst) };
-    case "ref":
-      return { kind: "ref", item: applySubstitution(type.item, subst) };
-    case "tuple":
-      return { kind: "tuple", items: type.items.map((item) => applySubstitution(item, subst)) };
-    case "union":
-      return union(type.members.map((member) => applySubstitution(member, subst)));
-    case "intersect":
-      return intersect(type.members.map((member) => applySubstitution(member, subst)));
-    case "result":
-      return {
-        kind: "result",
-        success: applySubstitution(type.success, subst),
-        failure: applySubstitution(type.failure, subst),
-      };
-    case "function":
-      return {
-        kind: "function",
-        params: type.params.map((param) => applySubstitution(param, subst)),
-        result: applySubstitution(type.result, subst),
-      };
-    case "effect":
-      return { ...type, success: applySubstitution(type.success, subst) };
-    case "fiber":
-      return { ...type, success: applySubstitution(type.success, subst) };
-    case "stream":
-      return { ...type, item: applySubstitution(type.item, subst) };
-    case "struct":
-      return {
-        kind: "struct",
-        fields: type.fields.map((field) => ({ ...field, type: applySubstitution(field.type, subst) })),
-      };
-    case "match":
-      return {
-        kind: "match",
-        param: type.param,
-        arms: type.arms.map((arm) => ({ ...arm, type: applySubstitution(arm.type, subst) })),
-      };
-    default:
-      return type;
-  }
-}
-
-/**
- * `source` can be used where `target` is expected. Unbound inference
- * variables in either side are bound in `subst` on first use.
- */
-export function isAssignable(
-  source: MType,
-  target: MType,
-  env: TypeEnvironment,
-  subst?: Substitution,
-): boolean {
-  const s = subst ? applySubstitution(source, subst) : source;
-  const t = subst ? applySubstitution(target, subst) : target;
-  if (s.kind === "var" && t.kind === "var" && s.id === t.id) return true;
-  if (s.kind === "var" && t.kind === "var" && subst) {
-    if (s.numeric) subst.set(t.id, s);
-    else subst.set(s.id, t);
-    return true;
-  }
-  const numeric = (type: MType): boolean => type.kind === "var" ? Boolean(type.numeric) : type.kind === "prim" ? ["Int", "Float"].includes(type.name) : type.kind === "literal" && typeof type.value === "number";
-  if (s.kind === "var" && s.numeric && t.kind !== "var" && !numeric(t)) return false;
-  if (t.kind === "var" && t.numeric && s.kind !== "var" && !numeric(s)) return false;
-  if (s.kind === "var" && s.numeric && t.kind === "prim" && t.name === "Float") return true;
-  if (t.kind === "var" && t.numeric && s.kind === "prim" && s.name === "Int" && !subst) return true;
-  if (s.kind === "var" && subst) {
-    if (t.kind === "var" && t.id === s.id) return true;
-    subst.set(s.id, widenDeep(t));
-    return true;
-  }
-  if (t.kind === "var" && subst) {
-    subst.set(t.id, widenDeep(s));
-    return true;
-  }
-  // `Unknown` only arises after a reported error, so it is compatible with
-  // everything to keep one mistake from cascading into many diagnostics.
+/** Structural assignability check for schema/data types (HTTP validation and codegen). */
+export function isAssignable(s: MType, t: MType, env: TypeEnvironment): boolean {
   if (t.kind === "unknown" || s.kind === "never" || s.kind === "unknown") return true;
+  if (s.kind === "var" && t.kind === "var" && s.id === t.id) return true;
   if (s.kind === "named" && t.kind === "named" && s.name === t.name) return true;
-  if (s.kind === "named") return isAssignable(resolve(s, env), t, env, subst);
-  if (t.kind === "named") return isAssignable(s, resolve(t, env), env, subst);
-  if (s.kind === "union") return s.members.every((member) => isAssignable(member, t, env, subst));
-  if (t.kind === "union") {
-    // Prefer an exact member so inference variables bind predictably.
-    return t.members.some((member) => isAssignable(s, member, env, subst));
-  }
-  if (s.kind === "match" && t.kind === "match" && s.param === t.param) {
-    return t.arms.every((tArm) => {
-      const sArm = s.arms.find((arm) => arm.wildcard || arm.pattern === tArm.pattern);
-      return sArm !== undefined && isAssignable(sArm.type, tArm.type, env, subst);
-    });
-  }
-  if (s.kind === "match") return s.arms.every((arm) => isAssignable(arm.type, t, env, subst));
-  if (t.kind === "match") return t.arms.every((arm) => isAssignable(s, arm.type, env, subst));
-  if (t.kind === "intersect") {
-    return t.members.every((member) => isAssignable(s, member, env, subst));
-  }
+  if (s.kind === "named") return isAssignable(resolve(s, env), t, env);
+  if (t.kind === "named") return isAssignable(s, resolve(t, env), env);
+  if (s.kind === "union") return s.members.every((m) => isAssignable(m, t, env));
+  if (t.kind === "union") return t.members.some((m) => isAssignable(s, m, env));
+  if (t.kind === "intersect") return t.members.every((m) => isAssignable(s, m, env));
   if (s.kind === "intersect") {
-    if (s.members.some((member) => isAssignable(member, t, env, subst))) return true;
-    const resolvedS = resolve(s, env);
-    if (resolvedS.kind === "struct") return isAssignable(resolvedS, t, env, subst);
-    return false;
+    if (s.members.some((m) => isAssignable(m, t, env))) return true;
+    const resolved = resolve(s, env);
+    return resolved.kind === "struct" && isAssignable(resolved, t, env);
   }
-
-  const dataDecision = decideDataRelation(toMechanicsDataNode(s), toMechanicsDataNode(t));
-  if (dataDecision.verdict === "accept") return true;
-  if (dataDecision.verdict === "reject") return false;
-  if (dataDecision.verdict === "check") return isAssignable(dataDecision.actual, dataDecision.expected, env, subst);
-
+  const decision = decideDataRelation(toMechanicsDataNode(s), toMechanicsDataNode(t));
+  if (decision.verdict !== "defer") {
+    return decision.verdict === "accept" || (decision.verdict === "check" && isAssignable(decision.actual, decision.expected, env));
+  }
   switch (t.kind) {
-    case "struct": {
-      if (s.kind !== "struct") return false;
-      return t.fields.every((field) => {
+    case "struct":
+      return s.kind === "struct" && t.fields.every((field) => {
         const found = s.fields.find((candidate) => candidate.name === field.name);
         if (!found) return field.optional;
-        if (found.optional && !field.optional) return false;
-        return isAssignable(found.type, field.type, env, subst);
+        return !(found.optional && !field.optional) && isAssignable(found.type, field.type, env);
       });
-    }
     case "array":
-      if (s.kind === "array") return isAssignable(s.item, t.item, env, subst);
-      if (s.kind === "tuple") return s.items.every((item) => isAssignable(item, t.item, env, subst));
-      return false;
+      return (s.kind === "array" && isAssignable(s.item, t.item, env)) ||
+        (s.kind === "tuple" && s.items.every((item) => isAssignable(item, t.item, env)));
     case "map":
-      return s.kind === "map" && isAssignable(s.value, t.value, env, subst) && (!t.key || isAssignable(s.key ?? tString, t.key, env, subst));
+      return s.kind === "map" && isAssignable(s.value, t.value, env) && (!t.key || isAssignable(s.key ?? tString, t.key, env));
     case "tuple":
-      return (
-        s.kind === "tuple" &&
-        s.items.length === t.items.length &&
-        s.items.every((item, index) => isAssignable(item, t.items[index]!, env, subst))
-      );
+      return s.kind === "tuple" && s.items.length === t.items.length && s.items.every((item, i) => isAssignable(item, t.items[i]!, env));
     case "result":
-      return (
-        s.kind === "result" &&
-        isAssignable(s.success, t.success, env, subst) &&
-        isAssignable(s.failure, t.failure, env, subst)
-      );
-    case "error":
-      return s.kind === "error" && s.name === t.name;
-    case "class":
-      return s.kind === "class" && s.name === t.name;
-    case "effect":
-      return (
-        s.kind === "effect" &&
-        isAssignable(s.success, t.success, env, subst) &&
-        setIncluded(s.errors, t.errors) &&
-        setIncluded(s.requirements, t.requirements, true)
-      );
-    case "stream":
-      return (
-        s.kind === "stream" &&
-        isAssignable(s.item, t.item, env, subst) &&
-        setIncluded(s.errors, t.errors) &&
-        setIncluded(s.requirements, t.requirements, true)
-      );
-    case "fiber":
-      return (
-        s.kind === "fiber" &&
-        isAssignable(s.success, t.success, env, subst) &&
-        [...s.errors.keys()].every((error) => t.errors.has(error))
-      );
+      return s.kind === "result" && isAssignable(s.success, t.success, env) && isAssignable(s.failure, t.failure, env);
+    case "error": return s.kind === "error" && s.name === t.name;
+    case "class": return s.kind === "class" && s.name === t.name;
     case "ref":
-      return (
-        s.kind === "ref" &&
-        isAssignable(s.item, t.item, env, subst) &&
-        isAssignable(t.item, s.item, env, subst)
-      );
+      return s.kind === "ref" && isAssignable(s.item, t.item, env) && isAssignable(t.item, s.item, env);
     case "function":
-      return (
-        s.kind === "function" &&
-        s.params.length === t.params.length &&
-        s.params.every((param, index) => isAssignable(t.params[index]!, param, env, subst)) &&
-        isAssignable(s.result, t.result, env, subst)
-      );
-    case "layer":
-      return false;
+      return s.kind === "function" && s.params.length === t.params.length &&
+        s.params.every((p, i) => isAssignable(t.params[i]!, p, env)) && isAssignable(s.result, t.result, env);
     default:
       return false;
   }
-}
-
-/**
- * `source` fits `target` when every entry is listed, or when the target has a
- * set variable, which a call solves as the union of what flows into it.
- */
-function setIncluded(source: Provenance, target: Provenance, requirements = false): boolean {
-  if (hasSetVariable(target)) return true;
-  return [...source.keys()].every((key) => (requirements ? coversRequirement(target, key) : target.has(key)));
-}
-
-/**
- * A requirement set covers a capability `Service.method` when it lists that
- * capability or the whole `Service`.
- */
-function coversRequirement(declared: Provenance, requirement: string): boolean {
-  if (declared.has(requirement)) return true;
-  const service = requirement.split(".")[0]!;
-  return service !== requirement && declared.has(service);
 }
 
 export function requirementService(requirement: string): string {
   return requirement.split(".")[0]!;
 }
 
-/** Stable identity used for deduplication. */
-function typeKey(type: MType): string {
-  return showType(type);
-}
-
-/** Renders a type in Forma's own syntax for diagnostics. */
+/** Renders a type in Forma's own syntax for diagnostics and REPL display. */
 export function showType(type: MType): string {
   switch (type.kind) {
-    case "prim":
-      return type.name;
-    case "never":
-      return "Never";
-    case "unknown":
-      return "Unknown";
-    case "literal":
-      return JSON.stringify(type.value);
+    case "prim": return type.name;
+    case "never": return "Never";
+    case "unknown": return "Unknown";
+    case "literal": return JSON.stringify(type.value);
     case "named":
     case "error":
     case "class":
-      return type.name;
-    case "brand":
-      return type.name;
-    case "struct":
-      return `{${type.fields.map((field) => `:${field.name}${field.optional ? "?" : ""} ${showType(field.type)}`).join(" ")}}`;
-    case "array":
-      return `(Array ${showType(type.item)})`;
-    case "map":
-      return `(Map ${showType(type.value)})`;
-    case "tuple":
-      return `(Tuple ${type.items.map(showType).join(" ")})`;
+    case "brand": return type.name;
+    case "struct": return `{${type.fields.map((f) => `:${f.name}${f.optional ? "?" : ""} ${showType(f.type)}`).join(" ")}}`;
+    case "array": return `(Array ${showType(type.item)})`;
+    case "map": return `(Map ${showType(type.value)})`;
+    case "tuple": return `(Tuple ${type.items.map(showType).join(" ")})`;
     case "union":
-      return type.members.every((member) => member.kind === "literal")
+      return type.members.every((m) => m.kind === "literal")
         ? `(Enum ${type.members.map(showType).join(" ")})`
         : `(Union ${type.members.map(showType).join(" ")})`;
-    case "intersect":
-      return `(& ${type.members.map(showType).join(" ")})`;
-    case "option":
-      return `(Option ${showType(type.item)})`;
-    case "result":
-      return `(Result ${showType(type.success)} ${showType(type.failure)})`;
-    case "effect":
-      return `(Effect ${showType(type.success)} [${showSetKeys(type.errors)}] [${showSetKeys(type.requirements)}])`;
-    case "function":
-      return `(-> ${[...type.params, type.result].map(showType).join(" ")})`;
-    case "ref":
-      return `(Ref ${showType(type.item)})`;
-    case "fiber":
-      return `(Fiber ${showType(type.success)} [${[...type.errors.keys()].join(" ")}])`;
-    case "stream":
-      return `(Stream ${showType(type.item)} [${showSetKeys(type.errors)}] [${showSetKeys(type.requirements)}])`;
-    case "layer":
-      return `(Layer [${type.layer.provides.join(" ")}] [${[...type.layer.errors.keys()].join(" ")}] [${[...type.layer.requirements.keys()].join(" ")}])`;
-    case "match":
-      return `(match ${type.param} ${type.arms.map((arm) => `${arm.wildcard ? "_" : JSON.stringify(arm.pattern)} ${showType(arm.type)}`).join(" ")})`;
-    case "var":
-      return type.numeric ? "a numeric value" : "a generic value";
+    case "intersect": return `(& ${type.members.map(showType).join(" ")})`;
+    case "option": return `(Option ${showType(type.item)})`;
+    case "result": return `(Result ${showType(type.success)} ${showType(type.failure)})`;
+    case "effect": return `(Effect ${showType(type.success)} [${showSetKeys(type.errors)}] [${showSetKeys(type.requirements)}])`;
+    case "function": return `(-> ${[...type.params, type.result].map(showType).join(" ")})`;
+    case "ref": return `(Ref ${showType(type.item)})`;
+    case "fiber": return `(Fiber ${showType(type.success)} [${[...type.errors.keys()].join(" ")}])`;
+    case "stream": return `(Stream ${showType(type.item)} [${showSetKeys(type.errors)}] [${showSetKeys(type.requirements)}])`;
+    case "layer": return `(Layer [${type.layer.provides.join(" ")}] [${[...type.layer.errors.keys()].join(" ")}] [${[...type.layer.requirements.keys()].join(" ")}])`;
+    case "match": return `(match ${type.param} ${type.arms.map((a) => `${a.wildcard ? "_" : JSON.stringify(a.pattern)} ${showType(a.type)}`).join(" ")})`;
+    case "var": return type.numeric ? "a numeric value" : "a generic value";
   }
 }
 
