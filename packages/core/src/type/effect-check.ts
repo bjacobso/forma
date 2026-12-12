@@ -10,12 +10,12 @@ import type { SExpr } from "../reader/types.js";
 import { expandEffectDeclarations, expandEffectLibrary } from "../mechanics/effect-library.js";
 import { desugarDirectEffectsForHm } from "../surface/effect.js";
 import { lowerOntologyOperations } from "../surface/ontology-effect.js";
-import type { Type } from "./types.js";
-import { showType } from "./types.js";
+import type { Row, Type } from "./types.js";
+import { REmpty, RExtend, showType, TCon, TRow, tBool, tFloat, tInt, tNil, tStr } from "./types.js";
 import type { TypeEnv } from "./substitution.js";
 import { applyType } from "./substitution.js";
-import type { Span } from "./core-expr.js";
-import { resetNodeIds } from "./core-expr.js";
+import type { CoreExpr, Span } from "./core-expr.js";
+import { exprChildren, resetNodeIds } from "./core-expr.js";
 import { InferenceError } from "./errors.js";
 import {
   InferContext,
@@ -64,6 +64,7 @@ export interface CheckedEffectProgram {
   readonly services: ReadonlyMap<string, ReadonlyMap<string, Type>>;
   readonly errors: ReadonlySet<string>;
   readonly nodeTypes: NodeTypeMap;
+  readonly spanTypes: ReadonlyMap<string, Type>;
   readonly diagnostics: readonly InferDiagnostic[];
 }
 
@@ -78,8 +79,99 @@ function failResult(
     services: new Map(),
     errors: new Set(),
     nodeTypes: new Map(),
+    spanTypes: new Map(),
     diagnostics,
   };
+}
+
+function resolveExprType(expr: CoreExpr, nodeTypes: ReadonlyMap<string, Type>): Type | undefined {
+  const recorded = nodeTypes.get(expr.id);
+  if (recorded !== undefined) return recorded;
+  if (expr._tag === "Lit") {
+    switch (expr.lit._tag) {
+      case "LInt":
+        return tInt;
+      case "LFloat":
+        return tFloat;
+      case "LString":
+        return tStr;
+      case "LBool":
+        return tBool;
+      case "LNil":
+        return tNil;
+      case "LKeyword":
+        return TCon(expr.lit.value);
+      case "LSymbol":
+        return TCon("Symbol");
+      case "LQuoted":
+        return TCon("Syntax");
+    }
+  }
+  if (expr._tag === "Record") {
+    let row: Row = REmpty;
+    for (let i = expr.fields.length - 1; i >= 0; i--) {
+      const field = expr.fields[i]!;
+      const fieldType = resolveExprType(field.value, nodeTypes);
+      if (fieldType === undefined) return undefined;
+      row = RExtend(field.label, fieldType, row);
+    }
+    return TRow(row);
+  }
+  return undefined;
+}
+
+function collectSpanTypes(
+  coreExprs: readonly CoreExpr[],
+  nodeTypes: ReadonlyMap<string, Type>,
+  bindings: ReadonlyMap<string, CheckedEffectBinding>,
+  defaultSourceId: string | undefined,
+): ReadonlyMap<string, Type> {
+  const spanTypes = new Map<string, Type>();
+  const fallbackOwner = new Map<string, string | undefined>();
+  const ambiguousFallbacks = new Set<string>();
+
+  const recordSpan = (span: Span, type: Type): void => {
+    const bareKey = `${span.start}:${span.end}`;
+    const sourceId = span.sourceId ?? defaultSourceId;
+    if (sourceId !== undefined) {
+      const fullKey = `${sourceId}:${bareKey}`;
+      if (!spanTypes.has(fullKey)) {
+        spanTypes.set(fullKey, type);
+      }
+      if (!ambiguousFallbacks.has(bareKey)) {
+        if (!fallbackOwner.has(bareKey)) {
+          fallbackOwner.set(bareKey, sourceId);
+          spanTypes.set(bareKey, type);
+        } else if (fallbackOwner.get(bareKey) !== sourceId) {
+          ambiguousFallbacks.add(bareKey);
+          spanTypes.delete(bareKey);
+        }
+      }
+    } else if (!ambiguousFallbacks.has(bareKey) && !spanTypes.has(bareKey)) {
+      fallbackOwner.set(bareKey, undefined);
+      spanTypes.set(bareKey, type);
+    }
+  };
+
+  const visit = (expr: CoreExpr): void => {
+    const resolved = resolveExprType(expr, nodeTypes);
+    if (resolved !== undefined) {
+      recordSpan(expr.span, resolved);
+    }
+    for (const child of exprChildren(expr)) {
+      visit(child);
+    }
+  };
+
+  for (const expr of coreExprs) {
+    visit(expr);
+  }
+  for (const binding of bindings.values()) {
+    if (binding.span) {
+      recordSpan(binding.span, binding.type);
+    }
+  }
+  return spanTypes;
 }
 
 function extractErrorSpan(error: unknown): Span | undefined {
@@ -250,6 +342,8 @@ export function checkEffectForms(
         });
       }
 
+      const spanTypes = collectSpanTypes(coreExprs, nodeTypes, bindings, options.sourceId);
+
       const hasErrors = diagnostics.some((d) => d.severity === "error");
       return {
         ok: !hasErrors,
@@ -258,6 +352,7 @@ export function checkEffectForms(
         services,
         errors,
         nodeTypes,
+        spanTypes,
         diagnostics,
       };
     }),
