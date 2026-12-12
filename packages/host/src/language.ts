@@ -1,4 +1,5 @@
-import type { PackagedDeclaration } from "@forma-language/core/artifact";
+import { emit as emitArtifact, type PackagedDeclaration } from "@forma-language/core/artifact";
+import { LanguageSession } from "@forma-language/core/session";
 import { normalizeModuleId } from "@forma-language/core/modules";
 import {
   createMemoryPreludeSnapshotCache,
@@ -143,13 +144,24 @@ export interface LanguageBatchEmitResult {
   readonly diagnostics: readonly Diagnostic[];
 }
 
+export interface LanguageEmitManyOptions {
+  readonly backend?: string;
+  /**
+   * When `true`, elaborate all batch files together in one shared declaration
+   * scope so cross-file `(Declares ...)` / `(Refers ...)` references resolve
+   * across `.md` and `.lisp` files while preserving exact per-file paths and spans.
+   * Defaults to `false` (independent per-file elaboration).
+   */
+  readonly sharedScope?: boolean;
+}
+
 export interface Language {
   check(source: string, options?: LanguageSourceOptions): Promise<LanguageCheckResult>;
   checkMany(sources: readonly LanguageBatchSource[]): Promise<LanguageBatchCheckResult>;
   run(source: string, options?: LanguageRunOptions): Promise<LanguageRunResult>;
   describe(): LanguageDescription;
   emit(source: string, options?: LanguageSourceOptions & { readonly backend?: string }): Promise<LanguageEmitResult>;
-  emitMany(sources: readonly LanguageBatchSource[], options?: { readonly backend?: string }): Promise<LanguageBatchEmitResult>;
+  emitMany(sources: readonly LanguageBatchSource[], options?: LanguageEmitManyOptions): Promise<LanguageBatchEmitResult>;
   close(): Promise<void>;
 }
 
@@ -237,6 +249,7 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
   const capabilities = new Map(Object.entries(options.capabilities ?? {}));
   let description: LanguageDescription;
   let modulePrelude: string | undefined;
+  let moduleBarrelSource: string | undefined;
   const moduleIds = new Set(modules.map(module => normalizeModuleId(module.id)));
   let defaultSourceId = "main.lisp";
   while (moduleIds.has(defaultSourceId)) defaultSourceId = `_${defaultSourceId}`;
@@ -314,7 +327,8 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
           });
           if (names.length) reexports.push(`(export-from ${JSON.stringify(`./${normalizeModuleId(module.id)}`)} [${names.join(" ")}])`);
         }
-        const barrel = await host.loadSource({ sessionId, sourceId: modulePrelude, source: reexports.join("\n") });
+        moduleBarrelSource = reexports.join("\n");
+        const barrel = await host.loadSource({ sessionId, sourceId: modulePrelude, source: moduleBarrelSource });
         if (barrel.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(barrel.diagnostics);
       }
       description = await host.describe({ sessionId, ...(modulePrelude ? { sourceId: modulePrelude } : {}) });
@@ -362,6 +376,137 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
     emit,
     async emitMany(sources, request = {}) {
       assertOpen();
+      if (request.sharedScope) {
+        if (sources.length === 0) {
+          return { ok: true, files: [], declarations: [], diagnostics: [] };
+        }
+        for (const entry of sources) {
+          if (moduleIds.has(normalizeModuleId(entry.path)) || entry.path === modulePrelude) {
+            throw new TypeError("Program sourceId collides with a vocabulary module ID.");
+          }
+        }
+        const resolvedEntries = sources.map(entry => ({
+          entry,
+          ...resolveBatchSource(entry),
+        }));
+        const uniqueSourceIds: string[] = [];
+        const seenSourceIds = new Set<string>();
+        for (const { entry } of resolvedEntries) {
+          if (!seenSourceIds.has(entry.path)) {
+            seenSourceIds.add(entry.path);
+            uniqueSourceIds.push(entry.path);
+          }
+        }
+        const batchSession = new LanguageSession({
+          id: `${sessionId}:shared-emit`,
+          ...(modulePrelude
+            ? {
+                projects: [
+                  {
+                    id: "language",
+                    base: "main.lisp",
+                    prelude: `./${modulePrelude}`,
+                    modules: uniqueSourceIds.map(id => normalizeModuleId(id)),
+                  },
+                ],
+              }
+            : {}),
+        });
+        for (const prelude of preludes) {
+          batchSession.rememberSource({ id: prelude.id, text: prelude.source, kind: "prelude" });
+        }
+        for (const module of modules) {
+          batchSession.rememberSource({ id: module.id, text: module.source, kind: "source" });
+        }
+        if (modulePrelude && moduleBarrelSource !== undefined) {
+          batchSession.rememberSource({ id: modulePrelude, text: moduleBarrelSource, kind: "source" });
+        }
+        for (const { entry, source } of resolvedEntries) {
+          batchSession.rememberSource({ id: entry.path, text: source, kind: "source" });
+        }
+        const sharedResult = await withBundleSnapshotCache(async () =>
+          emitArtifact({
+            session: batchSession,
+            sourceIds: uniqueSourceIds,
+            ...(request.backend !== undefined ? { backend: request.backend } : {}),
+          }),
+        );
+        const diagnosticsByPath = new Map<string, Diagnostic[]>();
+        for (const diagnostic of sharedResult.diagnostics) {
+          const id = diagnostic.span?.sourceId;
+          if (id !== undefined && seenSourceIds.has(id)) {
+            const list = diagnosticsByPath.get(id);
+            if (list) list.push(diagnostic);
+            else diagnosticsByPath.set(id, [diagnostic]);
+          }
+        }
+        const files: LanguageBatchEmitFileResult[] = resolvedEntries.map(({ entry, format }) => {
+          const fileDiagnostics = diagnosticsByPath.get(entry.path) ?? [];
+          if (sharedResult.ok) {
+            const filePackaged = sharedResult.artifacts.flatMap(artifact =>
+              artifact.content.declarations.filter(declaration => declaration.sourceId === entry.path),
+            );
+            const fileDeclarations: LanguageBatchEmitDeclaration[] = filePackaged.map(declaration => ({
+              ...declaration,
+              path: entry.path,
+            }));
+            const fileResult: LanguageEmitResult = {
+              ok: true,
+              backend: sharedResult.backend,
+              artifactCount: sharedResult.artifacts.length,
+              artifacts: sharedResult.artifacts.map(artifact => {
+                const artifactDecls = artifact.content.declarations.filter(
+                  declaration => declaration.sourceId === entry.path,
+                );
+                return {
+                  ...artifact,
+                  content: {
+                    ...artifact.content,
+                    declarationCount: artifactDecls.length,
+                    declarations: artifactDecls,
+                    declarationTypeSummaries: artifactDecls.map(d => d.summary),
+                    declarationProvenance: artifactDecls.map((d, declarationIndex) => ({
+                      declarationIndex,
+                      sourceId: d.sourceId,
+                      formIndex: d.formIndex,
+                      ...(d.span ? { span: d.span } : {}),
+                    })),
+                    sources: artifact.content.sources.filter(s => s.sourceId === entry.path),
+                    diagnostics: fileDiagnostics,
+                  },
+                };
+              }),
+              diagnostics: fileDiagnostics,
+            };
+            const fileOk = !fileDiagnostics.some(d => d.severity === "error");
+            return {
+              path: entry.path,
+              format,
+              ok: fileOk,
+              result: fileResult,
+              declarations: fileDeclarations,
+              diagnostics: fileDiagnostics,
+            };
+          }
+          const fileOk = !fileDiagnostics.some(d => d.severity === "error");
+          const fileResult: LanguageEmitResult = {
+            ok: false,
+            diagnostics: fileDiagnostics,
+          };
+          return {
+            path: entry.path,
+            format,
+            ok: fileOk,
+            result: fileResult,
+            declarations: [],
+            diagnostics: fileDiagnostics,
+          };
+        });
+        const declarations = files.flatMap(file => file.declarations);
+        const diagnostics = sharedResult.diagnostics;
+        const ok = sharedResult.ok && files.every(file => file.ok) && !diagnostics.some(d => d.severity === "error");
+        return { ok, files, declarations, diagnostics };
+      }
       const files: LanguageBatchEmitFileResult[] = [];
       for (const entry of sources) {
         const resolved = resolveBatchSource(entry);
