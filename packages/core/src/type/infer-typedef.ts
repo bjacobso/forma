@@ -2,7 +2,7 @@
  * Inference for type definitions, class definitions, and instance declarations.
  */
 import { Effect, Ref } from "effect";
-import type { Type, Row } from "./types.js";
+import type { Type, Row, Scheme } from "./types.js";
 import { TVar, TCon, TApp, tNil, Scheme as mkScheme, fnType, TRow, RExtend, ftvType, frvType } from "./types.js";
 import { applyType, applyEnv, type TypeEnv } from "./substitution.js";
 import { unify } from "./unify.js";
@@ -14,13 +14,12 @@ import type { Kind } from "./kind.js";
 import { KStar, KArrow } from "./kind.js";
 import { collectKnownTypeNames, formatTypeSuggestion, isTypeVar, originOf, typeExprToType } from "./infer-core.js";
 import { isIntersectType } from "./assign.js";
-import {
-  getAdtConstructorSchemes,
-  getClassMethodSchemes,
-  getProgramTypeNames,
-  getServiceMethodSchemes,
-} from "./infer-state.js";
 import type { InferFn } from "./infer-binding.js";
+
+export interface DeclarationInferResult {
+  readonly type: Type;
+  readonly bindings: ReadonlyMap<string, Scheme>;
+}
 
 // ---------------------------------------------------------------------------
 // TypeDef (type alias + ADT)
@@ -28,30 +27,31 @@ import type { InferFn } from "./infer-binding.js";
 
 export const inferTypeDef = (
   expr: CoreExpr & { _tag: "TypeDef" },
-): Effect.Effect<Type, InferenceError, InferContext> =>
+): Effect.Effect<DeclarationInferResult, InferenceError, InferContext> =>
   Effect.gen(function* () {
     const ctx = yield* InferContext;
+    const bindings = new Map<string, Scheme>();
     if (expr.source === "form") {
       const type = TCon("FormDescriptor");
-      getAdtConstructorSchemes().set(expr.name, mkScheme([], [], type));
-      return type;
+      bindings.set(expr.name, mkScheme([], [], type));
+      return { type, bindings };
     }
 
     // Type alias
     if (expr.typeExpr) {
       const selfScope = new Map<string, Type>([[`__resolvingAlias:${expr.name}`, TCon(expr.name)]]);
-      const typeOpts = { extraKnownTypes: getProgramTypeNames() };
+      const typeOpts = { extraKnownTypes: yield* Ref.get(ctx.programTypeNames) };
       if (expr.source === "error" || expr.source === "class") {
         const fields = yield* typeExprToType(expr.typeExpr, selfScope, new Map(), typeOpts);
         if (fields._tag !== "TRow") return yield* ctx.fail(originOf(expr, "named-record"), {code: "typecheck/named-record", message: "Named record types require record fields"});
         const nominal = TCon(expr.name);
         const shape = expr.source === "error" ? TRow(RExtend(":_tag", TCon(JSON.stringify(expr.name)), fields.row)) : fields;
         yield* Ref.update(ctx.nominalRecords, records => new Map(records).set(expr.name, shape));
-        getAdtConstructorSchemes().set(expr.name, mkScheme([], [], fnType([fields], nominal)));
+        bindings.set(expr.name, mkScheme([], [], fnType([fields], nominal)));
         yield* Ref.update(ctx.constructorToType, constructors => new Map(constructors).set(expr.name, expr.name));
         yield* Ref.update(ctx.adtRegistry, registry => new Map(registry).set(expr.name, {typeParams: [], constructors: new Map([[expr.name, 1]])}));
         if (expr.source === "error") yield* Ref.update(ctx.errorTypes, errors => new Set(errors).add(expr.name));
-        return tNil;
+        return { type: tNil, bindings };
       }
       if (expr.source === "schema") {
         yield* validateMechanicsTypeRefs(expr.name, expr.typeExpr);
@@ -66,12 +66,12 @@ export const inferTypeDef = (
       if (expr.typeExpr._tag === "TEApp" && expr.typeExpr.con._tag === "TESym" && expr.typeExpr.con.name === "Brand") {
         const base = yield* typeExprToType(expr.typeExpr.args.at(-1)!, new Map(), new Map());
         const branded = yield* typeExprToType(expr.typeExpr, new Map(), new Map());
-        getAdtConstructorSchemes().set(expr.name, mkScheme([], [], fnType([base], branded)));
+        bindings.set(expr.name, mkScheme([], [], fnType([base], branded)));
       } else if (ctx.effectMode && (expr.typeExpr._tag === "TERow" || isIntersectType(resolvedAlias)) && (!expr.typeParams || expr.typeParams.length === 0)) {
         const rowType = yield* typeExprToType(expr.typeExpr, new Map(), new Map());
-        getAdtConstructorSchemes().set(expr.name, mkScheme([], [], fnType([rowType], rowType)));
+        bindings.set(expr.name, mkScheme([], [], fnType([rowType], rowType)));
       }
-      return tNil;
+      return { type: tNil, bindings };
     }
 
     // ADT: register type and constructors
@@ -87,7 +87,6 @@ export const inferTypeDef = (
       for (const con of expr.constructors) {
         conArities.set(con.name, con.fields.length);
       }
-      const _adtConstructorSchemes = getAdtConstructorSchemes();
       for (const con of expr.constructors) {
         if (con.returnType) {
           const tvarMap = new Map<string, Type>();
@@ -133,8 +132,8 @@ export const inferTypeDef = (
           const conType = fieldTypes.length === 0 ? resultType : fnType(fieldTypes, resultType);
           variantPayloads.set(con.name, fieldTypes.length === 1 ? fieldTypes[0] : undefined);
           const scheme = mkScheme(allTvars, [...allRvars], conType);
-          _adtConstructorSchemes.set(con.name, scheme);
-          _adtConstructorSchemes.set(`${expr.name}.${con.name}`, scheme);
+          bindings.set(con.name, scheme);
+          bindings.set(`${expr.name}.${con.name}`, scheme);
           gadtConstructors!.set(con.name, {
             name: con.name,
             tvars: allTvars,
@@ -166,7 +165,7 @@ export const inferTypeDef = (
           for (const p of typeParams) {
             tvarMap.set(p, TVar(`__adt_${expr.name}_${p}`));
           }
-          const typeOpts = { extraKnownTypes: getProgramTypeNames() };
+          const typeOpts = { extraKnownTypes: yield* Ref.get(ctx.programTypeNames) };
           for (const field of con.fields) {
             fieldTypes.push(yield* typeExprToType(field, tvarMap, rvarMap, typeOpts));
           }
@@ -176,8 +175,8 @@ export const inferTypeDef = (
 
         const tvars = typeParams.map((p) => `__adt_${expr.name}_${p}`);
         const scheme = mkScheme(tvars, [], conType);
-        _adtConstructorSchemes.set(con.name, scheme);
-        _adtConstructorSchemes.set(`${expr.name}.${con.name}`, scheme);
+        bindings.set(con.name, scheme);
+        bindings.set(`${expr.name}.${con.name}`, scheme);
         if (gadtConstructors) {
           const tvarNames = new Map<string, string>();
           for (const p of typeParams) tvarNames.set(`__adt_${expr.name}_${p}`, p);
@@ -194,7 +193,7 @@ export const inferTypeDef = (
       }
 
       if (ctx.effectMode && expr.tagField) {
-        _adtConstructorSchemes.set(expr.name, mkScheme([], [], fnType([typeCon], typeCon)));
+        bindings.set(expr.name, mkScheme([], [], fnType([typeCon], typeCon)));
       }
 
       yield* Ref.update(ctx.adtRegistry, (m) => {
@@ -218,7 +217,7 @@ export const inferTypeDef = (
       });
     }
 
-    return tNil;
+    return { type: tNil, bindings };
   });
 
 const mechanicsBuiltinTypes = new Set([
@@ -356,9 +355,10 @@ function parseKindFromTypeExpr(te: TypeExpr): Kind {
 
 export const inferDefClass = (
   expr: CoreExpr & { _tag: "DefClass" },
-): Effect.Effect<Type, InferenceError, InferContext> =>
+): Effect.Effect<DeclarationInferResult, InferenceError, InferContext> =>
   Effect.gen(function* () {
     const ctx = yield* InferContext;
+    const bindings = new Map<string, Scheme>();
 
     // Build kind for each type parameter
     const typeParamKinds: { name: string; kind: Kind }[] = [];
@@ -413,13 +413,12 @@ export const inferDefClass = (
       args: expr.typeParams.map((tp) => TVar(`__class_${expr.name}_${tp.name}`)),
     };
 
-    const _classMethodSchemes = getClassMethodSchemes();
     for (const [methodName, methodType] of methodTypes) {
       const scheme = mkScheme(tvars, [], methodType, [], [constraint]);
-      _classMethodSchemes.set(methodName, scheme);
+      bindings.set(methodName, scheme);
     }
 
-    return tNil;
+    return { type: tNil, bindings };
   });
 
 // ---------------------------------------------------------------------------
@@ -524,10 +523,10 @@ export const inferInstance = (
 
 export const inferDefService = (
   expr: CoreExpr & { _tag: "DefService" },
-): Effect.Effect<Type, InferenceError, InferContext> =>
+): Effect.Effect<DeclarationInferResult, InferenceError, InferContext> =>
   Effect.gen(function* () {
     const ctx = yield* InferContext;
-    const serviceMethodSchemes = getServiceMethodSchemes();
+    const bindings = new Map<string, Scheme>();
     const declaredMethods = new Map<string, Type>();
     for (const method of expr.methods) {
       const methodType = yield* typeExprToType(
@@ -536,8 +535,8 @@ export const inferDefService = (
         new Map<string, Row>(),
       );
       declaredMethods.set(method.name, methodType);
-      serviceMethodSchemes.set(`${expr.name}.${method.name}`, mkScheme([], [], methodType));
+      bindings.set(`${expr.name}.${method.name}`, mkScheme([], [], methodType));
     }
     yield* Ref.update(ctx.serviceRegistry, (m) => new Map(m).set(expr.name, declaredMethods));
-    return tNil;
+    return { type: tNil, bindings };
   });

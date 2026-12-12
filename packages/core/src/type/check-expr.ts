@@ -6,7 +6,6 @@ import { flattenRow, TApp, TCon, TRow, REmpty, RExtend, type Row } from "./types
 import type { TypeEnv } from "./substitution.js";
 import { applyType } from "./substitution.js";
 import type { CoreExpr } from "./core-expr.js";
-import { getInferDslProvider } from "./infer-state.js";
 import { InferContext } from "./context.js";
 import { InferenceError } from "./errors.js";
 import { assignType, flattenIntersectMembers, isIntersectType, literalBase, mergeIntersectRows } from "./assign.js";
@@ -26,7 +25,7 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
   const ctx=yield* InferContext;
   const target=applyType(yield* Ref.get(ctx.subst),expected);
   if (expr._tag === "DSLForm") {
-    const provider = getInferDslProvider();
+    const provider = yield* Ref.get(ctx.dslProvider);
     const actual = provider?.typeApplication ? yield* provider.typeApplication(env, expr, target) : undefined;
     if (actual) {
       yield* assignType(actual, target, originOf(expr,"descriptor-check"));
