@@ -36,6 +36,7 @@ import type { LinkedEffectModule } from "../modules/link.js";
 import { head, normalizeEffectProgram } from "../surface/effect.js";
 import { mechanicsPackageableDeclarations } from "../mechanics/artifact.js";
 import { checkMechanicsProgram } from "../mechanics/checked.js";
+import { checkEffectForms } from "../type/effect-check.js";
 import { expandEffectLibrary } from "../mechanics/effect-library.js";
 
 export type { SystemEdge, SystemGraph, SystemGraphBuilder, SystemNode };
@@ -62,6 +63,8 @@ export interface MechanicsContext extends ExtensionContext {
   readonly check: CheckInfo;
   /** Names the domain module exports. */
   readonly exports: ReadonlySet<string>;
+  /** Pre-normalized ordinary and imported Effect SExpr forms in scope. */
+  readonly scopeForms?: readonly SExpr[];
 }
 export interface EmittedExport {
   readonly name: string;
@@ -191,8 +194,9 @@ export function linkEffectSystem(source: string | ModuleGraph, extensions: reado
       ...(input ? { exports: new Set(mechanics.declarations.flatMap(d => d.summary.name ? [d.summary.name] : [])) } : {}),
     }).code;
     const exports = new Set([...module.matchAll(/^export (?:const|class|type) ([\w$]+)/gm)].map(m => m[1]!));
+    const scopeForms = [...(input?.scope ?? []), ...ordinary, ...lowered];
     const checked = contexts.map((context): MechanicsContext => ({
-      ...context, importedDeclarations, mechanics: [...input?.dependencies ?? [], ...mechanics.declarations], check: mechanics.check!, exports,
+      ...context, importedDeclarations, mechanics: [...input?.dependencies ?? [], ...mechanics.declarations], check: mechanics.check!, exports, scopeForms,
     }));
     extensions.forEach((extension, i) => extension.check?.(checked[i]!));
     if (failed()) return result();
@@ -249,12 +253,14 @@ export function linkEffectSystem(source: string | ModuleGraph, extensions: reado
 
 /** Project only this module, but normalize and check in the resolved graph's scope. */
 function moduleMechanics(authored: readonly SExpr[], input: EffectModuleInput, sourceId: string) {
-  const scope = normalizeEffectProgram([...input.scope, ...authored], true, true);
+  const rawScope = [...input.scope, ...authored];
+  const scope = normalizeEffectProgram(rawScope, true, true);
   const locations = new Set(authored.map(e => e.loc));
   const local = scope.filter(e => locations.has(e.loc));
   const projected = mechanicsPackageableDeclarations(local, sourceId, true, scope);
   if (!projected.ok) return { declarations: [], diagnostics: projected.diagnostics.map(d => ({ ...d, severity: "error" as const, phase: "typecheck" as const })), check: undefined };
-  const checked = checkMechanicsProgram([...input.dependencies, ...projected.declarations]);
+  const hm = checkEffectForms(rawScope, "", { sourceId });
+  const checked = checkMechanicsProgram([...input.dependencies, ...projected.declarations], hm, sourceId);
   return { declarations: projected.declarations, diagnostics: checked.diagnostics, check: checked.check };
 }
 

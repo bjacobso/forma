@@ -8,6 +8,8 @@ import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import { mechanicsPackageableDeclarations } from "../mechanics/artifact.js";
 import { normalizeEffectProgram } from "../surface/effect.js";
 import { checkMechanicsProgram } from "../mechanics/checked.js";
+import { checkEffectForms } from "../type/effect-check.js";
+import type { SExpr } from "../reader/types.js";
 import { generateMechanicsEffectTypeScriptModule } from "../mechanics/effect-typescript.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
 import { isRecord } from "../mechanics/types.js";
@@ -39,10 +41,27 @@ export function generatedBindingName(binding: ModuleBinding): string {
     ? typeName(binding.symbol)
     : camelIdentifier(binding.symbol);
 }
+function tagSourceId(expr: SExpr, sourceId: string): SExpr {
+  const loc = expr.loc.sourceId ? expr.loc : { ...expr.loc, sourceId };
+  switch (expr._tag) {
+    case "List":
+      return { ...expr, loc, items: expr.items.map((item) => tagSourceId(item, sourceId)) };
+    case "Vector":
+      return { ...expr, loc, items: expr.items.map((item) => tagSourceId(item, sourceId)) };
+    case "Set":
+      return { ...expr, loc, items: expr.items.map((item) => tagSourceId(item, sourceId)) };
+    case "Map":
+      return { ...expr, loc, pairs: expr.pairs.map(([k, v]) => [tagSourceId(k, sourceId), tagSourceId(v, sourceId)] as const) };
+    default:
+      return { ...expr, loc };
+  }
+}
+
 /** Project with graph-wide resolved metadata, preserving each expression's author file. */
 function moduleMechanicsDeclarationsUnlocated(graph: ModuleGraph): {
   declarations: readonly PackageableDeclaration[];
   diagnostics: readonly Diagnostic[];
+  expressions?: readonly SExpr[];
 } {
   if (hasEffectLibraries(graph)) {
     const linked = linkEffectModules(graph);
@@ -100,7 +119,8 @@ function moduleMechanicsDeclarationsUnlocated(graph: ModuleGraph): {
         })),
       );
   }
-  return { declarations, diagnostics };
+  const taggedExpressions = enriched.flatMap((m) => m.expressions.map((e) => tagSourceId(e, m.id)));
+  return { declarations, diagnostics, expressions: taggedExpressions };
 }
 /** Native hosts pass their independently projected declarations through the same linker. */
 function linkEffectModulesUnlocated(
@@ -115,7 +135,7 @@ function linkEffectModulesUnlocated(
     return linkEffectLibraryModules(graph, checked.environments, options);
   }
   const projected = declarations
-    ? { declarations, diagnostics: [] as readonly Diagnostic[] }
+    ? { declarations, diagnostics: [] as readonly Diagnostic[], expressions: undefined as readonly SExpr[] | undefined }
     : moduleMechanicsDeclarations(graph);
   const declarationDiagnostics: Diagnostic[] = [];
   for (const module of graph.modules) {
@@ -186,7 +206,11 @@ function linkEffectModulesUnlocated(
       });
     }
   }
-  const checked = checkMechanicsProgram(projected.declarations);
+  const hm =
+    projected.expressions && projected.expressions.length > 0
+      ? checkEffectForms(projected.expressions, "", { sourceId: graph.entry })
+      : undefined;
+  const checked = checkMechanicsProgram(projected.declarations, hm, graph.entry);
   const diagnostics: Diagnostic[] = [
     ...projected.diagnostics,
     ...declarationDiagnostics,
