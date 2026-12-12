@@ -74,9 +74,21 @@ current declarations so document edits cannot leave stale bindings.
 
 ## Effect projection
 
-The engine projects operational effects into the declaration and body
-shapes exercised by `conformance/operational-effects`. The TypeScript mechanics
-runtime executes these declarations; the Effect TypeScript generator turns
+The Hindley–Milner (HM) checker infers ordinary and Effect types. For source
+programs, `checkEffectForms` records binding and span types. A span with a
+source ID must match that file. Offset-only lookups work when unambiguous.
+Workspace analysis passes a document cache through the inference context for
+eligible definitions. Changing the scope invalidates its entries.
+
+`projectCheckedMechanics` combines the HM result with structural checks on
+the intermediate representation (IR) and builds code generation metadata.
+`projectDetachedMechanics` handles declarations supplied without source forms.
+It can detect constant cycles, recursive schemas and invalid refinements.
+The compatibility API `checkMechanicsProgram(declarations)` reports only
+structural validity in `ok` when called without an HM result.
+
+`runElaboratedEffectProgram` executes elaborated declarations in process.
+The Effect TypeScript generator turns
 supported body nodes into `Effect` programs. Generation throws for unsupported
 nodes instead of producing placeholder code. The generated program is compiled
 and executed against the shared operational-effects fixture in the TypeScript

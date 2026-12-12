@@ -270,6 +270,7 @@ export type { DSLTypeProvider, DSLSlotInfo, SlotMode } from "./dsl-provider.js";
 // ---------------------------------------------------------------------------
 
 export interface InferOptions {
+  readonly sccMemoSession?: import("./scc-memo.js").SccMemoSession | undefined;
   readonly sourceId?: string | undefined;
   readonly macroEnv?: import("../Env.js").Env;
   /** Optional DSL type provider for recognizing and type-checking DSL forms */
@@ -323,6 +324,7 @@ function inferSourceCore(
     });
 
     const ctxService = yield* makeOwnedInferContext({
+      sccMemoSession: options?.sccMemoSession,
       ...(options?.sourceId ? { sourceId: options.sourceId } : {}),
       sourceText: source,
       ...(options?.builtinScheme ? { builtinScheme: options.builtinScheme } : {}),

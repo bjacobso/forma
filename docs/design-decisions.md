@@ -31,7 +31,7 @@ Int and Float calls specialize independently. Numeric variables that cannot be
 supplied by a reusable function's inputs default to Int at a monomorphic
 boundary. Numeric operators passed as values follow their call-position rules.
 Portable module schemes retain numeric requirements as `(Numeric a)` variables;
-the mechanics checker instantiates them at use sites. Generated TypeScript
+the HM checker instantiates them at use sites. Generated TypeScript
 projects constrained numeric variables to `number` at its interop boundary.
 
 Assignment permits Int where Float is expected;

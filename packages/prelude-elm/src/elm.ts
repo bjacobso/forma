@@ -9,7 +9,7 @@ import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
 import { checkEffectForms } from "@forma-language/core/type";
 import {
   camelIdentifier,
-  checkMechanicsProgram,
+  projectCheckedMechanics,
   createSourceLocator,
   effectProgramStrayForms,
   emitFormTypeScript,
@@ -107,7 +107,7 @@ export function generateElmProgram(source: string, options: { readonly sourceId?
       };
       if (!projected.ok) { issues(projected.diagnostics); return undefined; }
       const hm = checkEffectForms(forms, source, { sourceId });
-      const checked = checkMechanicsProgram(projected.declarations, hm, sourceId);
+      const checked = projectCheckedMechanics(projected.declarations, hm, sourceId);
       issues(checked.diagnostics);
       return { ...checked, info: checked.check, declarations: projected.declarations };
     };

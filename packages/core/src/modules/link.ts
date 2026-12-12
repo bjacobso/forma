@@ -7,7 +7,7 @@ import { inferredModuleSignatures } from "./signatures.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import { mechanicsPackageableDeclarations } from "../mechanics/artifact.js";
 import { normalizeEffectProgram } from "../surface/effect.js";
-import { checkMechanicsProgram } from "../mechanics/checked.js";
+import { projectCheckedMechanics, projectDetachedMechanics } from "../mechanics/checked.js";
 import { checkEffectForms } from "../type/effect-check.js";
 import type { SExpr } from "../reader/types.js";
 import { generateMechanicsEffectTypeScriptModule } from "../mechanics/effect-typescript.js";
@@ -206,11 +206,13 @@ function linkEffectModulesUnlocated(
       });
     }
   }
-  const hm =
-    projected.expressions && projected.expressions.length > 0
-      ? checkEffectForms(projected.expressions, "", { sourceId: graph.entry })
-      : undefined;
-  const checked = checkMechanicsProgram(projected.declarations, hm, graph.entry);
+  const checked = projected.expressions?.length
+    ? projectCheckedMechanics(
+        projected.declarations,
+        checkEffectForms(projected.expressions, "", { sourceId: graph.entry }),
+        graph.entry,
+      )
+    : projectDetachedMechanics(projected.declarations, graph.entry);
   const diagnostics: Diagnostic[] = [
     ...projected.diagnostics,
     ...declarationDiagnostics,

@@ -255,7 +255,6 @@ describe("InferContext request-local isolation", () => {
     const cache = new SccDocumentCache();
 
     // Cold run with request-local sccMemoSession
-    cache.beginRun("scope-parity");
     const coldCtx = Effect.runSync(
       makeInferContext({
         sourceId: "parity.forma",
@@ -274,7 +273,6 @@ describe("InferContext request-local isolation", () => {
     expect(coldStats.lastRun.hits).toBe(0);
 
     // Warm run with a fresh InferContext sharing the same cache
-    cache.beginRun("scope-parity");
     const warmCtx = Effect.runSync(
       makeInferContext({
         sourceId: "parity.forma",

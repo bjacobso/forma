@@ -145,27 +145,6 @@ export interface SccMemoSession {
   readonly scopeKey: string;
 }
 
-let activeSession: SccMemoSession | undefined;
-
-export function getActiveSccMemoSession(): SccMemoSession | undefined {
-  return activeSession;
-}
-
-export function withSccMemoSession<T>(
-  cache: SccDocumentCache,
-  scopeKey: string,
-  run: () => T,
-): T {
-  const prev = activeSession;
-  cache.beginRun(scopeKey);
-  activeSession = { cache, scopeKey };
-  try {
-    return run();
-  } finally {
-    activeSession = prev;
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Document-level eligibility
 // ---------------------------------------------------------------------------

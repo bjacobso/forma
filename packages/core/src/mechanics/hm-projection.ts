@@ -402,11 +402,8 @@ export function lookupSpanType(
   const start = "startOffset" in span ? span.startOffset : span.start;
   const end = "endOffset" in span ? span.endOffset : span.end;
   const bareKey = `${start}:${end}`;
-  if (span.sourceId !== undefined) {
-    const exact = hm.spanTypes.get(`${span.sourceId}:${bareKey}`);
-    if (exact !== undefined) return exact;
-  }
-  return hm.spanTypes.get(bareKey);
+  // An unqualified key may belong to a different file with the same offsets.
+  return hm.spanTypes.get(span.sourceId === undefined ? bareKey : `${span.sourceId}:${bareKey}`);
 }
 
 /** Look up and project the `MType` for a source span in `CheckedEffectProgram.spanTypes`. */

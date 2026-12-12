@@ -46,37 +46,42 @@ export function collectEffectHeaders(declarations: readonly PackageableDeclarati
   return projector.info;
 }
 
-/**
- * Projects HM type information (when supplied) and codegen metadata tables onto
- * mechanics declarations, and checks IR-only rules (`constant-cycle`, `recursive-schema`, `refinement`).
- */
-export function annotateEffectDeclarations(
+/** Project just the IR. Structural diagnostics cannot establish source well-typedness. */
+export function projectDetachedMechanics(
   declarations: readonly PackageableDeclaration[],
-  hm?: HmCheckedEffectProgram,
   defaultSourceId?: string,
-): {
-  readonly info: CheckedEffectInfo;
-  readonly diagnostics: readonly CheckedEffectDiagnostic[];
-  readonly typedSpans: readonly MechanicsTypedSpan[];
-  readonly bindingTypes: ReadonlyMap<string, string>;
-} {
-  const projector = new IrProjector(declarations, hm, defaultSourceId);
-  const { info, diagnostics } = projector.run();
-  return { info, diagnostics, ...collectTypedSpansAndBindings(declarations, info) };
+) {
+  return projectDeclarations(declarations, undefined, defaultSourceId);
 }
 
-/**
- * Checks mechanics declarations and builds `CheckedEffectInfo` for Effect TypeScript codegen.
- * When `hm` is supplied, its span types, layer summaries, and diagnostics drive projection;
- * when omitted (detached/synthetic IR callers), a minimal structural fallback populates metadata.
- */
+/** Source-backed callers must supply the result of checking the corresponding forms. */
+export function projectCheckedMechanics(
+  declarations: readonly PackageableDeclaration[],
+  hm: HmCheckedEffectProgram,
+  defaultSourceId?: string,
+): CheckedMechanicsDeclarations {
+  const projected = projectDeclarations(declarations, hm, defaultSourceId);
+  return { ...projected, ok: hm.ok && !projected.diagnostics.some(d => d.severity === "error") };
+}
+
+/** Compatibility entry point. Without HM, ok covers only structural IR validation. */
 export function checkMechanicsProgram(
   declarations: readonly PackageableDeclaration[],
   hm?: HmCheckedEffectProgram,
   defaultSourceId?: string,
 ): CheckedMechanicsDeclarations {
+  if (hm) return projectCheckedMechanics(declarations, hm, defaultSourceId);
+  const projected = projectDetachedMechanics(declarations, defaultSourceId);
+  return { ...projected, ok: !projected.diagnostics.some(d => d.severity === "error") };
+}
+
+function projectDeclarations(
+  declarations: readonly PackageableDeclaration[],
+  hm: HmCheckedEffectProgram | undefined,
+  defaultSourceId?: string,
+): Omit<CheckedMechanicsDeclarations, "ok"> {
   const fallbackSourceId = defaultSourceId ?? declarations[0]?.sourceId ?? "program.lisp";
-  const annotated = annotateEffectDeclarations(declarations, hm, fallbackSourceId);
+  const { info, diagnostics: irDiagnostics } = new IrProjector(declarations, hm, fallbackSourceId).run();
   const diagnostics: Diagnostic[] = [];
   if (hm) {
     for (const d of hm.diagnostics) {
@@ -99,14 +104,12 @@ export function checkMechanicsProgram(
       });
     }
   }
-  for (const d of annotated.diagnostics) diagnostics.push({ ...d, phase: "typecheck" });
+  for (const d of irDiagnostics) diagnostics.push({ ...d, phase: "typecheck" });
   return {
-    ok: !diagnostics.some((d) => d.severity === "error"),
     declarations,
     diagnostics,
-    check: annotated.info,
-    typedSpans: annotated.typedSpans,
-    bindingTypes: annotated.bindingTypes,
+    check: info,
+    ...collectTypedSpansAndBindings(declarations, info),
   };
 }
 

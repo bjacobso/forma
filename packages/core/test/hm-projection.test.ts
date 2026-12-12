@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { parse } from "../src/reader/parser.js";
 import { toSExprMany } from "../src/reader/to-sexpr.js";
 import { checkEffectForms, checkEffectProgram } from "../src/type/effect-check.js";
+import { projectCheckedMechanics, projectDetachedMechanics } from "../src/mechanics/checked.js";
 import { attachRefinement } from "../src/type/data-relation.js";
 import { buildOperationalEffect, effectSetOf, emptyEffectSet } from "../src/type/effect-sets.js";
 import { buildLayer } from "../src/type/infer-effect.js";
@@ -53,6 +54,20 @@ function spanOfSubstring(source: string, needle: string, sourceId = "program.lis
   if (start === -1) throw new Error(`Needle not found in source: ${needle}`);
   return { sourceId, start, end: start + needle.length };
 }
+
+test("source errors survive projection even when no declarations were emitted", () => {
+  const hm = checkEffectProgram('(: value (Effect Int)) (define value (succeed "bad"))', {
+    sourceId: "bad.lisp",
+  });
+  expect(hm.ok).toBe(false);
+  const checked = projectCheckedMechanics([], hm, "bad.lisp");
+  expect(checked.ok).toBe(false);
+  expect(checked.diagnostics).toContainEqual(expect.objectContaining({
+    code: "typecheck/type-mismatch",
+    span: expect.objectContaining({ sourceId: "bad.lisp" }),
+  }));
+  expect(projectDetachedMechanics([])).not.toHaveProperty("ok");
+});
 
 describe("hmTypeToMType", () => {
   test("converts primitives, Never, Unknown, and refinements", () => {
@@ -528,7 +543,7 @@ describe("CheckedEffectProgram.spanTypes and lookupSpanMType", () => {
     }
   });
 
-  test("omits ambiguous bare fallback keys when two sourceIds share the same offset range", () => {
+  test("a qualified lookup never borrows a unique span from another file", () => {
     const srcA = "(define a 42)";
     const srcB = '(define b "hi")';
     const formsA = toSExprMany(parse(srcA).redTree, "a.lisp");
@@ -537,13 +552,17 @@ describe("CheckedEffectProgram.spanTypes and lookupSpanMType", () => {
     const hm = checkEffectForms([...formsA, ...formsB], undefined);
     expect(hm.ok).toBe(true);
 
-    // Both "42" in a.lisp (10..12) and "\"hi\"" in b.lisp (10..14) — let's check the overlapping top-level spans
-    // Even simpler: compare a.lisp:0:13 vs b.lisp:0:15, or construct identical length forms!
-    const src1 = "(define x 10)";
+    const span = { start: 10, end: 12 };
+    expect(lookupSpanMType(hm, span, emptyEnv())).toEqual({ kind: "prim", name: "Int" });
+    expect(lookupSpanType(hm, { ...span, sourceId: "b.lisp" })).toBeUndefined();
+    expect(lookupSpanMType(hm, { sourceId: "b.lisp", startOffset: 10, endOffset: 12 }, emptyEnv())).toBeUndefined();
+    expect(lookupSpanType(hm, { ...span, sourceId: "missing.lisp" })).toBeUndefined();
+  });
+
+  test("omits ambiguous bare fallback keys when two sourceIds share the same offset range", () => {
     const src2 = '(define y "a")';
-    const f1 = toSExprMany(parse(src1).redTree, "one.lisp");
     const f2 = toSExprMany(parse(src2).redTree, "two.lisp");
-    // In src1, `10` is at 10..12; in src2, `"a"` is at 10..13. Use same length: `100` (10..13) vs `"a"` (10..13)!
+    // Both literals occupy offsets 10..13.
     const src1Same = "(define x 100)";
     const f1Same = toSExprMany(parse(src1Same).redTree, "one.lisp");
     const hm2 = checkEffectForms([...f1Same, ...f2], undefined);

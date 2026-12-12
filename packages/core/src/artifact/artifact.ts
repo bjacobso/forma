@@ -1,5 +1,5 @@
-import { checkMechanicsProgram } from "../mechanics/checked.js";
-import { checkEffectForms, type CheckedEffectProgram as HmCheckedEffectProgram } from "../type/effect-check.js";
+import { projectCheckedMechanics, projectDetachedMechanics } from "../mechanics/checked.js";
+import { checkEffectForms } from "../type/effect-check.js";
 import { parse, toSExprMany } from "../reader/index.js";
 import type { SExpr } from "../reader/types.js";
 import { resolveModuleGraph, sourceModuleResolver } from "../modules/graph.js";
@@ -422,10 +422,13 @@ function checkSessionMechanics(
   dependencies: readonly PackageableDeclaration[],
   context: readonly PackageableDeclaration[],
 ): { readonly ok: boolean; readonly diagnostics: readonly Diagnostic[] } {
+  const validateIR = () => {
+    const { diagnostics } = projectDetachedMechanics(context);
+    return { ok: !diagnostics.some(d => d.severity === "error"), diagnostics };
+  };
   const mechanicsDecls = context.filter(d => MECHANICS_DECLARATION_KINDS.has(d.summary.kind));
   if (mechanicsDecls.length === 0) {
-    const checked = checkMechanicsProgram(context);
-    return { ok: checked.ok, diagnostics: checked.diagnostics };
+    return validateIR();
   }
   const orderedIds: string[] = [];
   for (const d of [...dependencies, ...declarations]) {
@@ -446,8 +449,7 @@ function checkSessionMechanics(
     });
   }
   if (parsedSources.length === 0) {
-    const checked = checkMechanicsProgram(context);
-    return { ok: checked.ok, diagnostics: checked.diagnostics };
+    return validateIR();
   }
   const hasDirectives = parsedSources.some(s => s.exprs.some(e => MODULE_DIRECTIVE_HEADS.has(sexprHead(e) ?? "")));
   if (hasDirectives) {
@@ -527,8 +529,7 @@ function checkSessionMechanics(
       const graphCheck = checkModuleGraph(graph);
       if (!graphCheck.ok) return { ok: false, diagnostics: graphCheck.diagnostics };
     }
-    const checked = checkMechanicsProgram(context);
-    return { ok: checked.ok, diagnostics: checked.diagnostics };
+    return validateIR();
   }
   const nonMechanicsSpans = new Set(
     context
@@ -556,15 +557,12 @@ function checkSessionMechanics(
     nonMechanicsSpans.size > 0 &&
     mechanicsDecls.some(d => d.summary.name !== undefined && !rawDefinedNames.has(d.summary.name));
   if (hasLoweredOnlyDecl) {
-    const checked = checkMechanicsProgram(context);
-    return { ok: checked.ok, diagnostics: checked.diagnostics };
+    return validateIR();
   }
   const primary = parsedSources.at(-1)!;
-  const hm: HmCheckedEffectProgram | undefined =
-    mechanicsExprs.length > 0
-      ? checkEffectForms(mechanicsExprs, primary.text, { sourceId: primary.sourceId })
-      : undefined;
-  const checked = checkMechanicsProgram(context, hm, primary.sourceId);
+  if (mechanicsExprs.length === 0) return validateIR();
+  const hm = checkEffectForms(mechanicsExprs, primary.text, { sourceId: primary.sourceId });
+  const checked = projectCheckedMechanics(context, hm, primary.sourceId);
   return { ok: checked.ok, diagnostics: checked.diagnostics };
 }
 

@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { AnalysisWorkspace } from "../src/analysis/workspace.js";
+import { inferSourceAll, tInt } from "../src/type/index.js";
 
 const sourceId = "document.lisp";
 
@@ -28,6 +30,24 @@ function observe(workspace: AnalysisWorkspace) {
 }
 
 describe("per-SCC memoization", () => {
+  test("nested inference cannot inherit the workspace cache", () => {
+    let nested = false;
+    const workspace = new AnalysisWorkspace({
+      inferOptions: {
+        unboundSymbolType(name) {
+          if (name !== "external") return undefined;
+          Effect.runSync(inferSourceAll("(define inner 42) inner"));
+          nested = true;
+          return tInt;
+        },
+      },
+    });
+    workspace.setDocument(sourceId, "(define outer 1) (+ outer external)");
+    expect(workspace.analysis(sourceId).resultType).toBe("Int");
+    expect(nested).toBe(true);
+    expect(workspace.sccMemoStats()).toMatchObject({ misses: 1, stores: 1 });
+  });
+
   test("a one-definition edit infers only the edited component", () => {
     const warm = new AnalysisWorkspace();
     warm.setDocument(sourceId, independent(500));

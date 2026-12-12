@@ -8,6 +8,11 @@
 | Scope | A host-neutral lowering between the mechanics checker and code generators, per-host profiles, a shared runtime kernel contract, data-driven conformance scenarios, host-keyed emit hooks and externs, and a Rust target that emits idiomatic async Rust |
 | Direction | Check once, lower once, print per host. A host is a profile, a printer, and a kernel that passes the shared scenarios. Rust is the second host built this way and the first whose types carry Forma's error sets |
 
+> Historical context. References below to `mechanics/runtime.ts` describe
+> the retired interpreter. The in-process runner now lives in
+> `packages/core/src/mechanics/effect-runner.ts`. The HM checker supplies
+> types to mechanics projection.
+
 ## Summary
 
 The Effect pipeline checks a program once and then generates Effect

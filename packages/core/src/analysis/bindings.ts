@@ -13,7 +13,7 @@ export interface BindingQueries {
    * Lexical expression types remain available through typedSpans/typeAt.
    */
   readonly bindingDisplay: (name: string, offset?: number) => string | undefined;
-  /** Names supplied by either checker or by the builtin environment. */
+  /** Names supplied by inference or by the builtin environment. */
   readonly hasBinding: (name: string) => boolean;
 }
 

@@ -5,7 +5,7 @@
  */
 
 import type { PackageableDeclaration } from "./artifact/artifact.js";
-import { annotateEffectDeclarations } from "./mechanics/checked.js";
+import { projectDetachedMechanics } from "./mechanics/checked.js";
 import {
   generateMechanicsEffectTypeScriptModule as generateMechanicsEffectTypeScriptModuleChecked,
   type MechanicsEffectTypeScriptModule,
@@ -60,11 +60,11 @@ export function generateMechanicsEffectTypeScriptModule(
   declarations: readonly PackageableDeclaration[],
   options: MechanicsEffectTypeScriptOptions = {},
 ): MechanicsEffectTypeScriptModule {
-  const check = options.check ?? annotateEffectDeclarations(declarations).info;
+  const check = options.check ?? projectDetachedMechanics(declarations).check;
   return generateMechanicsEffectTypeScriptModuleChecked(declarations, { ...options, check });
 }
 
-/** Display a mechanics checker type in Forma notation. */
+/** Display a projected mechanics type in Forma notation. */
 export { showType as showMechanicsType, type MType as MechanicsType } from "./mechanics/types.js";
 
 export { checkMechanicsProgram, type CheckedMechanicsDeclarations, type MechanicsTypedSpan } from "./mechanics/checked.js";

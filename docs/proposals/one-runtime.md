@@ -1,6 +1,8 @@
 # T7: retain the VM as the kernel runtime
 
-Status: proposal; no runtime implementation changed.
+This proposal records the runtime comparison at the time of the study.
+The legacy mechanics interpreter has since been removed. The in-process
+Effect runner lives in `packages/core/src/mechanics/effect-runner.ts`.
 
 ## Evidence and reproduction
 
