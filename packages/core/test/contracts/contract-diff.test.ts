@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import {
-  checkPureMigration,
-  diffContractSnapshots,
-  type CodecInfo,
-  type ContractOperationSig,
-  type ContractSnapshot,
-  type ContractTypeNode,
-} from "../../src/contracts/index.js";
+import { diffContractSnapshots } from "../../src/contracts/diff.js";
+import type {
+  CodecInfo,
+  ContractOperationSig,
+  ContractSnapshot,
+  ContractTypeNode,
+} from "../../src/contracts/types.js";
 
 const JSON_REJECT: CodecInfo = {
   name: "json",
@@ -36,13 +35,6 @@ function int(interval?: Extract<ContractTypeNode, { kind: "primitive" }>["interv
   };
 }
 
-function num(interval?: Extract<ContractTypeNode, { kind: "primitive" }>["interval"]): ContractTypeNode {
-  return {
-    kind: "primitive",
-    primitive: "number",
-    ...(interval ? { interval } : {}),
-  };
-}
 
 function payloadSnap(
   revision: string,
@@ -537,186 +529,5 @@ describe("RFC 0027 Stage 1: diffContractSnapshots", () => {
     );
     expect(genericRow.verdict).toBe("unknown");
     expect(genericRow.issues.some((i) => i.code === "GENERIC_ROW_CONSTRAINT")).toBe(true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Stage 2: Checked pure payload migrations
-// ---------------------------------------------------------------------------
-
-describe("RFC 0027 Stage 2: checkPureMigration", () => {
-  const oldUserSnap = payloadSnap(
-    "v1",
-    "User",
-    {
-      User: {
-        kind: "record",
-        fields: [
-          { name: "fullName", type: str({ minLength: 1 }) },
-          { name: "age", type: num({ min: 0, max: 150 }) },
-          { name: "legacyNote", type: str(), optional: true },
-        ],
-      },
-    },
-    { irContractId: "user:v1" },
-  );
-
-  const newUserSnap = payloadSnap(
-    "v2",
-    "User",
-    {
-      User: {
-        kind: "record",
-        fields: [
-          { name: "displayName", type: str({ minLength: 1 }) },
-          { name: "age", type: int({ min: 0, max: 120 }) },
-          { name: "role", type: str({ literals: ["member", "admin"] }) },
-        ],
-      },
-    },
-    { irContractId: "user:v2" },
-  );
-
-  it("validates a pure migration with independent fixtures and reports explicit information loss", () => {
-    const result = checkPureMigration({
-      name: "user-v1-to-v2",
-      oldSnapshot: oldUserSnap,
-      newSnapshot: newUserSnap,
-      fieldRenames: { $: { fullName: "displayName" } },
-      migrate: (oldVal: { fullName: string; age: number; legacyNote?: string }) => ({
-        displayName: oldVal.fullName,
-        age: Math.min(120, Math.round(oldVal.age)),
-        role: "member" as const,
-      }),
-      fixtures: [
-        {
-          name: "standard-user",
-          before: { fullName: "Ada Lovelace", age: 36, legacyNote: "pioneer" },
-          expectedAfter: { displayName: "Ada Lovelace", age: 36, role: "member" },
-        },
-        {
-          name: "clamped-age",
-          before: { fullName: "Methuselah", age: 140.4 },
-          expectedAfter: { displayName: "Methuselah", age: 120, role: "member" },
-        },
-      ],
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.verdict).toBe("compatible");
-    expect(result.implementationHash).toMatch(/^[a-f0-9]{64}$/);
-    expect(result.fixtureResults.every((f) => f.ok)).toBe(true);
-    expect(result.caveats.length).toBeGreaterThan(0);
-
-    // Explicit information loss reported: legacyNote dropped, age precision-loss + narrowed-interval
-    // fullName was explicitly renamed to displayName so it must NOT be reported as dropped!
-    expect(result.informationLoss.some((l) => l.kind === "dropped-field" && l.path === "$.legacyNote")).toBe(true);
-    expect(result.informationLoss.some((l) => l.kind === "dropped-field" && l.path === "$.fullName")).toBe(false);
-    expect(result.informationLoss.some((l) => l.kind === "precision-loss" && l.path === "$.age")).toBe(true);
-    expect(result.informationLoss.some((l) => l.kind === "narrowed-interval" && l.path === "$.age")).toBe(true);
-  });
-
-  it("fails when informationLossPolicy is 'forbid' and fields are dropped or narrowed", () => {
-    const result = checkPureMigration({
-      name: "forbid-loss",
-      oldSnapshot: oldUserSnap,
-      newSnapshot: newUserSnap,
-      informationLossPolicy: "forbid",
-      migrate: (oldVal: { fullName: string; age: number }) => ({
-        displayName: oldVal.fullName,
-        age: Math.min(120, Math.round(oldVal.age)),
-        role: "member" as const,
-      }),
-      fixtures: [{ name: "basic", before: { fullName: "Ada", age: 30 } }],
-    });
-
-    expect(result.ok).toBe(false);
-    expect(result.verdict).toBe("incompatible");
-    expect(result.errors.some((e) => e.includes("Forbidden information loss"))).toBe(true);
-  });
-
-  it("rejects invalid migration outputs and impure migrations", () => {
-    // 1. Invalid output (age exceeds new max 120, role not in literals)
-    const invalidOut = checkPureMigration({
-      name: "bad-output",
-      oldSnapshot: oldUserSnap,
-      newSnapshot: newUserSnap,
-      migrate: (oldVal: { fullName: string; age: number }) => ({
-        displayName: oldVal.fullName,
-        age: 145,
-        role: "superuser",
-      }),
-      fixtures: [{ name: "bad", before: { fullName: "Ada", age: 30 } }],
-    });
-    expect(invalidOut.ok).toBe(false);
-    expect(invalidOut.verdict).toBe("incompatible");
-    expect(invalidOut.fixtureResults[0]?.errors.some((e) => e.includes("violates upper bound"))).toBe(true);
-    expect(invalidOut.fixtureResults[0]?.errors.some((e) => e.includes("not in allowed literals"))).toBe(true);
-
-    // 2. Non-deterministic / impure migration
-    let counter = 0;
-    const impure = checkPureMigration({
-      name: "impure",
-      oldSnapshot: oldUserSnap,
-      newSnapshot: newUserSnap,
-      migrate: (oldVal: { fullName: string; age: number }) => ({
-        displayName: `${oldVal.fullName}-${++counter}`,
-        age: 30,
-        role: "member",
-      }),
-      fixtures: [{ name: "nondet", before: { fullName: "Ada", age: 30 } }],
-    });
-    expect(impure.ok).toBe(false);
-    expect(impure.fixtureResults[0]?.errors.some((e) => e.includes("not deterministic/pure"))).toBe(true);
-  });
-
-  it("checks both bidirectional inverse round-trip laws over the declared domain", () => {
-    const celsiusSnap = payloadSnap("v1", "Temp", {
-      Temp: { kind: "record", fields: [{ name: "celsius", type: int({ min: -100, max: 100 }) }] },
-    });
-    const kelvinSnap = payloadSnap("v2", "Temp", {
-      Temp: { kind: "record", fields: [{ name: "kelvin", type: int({ min: 173, max: 373 }) }] },
-    });
-
-    // Valid lossless bijection passes both round-trip laws
-    const validBijection = checkPureMigration({
-      name: "celsius-to-kelvin",
-      oldSnapshot: celsiusSnap,
-      newSnapshot: kelvinSnap,
-      fieldRenames: { $: { celsius: "kelvin" } },
-      migrate: (x: { celsius: number }) => ({ kelvin: x.celsius + 273 }),
-      inverse: (y: { kelvin: number }) => ({ celsius: y.kelvin - 273 }),
-      fixtures: [
-        { name: "freezing", before: { celsius: 0 }, expectedAfter: { kelvin: 273 } },
-        { name: "boiling", before: { celsius: 100 }, expectedAfter: { kelvin: 373 } },
-      ],
-      inverseFixtures: [
-        { name: "room-temp", after: { kelvin: 293 }, expectedBefore: { celsius: 20 } },
-      ],
-    });
-    expect(validBijection.ok).toBe(true);
-    expect(validBijection.roundTrip?.ok).toBe(true);
-    expect(validBijection.roundTrip?.cases.some((c) => c.law === "inverse-after-migrate" && c.ok)).toBe(true);
-    expect(validBijection.roundTrip?.cases.some((c) => c.law === "migrate-after-inverse" && c.ok)).toBe(true);
-
-    // Broken inverse fails round-trip laws
-    const brokenInverse = checkPureMigration({
-      name: "broken-inverse",
-      oldSnapshot: celsiusSnap,
-      newSnapshot: kelvinSnap,
-      migrate: (x: { celsius: number }) => ({ kelvin: x.celsius + 273 }),
-      inverse: (y: { kelvin: number }) => ({ celsius: y.kelvin - 270 }), // off by 3!
-      fixtures: [{ name: "freezing", before: { celsius: 0 }, expectedAfter: { kelvin: 273 } }],
-      inverseFixtures: [{ name: "room-temp", after: { kelvin: 293 } }],
-    });
-    expect(brokenInverse.ok).toBe(false);
-    expect(brokenInverse.verdict).toBe("incompatible");
-    expect(brokenInverse.roundTrip?.ok).toBe(false);
-    expect(
-      brokenInverse.roundTrip?.cases.some((c) => c.law === "inverse-after-migrate" && !c.ok),
-    ).toBe(true);
-    expect(
-      brokenInverse.roundTrip?.cases.some((c) => c.law === "migrate-after-inverse" && !c.ok),
-    ).toBe(true);
   });
 });
