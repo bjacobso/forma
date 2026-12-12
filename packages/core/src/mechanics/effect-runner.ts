@@ -25,6 +25,7 @@ import {
 } from "effect";
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import {
+  isElseCondition,
   keywordName,
   parsePattern,
   recordKey,
@@ -1510,10 +1511,6 @@ function errorMatchesTag(err: unknown, tag: string): boolean {
     if (err instanceof Error && err.name === tag) return true;
   }
   return false;
-}
-
-function isElseCondition(node: JsonValue | undefined): boolean {
-  return keywordName(node) === "else";
 }
 
 function isTruthy(value: unknown): boolean {

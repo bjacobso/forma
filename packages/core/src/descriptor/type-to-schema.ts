@@ -1,4 +1,5 @@
 import { parse, toSExprMany } from "../reader/parser.js";
+import { tarjanSccs } from "../internal/scc.js";
 import type { SExpr, SMap } from "../reader/types.js";
 import { headSym } from "../reader/types.js";
 import {
@@ -455,49 +456,10 @@ function deterministicTopoSccs(
   nodes: ReadonlySet<string>,
   deps: ReadonlyMap<string, ReadonlySet<string>>,
 ): readonly (readonly string[])[] {
-  const sortedNodes = [...nodes].sort();
-  let index = 0;
-  const indices = new Map<string, number>();
-  const lowlinks = new Map<string, number>();
-  const onStack = new Set<string>();
-  const stack: string[] = [];
-  const rawSccs: string[][] = [];
-
-  const strongConnect = (v: string): void => {
-    indices.set(v, index);
-    lowlinks.set(v, index);
-    index++;
-    stack.push(v);
-    onStack.add(v);
-
-    const neighbors = [...(deps.get(v) ?? [])].sort();
-    for (const w of neighbors) {
-      if (!indices.has(w)) {
-        strongConnect(w);
-        lowlinks.set(v, Math.min(lowlinks.get(v)!, lowlinks.get(w)!));
-      } else if (onStack.has(w)) {
-        lowlinks.set(v, Math.min(lowlinks.get(v)!, indices.get(w)!));
-      }
-    }
-
-    if (lowlinks.get(v) === indices.get(v)) {
-      const scc: string[] = [];
-      while (true) {
-        const w = stack.pop()!;
-        onStack.delete(w);
-        scc.push(w);
-        if (w === v) break;
-      }
-      scc.sort();
-      rawSccs.push(scc);
-    }
-  };
-
-  for (const v of sortedNodes) {
-    if (!indices.has(v)) {
-      strongConnect(v);
-    }
-  }
+  const rawSccs = tarjanSccs(
+    [...nodes].sort(),
+    (v) => [...(deps.get(v) ?? [])].sort(),
+  ).map((scc) => scc.sort());
 
   // Build condensation DAG: edge depScc -> dependentScc.
   const nodeToScc = new Map<string, number>();

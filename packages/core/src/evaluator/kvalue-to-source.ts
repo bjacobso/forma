@@ -1,4 +1,5 @@
 import { isKFloat, printFloat } from "./types.js";
+import { escapeLispString } from "../internal/utils.js";
 /**
  * KValue → Lisp Source String
  *
@@ -34,7 +35,7 @@ export function printKValue(value: KValue): string {
   if (typeof value === "number") return String(value);
   if (typeof value === "string") {
     // Keywords (start with :) are printed as bare symbols
-    return `"${escapeString(value)}"`;
+    return `"${escapeLispString(value)}"`;
   }
   if (isKFn(value)) {
     // Functions can't be round-tripped to source
@@ -73,7 +74,7 @@ function printSExpr(expr: import("../reader/types.js").SExpr): string {
     case "Num":
       return expr.numericKind === "float" ? printFloat(expr.value) : String(expr.value);
     case "Str":
-      return `"${escapeString(expr.value)}"`;
+      return `"${escapeLispString(expr.value)}"`;
     case "Bool":
       return expr.value ? "true" : "false";
     case "Sym":
@@ -94,12 +95,3 @@ function printSExpr(expr: import("../reader/types.js").SExpr): string {
 }
 
 export { printSExpr };
-
-function escapeString(s: string): string {
-  return s
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"')
-    .replace(/\n/g, "\\n")
-    .replace(/\t/g, "\\t")
-    .replace(/\r/g, "\\r");
-}

@@ -216,19 +216,6 @@ export function isDocumentEligibleForSccMemo(
   return true;
 }
 
-export function registriesUnchanged(before: InferenceSnapshot, after: InferenceSnapshot): boolean {
-  return (
-    before.typeAliases.size === after.typeAliases.size &&
-    before.nominalRecords.size === after.nominalRecords.size &&
-    before.typeAliasParams.size === after.typeAliasParams.size &&
-    before.errorTypes.size === after.errorTypes.size &&
-    before.adtRegistry.size === after.adtRegistry.size &&
-    before.constructorToType.size === after.constructorToType.size &&
-    before.classRegistry.size === after.classRegistry.size &&
-    before.instanceRegistry.size === after.instanceRegistry.size
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Closed scheme / env tracking
 // ---------------------------------------------------------------------------

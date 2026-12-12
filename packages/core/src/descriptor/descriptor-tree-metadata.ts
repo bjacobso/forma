@@ -1,3 +1,4 @@
+import { isRecord } from "../internal/utils.js";
 import type { DescriptorExtensionValue, FormDescriptor, SlotSpec } from "./FormDescriptor.js";
 import { toCamelCase } from "./schema-naming.js";
 
@@ -41,12 +42,6 @@ export interface DescriptorTreeProtocolRegistry {
   readonly layoutAliasDefaultTo?: string | undefined;
   readonly allowDefaultComponentLayoutArgs: boolean;
   readonly allowHostedDslNameLayoutArgs: boolean;
-}
-
-function isRecord(
-  value: DescriptorExtensionValue | undefined,
-): value is Readonly<Record<string, DescriptorExtensionValue>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function stringArray(value: DescriptorExtensionValue | undefined): readonly string[] | undefined {

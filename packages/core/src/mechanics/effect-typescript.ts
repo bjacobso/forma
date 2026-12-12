@@ -24,6 +24,7 @@ import {
   arrowBody,
   builtinErrors,
   constantDependencies,
+  isElseCondition,
   keywordName,
   parsePattern,
   Precedence,
@@ -2179,10 +2180,6 @@ function configReader(name: string): string {
     default:
       return "String";
   }
-}
-
-function isElseCondition(node: JsonValue | undefined): boolean {
-  return keywordName(node) === "else" || (isRecord(node) && node["kind"] === "Literal" && node["value"] === true);
 }
 
 function isFnLiteral(node: JsonValue | undefined): boolean {

@@ -55,9 +55,6 @@ export const getInternalBindingCounter = () => _internalBindingCounter;
 export const setInternalBindingCounter = (n: number) => {
   _internalBindingCounter = n;
 };
-export const resetBindingCounter = () => {
-  _internalBindingCounter = 0;
-};
 
 // ---------------------------------------------------------------------------
 // Utilities
