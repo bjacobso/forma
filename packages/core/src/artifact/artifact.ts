@@ -1,4 +1,9 @@
 import { checkMechanicsProgram } from "../mechanics/checked.js";
+import { checkEffectForms, type CheckedEffectProgram as HmCheckedEffectProgram } from "../type/effect-check.js";
+import { parse, toSExprMany } from "../reader/index.js";
+import type { SExpr } from "../reader/types.js";
+import { resolveModuleGraph, sourceModuleResolver } from "../modules/graph.js";
+import { checkModuleGraph } from "../modules/check.js";
 import { makeArtifactValidatorRegistry } from "./validator-catalog.js";
 import type { ArtifactValidatorRegistry } from "./validator-registry.js";
 import type { PayloadContract as DescriptorPayloadContract } from "./descriptor-contracts.js";
@@ -344,12 +349,231 @@ export type DeclarationValidationResult =
   | { readonly ok: true; readonly declarations: readonly ValidatedDeclaration[] }
   | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] };
 
+const MECHANICS_DECLARATION_KINDS = new Set([
+  "SchemaDef",
+  "ErrorDef",
+  "ClassDef",
+  "ServiceDef",
+  "LayerDef",
+  "EffectDef",
+  "FunctionDef",
+  "ConstDef",
+]);
+const MECHANICS_TOP_LEVEL_HEADS = new Set([
+  "type",
+  "class",
+  "error",
+  "service",
+  "layer",
+  ":",
+  "define",
+  "__schema",
+  "__error",
+  "__class",
+  "__service",
+  "__layer",
+  "__operation",
+]);
+const ONTOLOGY_TOP_LEVEL_HEADS = new Set(["entity", "relation"]);
+const MODULE_DIRECTIVE_HEADS = new Set(["import", "export", "export-from"]);
+
+function sexprHead(expr: SExpr): string | undefined {
+  return expr._tag === "List" && expr.items[0]?._tag === "Sym" ? expr.items[0].name : undefined;
+}
+
+function sexprDeclaredName(expr: SExpr): string | undefined {
+  if (expr._tag !== "List") return undefined;
+  const second = expr.items[1];
+  if (second?._tag === "Sym") return second.name;
+  if (second?._tag === "List" && second.items[0]?._tag === "Sym") return second.items[0].name;
+  return undefined;
+}
+
+function relativeModuleId(specifier: string, fromId: string): string {
+  if (!specifier.startsWith(".")) return specifier;
+  const parts = fromId.split("/").slice(0, -1);
+  for (const part of specifier.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return parts.join("/");
+}
+
+function tagExprSourceId(expr: SExpr, sourceId: string): SExpr {
+  const loc = expr.loc.sourceId ? expr.loc : { ...expr.loc, sourceId };
+  switch (expr._tag) {
+    case "List":
+      return { ...expr, loc, items: expr.items.map(item => tagExprSourceId(item, sourceId)) };
+    case "Vector":
+      return { ...expr, loc, items: expr.items.map(item => tagExprSourceId(item, sourceId)) };
+    case "Set":
+      return { ...expr, loc, items: expr.items.map(item => tagExprSourceId(item, sourceId)) };
+    case "Map":
+      return { ...expr, loc, pairs: expr.pairs.map(([k, v]) => [tagExprSourceId(k, sourceId), tagExprSourceId(v, sourceId)] as const) };
+    default:
+      return { ...expr, loc };
+  }
+}
+
+function checkSessionMechanics(
+  session: LanguageSession,
+  declarations: readonly PackageableDeclaration[],
+  dependencies: readonly PackageableDeclaration[],
+  context: readonly PackageableDeclaration[],
+): { readonly ok: boolean; readonly diagnostics: readonly Diagnostic[] } {
+  const mechanicsDecls = context.filter(d => MECHANICS_DECLARATION_KINDS.has(d.summary.kind));
+  if (mechanicsDecls.length === 0) {
+    const checked = checkMechanicsProgram(context);
+    return { ok: checked.ok, diagnostics: checked.diagnostics };
+  }
+  const orderedIds: string[] = [];
+  for (const d of [...dependencies, ...declarations]) {
+    if (MECHANICS_DECLARATION_KINDS.has(d.summary.kind) && !orderedIds.includes(d.sourceId)) {
+      orderedIds.push(d.sourceId);
+    }
+  }
+  const parsedSources: { readonly sourceId: string; readonly text: string; readonly exprs: readonly SExpr[] }[] = [];
+  for (const sourceId of orderedIds) {
+    const text = session.sourceText(sourceId);
+    if (!text || !text.trim()) continue;
+    const parsed = parse(text);
+    if (parsed.errors.length > 0) continue;
+    parsedSources.push({
+      sourceId,
+      text,
+      exprs: toSExprMany(parsed.redTree).map(e => tagExprSourceId(e, sourceId)),
+    });
+  }
+  if (parsedSources.length === 0) {
+    const checked = checkMechanicsProgram(context);
+    return { ok: checked.ok, diagnostics: checked.diagnostics };
+  }
+  const hasDirectives = parsedSources.some(s => s.exprs.some(e => MODULE_DIRECTIVE_HEADS.has(sexprHead(e) ?? "")));
+  if (hasDirectives) {
+    const rawSessionSources = [...session.orderedSources("source")].map(s => {
+      const parsed = parse(s.text);
+      return { id: s.id, text: s.text, exprs: parsed.errors.length === 0 ? toSExprMany(parsed.redTree) : undefined };
+    });
+    const domainNames = new Map<string, Set<string>>();
+    for (const s of rawSessionSources) {
+      const names = new Set<string>();
+      for (const e of s.exprs ?? []) {
+        const h = sexprHead(e);
+        if (h && !MECHANICS_TOP_LEVEL_HEADS.has(h) && !MODULE_DIRECTIVE_HEADS.has(h)) {
+          const n = sexprDeclaredName(e);
+          if (n) names.add(n);
+        }
+      }
+      domainNames.set(s.id, names);
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const s of rawSessionSources) {
+        const local = domainNames.get(s.id)!;
+        for (const e of s.exprs ?? []) {
+          if (e._tag !== "List" || !["import", "export-from"].includes(sexprHead(e) ?? "")) continue;
+          if (e.items[1]?._tag !== "Str" || e.items[2]?._tag !== "Vector") continue;
+          const target = domainNames.get(relativeModuleId(e.items[1].value, s.id));
+          if (!target) continue;
+          for (const n of e.items[2].items) {
+            if (n._tag === "Sym" && target.has(n.name) && !local.has(n.name)) {
+              local.add(n.name);
+              changed = true;
+            }
+          }
+        }
+      }
+    }
+    const allSessionSources = rawSessionSources.map(s => {
+      if (!s.exprs) return { id: s.id, source: s.text };
+      const chars = s.text.split("");
+      const blank = (start: number, end: number) => {
+        for (let i = start; i < end; i++) if (chars[i] !== "\n" && chars[i] !== "\r") chars[i] = " ";
+      };
+      for (const e of s.exprs) {
+        const h = sexprHead(e);
+        if (!h || (!MECHANICS_TOP_LEVEL_HEADS.has(h) && !MODULE_DIRECTIVE_HEADS.has(h))) {
+          blank(e.loc.start, e.loc.end);
+          continue;
+        }
+        if (e._tag !== "List") continue;
+        const omitted = h === "export"
+          ? domainNames.get(s.id)
+          : ["import", "export-from"].includes(h) && e.items[1]?._tag === "Str"
+            ? domainNames.get(relativeModuleId(e.items[1].value, s.id))
+            : undefined;
+        if (!omitted?.size) continue;
+        const names = h === "export" ? e.items.slice(1) : e.items[2]?._tag === "Vector" ? e.items[2].items : [];
+        if (h === "export" && names.every(n => n._tag === "Sym" && omitted.has(n.name))) {
+          blank(e.loc.start, e.loc.end);
+          continue;
+        }
+        for (const n of names) if (n._tag === "Sym" && omitted.has(n.name)) blank(n.loc.start, n.loc.end);
+      }
+      return { id: s.id, source: chars.join("") };
+    });
+    const resolver = sourceModuleResolver(allSessionSources);
+    const entryIds = [...new Set(declarations.filter(d => MECHANICS_DECLARATION_KINDS.has(d.summary.kind)).map(d => d.sourceId))];
+    for (const entryId of entryIds) {
+      const entry = allSessionSources.find(s => s.id === entryId);
+      if (!entry) continue;
+      const graph = resolveModuleGraph(entry, resolver, {
+        bindings: new Set(session.configurationEnv.bindingNames()),
+        projects: session.projects,
+        ...(session.packages ? { packages: session.packages } : {}),
+      });
+      const graphCheck = checkModuleGraph(graph);
+      if (!graphCheck.ok) return { ok: false, diagnostics: graphCheck.diagnostics };
+    }
+    const checked = checkMechanicsProgram(context);
+    return { ok: checked.ok, diagnostics: checked.diagnostics };
+  }
+  const nonMechanicsSpans = new Set(
+    context
+      .filter(d => !MECHANICS_DECLARATION_KINDS.has(d.summary.kind) && d.span)
+      .map(d => `${d.sourceId}:${d.span!.startOffset}`),
+  );
+  const mechanicsExprs = parsedSources.flatMap(s =>
+    s.exprs.filter(e => {
+      const h = sexprHead(e) ?? "";
+      if (MECHANICS_TOP_LEVEL_HEADS.has(h)) return true;
+      if (ONTOLOGY_TOP_LEVEL_HEADS.has(h) && !nonMechanicsSpans.has(`${s.sourceId}:${e.loc.start}`)) return true;
+      return false;
+    }),
+  );
+  const rawDefinedNames = new Set(
+    mechanicsExprs.flatMap(e => {
+      const n = sexprDeclaredName(e);
+      return n ? [n] : [];
+    }),
+  );
+  // Declarations synthesized by a domain prelude (e.g. email/elm lowering) are
+  // not defined by raw mechanics forms in the source; their prelude compiler
+  // already checked the lowered forms.
+  const hasLoweredOnlyDecl =
+    nonMechanicsSpans.size > 0 &&
+    mechanicsDecls.some(d => d.summary.name !== undefined && !rawDefinedNames.has(d.summary.name));
+  if (hasLoweredOnlyDecl) {
+    const checked = checkMechanicsProgram(context);
+    return { ok: checked.ok, diagnostics: checked.diagnostics };
+  }
+  const primary = parsedSources.at(-1)!;
+  const hm: HmCheckedEffectProgram | undefined =
+    mechanicsExprs.length > 0
+      ? checkEffectForms(mechanicsExprs, primary.text, { sourceId: primary.sourceId })
+      : undefined;
+  const checked = checkMechanicsProgram(context, hm, primary.sourceId);
+  return { ok: checked.ok, diagnostics: checked.diagnostics };
+}
+
 /** The only constructor: validate the whole batch, snapshot, then freeze it. */
 export function validateDeclarations(session: LanguageSession, declarations: readonly PackageableDeclaration[], registry?: ArtifactValidatorRegistry, dependencies: readonly PackageableDeclaration[] = []): DeclarationValidationResult {
   const context = [...declarations, ...dependencies.filter(d => !declarations.includes(d))];
   const diagnostics = validatePackageableDeclarations(session, context, registry);
   if (diagnostics.some(d => d.severity === "error")) return { ok: false, diagnostics };
-  const checked = checkMechanicsProgram(context);
+  const checked = checkSessionMechanics(session, declarations, dependencies, context);
   if (!checked.ok) return {ok: false, diagnostics: checked.diagnostics};
   const dependencyHashes = new Map(context.map(d => [d.sourceId, session.source(d.sourceId)?.hash]));
   const validated = declarations.map(declaration => {

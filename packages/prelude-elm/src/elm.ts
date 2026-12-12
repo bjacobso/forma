@@ -6,6 +6,7 @@ import type { Diagnostic } from "@forma-language/core/diagnostic";
 import { bootstrapFromSources, elaborateProgram } from "@forma-language/core/descriptor";
 import { preludeSource } from "@forma-language/core/preludes";
 import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
+import { checkEffectForms } from "@forma-language/core/type";
 import {
   camelIdentifier,
   checkMechanicsProgram,
@@ -105,7 +106,8 @@ export function generateElmProgram(source: string, options: { readonly sourceId?
           ...(d.span ? { span: locate({ start: d.span.startOffset, end: d.span.endOffset, line: 1, col: 1 }) } : {}) });
       };
       if (!projected.ok) { issues(projected.diagnostics); return undefined; }
-      const checked = checkMechanicsProgram(projected.declarations);
+      const hm = checkEffectForms(forms, source, { sourceId });
+      const checked = checkMechanicsProgram(projected.declarations, hm, sourceId);
       issues(checked.diagnostics);
       return { ...checked, info: checked.check, declarations: projected.declarations };
     };

@@ -6,6 +6,7 @@ import type { Diagnostic } from "@forma-language/core/diagnostic";
 import { bootstrapFromSources, elaborateProgram } from "@forma-language/core/descriptor";
 import { preludeSource } from "@forma-language/core/preludes";
 import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
+import { checkEffectForms } from "@forma-language/core/type";
 import {
   checkMechanicsProgram,
   createSourceLocator,
@@ -176,7 +177,9 @@ export function generateEmailProgram(source: string, options: { readonly sourceI
     };
     const mechanics = mechanicsPackageableDeclarations(normalized, sourceId, true);
     if (!mechanics.ok) { issues(mechanics.diagnostics); return result(); }
-    const checked = checkMechanicsProgram(mechanics.declarations);
+    const hmTypeLike = (e: SExpr) => ["type", "error", "class", "service"].includes(head(e) ?? "");
+    const hm = checkEffectForms([...lowered.filter(hmTypeLike), ...lowered.filter(e => !hmTypeLike(e))], source, { sourceId });
+    const checked = checkMechanicsProgram(mechanics.declarations, hm, sourceId);
     issues(checked.diagnostics);
     check = checked.check;
     declarations = [...mechanics.declarations, ...projected.declarations];
