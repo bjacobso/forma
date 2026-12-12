@@ -90,6 +90,12 @@ Semantic revisions & behavioral comparison (pure, isolated, zero capabilities):
   :compare <left> <right> <module#export> <casesJson>
                          Compare two pinned revisions on typed cases via pure checked
                          evaluation (never invokes the Effect runner).
+  :distinguish [--json] <json-spec>
+                         Discover a bounded, replay-shrunk distinguishing witness
+                         between two pinned revisions over typed argument domains.
+  :propose [--json] <json-spec>
+                         Export or revalidate a strictly read-only (zero writes)
+                         review proposal for a pinned base/candidate pair.
   :discard <rev>         Release a pinned revision and its session-local alias.
   (Add --json to any semantic command for raw structured JSON; :doc :pin for details.)
 
@@ -952,6 +958,8 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       case "semantic-inspect":
       case "semantic-try":
       case "semantic-compare":
+      case "semantic-distinguish":
+      case "semantic-propose":
       case "semantic-discard":
         lines.push(renderSemanticReplResult(result as SemanticReplResult));
         break;

@@ -198,6 +198,27 @@ export const semanticCommandDocs: readonly ReplCommandDoc[] = [
     example: ':compare base cand-a observe.lisp#observe-alice-sample [{"id":"meals:7501","args":[{"kind":"int","value":7501},{"kind":"string","value":"meals"}]}]',
   },
   {
+    name: ":distinguish",
+    signature: ':distinguish [--json] [--max-witnesses <n>] [--steps <n>] [--timeout-ms <n>] {"left": "<rev>", "right": "<rev>", "observation": "<moduleId#exportName>", "argDomains": [...]}',
+    summary: "Searches a bounded, AST-boundary-guided input space to discover a distinguishing witness between two pinned revisions and shrinks it only while replay confirms the difference persists.",
+    options: {
+      "--max-witnesses": "maximum witness rows included in the preview",
+      "--steps": "per-case VM step cap",
+      "--timeout-ms": "per-case wall-clock timeout in milliseconds",
+      "--json": "output the raw host SemanticDistinguishOpResult JSON payload (unpaginated)",
+    },
+    example: ':distinguish --json {"left":"cand-a","right":"cand-b","observation":"observe.lisp#observe-alice-sample","argDomains":[{"kind":"int","min":0},{"kind":"finite","values":[{"kind":"string","value":"meals"}]}]}',
+  },
+  {
+    name: ":propose",
+    signature: ':propose [--json] {"base": "<rev>", "candidate": "<rev>", "observation": ..., "comparison": ..., "cases": [...]}  OR  :propose [--json] {"base": "<rev>", "candidate": "<rev>", "validateProposal": {...}}',
+    summary: "Builds or revalidates a strictly export-only (zero writes) review proposal tying pinned base/candidate revisions, comparison evidence, and transitive dependencies together, rejecting stale heads and silent requirement rewrites.",
+    options: {
+      "--json": "output the raw host SemanticProposeOpResult JSON payload (unpaginated)",
+    },
+    example: ':propose --json {"base":"base","candidate":"cand-a","observation":"observe.lisp#observe-alice-sample","comparison":{...},"cases":[...]}',
+  },
+  {
     name: ":discard",
     signature: ":discard [--json] <rev>",
     summary: "Releases a pinned revision from the session's revision registry and removes its session-local alias.",
