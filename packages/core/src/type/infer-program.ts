@@ -45,6 +45,7 @@ import { reportHoles } from "./holes.js";
 import { checkTypedMacroDecl, extractTypedMacroDecls } from "./typed-macros.js";
 import { checkProgramLinearity } from "./linearity.js";
 import { checkProgramInfoFlow } from "./info-flow.js";
+import { freeTermVars } from "./free-vars.js";
 import {
   buildComponentCacheKey,
   captureCachedSccEntry,
@@ -117,22 +118,6 @@ const runLinearityAndInfoFlowChecks = (
 // Binding groups
 // ---------------------------------------------------------------------------
 
-/** Collect the names in `names` that `expr` mentions as variables. Shadowing
- * is ignored, so the result can only over-approximate the dependencies. */
-function referencedNames(expr: unknown, names: ReadonlySet<string>, found: Set<string>): Set<string> {
-  if (Array.isArray(expr)) {
-    for (const item of expr) referencedNames(item, names, found);
-  } else if (expr !== null && typeof expr === "object") {
-    const node = expr as { readonly _tag?: unknown; readonly name?: unknown };
-    if (node._tag === "Var" && typeof node.name === "string" && names.has(node.name)) found.add(node.name);
-    if (node._tag === "LQuoted") return found;
-    for (const [key, value] of Object.entries(expr)) {
-      if (key !== "span" && key !== "signature") referencedNames(value, names, found);
-    }
-  }
-  return found;
-}
-
 /**
  * Order a run of top-level definitions into strongly connected components,
  * dependencies first (Tarjan). Each component is typed and generalized before
@@ -145,7 +130,7 @@ export function definitionComponents<D extends { readonly name: string; readonly
   defs.forEach((def, index) => byName.set(def.name, index));
   const names = new Set(byName.keys());
   const edges = defs.map((def) =>
-    [...referencedNames(def.expr, names, new Set())].map((name) => byName.get(name)!),
+    [...freeTermVars(def.expr, names)].map((name) => byName.get(name)!),
   );
   const index: number[] = Array(defs.length).fill(-1);
   const low: number[] = Array(defs.length).fill(0);
