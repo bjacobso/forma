@@ -23,19 +23,6 @@ import {
 
 export type BuiltinSchemeProvider = (name: string) => Scheme | undefined;
 
-/**
- * Keywords that are conventionally used as literal values (not parameter references).
- * These are excluded from the "did you mean (get $input ...)" warning.
- */
-export const WELL_KNOWN_KEYWORDS = new Set([
-  ":else",
-  ":default",
-  ":none",
-  ":all",
-  ":true",
-  ":false",
-]);
-
 function numericScheme(name: string, arity: number, result?: import("./types.js").Type): Scheme {
   const id = "__numeric";
   const input = TVar(id);

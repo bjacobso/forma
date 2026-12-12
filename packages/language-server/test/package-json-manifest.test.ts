@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { hasFormaManifest } from "@forma-language/core/node";
 import { afterEach, describe, expect, test } from "vitest";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
 import { FormaWorkspace, getDefinition, getDiagnostics } from "../src/index.js";
 import {
   findFormaProjectRoot,
-  hasPackageJsonForma,
   loadProjectContext,
   projectStamp,
 } from "../src/modules.js";
@@ -54,13 +54,13 @@ describe("package.json#forma project root discovery, prelude loading, and invali
         join(root, "packages", "sub", "package.json"),
         JSON.stringify({ name: "sub", forma: badValue }),
       );
-      expect(hasPackageJsonForma(join(root, "packages", "sub"))).toBe(false);
+      expect(hasFormaManifest(join(root, "packages", "sub"))).toBe(false);
       expect(findFormaProjectRoot(nested, root)).toBe(root);
     }
 
     // Invalid JSON in intermediate package.json is ignored gracefully.
     await writeFile(join(root, "packages", "sub", "package.json"), "{ not-json");
-    expect(hasPackageJsonForma(join(root, "packages", "sub"))).toBe(false);
+    expect(hasFormaManifest(join(root, "packages", "sub"))).toBe(false);
     expect(findFormaProjectRoot(nested, root)).toBe(root);
   });
 
@@ -87,7 +87,7 @@ describe("package.json#forma project root discovery, prelude loading, and invali
       join(dir, "forma.json"),
       JSON.stringify({ name: "other-app", exports: { ".": "./main.lisp" } }),
     );
-    expect(() => loadProjectContext(dir)).toThrow(/Both forma\.json and package\.json#forma exist/);
+    expect(() => loadProjectContext(dir)).toThrow(/both forma\.json and package\.json/i);
   });
 
   test("projectStamp includes package.json and changes when package.json is edited", async () => {

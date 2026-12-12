@@ -1,6 +1,13 @@
 import { parse, toSExprMany } from "../reader/parser.js";
+import { tarjanSccs } from "../internal/scc.js";
 import type { SExpr, SMap } from "../reader/types.js";
 import { headSym } from "../reader/types.js";
+import {
+  primitiveEffectSchema,
+  safeFieldName,
+  schemaName as toSchemaName,
+  toPascalCase as toTypeName,
+} from "./schema-naming.js";
 
 export interface TypeSchemaSource {
   readonly id?: string;
@@ -449,49 +456,10 @@ function deterministicTopoSccs(
   nodes: ReadonlySet<string>,
   deps: ReadonlyMap<string, ReadonlySet<string>>,
 ): readonly (readonly string[])[] {
-  const sortedNodes = [...nodes].sort();
-  let index = 0;
-  const indices = new Map<string, number>();
-  const lowlinks = new Map<string, number>();
-  const onStack = new Set<string>();
-  const stack: string[] = [];
-  const rawSccs: string[][] = [];
-
-  const strongConnect = (v: string): void => {
-    indices.set(v, index);
-    lowlinks.set(v, index);
-    index++;
-    stack.push(v);
-    onStack.add(v);
-
-    const neighbors = [...(deps.get(v) ?? [])].sort();
-    for (const w of neighbors) {
-      if (!indices.has(w)) {
-        strongConnect(w);
-        lowlinks.set(v, Math.min(lowlinks.get(v)!, lowlinks.get(w)!));
-      } else if (onStack.has(w)) {
-        lowlinks.set(v, Math.min(lowlinks.get(v)!, indices.get(w)!));
-      }
-    }
-
-    if (lowlinks.get(v) === indices.get(v)) {
-      const scc: string[] = [];
-      while (true) {
-        const w = stack.pop()!;
-        onStack.delete(w);
-        scc.push(w);
-        if (w === v) break;
-      }
-      scc.sort();
-      rawSccs.push(scc);
-    }
-  };
-
-  for (const v of sortedNodes) {
-    if (!indices.has(v)) {
-      strongConnect(v);
-    }
-  }
+  const rawSccs = tarjanSccs(
+    [...nodes].sort(),
+    (v) => [...(deps.get(v) ?? [])].sort(),
+  ).map((scc) => scc.sort());
 
   // Build condensation DAG: edge depScc -> dependentScc.
   const nodeToScc = new Map<string, number>();
@@ -728,55 +696,31 @@ function emitSchemaExpr(
   }
 }
 
+const UNKNOWN_TYPE_NAMES = new Set([
+  "Unknown",
+  "Json",
+  "Value",
+  "RuntimeExpr",
+  "Type",
+  "Syntax",
+]);
+
 function emitSymbolSchema(name: string, ctx: EmitContext): string {
   const override = ctx.overrides[name];
   if (override !== undefined) return override;
-
-  switch (name) {
-    case "String":
-    case "Str":
-    case "Symbol":
-    case "Keyword":
-    case "DateTime":
-    case "Duration":
-    case "Bytes":
-      return "Schema.String";
-    case "Int":
-      return "Schema.Int";
-    case "Float":
-    case "Number":
-    case "Num":
-      return "Schema.Number";
-    case "Bool":
-    case "Boolean":
-      return "Schema.Boolean";
-    case "Null":
-    case "Nil":
-    case "Unit":
-      return "Schema.Null";
-    case "Any":
-      return "Schema.Any";
-    case "Never":
-      return "Schema.Never";
-    case "Unknown":
-    case "Json":
-    case "Value":
-    case "RuntimeExpr":
-    case "Type":
-    case "Syntax":
-      return ctx.unknownSchema;
-    default: {
-      if (ctx.activeNames.has(name)) {
-        const sName = toSchemaName(name);
-        if (ctx.recursiveScc.has(name)) {
-          const tsName = toTypeName(name);
-          return `Schema.suspend((): Schema.Codec<${tsName}> => ${sName})`;
-        }
-        return sName;
-      }
-      return ctx.unknownSchema;
+  if (name === "Any") return "Schema.Any";
+  const primitive = primitiveEffectSchema(name);
+  if (primitive !== undefined) return primitive;
+  if (UNKNOWN_TYPE_NAMES.has(name)) return ctx.unknownSchema;
+  if (ctx.activeNames.has(name)) {
+    const sName = toSchemaName(name);
+    if (ctx.recursiveScc.has(name)) {
+      const tsName = toTypeName(name);
+      return `Schema.suspend((): Schema.Codec<${tsName}> => ${sName})`;
     }
+    return sName;
   }
+  return ctx.unknownSchema;
 }
 
 function emitStructSchema(
@@ -1153,20 +1097,4 @@ function parenIfComplex(ts: string): string {
 
 function isDottedIdentifier(expr: string): boolean {
   return /^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$/.test(expr);
-}
-
-function toTypeName(value: string): string {
-  return value
-    .split(/[^a-zA-Z0-9]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("");
-}
-
-function toSchemaName(value: string): string {
-  return `${toTypeName(value)}Schema`;
-}
-
-function safeFieldName(name: string): string {
-  return /^[$A-Z_][0-9A-Z_$]*$/i.test(name) ? name : JSON.stringify(name);
 }

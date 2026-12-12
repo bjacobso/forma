@@ -3,17 +3,20 @@
  */
 import type { PackageableDeclaration } from "@forma-language/core/artifact";
 import type { Diagnostic } from "@forma-language/core/diagnostic";
-import { bootstrapFromSources, elaborateProgram, sourceLocator } from "@forma-language/core/descriptor";
+import { bootstrapFromSources, elaborateProgram } from "@forma-language/core/descriptor";
 import { preludeSource } from "@forma-language/core/preludes";
 import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
+import { checkEffectForms } from "@forma-language/core/type";
 import {
   camelIdentifier,
   checkMechanicsProgram,
+  createSourceLocator,
   effectProgramStrayForms,
   emitFormTypeScript,
   generateMechanicsEffectTypeScriptModule,
   head,
   list,
+  maskNonDomainForms,
   mechanicsPackageableDeclarations,
   name,
   normalizeEffectProgram,
@@ -38,11 +41,7 @@ export interface ElmProgramResult {
  */
 export function generateElmProgram(source: string, options: { readonly sourceId?: string } = {}): ElmProgramResult {
   const sourceId = options.sourceId ?? "app.lisp";
-  const sourceSpan = sourceLocator(source, sourceId);
-  const locate = (loc: SExpr["loc"]) => {
-    const prefix = source.slice(0, loc.start);
-    return sourceSpan({ ...loc, line: prefix.split("\n").length, col: loc.start - prefix.lastIndexOf("\n") });
-  };
+  const locate = createSourceLocator(source, sourceId);
   const diagnostics: Diagnostic[] = [];
   let declarations: readonly PackageableDeclaration[] = [];
   const report = (e: SExpr, code: string, message: string) => {
@@ -63,9 +62,7 @@ export function generateElmProgram(source: string, options: { readonly sourceId?
     const domain = authored.filter(e => prelude.descriptions.get(head(e) ?? "")?.surface);
     // Only domain forms enter the descriptor pipeline: schemas and operations
     // belong to the existing mechanics pipeline.
-    let domainSource = source;
-    for (const e of [...authored].reverse()) if (!domain.includes(e))
-      domainSource = domainSource.slice(0, e.loc.start) + source.slice(e.loc.start, e.loc.end).replace(/[^\r\n]/g, " ") + domainSource.slice(e.loc.end);
+    const domainSource = maskNonDomainForms(source, authored, domain);
     const projected = elaborateProgram(domainSource, { prelude, sourceId });
     diagnostics.push(...projected.diagnostics);
     declarations = projected.declarations;
@@ -109,7 +106,8 @@ export function generateElmProgram(source: string, options: { readonly sourceId?
           ...(d.span ? { span: locate({ start: d.span.startOffset, end: d.span.endOffset, line: 1, col: 1 }) } : {}) });
       };
       if (!projected.ok) { issues(projected.diagnostics); return undefined; }
-      const checked = checkMechanicsProgram(projected.declarations);
+      const hm = checkEffectForms(forms, source, { sourceId });
+      const checked = checkMechanicsProgram(projected.declarations, hm, sourceId);
       issues(checked.diagnostics);
       return { ...checked, info: checked.check, declarations: projected.declarations };
     };

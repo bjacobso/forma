@@ -1,4 +1,8 @@
+import { isRecord } from "../internal/utils.js";
 import type { DescriptorExtensionValue, FormDescriptor, SlotSpec } from "./FormDescriptor.js";
+import { toCamelCase } from "./schema-naming.js";
+
+export { toCamelCase };
 
 export type DescriptorTreeChildrenSpec =
   | { readonly kind: "any" }
@@ -38,12 +42,6 @@ export interface DescriptorTreeProtocolRegistry {
   readonly layoutAliasDefaultTo?: string | undefined;
   readonly allowDefaultComponentLayoutArgs: boolean;
   readonly allowHostedDslNameLayoutArgs: boolean;
-}
-
-function isRecord(
-  value: DescriptorExtensionValue | undefined,
-): value is Readonly<Record<string, DescriptorExtensionValue>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function stringArray(value: DescriptorExtensionValue | undefined): readonly string[] | undefined {
@@ -86,10 +84,6 @@ function eventFieldRecord(
   const array = stringArray(value);
   if (!array) return undefined;
   return Object.fromEntries(array.map((event) => [event, toCamelCase(event)]));
-}
-
-export function toCamelCase(key: string): string {
-  return key.replace(/-([a-z])/g, (_: string, c: string) => c.toUpperCase());
 }
 
 function slotCompileKind(

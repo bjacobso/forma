@@ -29,11 +29,11 @@ import * as Reader from "@forma-language/core/reader";
 import * as Editor from "@forma-language/core/editor";
 import * as Engine from "@forma-language/core/engine";
 import * as LanguageSession from "@forma-language/core/session";
+import * as Source from "@forma-language/core/source";
 import * as Syntax from "@forma-language/core/syntax";
 import * as StoreQueries from "@forma-language/core/store-queries";
 import * as VM from "@forma-language/core/vm";
 
-import { typeProjection } from "./abi-projections.js";
 import { buildSessionDefinitionIndex, recordToDetails, type IndexedSourceDocument } from "./store-queries.js";
 import { HostTransactionStore } from "./store-transactions.js";
 import {
@@ -64,6 +64,7 @@ import type {
   Diagnostic,
   EditorAnalysisRequest,
   EditorAnalysisResult,
+  EditorTypedSpan,
   EditScriptRequest,
   EditScriptResult,
   ExpandRequest,
@@ -478,35 +479,17 @@ export class TsLanguageHost implements LanguageHost {
         const parsedEntry = hydrated.parsedPreludes[i];
         if (!parsedEntry || parsedEntry[0] !== prelude.id) return { hydrated: false };
       }
-      const candidate = LanguageSession.openSession({ id: session.sessionId });
-      for (let i = 0; i < request.preludes.length; i++) {
-        const prelude = request.preludes[i]!;
-        const [, exprs] = hydrated.parsedPreludes[i]!;
-        candidate.rememberSource({ id: prelude.id, text: prelude.source, kind: "prelude" });
-        candidate.rememberParsedSource("prelude", prelude.id, exprs);
+      const preludes = request.preludes.map((prelude, i) => ({
+        id: prelude.id,
+        text: prelude.source,
+        exprs: hydrated.parsedPreludes[i]![1],
+      }));
+      const { env } = await this.#evaluatePreludeCandidate(session, preludes);
+      for (const prelude of preludes) {
+        session.language.rememberSource({ id: prelude.id, text: prelude.text, kind: "prelude" });
+        session.language.rememberParsedSource("prelude", prelude.id, prelude.exprs);
       }
-      const evaluated = await Effect.runPromise(
-        Evaluator.evaluateExprs(candidate.coreExpressions(), {
-          env: session.language.configurationEnv,
-          builtins: Builtins.defaultBuiltins,
-          stepLimit: session.defaultStepLimit,
-        }),
-      );
-      let env = evaluated.env;
-      const macros = hydrated.scope.macroEnv;
-      for (const name of macros?.bindingNames() ?? []) {
-        const value = macros!.lookup(name);
-        if (value !== undefined && Evaluator.isKMacro(value) && !env.has(name)) {
-          env = env.bind(name, value);
-        }
-      }
-      for (let i = 0; i < request.preludes.length; i++) {
-        const prelude = request.preludes[i]!;
-        const [, exprs] = hydrated.parsedPreludes[i]!;
-        session.language.rememberSource({ id: prelude.id, text: prelude.source, kind: "prelude" });
-        session.language.rememberParsedSource("prelude", prelude.id, exprs);
-      }
-      session.language.env = env;
+      session.language.env = rebindScopeMacros(env, hydrated.scope.macroEnv);
       session.language.scope = hydrated.scope;
       return { hydrated: true };
     } catch {
@@ -544,34 +527,24 @@ export class TsLanguageHost implements LanguageHost {
         return { ...timingResult(), sourceId, formCount: parsed.ast.length, diagnostics: checked.diagnostics };
       // A detached candidate keeps failed evaluation/type/metacheck loads atomic,
       // including source order, fingerprints and the inferred scope.
-      const candidate = LanguageSession.openSession({ id: session.sessionId });
-      for (const source of sources) {
-        candidate.rememberSource({ id: source.sourceId, text: source.text, kind: "prelude" });
-        candidate.rememberParsedSource("prelude", source.sourceId,
-          source.sourceId === sourceId ? parsed.exprs : session.language.parsedPreludes.get(source.sourceId)!);
-      }
+      const preludes = sources.map((source) => ({
+        id: source.sourceId,
+        text: source.text,
+        exprs: source.sourceId === sourceId ? parsed.exprs : session.language.parsedPreludes.get(source.sourceId)!,
+      }));
       const evalStart = performance.now();
       try {
-        const evaluated = await Effect.runPromise(Evaluator.evaluateExprs(candidate.coreExpressions(), {
-          env: session.language.configurationEnv, builtins: Builtins.defaultBuiltins,
-          stepLimit: session.defaultStepLimit,
-        }));
+        const { candidate, env } = await this.#evaluatePreludeCandidate(session, preludes);
         timings.evalMs = performance.now() - evalStart;
         const metacheckStart = performance.now();
-        const diagnostics = Engine.validatePreludeMetacheck(evaluated.env,
+        const diagnostics = Engine.validatePreludeMetacheck(env,
           sources.map(source => ({ sourceId: source.sourceId, source: source.text,
             expressions: candidate.parsedPreludes.get(source.sourceId)! })), checked.scope!.prelude!);
         timings.metacheckMs = performance.now() - metacheckStart;
         if (diagnostics.some(d => d.severity === "error")) return { ...timingResult(), sourceId, formCount: parsed.ast.length, diagnostics };
         // Evaluation drops macro definitions; keep the prelude's macros so session
         // evaluation, expansion and REPL submissions expand them as typechecking does.
-        let env = evaluated.env;
-        const macros = checked.scope!.macroEnv;
-        for (const name of macros?.bindingNames() ?? []) {
-          const value = macros!.lookup(name);
-          if (value !== undefined && Evaluator.isKMacro(value) && !env.has(name)) env = env.bind(name, value);
-        }
-        session.language.env = env;
+        session.language.env = rebindScopeMacros(env, checked.scope!.macroEnv);
         session.language.scope = checked.scope!;
       } catch (error) {
         timings.evalMs ??= performance.now() - evalStart;
@@ -691,11 +664,7 @@ export class TsLanguageHost implements LanguageHost {
       hostBuiltins: request.hostBuiltins ?? session?.hostBuiltins,
       typePolicy: request.typePolicy ?? session?.typePolicy,
     });
-    const sourceId = request.sourceId ?? (!request.source && session?.language.orderedSources("source").length === 1
-      ? session.language.orderedSources("source")[0]!.id : "source");
-    const source = request.source ?? (request.sourceId !== undefined
-      ? session?.language.sourceText(Modules.normalizeModuleId(request.sourceId)) ?? session?.language.sourceText(request.sourceId)
-      : session?.language.orderedSources("source").length === 1 ? session.language.orderedSources("source")[0]?.text : undefined);
+    const { sourceId, source } = this.#resolveSessionSource(session, request, "source");
     const manifest = source !== undefined
       ? this.#buildManifest(session, sourceId, source, effectiveBuiltins).manifest
       : undefined;
@@ -738,13 +707,7 @@ export class TsLanguageHost implements LanguageHost {
 
   async #evaluateInSessionUnlocated(request: EvaluateInSessionRequest): Promise<EvaluationState> {
     const session = this.#requireSession(request.sessionId);
-    const sourceId = request.sourceId ?? (!request.source && session.language.orderedSources("source").length === 1
-      ? session.language.orderedSources("source")[0]!.id : "session");
-    const source =
-      request.source ??
-      (request.sourceId !== undefined
-        ? session.language.sourceText(Modules.normalizeModuleId(request.sourceId))
-        : session.language.orderedSources("source").length === 1 ? session.language.orderedSources("source")[0]?.text : undefined);
+    const { sourceId, source } = this.#resolveSessionSource(session, request, "session");
     if (source === undefined) {
       return {
         status: "failed",
@@ -819,7 +782,7 @@ export class TsLanguageHost implements LanguageHost {
       session.language.rememberSource({ id: sourceId, text: request.source });
       session.language.rememberParsedSource("source", sourceId, parsed.exprs);
     };
-    const type = typeProjection(checked.display);
+    const type = Engine.typeProjection(checked.display);
     if (session.hostBuiltins.length || request.journal !== undefined) return this.#evaluateInSessionWithHostBuiltins(session,
       { ...request, sourceId }, request.source, session.language.env, { commit, type });
     const result = await Engine.evaluateInSession({ session: session.language, sourceId,
@@ -1131,16 +1094,20 @@ export class TsLanguageHost implements LanguageHost {
           editor: true,
         });
         const display = Modules.moduleResultDisplay(checked, graph.entry);
-        return { sourceId, success: checked.ok, parse,
-          ...(checked.ok ? { resultTypeDisplay: display, resultType: typeProjection(display) } : {}),
-          typedSpans: [...(checked.mechanics?.typedSpans.filter(s => s.span.sourceId === graph.entry).map((s, index) => ({
-            id: `mechanics:${index}`, span: s.span, display: s.display, type: typeProjection(s.display),
-            code: request.source.slice(s.span.startOffset, s.span.endOffset), exprTag: s.exprTag,
-          })) ?? []), ...(checked.typedSpans.get(graph.entry) ?? []).map((typed) => ({
-            id: typed.id, span: { sourceId, startOffset: typed.span.start, endOffset: typed.span.end },
-            display: typed.typeString, type: typeProjection(typed.typeString), code: typed.code, exprTag: typed.exprTag,
-          }))],
-          errors: [], diagnostics: checked.diagnostics,
+        return {
+          sourceId,
+          success: checked.ok,
+          parse,
+          ...(checked.ok ? { resultTypeDisplay: display, resultType: Engine.typeProjection(display) } : {}),
+          typedSpans: projectEditorTypedSpans(
+            sourceId,
+            request.source,
+            checked.mechanics,
+            checked.typedSpans.get(graph.entry) ?? [],
+            graph.entry,
+          ),
+          errors: [],
+          diagnostics: checked.diagnostics,
         };
       } catch (error) {
         const diagnostics = error instanceof Modules.ModuleError ? [...error.diagnostics]
@@ -1169,24 +1136,10 @@ export class TsLanguageHost implements LanguageHost {
       ...(lspResult.resultTypeString
         ? {
             resultTypeDisplay: lspResult.resultTypeString,
-            resultType: typeProjection(lspResult.resultTypeString),
+            resultType: Engine.typeProjection(lspResult.resultTypeString),
           }
         : {}),
-      typedSpans: [...(lspResult.mechanics?.typedSpans.filter(s => s.span.sourceId === sourceId).map((s, index) => ({
-        id: `mechanics:${index}`, span: s.span, display: s.display, type: typeProjection(s.display),
-        code: request.source.slice(s.span.startOffset, s.span.endOffset), exprTag: s.exprTag,
-      })) ?? []), ...lspResult.typedSpans.map((span) => ({
-        id: span.id,
-        span: {
-          sourceId,
-          startOffset: span.span.start,
-          endOffset: span.span.end,
-        },
-        display: span.typeString,
-        type: typeProjection(span.typeString),
-        code: span.code,
-        exprTag: span.exprTag,
-      }))],
+      typedSpans: projectEditorTypedSpans(sourceId, request.source, lspResult.mechanics, lspResult.typedSpans),
       errors: lspResult.errors.map((error) => ({
         message: error.message,
         ...(error.details ? {details:error.details} : {}),
@@ -1363,18 +1316,22 @@ export class TsLanguageHost implements LanguageHost {
     };
   }
 
-  #definitionIndex(request: StoreQuerySourceInput) {
+  #sessionIndexedDocuments(session: TsSession): IndexedSourceDocument[] {
     const documents: IndexedSourceDocument[] = [];
     const seen = new Set<string>();
-    if (request.sessionId) {
-      const session = this.#requireSession(request.sessionId);
-      for (const source of session.language.orderedSources()) {
-        if (!seen.has(source.id)) {
-          seen.add(source.id);
-          documents.push({ id: source.id, source: source.text });
-        }
+    for (const source of session.language.orderedSources()) {
+      if (!seen.has(source.id)) {
+        seen.add(source.id);
+        documents.push({ id: source.id, source: source.text });
       }
     }
+    return documents;
+  }
+
+  #definitionIndex(request: StoreQuerySourceInput) {
+    const documents = request.sessionId
+      ? this.#sessionIndexedDocuments(this.#requireSession(request.sessionId))
+      : [];
     if (request.source !== undefined) {
       const id = request.sourceId ?? "source";
       const existingIndex = documents.findIndex((doc) => doc.id === id);
@@ -1463,15 +1420,7 @@ export class TsLanguageHost implements LanguageHost {
     const session = this.#requireSession(sessionId);
     let store = this.#sessionTxStores.get(sessionId);
     if (!store) {
-      const docs: IndexedSourceDocument[] = [];
-      const seen = new Set<string>();
-      for (const source of session.language.orderedSources()) {
-        if (!seen.has(source.id)) {
-          seen.add(source.id);
-          docs.push({ id: source.id, source: source.text });
-        }
-      }
-      store = new HostTransactionStore(docs);
+      store = new HostTransactionStore(this.#sessionIndexedDocuments(session));
       this.#sessionTxStores.set(sessionId, store);
     }
     return store;
@@ -1534,6 +1483,42 @@ export class TsLanguageHost implements LanguageHost {
       throw new Error(`Unknown language session: ${sessionId}`);
     }
     return session;
+  }
+
+  #resolveSessionSource(
+    session: TsSession | undefined,
+    request: { readonly sourceId?: string | undefined; readonly source?: string | undefined },
+    fallbackSourceId: string,
+  ): { readonly sourceId: string; readonly source: string | undefined } {
+    const loaded = session?.language.orderedSources("source") ?? [];
+    const single = loaded.length === 1 ? loaded[0] : undefined;
+    const sourceId = request.sourceId ?? (!request.source && single ? single.id : fallbackSourceId);
+    const source =
+      request.source ??
+      (request.sourceId !== undefined
+        ? session?.language.sourceText(Modules.normalizeModuleId(request.sourceId)) ??
+          session?.language.sourceText(request.sourceId)
+        : single?.text);
+    return { sourceId, source };
+  }
+
+  async #evaluatePreludeCandidate(
+    session: TsSession,
+    preludes: readonly { readonly id: string; readonly text: string; readonly exprs: readonly Reader.SExpr[] }[],
+  ): Promise<{ readonly candidate: LanguageSession.LanguageSession; readonly env: Env }> {
+    const candidate = LanguageSession.openSession({ id: session.sessionId });
+    for (const prelude of preludes) {
+      candidate.rememberSource({ id: prelude.id, text: prelude.text, kind: "prelude" });
+      candidate.rememberParsedSource("prelude", prelude.id, prelude.exprs);
+    }
+    const evaluated = await Effect.runPromise(
+      Evaluator.evaluateExprs(candidate.coreExpressions(), {
+        env: session.language.configurationEnv,
+        builtins: Builtins.defaultBuiltins,
+        stepLimit: session.defaultStepLimit,
+      }),
+    );
+    return { candidate, env: evaluated.env };
   }
 
   async #checkedRunUnlocated(request: CheckedRunRequest): Promise<CheckedRunState> {
@@ -1676,59 +1661,45 @@ export class TsLanguageHost implements LanguageHost {
         ...Builtins.defaultBuiltins,
         ...this.#hostBuiltinFns(evaluation, grantedBuiltins),
       };
-      const completion = runBudgeted(expressions, { stepLimit, builtins, env: prepared.env }, evaluation, budget)
-        .then((result): CheckedRunState => {
-          const printed = Evaluator.printKValue(result.value);
-          const terminalJournal = journalRuntime?.toJournal();
-          const oversize = resultSizeDiagnostic(printed, budget.maxResultBytes);
-          if (oversize) {
-            return {
-              status: "failed",
-              stage: "limit",
-              diagnostics: [...(journalRuntime?.completionDiagnostics(false) ?? []), oversize],
-              ...(terminalJournal ? { journal: terminalJournal } : {}),
-            };
-          }
-          const value = this.#projectValue(session, result.value, request.retainValues);
-          const projectedOversize = resultSizeDiagnostic(JSON.stringify(value), budget.maxResultBytes);
-          if (projectedOversize) {
-            return {
-              status: "failed",
-              stage: "limit",
-              diagnostics: [...(journalRuntime?.completionDiagnostics(false) ?? []), projectedOversize],
-              ...(terminalJournal ? { journal: terminalJournal } : {}),
-            };
-          }
-          const journalDiagnostics = journalRuntime?.completionDiagnostics(true) ?? [];
-          return {
+      return await this.#completeBudgetedEvaluation<CheckedRunState>(
+        evaluation,
+        expressions,
+        { stepLimit, builtins, env: prepared.env },
+        budget,
+        request.retainValues,
+        {
+          checkProjectedSize: true,
+          onOversize: (diagnostics, terminalJournal) => ({
+            status: "failed",
+            stage: "limit",
+            diagnostics,
+            ...(terminalJournal ? { journal: terminalJournal } : {}),
+          }),
+          onComplete: ({ result, printed, value, journalDiagnostics, terminalJournal }) => ({
             status: "completed",
             result: {
               value,
               printed,
               steps: result.steps,
-              type: typeProjection(actualType),
+              type: Engine.typeProjection(actualType),
               diagnostics: [...journalDiagnostics],
             },
             type: actualType,
             hostCalls: checkedRunContext.hostCalls,
             manifest,
             ...(terminalJournal ? { journal: terminalJournal } : {}),
-          };
-        })
-        .catch((error): CheckedRunState => {
-          const failed = failedFromError(error);
-          if (failed.status !== "failed") return failed;
-          const journalWarnings = journalRuntime?.completionDiagnostics(false) ?? [];
-          const terminalJournal = journalRuntime?.toJournal();
-          return {
-            ...failed,
-            diagnostics: [...journalWarnings, ...failed.diagnostics],
-            ...(terminalJournal ? { journal: terminalJournal } : {}),
-          };
-        });
-      Object.assign(evaluation, { completion });
-      session.evaluations.set(evaluationId, evaluation);
-      return (await this.#nextEvaluationState(evaluation)) as CheckedRunState;
+          }),
+          onError: (error, journalWarnings, terminalJournal) => {
+            const failed = failedFromError(error);
+            if (failed.status !== "failed") return failed;
+            return {
+              ...failed,
+              diagnostics: [...journalWarnings, ...failed.diagnostics],
+              ...(terminalJournal ? { journal: terminalJournal } : {}),
+            };
+          },
+        },
+      );
     } catch (error) {
       const diagnostics = (error instanceof Modules.ModuleError
         ? [...error.diagnostics]
@@ -1774,27 +1745,43 @@ export class TsLanguageHost implements LanguageHost {
     };
   }
 
+  #programDigests(
+    session: TsSession | undefined,
+    sourceId: string,
+    source: string,
+  ): {
+    readonly preludes: readonly { readonly id: string; readonly sha256: string }[];
+    readonly sources: readonly { readonly id: string; readonly sha256: string }[];
+  } {
+    const preludes = (session?.language.orderedSources("prelude") ?? []).map((entry) => ({
+      id: entry.id,
+      sha256: entry.hash,
+    }));
+    const sources = [
+      ...(session?.language.orderedSources("source") ?? [])
+        .filter((entry) => entry.id !== sourceId)
+        .map((entry) => ({ id: entry.id, sha256: entry.hash })),
+      { id: sourceId, sha256: Source.hashSourceText(source) },
+    ];
+    return { preludes, sources };
+  }
+
   #buildManifest(
     session: TsSession | undefined,
     sourceId: string,
     source: string,
     hostBuiltins: readonly HostBuiltinDescriptor[],
   ): { readonly manifest: CapabilityManifest; readonly spans: ReadonlyMap<string, Span> } {
-    const preludes = (session?.language.orderedSources("prelude") ?? []).map((entry) => ({
+    const { preludes, sources } = this.#programDigests(session, sourceId, source);
+    const toManifestDigest = (entry: { readonly id: string; readonly sha256: string }) => ({
       sourceId: entry.id,
-      sha256: sha256(entry.text),
-    }));
-    const sources = [
-      ...(session?.language.orderedSources("source") ?? [])
-        .filter((entry) => entry.id !== sourceId)
-        .map((entry) => ({ sourceId: entry.id, sha256: sha256(entry.text) })),
-      { sourceId, sha256: sha256(source) },
-    ];
+      sha256: entry.sha256,
+    });
     const { reachable, spans } = this.#findReachableCapabilities(session, sourceId, source, hostBuiltins);
     return {
       manifest: {
-        sources,
-        preludes,
+        sources: sources.map(toManifestDigest),
+        preludes: preludes.map(toManifestDigest),
         capabilities: reachable.map((builtin) => ({
           name: builtin.name,
           effect: builtin.handler.effect,
@@ -1899,17 +1886,7 @@ export class TsLanguageHost implements LanguageHost {
     source: string,
     descriptors: readonly HostBuiltinDescriptor[],
   ): JournalHeader {
-    const preludes = (session.language.orderedSources("prelude") ?? []).map((entry) => ({
-      id: entry.id,
-      sha256: sha256(entry.text),
-    }));
-    const sources = [
-      ...session.language
-        .orderedSources("source")
-        .filter((entry) => entry.id !== sourceId)
-        .map((entry) => ({ id: entry.id, sha256: sha256(entry.text) })),
-      { id: sourceId, sha256: sha256(source) },
-    ];
+    const { preludes, sources } = this.#programDigests(session, sourceId, source);
     return {
       format: JOURNAL_FORMAT,
       engine: "typescript",
@@ -2040,58 +2017,46 @@ export class TsLanguageHost implements LanguageHost {
           ...(terminalJournal ? { journal: terminalJournal } : {}),
         };
       });
-      Object.assign(evaluation, { completion });
-      session.evaluations.set(evaluationId, evaluation);
-      return (await this.#nextEvaluationState(evaluation)) as EvaluationState;
+      return await this.#startEvaluation(evaluation, completion);
     }
-    const completion = runBudgeted(
+    return await this.#completeBudgetedEvaluation<EvaluationState>(
+      evaluation,
       expressions,
       { stepLimit: request.stepLimit ?? session.defaultStepLimit, builtins, env },
-      evaluation,
       budget,
-    )
-      .then((result): EvaluationState => {
-        const printed = Evaluator.printKValue(result.value);
-        const terminalJournal = journalRuntime?.toJournal();
-        const oversize = resultSizeDiagnostic(printed, budget.maxResultBytes);
-        if (oversize) {
-          return {
-            status: "failed",
-            diagnostics: [...(journalRuntime?.completionDiagnostics(false) ?? []), oversize],
-            ...(terminalJournal ? { journal: terminalJournal } : {}),
-          };
-        }
-        if (repl && !evaluation.aborted) repl.commit(result.env);
-        const journalDiagnostics = journalRuntime?.completionDiagnostics(true) ?? [];
-        return {
-          status: "completed",
-          result: {
-            value: this.#projectValue(session, result.value, request.retainValues),
-            printed,
-            steps: result.steps,
-            diagnostics: [...journalDiagnostics],
-            ...(repl ? { type: repl.type } : {}),
-          },
+      request.retainValues,
+      {
+        onOversize: (diagnostics, terminalJournal) => ({
+          status: "failed",
+          diagnostics,
           ...(terminalJournal ? { journal: terminalJournal } : {}),
-        };
-      })
-      .catch(
-        (error): EvaluationState => {
-          const journalWarnings = journalRuntime?.completionDiagnostics(false) ?? [];
-          const terminalJournal = journalRuntime?.toJournal();
+        }),
+        onComplete: ({ result, printed, value, journalDiagnostics, terminalJournal }) => {
+          if (repl && !evaluation.aborted) repl.commit(result.env);
           return {
-            status: "failed",
-            diagnostics: [
-              ...journalWarnings,
-              diagnosticLocator(id => id === sourceId ? source : session.language.sourceText(id))(Engine.diagnosticFromUnknown(error, "evaluate", sourceId)),
-            ],
+            status: "completed",
+            result: {
+              value,
+              printed,
+              steps: result.steps,
+              diagnostics: [...journalDiagnostics],
+              ...(repl ? { type: repl.type } : {}),
+            },
             ...(terminalJournal ? { journal: terminalJournal } : {}),
           };
         },
-      );
-    Object.assign(evaluation, { completion });
-    session.evaluations.set(evaluationId, evaluation);
-    return (await this.#nextEvaluationState(evaluation)) as EvaluationState;
+        onError: (error, journalWarnings, terminalJournal) => ({
+          status: "failed",
+          diagnostics: [
+            ...journalWarnings,
+            diagnosticLocator((id) => (id === sourceId ? source : session.language.sourceText(id)))(
+              Engine.diagnosticFromUnknown(error, "evaluate", sourceId),
+            ),
+          ],
+          ...(terminalJournal ? { journal: terminalJournal } : {}),
+        }),
+      },
+    );
   }
 
   #hostBuiltinFns(
@@ -2293,32 +2258,6 @@ export class TsLanguageHost implements LanguageHost {
     apply?: ((args: readonly KValue[]) => Effect.Effect<KValue, KernelError>) | undefined,
     journalParent?: JournalParentContext | undefined,
   ): ValueProjection {
-    if (Evaluator.isKKeyword(value) || Evaluator.isKSymbol(value)) {
-      return this.#maybeRetainProjectedValue(session,value,{kind:Evaluator.isKKeyword(value) ? "keyword" : "symbol",value:value.name},retainValues);
-    }
-    if (value === null) {
-      return this.#maybeRetainProjectedValue(session, value, { kind: "nil" }, retainValues);
-    }
-    if (typeof value === "boolean") {
-      return this.#maybeRetainProjectedValue(session, value, { kind: "bool", value }, retainValues);
-    }
-    if (Evaluator.isKFloat(value)) return this.#maybeRetainProjectedValue(session, value, { kind: "float", value: floatProjectionValue(value.value) }, retainValues);
-    if (typeof value === "number") {
-      return this.#maybeRetainProjectedValue(
-        session,
-        value,
-        { kind: "int", value },
-        retainValues,
-      );
-    }
-    if (typeof value === "string") {
-      return this.#maybeRetainProjectedValue(
-        session,
-        value,
-        { kind: "string", value },
-        retainValues,
-      );
-    }
     if (Array.isArray(value)) {
       return this.#maybeRetainProjectedValue(
         session,
@@ -2337,12 +2276,7 @@ export class TsLanguageHost implements LanguageHost {
         {
           kind: "map",
           entries: [...value.entries()].map(([key, nested]) => ({
-            key: this.#maybeRetainProjectedValue(
-              session,
-              key,
-              mapKeyProjection(key),
-              retainValues,
-            ),
+            key: this.#maybeRetainProjectedValue(session, key, mapKeyProjection(key), retainValues),
             value: this.#projectValue(session, nested, retainValues, undefined, journalParent),
           })),
         },
@@ -2361,8 +2295,7 @@ export class TsLanguageHost implements LanguageHost {
       }
       return valueProjection(value);
     }
-    const projected = valueProjection(value);
-    return this.#maybeRetainProjectedValue(session, value, projected, retainValues);
+    return this.#maybeRetainProjectedValue(session, value, valueProjection(value), retainValues);
   }
 
   #projectRetainedValue(value: KValue, valueRef: string): ValueProjection {
@@ -2505,9 +2438,82 @@ export class TsLanguageHost implements LanguageHost {
           };
         },
       );
+    return await this.#startEvaluation(evaluation, completion);
+  }
+
+  #startEvaluation<S extends EvaluationState | CheckedRunState>(
+    evaluation: TsPendingEvaluation,
+    completion: Promise<S>,
+  ): Promise<S> {
     Object.assign(evaluation, { completion });
-    session.evaluations.set(evaluationId, evaluation);
-    return (await this.#nextEvaluationState(evaluation)) as EvaluationState;
+    evaluation.session.evaluations.set(evaluation.evaluationId, evaluation);
+    return this.#nextEvaluationState(evaluation) as Promise<S>;
+  }
+
+  #completeBudgetedEvaluation<S extends EvaluationState | CheckedRunState>(
+    evaluation: TsPendingEvaluation,
+    expressions: readonly Reader.SExpr[],
+    options: { readonly stepLimit: number; readonly builtins: Record<string, BuiltinFn>; readonly env: Env },
+    budget: ResolvedBudget,
+    retainValues: EvaluateInSessionRequest["retainValues"] | undefined,
+    handlers: {
+      readonly checkProjectedSize?: boolean;
+      readonly onComplete: (completed: {
+        readonly result: Evaluator.KernelResult;
+        readonly printed: string;
+        readonly value: ValueProjection;
+        readonly journalDiagnostics: readonly Diagnostic[];
+        readonly terminalJournal?: import("./journal.js").HostCallJournal | undefined;
+      }) => S;
+      readonly onOversize: (
+        diagnostics: readonly Diagnostic[],
+        terminalJournal?: import("./journal.js").HostCallJournal | undefined,
+      ) => S;
+      readonly onError: (
+        error: unknown,
+        journalWarnings: readonly Diagnostic[],
+        terminalJournal?: import("./journal.js").HostCallJournal | undefined,
+      ) => S;
+    },
+  ): Promise<S> {
+    const journalRuntime = evaluation.journalRuntime;
+    const completion = runBudgeted(expressions, options, evaluation, budget)
+      .then((result): S => {
+        const printed = Evaluator.printKValue(result.value);
+        const terminalJournal = journalRuntime?.toJournal();
+        const oversize = resultSizeDiagnostic(printed, budget.maxResultBytes);
+        if (oversize) {
+          return handlers.onOversize(
+            [...(journalRuntime?.completionDiagnostics(false) ?? []), oversize],
+            terminalJournal,
+          );
+        }
+        const value = this.#projectValue(evaluation.session, result.value, retainValues);
+        if (handlers.checkProjectedSize) {
+          const projectedOversize = resultSizeDiagnostic(JSON.stringify(value), budget.maxResultBytes);
+          if (projectedOversize) {
+            return handlers.onOversize(
+              [...(journalRuntime?.completionDiagnostics(false) ?? []), projectedOversize],
+              terminalJournal,
+            );
+          }
+        }
+        return handlers.onComplete({
+          result,
+          printed,
+          value,
+          journalDiagnostics: journalRuntime?.completionDiagnostics(true) ?? [],
+          terminalJournal,
+        });
+      })
+      .catch((error): S =>
+        handlers.onError(
+          error,
+          journalRuntime?.completionDiagnostics(false) ?? [],
+          journalRuntime?.toJournal(),
+        ),
+      );
+    return this.#startEvaluation(evaluation, completion);
   }
 
   async #nextEvaluationState(evaluation: TsPendingEvaluation): Promise<EvaluationState | CheckedRunState> {
@@ -2524,56 +2530,46 @@ export class TsLanguageHost implements LanguageHost {
   }
 }
 
-const SHA256_K = new Uint32Array([
-  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-]);
 const utf8Encoder = new TextEncoder();
 
-/** Runtime-neutral synchronous SHA-256 (FIPS 180-4) returning lowercase hex. */
-function sha256(text: string): string {
-  const data = utf8Encoder.encode(text);
-  const bitLen = data.length * 8;
-  const paddedLen = Math.ceil((data.length + 9) / 64) * 64;
-  const padded = new Uint8Array(paddedLen);
-  padded.set(data);
-  padded[data.length] = 0x80;
-  const view = new DataView(padded.buffer);
-  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
-  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
-
-  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
-  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
-  const w = new Uint32Array(64);
-
-  for (let offset = 0; offset < paddedLen; offset += 64) {
-    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
-    for (let i = 16; i < 64; i++) {
-      const s0 = ((w[i - 15]! >>> 7) | (w[i - 15]! << 25)) ^ ((w[i - 15]! >>> 18) | (w[i - 15]! << 14)) ^ (w[i - 15]! >>> 3);
-      const s1 = ((w[i - 2]! >>> 17) | (w[i - 2]! << 15)) ^ ((w[i - 2]! >>> 19) | (w[i - 2]! << 13)) ^ (w[i - 2]! >>> 10);
-      w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) >>> 0;
+function rebindScopeMacros(env: Env, macroEnv: Env | undefined): Env {
+  let next = env;
+  for (const name of macroEnv?.bindingNames() ?? []) {
+    const value = macroEnv!.lookup(name);
+    if (value !== undefined && Evaluator.isKMacro(value) && !next.has(name)) {
+      next = next.bind(name, value);
     }
-    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
-    for (let i = 0; i < 64; i++) {
-      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-      const ch = (e & f) ^ (~e & g);
-      const temp1 = (h + S1 + ch + SHA256_K[i]! + w[i]!) >>> 0;
-      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (S0 + maj) >>> 0;
-      h = g; g = f; f = e; e = (d + temp1) >>> 0;
-      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
-    }
-    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
-    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
   }
-  return [h0, h1, h2, h3, h4, h5, h6, h7].map((n) => n.toString(16).padStart(8, "0")).join("");
+  return next;
+}
+
+function projectEditorTypedSpans(
+  sourceId: string,
+  source: string,
+  mechanics: { readonly typedSpans: readonly { readonly span: Span; readonly display: string; readonly exprTag: string }[] } | undefined,
+  typedSpans: readonly { readonly id: string; readonly span: { readonly start: number; readonly end: number }; readonly typeString: string; readonly code: string; readonly exprTag: string }[],
+  mechanicsSourceId = sourceId,
+): EditorTypedSpan[] {
+  return [
+    ...(mechanics?.typedSpans
+      .filter((s) => s.span.sourceId === mechanicsSourceId)
+      .map((s, index) => ({
+        id: `mechanics:${index}`,
+        span: s.span,
+        display: s.display,
+        type: Engine.typeProjection(s.display),
+        code: source.slice(s.span.startOffset, s.span.endOffset),
+        exprTag: s.exprTag,
+      })) ?? []),
+    ...typedSpans.map((typed) => ({
+      id: typed.id,
+      span: hostSpan(sourceId, typed.span),
+      display: typed.typeString,
+      type: Engine.typeProjection(typed.typeString),
+      code: typed.code,
+      exprTag: typed.exprTag,
+    })),
+  ];
 }
 
 function formatTypeScheme(scheme?: TypeSchemeExpr): string {

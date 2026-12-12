@@ -38,6 +38,9 @@ import {
   type ResolvedModule,
 } from "@forma-language/core/modules";
 import {
+  findFormaRoot,
+  hasFormaManifest,
+  manifestPreludePaths,
   readFormaManifest,
   readVendoredPackages,
   type FormaManifest,
@@ -146,69 +149,12 @@ export function moduleIdToFileUri(moduleId: string): string {
   return pathToFileURL(moduleId).href;
 }
 
-/** True when source text contains a top-level file-module directive (`import`, `export`, `export-from`). */
-export function hasModuleDirectives(text: string): boolean {
-  const { redTree } = parse(text);
-  for (const expr of toSExprMany(redTree)) {
-    if (expr._tag === "List" && expr.items[0]?._tag === "Sym" && MODULE_DIRECTIVES.has(expr.items[0].name)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isStringRecord(value: unknown): value is Record<string, string> {
-  return isPlainObject(value) && Object.values(value).every((v) => typeof v === "string");
-}
-
-function safePackageFile(path: string): boolean {
-  return (
-    !!path &&
-    !path.includes("\\") &&
-    !path.includes("\0") &&
-    path.split("/").every((part) => part !== "" && part !== "." && part !== "..")
-  );
-}
-
-function manifestError(message: string): never {
-  throw new ModuleError({
-    code: "module/package-manifest",
-    severity: "error",
-    phase: "typecheck",
-    message,
-  });
-}
-
-/** True when `dir` contains a `package.json` whose parsed JSON has a non-null plain object `"forma"` property. */
-export function hasPackageJsonForma(dir: string): boolean {
-  const pkgPath = join(dir, "package.json");
-  if (!existsSync(pkgPath)) return false;
-  try {
-    const parsed = JSON.parse(readFileSync(pkgPath, "utf8"));
-    return isPlainObject(parsed) && isPlainObject(parsed["forma"]);
-  } catch {
-    return false;
-  }
-}
-
-/** True when `dir` is a Forma project root (`forma.json` or `package.json#forma`). */
-export function isFormaProjectRoot(dir: string): boolean {
-  return existsSync(join(dir, "forma.json")) || hasPackageJsonForma(dir);
-}
-
 /** Walk upward from `startDir` looking for `forma.json` or `package.json#forma`. */
 export function findFormaProjectRoot(startDir: string, workspaceRoot: string): string | undefined {
-  for (let dir = canonicalPath(startDir); ; dir = dirname(dir)) {
-    if (isFormaProjectRoot(dir)) return dir;
-    if (dirname(dir) === dir) break;
-  }
+  const found = findFormaRoot(canonicalPath(startDir));
+  if (found) return canonicalPath(found);
   const canonicalRoot = canonicalPath(workspaceRoot);
-  if (isFormaProjectRoot(canonicalRoot)) return canonicalRoot;
-  return undefined;
+  return hasFormaManifest(canonicalRoot) ? canonicalRoot : undefined;
 }
 
 /** Compute a lightweight invalidation stamp from `forma.json`, `package.json`, and `forma.lock` mtimes/sizes. */
@@ -226,121 +172,24 @@ export function projectStamp(root: string): string {
   return parts.join("|");
 }
 
-function isValidPreludeValue(value: unknown): value is string | readonly string[] {
-  return (
-    typeof value === "string" ||
-    (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string"))
-  );
-}
-
-function normalizeManifestPreludes(prelude: FormaManifest["prelude"]): readonly string[] {
-  if (prelude === undefined) return [];
-  return typeof prelude === "string" ? [prelude] : prelude;
-}
-
-function readPackageJsonFormaManifest(root: string): FormaManifest {
-  const pkgPath = join(root, "package.json");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(pkgPath, "utf8"));
-  } catch (error) {
-    manifestError(`Cannot read ${pkgPath}: ${String(error)}`);
-  }
-  if (!isPlainObject(parsed) || !isPlainObject(parsed["forma"])) {
-    manifestError(`Invalid package.json#forma in ${root}; expected a plain object "forma" field.`);
-  }
-  const forma = parsed["forma"];
-  const name = forma["name"] ?? parsed["name"];
-  const version = forma["version"] ?? parsed["version"];
-  const exportsValue = forma["exports"] ?? {};
-  const prelude = forma["prelude"];
-  const diagnostics = forma["diagnostics"];
-  const preludeBundle = forma["preludeBundle"];
-  const dependencies = forma["dependencies"];
-
-  if (
-    typeof name !== "string" ||
-    name.length === 0 ||
-    !isStringRecord(exportsValue) ||
-    (version !== undefined && typeof version !== "string") ||
-    (prelude !== undefined && !isValidPreludeValue(prelude)) ||
-    (diagnostics !== undefined && typeof diagnostics !== "string") ||
-    (preludeBundle !== undefined && typeof preludeBundle !== "string") ||
-    (dependencies !== undefined &&
-      (!isStringRecord(dependencies) || Object.entries(dependencies).some(([k, v]) => !k || !v)))
-  ) {
-    manifestError(
-      `Invalid package.json#forma in ${root}; expected name (from forma or package.json), optional exports, version, prelude, diagnostics, preludeBundle, dependencies.`,
-    );
-  }
-
-  const preludeList = normalizeManifestPreludes(prelude);
-  for (const path of [...Object.values(exportsValue), ...preludeList]) {
-    if (!safePackageFile(path.replace(/^\.\//, "")) || !path.endsWith(".lisp")) {
-      manifestError(`${name}: exports and prelude must name .lisp files inside the package.`);
-    }
-  }
-  if (diagnostics !== undefined && (!safePackageFile(diagnostics.replace(/^\.\//, "")) || !diagnostics.endsWith(".json"))) {
-    manifestError(`${name}: diagnostics must name a .json file inside the package.`);
-  }
-  if (preludeBundle !== undefined && (!safePackageFile(preludeBundle.replace(/^\.\//, "")) || !/\.(json|mjs|ts)$/.test(preludeBundle))) {
-    manifestError(`${name}: preludeBundle must name a .json, .mjs, or .ts file inside the package.`);
-  }
-
-  return {
-    name,
-    ...(version !== undefined ? { version } : {}),
-    exports: exportsValue,
-    ...(prelude !== undefined ? { prelude: Array.isArray(prelude) ? [...prelude] : prelude } : {}),
-    ...(diagnostics !== undefined ? { diagnostics } : {}),
-    ...(preludeBundle !== undefined ? { preludeBundle } : {}),
-    ...(dependencies !== undefined ? { dependencies } : {}),
-  };
-}
-
 /** Load a Forma project's manifest and verified vendored packages from `root`. */
 export function loadProjectContext(root: string): ProjectContext {
   const stamp = projectStamp(root);
-  const formaJsonPath = join(root, "forma.json");
-  const packageJsonPath = join(root, "package.json");
-  const hasFormaJson = existsSync(formaJsonPath);
-  const hasPkgForma = hasPackageJsonForma(root);
-
-  if (hasFormaJson && hasPkgForma) {
-    manifestError(
-      `Both forma.json and package.json#forma exist in ${root}; remove one so the project has a single manifest.`,
-    );
-  }
-
-  const resolveProjectPreludes = (manifest: FormaManifest) => {
-    const preludePaths = normalizeManifestPreludes(manifest.prelude).map((p) => canonicalPath(resolve(root, p)));
-    const preludePath = preludePaths[0];
-    return {
-      ...(preludePath ? { preludePath } : {}),
-      ...(preludePaths.length > 0 ? { preludePaths } : {}),
-    };
-  };
-
-  if (hasFormaJson) {
-    const manifest = readFormaManifest(root);
-    const packages = readVendoredPackages(root);
-    return { root, manifestPath: formaJsonPath, manifest, packages, stamp, ...resolveProjectPreludes(manifest) };
-  }
-
-  if (hasPkgForma) {
-    const manifest = readPackageJsonFormaManifest(root);
-    const hasDeps = Object.keys(manifest.dependencies ?? {}).length > 0;
-    const hasLock = existsSync(join(root, "forma.lock"));
-    const packages: NodePackages =
-      hasDeps || hasLock
-        ? readVendoredPackages(root)
-        : { table: { packages: [], dependencies: [] }, directories: new Map() };
-    return { root, manifestPath: packageJsonPath, manifest, packages, stamp, ...resolveProjectPreludes(manifest) };
-  }
-
   const manifest = readFormaManifest(root);
   const packages = readVendoredPackages(root);
-  return { root, manifestPath: formaJsonPath, manifest, packages, stamp, ...resolveProjectPreludes(manifest) };
+  const formaJsonPath = join(root, "forma.json");
+  const manifestPath = existsSync(formaJsonPath) ? formaJsonPath : join(root, "package.json");
+  const preludePaths = manifestPreludePaths(manifest.prelude).map((p) => canonicalPath(resolve(root, p)));
+  const preludePath = preludePaths[0];
+  return {
+    root,
+    manifestPath,
+    manifest,
+    packages,
+    stamp,
+    ...(preludePath ? { preludePath } : {}),
+    ...(preludePaths.length > 0 ? { preludePaths } : {}),
+  };
 }
 
 /** Resolve and typecheck one file module with open-document overlays. */
@@ -435,7 +284,7 @@ export function analyzeModuleDocument(
     }
   };
 
-  const primaryProjectPrelude = project ? normalizeManifestPreludes(project.manifest.prelude)[0] : undefined;
+  const primaryProjectPrelude = project ? manifestPreludePaths(project.manifest.prelude)[0] : undefined;
   const coreOptions: ModuleCoreOptions = {
     ...(packages ? { packages: packages.table } : {}),
     ...(project && primaryProjectPrelude

@@ -359,11 +359,6 @@ export function ftvRow(r: Row, tvOut: Set<string>, rvOut: Set<string>): void {
   }
 }
 
-export function frvRow(r: Row, out: Set<string> = new Set()): Set<string> {
-  ftvRow(r, new Set(), out);
-  return out;
-}
-
 export function freeVarsScheme(s: Scheme): {
   tvars: Set<string>;
   rvars: Set<string>;

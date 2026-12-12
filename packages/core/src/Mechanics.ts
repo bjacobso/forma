@@ -5,7 +5,7 @@
  */
 
 import type { PackageableDeclaration } from "./artifact/artifact.js";
-import { checkMechanicsProgram } from "./mechanics/checked.js";
+import { annotateEffectDeclarations } from "./mechanics/checked.js";
 import {
   generateMechanicsEffectTypeScriptModule as generateMechanicsEffectTypeScriptModuleChecked,
   type MechanicsEffectTypeScriptModule,
@@ -60,7 +60,7 @@ export function generateMechanicsEffectTypeScriptModule(
   declarations: readonly PackageableDeclaration[],
   options: MechanicsEffectTypeScriptOptions = {},
 ): MechanicsEffectTypeScriptModule {
-  const check = options.check ?? checkMechanicsProgram(declarations).check;
+  const check = options.check ?? annotateEffectDeclarations(declarations).info;
   return generateMechanicsEffectTypeScriptModuleChecked(declarations, { ...options, check });
 }
 

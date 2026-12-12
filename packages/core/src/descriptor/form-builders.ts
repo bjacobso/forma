@@ -103,6 +103,18 @@ function unionLiteralType(u: SExpr): string | undefined {
   return members.length > 0 ? members.join(" | ") : undefined;
 }
 
+function mapKey(k: SExpr): string {
+  return (name(k) ?? (k._tag === "Str" ? k.value : "")).replace(/^:/, "");
+}
+
+function formatObject(
+  entries: readonly string[],
+  isTypePosition: boolean,
+  asConst: boolean,
+): string {
+  return `{ ${entries.join(isTypePosition ? "; " : ", ")} }${!isTypePosition && asConst ? " as const" : ""}`;
+}
+
 function irHoleTsType(
   t: SExpr,
   formNames: ReadonlySet<string>,
@@ -113,41 +125,33 @@ function irHoleTsType(
   }
   if (head(t) === "Declares" || head(t) === "Refers") return "string";
   const symName = name(t);
-  if (symName === "String" || symName === "Symbol" || symName === "Keyword")
-    return "string";
-  if (symName === "Int" || symName === "Float" || symName === "Number")
-    return "number";
+  if (symName === "String" || symName === "Symbol" || symName === "Keyword") return "string";
+  if (symName === "Int" || symName === "Float" || symName === "Number") return "number";
   if (symName === "Bool" || symName === "Boolean") return "boolean";
   if (
     symName === "Json" ||
     symName === "Syntax" ||
     symName === "RuntimeExpr" ||
     symName === "Type" ||
-    symName === "Any"
-  )
+    symName === "Any" ||
+    head(t) === "Expr"
+  ) {
     return "unknown";
-  if (head(t) === "Expr") return "unknown";
+  }
   if (head(t) === "Union") return unionLiteralType(t) ?? "unknown";
   if (head(t) === "List" && t._tag === "List" && t.items[1]) {
-    const elemType = irHoleTsType(t.items[1], formNames, returnTypeOverrides);
-    return `readonly (${elemType})[]`;
+    return `readonly (${irHoleTsType(t.items[1], formNames, returnTypeOverrides)})[]`;
   }
   if (head(t) === "Record" && t._tag === "List" && t.items[1]) {
-    const valType = irHoleTsType(t.items[1], formNames, returnTypeOverrides);
-    return `Readonly<Record<string, ${valType}>>`;
+    return `Readonly<Record<string, ${irHoleTsType(t.items[1], formNames, returnTypeOverrides)}>>`;
   }
   if (head(t) === "Map" && t._tag === "List" && t.items[2]) {
-    const valType = irHoleTsType(t.items[2], formNames, returnTypeOverrides);
-    return `Readonly<Record<string, ${valType}>>`;
+    return `Readonly<Record<string, ${irHoleTsType(t.items[2], formNames, returnTypeOverrides)}>>`;
   }
   if (t._tag === "Map") {
-    const entries = t.pairs.map(([k, v]) => {
-      const key = (name(k) ?? (k._tag === "Str" ? k.value : "")).replace(
-        /^:/,
-        "",
-      );
-      return `readonly ${JSON.stringify(key)}: ${irHoleTsType(v, formNames, returnTypeOverrides)}`;
-    });
+    const entries = t.pairs.map(
+      ([k, v]) => `readonly ${JSON.stringify(mapKey(k))}: ${irHoleTsType(v, formNames, returnTypeOverrides)}`,
+    );
     return `{ ${entries.join("; ")} }`;
   }
   if (symName && formNames.has(symName)) {
@@ -199,13 +203,10 @@ function projectIRCode(
     }
     if (e._tag === "Map") {
       const entries = e.pairs.map(([k, v]) => {
-        const key = (name(k) ?? (k._tag === "Str" ? k.value : "")).replace(
-          /^:/,
-          "",
-        );
+        const key = mapKey(k);
         return `${isTypePosition ? "readonly " : ""}${JSON.stringify(key)}: ${projectExpr(v, key)}`;
       });
-      return `{ ${entries.join(isTypePosition ? "; " : ", ")} }${!isTypePosition && asConst ? " as const" : ""}`;
+      return formatObject(entries, isTypePosition, asConst);
     }
     if (e._tag === "List") {
       const op = head(e);
@@ -263,10 +264,7 @@ function projectIRCode(
   // synthesize the IR record from `:ir` type metadata if available, or from holes.
   if (spec.ir?._tag === "Map") {
     const entries = spec.ir.pairs.map(([k, v]) => {
-      const key = (name(k) ?? (k._tag === "Str" ? k.value : "")).replace(
-        /^:/,
-        "",
-      );
+      const key = mapKey(k);
       let val: string;
       if (v._tag === "Str" || v._tag === "Num" || v._tag === "Bool") {
         val = JSON.stringify(v.value);
@@ -281,26 +279,196 @@ function projectIRCode(
       }
       return `${isTypePosition ? "readonly " : ""}${JSON.stringify(key)}: ${val}`;
     });
-    return `{ ${entries.join(isTypePosition ? "; " : ", ")} }${!isTypePosition && asConst ? " as const" : ""}`;
+    return formatObject(entries, isTypePosition, asConst);
   }
 
   const fallbackEntries = [
     `${isTypePosition ? "readonly " : ""}"kind": ${JSON.stringify(typeName(descriptor.name))}`,
     ...[...bindings].map(
-      ([k, v]) =>
-        `${isTypePosition ? "readonly " : ""}${JSON.stringify(k)}: ${v}`,
+      ([k, v]) => `${isTypePosition ? "readonly " : ""}${JSON.stringify(k)}: ${v}`,
     ),
   ];
-  return `{ ${fallbackEntries.join(isTypePosition ? "; " : ", ")} }${!isTypePosition && asConst ? " as const" : ""}`;
+  return formatObject(fallbackEntries, isTypePosition, asConst);
 }
 
-function isSimpleRepeatedForm(descriptor: FormDescriptor): boolean {
+function declaredKind(typeExpr: SExpr | undefined): string {
+  return typeExpr?._tag === "List" ? (name(typeExpr.items[1]) ?? "") : "";
+}
+
+function isHoleInOptionsMap(pattern: readonly SExpr[], hole: string): boolean {
+  return pattern.some(
+    (p) =>
+      p._tag === "Map" &&
+      p.pairs[0]?.[1]._tag === "Vector" &&
+      p.pairs[0][1].items.some((k) => name(k) === hole),
+  );
+}
+
+function analyzeRepeatedForm(
+  descriptor: FormDescriptor,
+  descriptors: readonly FormDescriptor[],
+) {
   const spec = descriptor.surface;
-  if (!spec) return false;
+  if (!spec) return undefined;
   const repeated = spec.pattern.findIndex((p) => name(p) === "...");
-  if (repeated < 0 || spec.pattern.length !== 3) return false;
+  if (repeated < 0 || spec.pattern.length !== 3) return undefined;
   const id = name(spec.pattern[0]);
-  return Boolean(id && head(spec.holes.get(id)) === "Declares");
+  const declaredType = id ? spec.holes.get(id) : undefined;
+  if (!id || head(declaredType) !== "Declares") return undefined;
+  const childHole = name(spec.pattern[repeated - 1])!;
+  const childType = spec.holes.get(childHole)!;
+  const childName = childType._tag === "List" ? name(childType.items[1]) : undefined;
+  return {
+    id,
+    declaration: declaredKind(declaredType),
+    childHole,
+    childType,
+    childDescriptor: childName ? descriptors.find((d) => d.name === childName) : undefined,
+  };
+}
+
+function emitRepeatedBuilderClass(
+  lines: string[],
+  spec: {
+    readonly jsDoc: readonly string[];
+    readonly className: string;
+    readonly childConstraint: string;
+    readonly childrenType: string;
+    readonly extraCtorParam?: string;
+    readonly declaration: string;
+    readonly irGetter: string;
+    readonly addExtraArg?: string;
+    readonly factoryJsDoc?: readonly string[];
+    readonly factoryBody: readonly string[];
+  },
+): void {
+  lines.push(
+    ...spec.jsDoc,
+    `export class ${spec.className}Builder<const Name extends string, const Children extends readonly ${spec.childrenType}[]> {`,
+    `  constructor(readonly name: Name, readonly children: Children${spec.extraCtorParam ? `, ${spec.extraCtorParam}` : ""}) {}`,
+    `  get reference() { return { kind: ${JSON.stringify(spec.declaration)}, name: this.name } as const; }`,
+    spec.irGetter,
+    `  add<const Child extends ${spec.childConstraint}>(child: Child) {`,
+    `    return new ${spec.className}Builder<Name, readonly [...Children, Child]>(this.name, [...this.children, child] as const${spec.addExtraArg ? `, ${spec.addExtraArg}` : ""});`,
+    "  }",
+    "}",
+    ...(spec.factoryJsDoc ?? []),
+    `export const ${spec.className} = {`,
+    ...spec.factoryBody,
+    "};",
+    "",
+  );
+}
+
+function resolveEnumVariants(descriptor: FormDescriptor, strictSingleUnion: boolean) {
+  const enums = [...descriptor.surface!.holes].filter(([, t]) => head(t) === "Union");
+  if (strictSingleUnion && enums.length > 1) {
+    throw new Error(`Builder ${descriptor.name} supports one literal union hole`);
+  }
+  const enumHole = enums.length === 1 ? enums[0] : undefined;
+  const variants = enumHole && enumHole[1]._tag === "List" ? enumHole[1].items.slice(1) : [undefined];
+  return { enumHole, variants };
+}
+
+function emitModeHoleType(t: SExpr, forArgConstraint: boolean): string | undefined {
+  if (head(t) === "Declares" || name(t) === "String") return "string";
+  if (head(t) === "Refers" && (!forArgConstraint || t._tag === "List")) return "string";
+  if (name(t) === "Type") return "Schema.Top";
+  if (head(t) === "Record") {
+    return !forArgConstraint || (t._tag === "List" && name(t.items[1]) === "Type")
+      ? "Schema.Struct.Fields"
+      : undefined;
+  }
+  if (head(t) === "List" && t._tag === "List") {
+    const itemName = name(t.items[1]);
+    if (forArgConstraint) return itemName === "Type" ? "readonly Schema.Top[]" : undefined;
+    return `readonly ${itemName === "Type" ? "Schema.Top" : `${typeName(itemName!)}IR`}[]`;
+  }
+  if (!forArgConstraint && head(t) === "Union" && t._tag === "List") {
+    return t.items.slice(1).map((v) => JSON.stringify(name(v)?.replace(/^:/, ""))).join(" | ");
+  }
+  return undefined;
+}
+
+function buildVariantParams(
+  mode: "ir" | "emit",
+  descriptor: FormDescriptor,
+  variantName: string,
+  enumHoleName: string | undefined,
+  options: GenerateFormBuildersOptions,
+  formNames?: ReadonlySet<string>,
+  repeatedHole?: string,
+) {
+  const isIR = mode === "ir";
+  const spec = descriptor.surface!;
+  const formName = descriptor.name;
+  const lookup = (map: Readonly<Record<string, string>> | undefined, hole: string) =>
+    map?.[`${formName}.${variantName}.${hole}`] ?? (isIR ? map?.[`${formName}.${hole}`] : undefined);
+  // Required type parameters must precede defaulted optional/repeated parameters.
+  const holes = [...spec.holes]
+    .filter(([n]) => n !== enumHoleName)
+    .sort(
+      (a, b) =>
+        Number(head(a[1]) === "Option" || a[0] === repeatedHole) -
+        Number(head(b[1]) === "Option" || b[0] === repeatedHole),
+    );
+  const allOptionsOptional =
+    isIR && holes.every(([hole, t]) => !isHoleInOptionsMap(spec.pattern, hole) || head(t) === "Option");
+
+  const generics: string[] = [];
+  const params: string[] = [];
+  const fields: string[] = [];
+  const bindings = new Map<string, string | KValue>();
+  let repeatedParam: string | undefined;
+
+  for (const [hole, t] of holes) {
+    const inOptions = isHoleInOptionsMap(spec.pattern, hole);
+    const optional = head(t) === "Option";
+    const inner = optional && t._tag === "List" ? t.items[1]! : t;
+    const local = camelIdentifier(hole);
+    const generic = typeName(hole);
+    const baseConstraint = isIR
+      ? irHoleTsType(inner, formNames!, options.returnTypeOverrides)
+      : emitModeHoleType(inner, true);
+    if (!baseConstraint) throw new Error(`Unsupported builder hole ${formName}.${hole}`);
+    const constraint = lookup(options.typeOverrides, hole) ?? baseConstraint;
+    const isRepeatedHole = hole === repeatedHole;
+    const isRefers = head(inner) === "Refers" && inner._tag === "List";
+    const refersKind = isRefers ? name(inner.items[1]) : undefined;
+
+    generics.push(
+      `const ${generic} extends ${constraint}${optional ? " = never" : isRepeatedHole ? " = readonly []" : ""}`,
+    );
+    const inputOverride = lookup(options.inputTypeOverrides, hole);
+    const refersObj = refersKind ? `{ readonly kind: ${JSON.stringify(refersKind)}; readonly name: ${generic} }` : undefined;
+    const inputType = inputOverride ?? (refersObj ? (isIR ? `${generic} | ${refersObj}` : refersObj) : generic);
+
+    if (inOptions) {
+      fields.push(`readonly ${JSON.stringify(hole)}${optional ? "?" : ""}: (${inputType})${optional ? " | undefined" : ""}`);
+    } else if (isRepeatedHole) {
+      repeatedParam = `${local}: ${inputType} = [] as unknown as ${inputType}`;
+    } else {
+      params.push(`${local}${isIR && optional ? "?" : ""}: ${inputType}${isIR && optional ? " | undefined" : ""}`);
+    }
+
+    const access = inOptions ? `options${allOptionsOptional ? "?." : ""}[${JSON.stringify(hole)}]` : local;
+    if (isIR) {
+      bindings.set(
+        hole,
+        isRefers && !inputOverride
+          ? optional
+            ? `(${access} === undefined ? undefined : typeof ${access} === "string" ? ${access} : ${access}.name)`
+            : `(typeof ${access} === "string" ? ${access} : ${access}.name)`
+          : access,
+      );
+    } else {
+      bindings.set(hole, targetCode(head(inner) === "Refers" ? `${access}${optional ? "?." : "."}name` : access));
+    }
+  }
+
+  if (fields.length) params.push(`options${allOptionsOptional ? "?" : ""}: { ${fields.join("; ")} }`);
+  if (repeatedParam) params.push(repeatedParam);
+  return { generics, params, bindings };
 }
 
 function emitIRFormBuilder(
@@ -313,234 +481,68 @@ function emitIRFormBuilder(
   const spec = descriptor.surface!;
   const className = typeName(descriptor.name);
   const returnOverride = options.returnTypeOverrides?.[descriptor.name];
-  const notes = validationHookNotes(descriptor);
-  const jsDoc = formatBuilderJsDoc(descriptor, true, notes);
+  const jsDoc = formatBuilderJsDoc(descriptor, true, validationHookNotes(descriptor));
 
-  const irTypeBindings = new Map<string, string>();
-  for (const [holeName, holeType] of spec.holes) {
-    irTypeBindings.set(
-      holeName,
-      irHoleTsType(holeType, formNames, options.returnTypeOverrides),
-    );
-  }
+  const irTypeBindings = new Map(
+    [...spec.holes].map(([h, t]) => [h, irHoleTsType(t, formNames, options.returnTypeOverrides)]),
+  );
   const irTypeExpr =
-    returnOverride ??
-    projectIRCode(
-      descriptor,
-      irTypeBindings,
-      formNames,
-      options.returnTypeOverrides,
-      true,
-      false,
-    );
+    returnOverride ?? projectIRCode(descriptor, irTypeBindings, formNames, options.returnTypeOverrides, true, false);
   lines.push(`export type ${className}IR = ${irTypeExpr};`, "");
 
-  if (isSimpleRepeatedForm(descriptor)) {
-    const repeated = spec.pattern.findIndex((p) => name(p) === "...");
-    const childHole = name(spec.pattern[repeated - 1])!;
-    const childType = spec.holes.get(childHole)!;
-    const childName =
-      childType._tag === "List" ? name(childType.items[1]) : undefined;
-    const childDescriptor = childName
-      ? descriptors.find((d) => d.name === childName)
-      : undefined;
+  const repeatedInfo = analyzeRepeatedForm(descriptor, descriptors);
+  if (repeatedInfo) {
     const childIRType =
-      childType._tag === "List" && childType.items[1]
-        ? irHoleTsType(
-            childType.items[1],
-            formNames,
-            options.returnTypeOverrides,
-          )
+      repeatedInfo.childType._tag === "List" && repeatedInfo.childType.items[1]
+        ? irHoleTsType(repeatedInfo.childType.items[1], formNames, options.returnTypeOverrides)
         : "unknown";
     const childIsBuilder = Boolean(
-      childDescriptor && isSimpleRepeatedForm(childDescriptor),
+      repeatedInfo.childDescriptor && analyzeRepeatedForm(repeatedInfo.childDescriptor, descriptors),
     );
-    const childInputType = childIsBuilder
-      ? `${childIRType} | { readonly ir: ${childIRType} }`
-      : childIRType;
-    const id = name(spec.pattern[0])!;
-    const declaredType = spec.holes.get(id)!;
-    const declaration =
-      declaredType._tag === "List" ? name(declaredType.items[1])! : "";
-
-    const childValueExpr = childIsBuilder
-      ? `this.children.map((child): ${childIRType} => ("ir" in child ? child.ir : child))`
-      : "this.children";
-    const bindings = new Map<string, string>([
-      [id, "this.name"],
-      [childHole, childValueExpr],
-    ]);
+    const childInputType = childIsBuilder ? `${childIRType} | { readonly ir: ${childIRType} }` : childIRType;
     const irBody = projectIRCode(
       descriptor,
-      bindings,
+      new Map([
+        [repeatedInfo.id, "this.name"],
+        [repeatedInfo.childHole, childIsBuilder ? `this.children.map((child): ${childIRType} => ("ir" in child ? child.ir : child))` : "this.children"],
+      ]),
       formNames,
       options.returnTypeOverrides,
       false,
       !returnOverride,
     );
-    const irGetter = returnOverride
-      ? `  get ir(): ${returnOverride} { return (${irBody}) as ${returnOverride}; }`
-      : `  get ir() { return ${irBody}; }`;
-
-    lines.push(
-      ...jsDoc,
-      `export class ${className}Builder<const Name extends string, const Children extends readonly (${childInputType})[]> {`,
-      `  constructor(readonly name: Name, readonly children: Children) {}`,
-      `  get reference() { return { kind: ${JSON.stringify(declaration)}, name: this.name } as const; }`,
-      irGetter,
-      `  add<const Child extends ${childInputType}>(child: Child) {`,
-      `    return new ${className}Builder<Name, readonly [...Children, Child]>(this.name, [...this.children, child] as const);`,
-      "  }",
-      "}",
-      ...jsDoc,
-      `export const ${className} = {`,
-      `  make: <const Name extends string, const Children extends readonly (${childInputType})[] = readonly []>(name: Name, children: Children = [] as unknown as Children) => new ${className}Builder<Name, Children>(name, children),`,
-      "};",
-      "",
-    );
+    emitRepeatedBuilderClass(lines, {
+      jsDoc,
+      className,
+      childConstraint: childInputType,
+      childrenType: `(${childInputType})`,
+      declaration: repeatedInfo.declaration,
+      irGetter: returnOverride
+        ? `  get ir(): ${returnOverride} { return (${irBody}) as ${returnOverride}; }`
+        : `  get ir() { return ${irBody}; }`,
+      factoryJsDoc: jsDoc,
+      factoryBody: [
+        `  make: <const Name extends string, const Children extends readonly (${childInputType})[] = readonly []>(name: Name, children: Children = [] as unknown as Children) => new ${className}Builder<Name, Children>(name, children),`,
+      ],
+    });
     return;
   }
 
   const repeated = spec.pattern.findIndex((p) => name(p) === "...");
   const repeatedHole = repeated >= 0 ? name(spec.pattern[repeated - 1]) : undefined;
-  const enums = [...spec.holes].filter(([, t]) => head(t) === "Union");
-  const enumHole = enums.length === 1 ? enums[0] : undefined;
-  const variants =
-    enumHole && enumHole[1]._tag === "List"
-      ? enumHole[1].items.slice(1)
-      : [undefined];
+  const { enumHole, variants } = resolveEnumVariants(descriptor, false);
 
   lines.push(...jsDoc, `export const ${className} = {`);
   for (const variant of variants) {
     const variantName = variant
-      ? (variant._tag === "Str"
-          ? variant.value
-          : name(variant)?.replace(/^:/, ""))
+      ? (variant._tag === "Str" ? variant.value : name(variant)?.replace(/^:/, ""))
       : "make";
-    if (!variantName) {
-      throw new Error(
-        `Builder ${descriptor.name} only supports keyword or string unions`,
-      );
-    }
-    const bindings = new Map<string, string>();
-    if (variant && enumHole) {
-      bindings.set(enumHole[0], JSON.stringify(variantName));
-    }
-
-    const generics: string[] = [];
-    const params: string[] = [];
-    const fields: string[] = [];
-    let allOptionsOptional = true;
-
-    const holes = [...spec.holes]
-      .filter(([n]) => n !== enumHole?.[0])
-      .sort(
-        (a, b) =>
-          Number(head(a[1]) === "Option" || a[0] === repeatedHole) -
-          Number(head(b[1]) === "Option" || b[0] === repeatedHole),
-      );
-
-    // Pre-check whether all map-option holes are optional so `options` can be optional.
-    for (const [hole, t] of holes) {
-      const inOptions = spec.pattern.some(
-        (p) =>
-          p._tag === "Map" &&
-          p.pairs[0]?.[1]._tag === "Vector" &&
-          p.pairs[0][1].items.some((k) => name(k) === hole),
-      );
-      if (inOptions && head(t) !== "Option") {
-        allOptionsOptional = false;
-      }
-    }
-
-    let repeatedParam: string | undefined;
-    for (const [hole, t] of holes) {
-      const inOptions = spec.pattern.some(
-        (p) =>
-          p._tag === "Map" &&
-          p.pairs[0]?.[1]._tag === "Vector" &&
-          p.pairs[0][1].items.some((k) => name(k) === hole),
-      );
-      const optional = head(t) === "Option";
-      const inner = optional && t._tag === "List" ? t.items[1]! : t;
-      const local = camelIdentifier(hole);
-      const generic = typeName(hole);
-      const baseConstraint = irHoleTsType(
-        inner,
-        formNames,
-        options.returnTypeOverrides,
-      );
-      const constraint =
-        options.typeOverrides?.[`${descriptor.name}.${variantName}.${hole}`] ??
-        options.typeOverrides?.[`${descriptor.name}.${hole}`] ??
-        baseConstraint;
-
-      const isRepeatedHole = hole === repeatedHole;
-      const isRefers = head(inner) === "Refers" && inner._tag === "List";
-      const refersKind = isRefers ? name(inner.items[1]) : undefined;
-
-      generics.push(
-        `const ${generic} extends ${constraint}${optional ? " = never" : isRepeatedHole ? " = readonly []" : ""}`,
-      );
-      const defaultInputType =
-        isRefers && refersKind
-          ? `${generic} | { readonly kind: ${JSON.stringify(refersKind)}; readonly name: ${generic} }`
-          : generic;
-      const inputOverride =
-        options.inputTypeOverrides?.[
-          `${descriptor.name}.${variantName}.${hole}`
-        ] ?? options.inputTypeOverrides?.[`${descriptor.name}.${hole}`];
-      const inputType = inputOverride ?? defaultInputType;
-
-      if (inOptions) {
-        fields.push(
-          `readonly ${JSON.stringify(hole)}${optional ? "?" : ""}: (${inputType})${optional ? " | undefined" : ""}`,
-        );
-      } else if (isRepeatedHole) {
-        repeatedParam = `${local}: ${inputType} = [] as unknown as ${inputType}`;
-      } else {
-        params.push(
-          `${local}${optional ? "?" : ""}: ${inputType}${optional ? " | undefined" : ""}`,
-        );
-      }
-
-      const access = inOptions
-        ? allOptionsOptional
-          ? `options?.[${JSON.stringify(hole)}]`
-          : `options[${JSON.stringify(hole)}]`
-        : local;
-      const valueExpr =
-        isRefers && !inputOverride
-          ? optional
-            ? `(${access} === undefined ? undefined : typeof ${access} === "string" ? ${access} : ${access}.name)`
-            : `(typeof ${access} === "string" ? ${access} : ${access}.name)`
-          : access;
-      bindings.set(hole, valueExpr);
-    }
-
-    if (fields.length) {
-      params.push(
-        `options${allOptionsOptional ? "?" : ""}: { ${fields.join("; ")} }`,
-      );
-    }
-    if (repeatedParam) {
-      params.push(repeatedParam);
-    }
-
-    const irBody = projectIRCode(
-      descriptor,
-      bindings,
-      formNames,
-      options.returnTypeOverrides,
-      false,
-      !returnOverride,
-    );
-    const returnAnnotation = returnOverride ? `: ${returnOverride}` : "";
-    const bodyExpr = returnOverride
-      ? `(${irBody}) as ${returnOverride}`
-      : `(${irBody})`;
+    if (!variantName) throw new Error(`Builder ${descriptor.name} only supports keyword or string unions`);
+    const { generics, params, bindings } = buildVariantParams("ir", descriptor, variantName, enumHole?.[0], options, formNames, repeatedHole);
+    if (variant && enumHole) bindings.set(enumHole[0], JSON.stringify(variantName));
+    const irBody = projectIRCode(descriptor, bindings as Map<string, string>, formNames, options.returnTypeOverrides, false, !returnOverride);
     lines.push(
-      `  ${camelIdentifier(variantName)}: ${generics.length ? `<${generics.join(", ")}>` : ""}(${params.join(", ")})${returnAnnotation} => ${bodyExpr},`,
+      `  ${camelIdentifier(variantName)}: ${generics.length ? `<${generics.join(", ")}>` : ""}(${params.join(", ")})${returnOverride ? `: ${returnOverride}` : ""} => (${irBody})${returnOverride ? ` as ${returnOverride}` : ""},`,
     );
   }
   lines.push("};", "");
@@ -550,66 +552,46 @@ function emitIRFormBuilder(
  * Unsupported executable checks/scopes are rejected unless `allowCheckedForms`
  * or `mode: "ir"` is enabled; they are never silently lost.
  */
-export function generateFormBuilders(options: GenerateFormBuildersOptions): {
-  readonly code: string;
-} {
+export function generateFormBuilders(options: GenerateFormBuildersOptions): { readonly code: string } {
   const mode = options.mode ?? "emit";
   const allowChecked = options.allowCheckedForms === true || mode === "ir";
   const descriptors = options.forms.map((n) => {
     const descriptor = options.descriptors.find((d) => d.name === n);
-    if (mode === "emit") {
-      if (!descriptor?.surface?.options.has(":emit"))
-        throw new Error(`Builder form ${n} needs a projection and :emit hook`);
-    } else {
-      if (!descriptor?.surface)
-        throw new Error(`Builder form ${n} needs a surface form definition`);
+    if (!descriptor?.surface || (mode === "emit" && !descriptor.surface.options.has(":emit"))) {
+      throw new Error(
+        mode === "emit"
+          ? `Builder form ${n} needs a projection and :emit hook`
+          : `Builder form ${n} needs a surface form definition`,
+      );
     }
     if (
       !allowChecked &&
       ([":check", ":scope"].some((k) => descriptor.surface!.options.has(k)) ||
-        head(descriptor.surface.options.get(":type")) === "fn")
-    )
+        head(descriptor.surface!.options.get(":type")) === "fn")
+    ) {
       throw new Error(
         `Builder form ${n} has executable checks, scopes, or a computed type; supply a declarative form instead`,
       );
+    }
     return descriptor;
   });
   const lines = [...options.imports, ""];
   if (mode === "ir") {
     const formNames = new Set(options.forms);
-    for (const descriptor of descriptors) {
-      emitIRFormBuilder(descriptor, descriptors, formNames, options, lines);
-    }
+    for (const descriptor of descriptors) emitIRFormBuilder(descriptor, descriptors, formNames, options, lines);
     return { code: lines.join("\n") };
   }
   for (const descriptor of descriptors) {
     const spec = descriptor.surface!;
     const notes = allowChecked ? validationHookNotes(descriptor) : [];
-    const checkJsDoc =
-      notes.length > 0 ? formatBuilderJsDoc(descriptor, false, notes) : [];
+    const checkJsDoc = notes.length > 0 ? formatBuilderJsDoc(descriptor, false, notes) : [];
     const repeated = spec.pattern.findIndex((p) => name(p) === "...");
     const className = typeName(descriptor.name);
     const irBindings = new Map<string, KValue>();
     for (const [n, t] of spec.holes) {
       const optional = head(t) === "Option";
-      const u = optional && t._tag === "List" ? t.items[1]! : t;
-      const type =
-        head(u) === "Declares" || head(u) === "Refers" || name(u) === "String"
-          ? "string"
-          : name(u) === "Type"
-            ? "Schema.Top"
-            : head(u) === "Union" && u._tag === "List"
-              ? u.items
-                  .slice(1)
-                  .map((v) => JSON.stringify(name(v)?.replace(/^:/, "")))
-                  .join(" | ")
-              : head(u) === "List" && u._tag === "List"
-                ? `readonly ${name(u.items[1]) === "Type" ? "Schema.Top" : `${typeName(name(u.items[1])!)}IR`}[]`
-                : head(u) === "Record"
-                  ? "Schema.Struct.Fields"
-                  : undefined;
-      if (!type)
-        throw new Error(`Unsupported builder hole ${descriptor.name}.${n}`);
+      const type = emitModeHoleType(optional && t._tag === "List" ? t.items[1]! : t, false);
+      if (!type) throw new Error(`Unsupported builder hole ${descriptor.name}.${n}`);
       irBindings.set(n, targetCode(`${type}${optional ? " | undefined" : ""}`));
     }
     lines.push(
@@ -617,223 +599,68 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): {
       "",
     );
     if (repeated >= 0) {
-      const childHole = name(spec.pattern[repeated - 1])!;
-      const childType = spec.holes.get(childHole)!;
-      const childName =
-        childType._tag === "List" ? name(childType.items[1]) : undefined;
-      const child = descriptors.find((d) => d.name === childName);
-      const id = name(spec.pattern[0]);
-      if (
-        !child ||
-        !id ||
-        spec.pattern.length !== 3 ||
-        head(spec.holes.get(id)) !== "Declares"
-      )
-        throw new Error(
-          `Repeated builder ${descriptor.name} supports (form name child ...) with a generated child form`,
-        );
-      const childClass = typeName(child.name);
-      const declaredType = spec.holes.get(id)!;
-      const declaration =
-        declaredType._tag === "List" ? name(declaredType.items[1])! : "";
+      const repeatedInfo = analyzeRepeatedForm(descriptor, descriptors);
+      if (!repeatedInfo?.childDescriptor)
+        throw new Error(`Repeated builder ${descriptor.name} supports (form name child ...) with a generated child form`);
+      const { id, declaration, childHole, childDescriptor: child } = repeatedInfo;
       const childValueType = options.childValueTypes?.[descriptor.name];
       const parentValueType = options.parentValueTypes?.[descriptor.name];
       if (!childValueType || !parentValueType)
-        throw new Error(
-          `Repeated builder ${descriptor.name} needs target value type refinements`,
-        );
-      const constraint = `{ readonly ir: ${childClass}IR; readonly value: ${childValueType} }`;
-      const bindings = new Map<string, KValue>([
-        [id, targetCode("this.name")],
-        [childHole, targetCode("this.children")],
-      ]);
-      const ir = projectBuilderIR(descriptor, bindings);
-      const firstBindings = new Map<string, KValue>([
-        [id, targetCode("name")],
-        [childHole, [targetCode("child.value")]],
-      ]);
+        throw new Error(`Repeated builder ${descriptor.name} needs target value type refinements`);
+      const constraint = `{ readonly ir: ${typeName(child.name)}IR; readonly value: ${childValueType} }`;
+      const ir = projectBuilderIR(descriptor, new Map<string, KValue>([[id, targetCode("this.name")], [childHole, targetCode("this.children")]]));
       const first = emitFormExpression(
         descriptor,
-        projectBuilderIR(descriptor, firstBindings),
+        projectBuilderIR(descriptor, new Map<string, KValue>([[id, targetCode("name")], [childHole, [targetCode("child.value")]]])),
         options.descriptors,
       );
       if (head(first) !== "ts/method" || first._tag !== "List")
-        throw new Error(
-          `Repeated builder ${descriptor.name} must emit a target method call`,
-        );
-      const append = {
-        ...first,
-        items: [
-          first.items[0]!,
-          sym(first, "this.value"),
-          ...first.items.slice(2),
+        throw new Error(`Repeated builder ${descriptor.name} must emit a target method call`);
+      const append = { ...first, items: [first.items[0]!, sym(first, "this.value"), ...first.items.slice(2)] };
+      emitRepeatedBuilderClass(lines, {
+        jsDoc: checkJsDoc,
+        className,
+        childConstraint: constraint,
+        childrenType: constraint,
+        extraCtorParam: `readonly value: ${parentValueType}`,
+        declaration,
+        irGetter: `  get ir() { return ${builderIRCode(ir, new Set(["this.children"])).replace(".map(child => child.ir)", ".map((child: Children[number]) => child.ir)")}; }`,
+        addExtraArg: renderTypeScript(append),
+        factoryBody: [
+          `  make: <const Name extends string>(name: Name) => ({`,
+          `    reference: { kind: ${JSON.stringify(declaration)}, name } as const,`,
+          `    ir: ${builderIRCode(projectBuilderIR(descriptor, new Map([[id, targetCode("name")], [childHole, []]])))},`,
+          `    add: <const Child extends ${constraint}>(child: Child) => new ${className}Builder(name, [child] as const, ${renderTypeScript(first)}),`,
+          "  }),",
         ],
-      };
-      const firstValue = renderTypeScript(first),
-        appendValue = renderTypeScript(append);
-      lines.push(
-        ...checkJsDoc,
-        `export class ${className}Builder<const Name extends string, const Children extends readonly ${constraint}[]> {`,
-        `  constructor(readonly name: Name, readonly children: Children, readonly value: ${parentValueType}) {}`,
-        `  get reference() { return { kind: ${JSON.stringify(declaration)}, name: this.name } as const; }`,
-        `  get ir() { return ${builderIRCode(ir, new Set(["this.children"])).replace(".map(child => child.ir)", ".map((child: Children[number]) => child.ir)")}; }`,
-        `  add<const Child extends ${constraint}>(child: Child) {`,
-        `    return new ${className}Builder<Name, readonly [...Children, Child]>(this.name, [...this.children, child] as const, ${appendValue});`,
-        "  }",
-        "}",
-        `export const ${className} = {`,
-        `  make: <const Name extends string>(name: Name) => ({`,
-        `    reference: { kind: ${JSON.stringify(declaration)}, name } as const,`,
-        `    ir: ${builderIRCode(
-          projectBuilderIR(
-            descriptor,
-            new Map([
-              [id, targetCode("name")],
-              [childHole, []],
-            ]),
-          ),
-        )},`,
-        `    add: <const Child extends ${constraint}>(child: Child) => new ${className}Builder(name, [child] as const, ${firstValue}),`,
-        "  }),",
-        "};",
-        "",
-      );
+      });
       continue;
     }
-    const enums = [...spec.holes].filter(([, t]) => head(t) === "Union");
-    if (enums.length > 1)
-      throw new Error(
-        `Builder ${descriptor.name} supports one literal union hole`,
-      );
-    const enumHole = enums[0];
-    const variants =
-      enumHole && enumHole[1]._tag === "List"
-        ? enumHole[1].items.slice(1)
-        : [undefined];
+    const { enumHole, variants } = resolveEnumVariants(descriptor, true);
     lines.push(...checkJsDoc, `export const ${className} = {`);
     for (const variant of variants) {
       const variantName = variant ? name(variant)?.replace(/^:/, "") : "make";
-      if (!variantName)
-        throw new Error(
-          `Builder ${descriptor.name} only supports keyword unions`,
-        );
-      const bindings = new Map<string, KValue>();
+      if (!variantName) throw new Error(`Builder ${descriptor.name} only supports keyword unions`);
+      const { generics, params, bindings } = buildVariantParams("emit", descriptor, variantName, enumHole?.[0], options);
       if (variant && enumHole) bindings.set(enumHole[0], datum(variant));
-      const generics: string[] = [],
-        params: string[] = [],
-        fields: string[] = [];
-      const argument = (
-        hole: string,
-        t: SExpr,
-        optional: boolean,
-        inOptions: boolean,
-      ): void => {
-        const local = camelIdentifier(hole),
-          generic = typeName(hole);
-        let constraint: string;
-        if (head(t) === "Declares") constraint = "string";
-        else if (head(t) === "Refers" && t._tag === "List")
-          constraint = "string";
-        else if (name(t) === "String") constraint = "string";
-        else if (name(t) === "Type") constraint = "Schema.Top";
-        else if (
-          head(t) === "Record" &&
-          t._tag === "List" &&
-          name(t.items[1]) === "Type"
-        )
-          constraint = "Schema.Struct.Fields";
-        else if (
-          head(t) === "List" &&
-          t._tag === "List" &&
-          name(t.items[1]) === "Type"
-        )
-          constraint = "readonly Schema.Top[]";
-        else
-          throw new Error(
-            `Unsupported builder hole ${descriptor.name}.${hole}`,
-          );
-        constraint =
-          options.typeOverrides?.[
-            `${descriptor.name}.${variantName}.${hole}`
-          ] ?? constraint;
-        generics.push(
-          `const ${generic} extends ${constraint}${optional ? " = never" : ""}`,
-        );
-        const inputType =
-          options.inputTypeOverrides?.[
-            `${descriptor.name}.${variantName}.${hole}`
-          ] ?? (head(t) === "Refers" && t._tag === "List" ? `{ readonly kind: ${JSON.stringify(name(t.items[1]))}; readonly name: ${generic} }` : generic);
-        if (inOptions)
-          fields.push(
-            `readonly ${JSON.stringify(hole)}${optional ? "?" : ""}: (${inputType})${optional ? " | undefined" : ""}`,
-          );
-        else params.push(`${local}: ${inputType}`);
-        const code = inOptions ? `options[${JSON.stringify(hole)}]` : local;
-        bindings.set(
-          hole,
-          targetCode(
-            head(t) === "Refers" ? `${code}${optional ? "?." : "."}name` : code,
-          ),
-        );
-      };
-      // Required type parameters must precede defaulted optional parameters.
-      const holes = [...spec.holes]
-        .filter(([n]) => n !== enumHole?.[0])
-        .sort(
-          (a, b) =>
-            Number(head(a[1]) === "Option") - Number(head(b[1]) === "Option"),
-        );
-      for (const [hole, t] of holes) {
-        const inOptions = spec.pattern.some(
-          (p) =>
-            p._tag === "Map" &&
-            p.pairs[0]?.[1]._tag === "Vector" &&
-            p.pairs[0][1].items.some((k) => name(k) === hole),
-        );
-        const optional = head(t) === "Option";
-        argument(
-          hole,
-          optional && t._tag === "List" ? t.items[1]! : t,
-          optional,
-          inOptions,
-        );
-      }
-      if (fields.length) params.push(`options: { ${fields.join("; ")} }`);
-      const ir = projectBuilderIR(descriptor, bindings);
+      const ir = projectBuilderIR(descriptor, bindings as Map<string, KValue>);
       let expression = emitFormExpression(descriptor, ir, options.descriptors);
-      const typeArguments =
-        options.typeArguments?.[`${descriptor.name}.${variantName}`];
+      const typeArguments = options.typeArguments?.[`${descriptor.name}.${variantName}`];
       if (typeArguments && expression._tag === "List" && expression.items[0]) {
-        const target = targetCode(
-          `${renderTypeScript(expression.items[0])}<${typeArguments.join(", ")}>`,
-        );
-        if (
-          target !== null &&
-          typeof target === "object" &&
-          "_tag" in target &&
-          target._tag === "KSExpr"
-        )
-          expression = {
-            ...expression,
-            items: [target.expr, ...expression.items.slice(1)],
-          };
+        const target = targetCode(`${renderTypeScript(expression.items[0])}<${typeArguments.join(", ")}>`);
+        if (target !== null && typeof target === "object" && "_tag" in target && target._tag === "KSExpr") {
+          expression = { ...expression, items: [target.expr, ...expression.items.slice(1)] };
+        }
       }
-      const value = renderTypeScript(expression);
-      const declarationHole = [...spec.holes].find(
-        ([, t]) => head(t) === "Declares",
-      );
-      const declaredType = declarationHole?.[1];
-      const declaration =
-        declaredType?._tag === "List" ? name(declaredType.items[1]) : undefined;
+      const declarationHole = [...spec.holes].find(([, t]) => head(t) === "Declares");
+      const declaration = declaredKind(declarationHole?.[1]);
       lines.push(
         `  ${camelIdentifier(variantName)}: ${generics.length ? `<${generics.join(", ")}>` : ""}(${params.join(", ")}) => ({`,
         ...(declaration && declarationHole
-          ? [
-              `    reference: { kind: ${JSON.stringify(declaration)}, name: ${camelIdentifier(declarationHole[0])} } as const,`,
-            ]
+          ? [`    reference: { kind: ${JSON.stringify(declaration)}, name: ${camelIdentifier(declarationHole[0])} } as const,`]
           : []),
         `    ir: ${builderIRCode(ir)},`,
-        `    value: ${value},`,
+        `    value: ${renderTypeScript(expression)},`,
         "  }),",
       );
     }

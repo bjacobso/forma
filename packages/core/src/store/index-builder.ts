@@ -11,6 +11,7 @@
 
 import { Effect, Layer } from "effect";
 import type { AnalysisWorkspace } from "../analysis/workspace.js";
+import { compareStrings } from "../internal/utils.js";
 import type { ModuleCheckOptions, ModuleCheckResult } from "../modules/check.js";
 import { checkModuleGraph } from "../modules/check.js";
 import { moduleFormProvider } from "../modules/compile-time.js";
@@ -56,10 +57,6 @@ export interface BuildDefinitionIndexOptions {
   readonly inferOptions?: MakeInferContextOptions | undefined;
   /** Options forwarded to `checkModuleGraph` when checking a `ModuleGraph`. */
   readonly checkOptions?: ModuleCheckOptions | undefined;
-}
-
-function compareStrings(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function qualifiedNameOf(moduleId: string, name: string): string {

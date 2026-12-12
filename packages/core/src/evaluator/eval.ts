@@ -9,7 +9,8 @@ import { expandKernelExprsSync, parseAndExpandKernelSource } from "./frontend.js
 import { withKernelSourceTrace } from "../diagnostic/errors.js";
 import type { KernelError } from "../diagnostic/errors.js";
 import { sourceTraceOf } from "./source-trace.js";
-import { compileProgram, runChunkWithStats } from "../vm/index.js";
+import { compileProgram } from "../vm/compiler.js";
+import { runChunkWithStats } from "../vm/vm.js";
 import type { KValue, KMacro, BuiltinFn, KernelOptions, KernelResult } from "./types.js";
 import { isKFn } from "./types.js";
 // (runtime type guards used by evaluateCompileTimeExprs are inlined or delegated)

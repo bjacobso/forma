@@ -3,14 +3,18 @@ import type { PackageableDeclaration } from "@forma-language/core/artifact";
 import type { Diagnostic } from "@forma-language/core/diagnostic";
 import { bootstrapFromSources } from "@forma-language/core/descriptor";
 import { preludeSource } from "@forma-language/core/preludes";
+import type { SExpr } from "@forma-language/core/reader";
+import { checkEffectForms } from "@forma-language/core/type";
 import {
   arrayItems,
   checkMechanicsProgram,
-  emissionDatum,
-  emissionSchema,
   emitFormTypeScript,
+  head,
   isRecord,
   linkEffectSystem,
+  list,
+  name as exprName,
+  sym,
   typeName,
   type EffectExtension,
 } from "@forma-language/core/prelude-sdk";
@@ -31,7 +35,7 @@ export interface RpcProgramResult {
 }
 
 const operations = (payload: unknown) => arrayItems(isRecord(payload) ? payload["operations"] : undefined).filter(isRecord);
-const fields = ["payload", "success", "error"] as const;
+const contractKeys = new Set([":payload", ":success", ":error"]);
 
 /** RPC groups emit native RpcGroup.make; handlers and transports stay native. */
 export const rpcExtension: EffectExtension = {
@@ -43,23 +47,30 @@ export const rpcExtension: EffectExtension = {
     for (const d of declarations) if (d.formName !== "rpc-group") report(d.span, "top-level", "Place RPC operations inside an rpc-group.");
     return [];
   },
-  check: ({ declarations, mechanics, exports, diagnose }) => {
+  check: ({ authored, source, sourceId, exports, diagnose, scopeForms }) => {
     // Validate schema holes with the same checker as ordinary type forms.
     // These temporary declarations are checked, never emitted or returned.
     const schemaNames = new Set(exports);
-    const schemas: PackageableDeclaration[] = [];
-    for (const d of declarations) for (const operation of operations(d.payload)) for (const field of fields) {
-      const value = operation[field];
-      if (value == null) continue;
-      let index = schemas.length;
-      let name = `RpcContract${index}`;
-      while (schemaNames.has(typeName(name))) name = `RpcContract${++index}`;
-      schemaNames.add(typeName(name));
-      const schema = emissionSchema(emissionDatum(value));
-      schemas.push({ ...d, summary: { kind: "SchemaDef", name, resultType: "SchemaDef" }, payload: { kind: "SchemaDef", name, schema } });
+    const syntheticTypes: SExpr[] = [];
+    for (const form of authored) {
+      if (form._tag !== "List" || head(form) !== "rpc-group") continue;
+      for (const op of form.items.slice(2)) {
+        if (op._tag !== "List" || head(op) !== "rpc") continue;
+        for (let i = 2; i + 1 < op.items.length; i += 2) {
+          const key = exprName(op.items[i]);
+          const value = op.items[i + 1];
+          if (!key || !contractKeys.has(key) || !value) continue;
+          let index = syntheticTypes.length;
+          let contractName = `RpcContract${index}`;
+          while (schemaNames.has(typeName(contractName))) contractName = `RpcContract${++index}`;
+          schemaNames.add(typeName(contractName));
+          syntheticTypes.push(list(value, [sym(value, "type"), sym(value, contractName), value]));
+        }
+      }
     }
-    if (!schemas.length) return;
-    diagnose(checkMechanicsProgram([...mechanics, ...schemas]).diagnostics.map(d => ({ ...d, phase: "typecheck" as const })));
+    if (!syntheticTypes.length) return;
+    const hm = checkEffectForms([...(scopeForms ?? []), ...syntheticTypes], source, { sourceId });
+    diagnose(checkMechanicsProgram([], hm, sourceId).diagnostics.map(d => ({ ...d, phase: "typecheck" as const })));
   },
   emit: (d, { prelude }) => {
     if (d.formName !== "rpc-group" || !isRecord(d.payload)) return [];
