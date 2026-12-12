@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
 import { ModuleError } from "@forma-language/core/modules";
 import {
@@ -44,6 +44,8 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
   let version: string | undefined;
   let rootDir: string | undefined;
   let includeSnapshot = true;
+  let compress = false;
+  let check = false;
   let json = false;
   const preludes: string[] = [];
   const modules: string[] = [];
@@ -56,6 +58,14 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
     }
     if (arg === "--no-snapshot") {
       includeSnapshot = false;
+      continue;
+    }
+    if (arg === "--compress") {
+      compress = true;
+      continue;
+    }
+    if (arg === "--check") {
+      check = true;
       continue;
     }
     if (
@@ -107,10 +117,9 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
       ...(name !== undefined ? { name } : {}),
       ...(version !== undefined ? { version } : {}),
       includeSnapshot,
+      compressSnapshot: compress,
     });
-    const rendered = renderPreludeBundleModule(bundle, format);
-    mkdirSync(dirname(resolvedOut), { recursive: true });
-    writeFileSync(resolvedOut, rendered, "utf8");
+    const rendered = renderPreludeBundleModule(bundle, format, { compact: compress });
 
     const summary = {
       out: resolvedOut,
@@ -121,15 +130,64 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
       preludes: bundle.preludes.map((entry) => entry.id),
       modules: (bundle.modules ?? []).map((entry) => entry.id),
       hasDiagnostics: bundle.diagnostics !== undefined,
-      hasSnapshot: bundle.snapshot !== undefined,
+      hasSnapshot: bundle.snapshot !== undefined || bundle.snapshotGzip !== undefined,
+      compressed: bundle.snapshotGzip !== undefined,
       ...(bundle.snapshotKey !== undefined ? { snapshotKey: bundle.snapshotKey } : {}),
       bytes: Buffer.byteLength(rendered, "utf8"),
     };
 
+    if (check) {
+      if (!existsSync(resolvedOut)) {
+        const response: JsonResponse = {
+          ok: false,
+          diagnostics: [
+            {
+              code: "bundle/check-missing",
+              severity: "error",
+              message: `Prelude bundle ${displayPath(resolvedOut)} is missing; run \`forma bundle-prelude\` to generate it.`,
+            },
+          ],
+        };
+        report(response, json, false);
+        return true;
+      }
+      const existing = readFileSync(resolvedOut, "utf8");
+      if (existing !== rendered) {
+        const response: JsonResponse = {
+          ok: false,
+          diagnostics: [
+            {
+              code: "bundle/check-stale",
+              severity: "error",
+              message: `Prelude bundle ${displayPath(resolvedOut)} is out of date (expected ${bundle.digest}); run \`forma bundle-prelude\` to regenerate it.`,
+            },
+          ],
+        };
+        report(response, json, false);
+        return true;
+      }
+      if (json) {
+        printJson({ ok: true, value: { ...summary, upToDate: true }, diagnostics: [] });
+      } else {
+        process.stdout.write(
+          `Prelude bundle ${displayPath(resolvedOut)} is up to date (${bundle.digest})\n`,
+        );
+      }
+      return true;
+    }
+
+    mkdirSync(dirname(resolvedOut), { recursive: true });
+    writeFileSync(resolvedOut, rendered, "utf8");
+
     if (json) {
       printJson({ ok: true, value: summary, diagnostics: [] });
     } else {
-      const snapshotText = bundle.snapshot !== undefined ? "with snapshot" : "without snapshot";
+      const snapshotText =
+        bundle.snapshotGzip !== undefined
+          ? "with compressed snapshot"
+          : bundle.snapshot !== undefined
+            ? "with snapshot"
+            : "without snapshot";
       process.stdout.write(
         `Wrote ${format} prelude bundle (${bundle.name}, ${bundle.preludes.length} prelude(s), ${snapshotText}, ${bundle.digest}) to ${displayPath(resolvedOut)}\n`,
       );

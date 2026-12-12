@@ -196,8 +196,11 @@ export {
 } from "./store/toolchain-digest.js";
 export {
   buildPreludeBundle,
+  loadPreludeFromPackage,
   renderPreludeBundleModule,
   PreludeBundleError,
   type BuildPreludeBundleOptions,
+  type LoadedPackagePrelude,
   type PreludeBundleModuleFormat,
+  type RenderPreludeBundleOptions,
 } from "./node/bundle-prelude.js";

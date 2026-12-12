@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { defaultPackageFetcher, gitSource, type PackageFetcher } from "./package-fetch.js";
 import {
   assertPackageName, compareVersions, findFormaRoot, hashFormaManifest, hashFormaManifestContent, isLocalSpec,
+  manifestPreludePaths,
   packageError, packageFiles, readFormaLock, readFormaManifest, readVendoredPackages, semver, sourceParts,
   sourceSatisfies, validPackageName, type FormaLock, type FormaManifest, type LockedPackage,
 } from "./package-files.js";
@@ -46,7 +47,7 @@ function snapshot(name: string, source: string, directory: string, commit: strin
   const manifest = readFormaManifest(directory);
   assertPackageName(name, manifest);
   const files = packageFiles(directory);
-  for (const path of [...Object.values(manifest.exports), ...(manifest.prelude ? [manifest.prelude] : [])]) {
+  for (const path of [...Object.values(manifest.exports), ...manifestPreludePaths(manifest.prelude)]) {
     if (!Object.hasOwn(files, path.replace(/^\.\//, "")))
       return packageError("package-manifest", `${name} declares missing file ${path}.`);
   }
