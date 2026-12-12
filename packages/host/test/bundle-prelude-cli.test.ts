@@ -8,6 +8,7 @@ import {
   PRELUDE_BUNDLE_FORMAT,
   createMemoryPreludeSnapshotCache,
   decodePreludeSnapshot,
+  decompressPreludeSnapshot,
   isPreludeBundle,
   setPreludeSnapshotCache,
   type PreludeBundle,
@@ -108,7 +109,8 @@ describe("forma bundle-prelude CLI", () => {
         diagnostics: [],
       });
       expect(summaryTs1.value.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
-      expect(typeof summaryTs1.value.snapshotKey).toBe("string");
+      expect(summaryTs1.value.snapshotKey).toMatch(/^snapshot:v1:[0-9a-f]{64}$/);
+      expect(summaryTs1.value.snapshotKey).not.toContain("GreetingIR");
 
       // Second run must be byte-for-byte deterministic
       const runTs2 = runCli([...commonArgs, "--out", outTs2], dir);
@@ -162,7 +164,8 @@ describe("forma bundle-prelude CLI", () => {
         },
       });
       expect(bundle.snapshot).toBeDefined();
-      expect(bundle.snapshotKey).toBeDefined();
+      expect(bundle.snapshotKey).toMatch(/^snapshot:v1:[0-9a-f]{64}$/);
+      expect(bundle.snapshotKey).not.toContain("GreetingIR");
 
       // Snapshot decodes cleanly with decodePreludeSnapshot
       const decoded = decodePreludeSnapshot<Record<string, unknown>>(bundle.snapshot!);
@@ -226,7 +229,8 @@ describe("forma bundle-prelude CLI", () => {
       expect(bundle.preludes.map((p) => p.id)).toEqual(["src/prelude.lisp"]);
       expect(bundle.modules?.map((m) => m.id)).toEqual(["src/helpers.lisp"]);
       expect(bundle.snapshot).toBeDefined();
-      expect(bundle.snapshotKey).toBeDefined();
+      expect(bundle.snapshotKey).toMatch(/^snapshot:v1:[0-9a-f]{64}$/);
+      expect(bundle.snapshotKey).not.toContain("GreetingIR");
 
       // With --no-snapshot, digest stays identical but snapshot fields are omitted
       const outNoSnapshot = join(dir, "dist/bundle-no-snap.json");
@@ -274,6 +278,117 @@ describe("forma bundle-prelude CLI", () => {
       // Missing required --out returns usage error exit 64
       const usageRes = runCli(["--prelude", syntaxBad], dir);
       expect(usageRes.status).toBe(64);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("supports --compress compact JSON with dramatic size reduction, --check drift detection, and multi-file package.json#forma", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "forma-bundle-compress-check-"));
+    try {
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src/greeting.lisp"), GREETING_PRELUDE, "utf8");
+      writeFileSync(join(dir, "src/tag.lisp"), EXTRA_PRELUDE, "utf8");
+      writeFileSync(
+        join(dir, "diagnostics.json"),
+        JSON.stringify([
+          {
+            code: "greeting/notice",
+            summary: "Greeting notice",
+            stability: "unstable",
+          },
+        ]),
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify(
+          {
+            name: "@example/multi-compress",
+            version: "2.0.0",
+            forma: {
+              prelude: ["./src/greeting.lisp", "./src/tag.lisp"],
+              diagnostics: "./diagnostics.json",
+              preludeBundle: "./dist/prelude-bundle.json",
+              exports: {},
+            },
+          },
+          null,
+          2,
+        ),
+        "utf8",
+      );
+
+      const outUncompressed = join(dir, "dist/uncompressed.json");
+      const outCompressed = join(dir, "dist/prelude-bundle.json");
+
+      // --check fails when target file is missing
+      const missingCheck = runCli(["--dir", dir, "--out", outCompressed, "--compress", "--check", "--json"], dir);
+      expect(missingCheck.status).toBe(1);
+      const missingBody = JSON.parse(missingCheck.stdout);
+      expect(missingBody.ok).toBe(false);
+      expect(missingBody.diagnostics[0].code).toBe("bundle/check-missing");
+
+      // Build uncompressed vs compressed bundles from multi-file package.json#forma
+      const resUncompressed = runCli(["--dir", dir, "--out", outUncompressed, "--json"], dir);
+      expect(resUncompressed.status, resUncompressed.stdout + resUncompressed.stderr).toBe(0);
+
+      const resCompressed = runCli(["--dir", dir, "--out", outCompressed, "--compress", "--json"], dir);
+      expect(resCompressed.status, resCompressed.stdout + resCompressed.stderr).toBe(0);
+      const compressedSummary = JSON.parse(resCompressed.stdout);
+      expect(compressedSummary.ok).toBe(true);
+      expect(compressedSummary.value.preludes).toEqual(["src/greeting.lisp", "src/tag.lisp"]);
+      expect(compressedSummary.value.hasDiagnostics).toBe(true);
+      expect(compressedSummary.value.hasSnapshot).toBe(true);
+      expect(compressedSummary.value.compressed).toBe(true);
+      expect(compressedSummary.value.snapshotKey).toMatch(/^snapshot:v1:[0-9a-f]{64}$/);
+
+      const uncompressedRaw = readFileSync(outUncompressed, "utf8");
+      const compressedRaw = readFileSync(outCompressed, "utf8");
+
+      // Compact JSON (single line + trailing newline) and dramatic size reduction (> 3x smaller)
+      expect(compressedRaw.trimEnd().includes("\n")).toBe(false);
+      expect(compressedRaw.length).toBeLessThan(uncompressedRaw.length / 3);
+
+      const compressedBundle = JSON.parse(compressedRaw) as PreludeBundle;
+      expect(isPreludeBundle(compressedBundle)).toBe(true);
+      expect(compressedBundle.snapshot).toBeUndefined();
+      expect(compressedBundle.sessionSnapshot).toBeUndefined();
+      expect(typeof compressedBundle.snapshotGzip).toBe("string");
+      expect(typeof compressedBundle.sessionSnapshotGzip).toBe("string");
+
+      // Decompressing snapshotGzip hydrates cleanly via hashed snapshotKey
+      const decompressedSnapshot = await decompressPreludeSnapshot(compressedBundle.snapshotGzip!);
+      const memoryCache = createMemoryPreludeSnapshotCache([
+        [compressedBundle.snapshotKey!, decompressedSnapshot],
+      ]);
+      try {
+        setPreludeSnapshotCache(memoryCache);
+        const warmPrelude = bootstrapFromSources("", "", ...compressedBundle.preludes.map((p) => p.source));
+        const elaborated = elaborateProgram('(greet world 3) (tag "ok")', {
+          prelude: warmPrelude,
+          sourceId: "sample.lisp",
+        });
+        expect(elaborated.ok).toBe(true);
+      } finally {
+        setPreludeSnapshotCache(undefined);
+      }
+
+      // --check passes when bundle is up to date
+      const freshCheck = runCli(["--dir", dir, "--out", outCompressed, "--compress", "--check", "--json"], dir);
+      expect(freshCheck.status, freshCheck.stdout + freshCheck.stderr).toBe(0);
+      const freshBody = JSON.parse(freshCheck.stdout);
+      expect(freshBody.ok).toBe(true);
+      expect(freshBody.value.upToDate).toBe(true);
+
+      // Edit a prelude file -> --check detects drift and exits non-zero without modifying bundle
+      writeFileSync(join(dir, "src/tag.lisp"), EXTRA_PRELUDE + "(define extra-fn [x] x)\n", "utf8");
+      const staleCheck = runCli(["--dir", dir, "--out", outCompressed, "--compress", "--check", "--json"], dir);
+      expect(staleCheck.status).toBe(1);
+      const staleBody = JSON.parse(staleCheck.stdout);
+      expect(staleBody.ok).toBe(false);
+      expect(staleBody.diagnostics[0].code).toBe("bundle/check-stale");
+      expect(readFileSync(outCompressed, "utf8")).toBe(compressedRaw);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
