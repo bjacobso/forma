@@ -148,7 +148,8 @@ review proposals.
 
 - **Session lifecycle on `TsLanguageHost` (and optional `LanguageHost` / JSON
   ABI operations `semantic_pin`, `semantic_inspect`, `semantic_try`,
-  `semantic_compare`, `semantic_discard`):**
+  `semantic_compare`, `semantic_distinguish`, `semantic_propose`,
+  `semantic_discard`):**
   - `host.semanticPin({ sessionId, entryModuleId, modules, preludes?, label?, limits? })`
     captures the transitive module graph, ordered preludes, and execution
     profile into an immutable session-local `CapturedGraph` and returns a
@@ -167,34 +168,46 @@ review proposals.
     `checkedRun` with `grants: []` and `hostCalls: 0`, and returns a versioned
     `SemanticCompareReport`. Standalone captured graphs can also be compared
     directly with `compareCapturedGraphs`.
+  - `host.semanticDistinguish({ sessionId, left, right, observation, argDomains, seedCases?, limits?, maxGeneratedCases?, shrink?, maxShrinkSteps? })`
+    (also exported as standalone `distinguishRevisions`) extracts safe integer
+    comparison boundary literals (`pred`, `boundary`, `succ` without overflow)
+    from checked expressions, combines them with explicit typed `argDomains`
+    and optional `seedCases` under a deterministic case budget, and shrinks any
+    discovered witness only while replaying through `SemanticRunner` confirms
+    the behavioral difference persists. The returned `smallestObservedWitness`
+    and `disclaimer` explicitly report the smallest *observed* witness—never
+    global minimality or global equivalence.
+  - `host.semanticPropose({ sessionId, base, candidate, observation?, comparison?, cases?, distinguishingCaseId?, affectedRequirements?, proposedRequirementEdits?, requirementModuleIds?, capabilityChanges?, ownerQuestion?, ownerAnswer?, validateProposal? })`
+    (also exported as standalone `buildReviewProposal` and
+    `validateReviewProposal`) operates in two strictly **export-only**
+    (`exportOnly: true`, zero disk/branch/store writes) modes:
+    - **Build mode** (`validateProposal` omitted): auto-diffs `base` vs.
+      `candidate` into `proposedImplementationEdits` (rejecting requirement/test
+      rewrites via `semantic/requirement-rewrite-rejected`), binds content-addressed
+      digests for base, candidate, observation, typed corpus, comparison evidence,
+      runner version, execution policy (`policyFingerprint`), and transitive
+      dependencies (`dependencyDigests`), keeps `affectedRequirements` and
+      `proposedRequirementEdits` (`autoApply: false`) strictly separate, and
+      returns `{ ok: true, proposal, validation, diagnostics }`.
+    - **Validate mode** (`validateProposal` supplied): revalidates an exported
+      proposal against live pinned `base`/`candidate` graphs and fails closed on
+      stale heads (`semantic/stale-proposal`), mismatched or inconclusive
+      evidence (`semantic/mismatched-evidence`), altered transitive dependencies
+      (`semantic/altered-dependency`), or requirement/test rewrites
+      (`semantic/requirement-rewrite-rejected`).
   - `host.semanticDiscard({ sessionId, revision })` releases a revision handle.
-- **Bounded witness discovery (`distinguishRevisions`):** Extracts safe integer
-  comparison boundary literals (`pred`, `boundary`, `succ` without overflow)
-  from supported checked expressions, combines them with explicit typed
-  `argDomains` under a deterministic case budget, and shrinks any discovered
-  witness only while replaying through `SemanticRunner` confirms the behavioral
-  difference persists. The returned `smallestObservedWitness` and `disclaimer`
-  explicitly report the smallest *observed* witness—never global minimality or
-  global equivalence.
-- **Read-only review proposals (`buildReviewProposal`, `validateReviewProposal`):**
-  Emits an `exportOnly: true` change bundle tied to content-addressed digests
-  for base, candidate, observation, typed corpus, comparison evidence, runner
-  version, execution policy, and transitive dependencies. It keeps
-  `proposedImplementationEdits` strictly separate from `affectedRequirements`
-  and `proposedRequirementEdits` (`autoApply: false`). `validateReviewProposal`
-  fails closed on stale heads (`semantic/stale-proposal`), mismatched or
-  inconclusive evidence (`semantic/mismatched-evidence`), altered transitive
-  dependencies (`semantic/altered-dependency`), and any attempt to mutate a
-  requirement or test module inside implementation edits
-  (`semantic/requirement-rewrite-rejected`).
-- **Interactive REPL commands & runnable example:** The host REPL exposes the
-  same five operations as `:pin`, `:inspect`, `:try`, `:compare`, and
-  `:discard` (with session-local aliases and `--json` for canonical payload
-  parity across SDK, MCP, and REPL; `:compare` never invokes the generated
-  Effect runner). See [`examples/semantic-repl`](https://github.com/bjacobso/forma/tree/main/examples/semantic-repl)
-  for a standalone public-SDK consumer demonstrating both the 32-case
-  expense-rules comparison (`3 / 2 / 1 / 0` changed cases) and a second
-  shipping-quote domain where only an imported helper changes.
+- **Interactive REPL commands & runnable example:** The host REPL exposes all
+  seven operations as `:pin`, `:inspect`, `:try`, `:compare`, `:distinguish`,
+  `:propose`, and `:discard` (with session-local aliases and `--json` for
+  canonical payload parity across SDK, MCP, and REPL; `:compare` and
+  `:distinguish` never invoke the generated Effect runner, and `:propose` is
+  strictly export-only). See
+  [`examples/semantic-repl`](https://github.com/bjacobso/forma/tree/main/examples/semantic-repl)
+  for a standalone public-SDK consumer demonstrating the 32-case expense-rules
+  comparison (`3 / 2 / 1 / 0`), withheld 28-case comparison + `semanticDistinguish`
+  discovering `meals:10000`, export-only `semanticPropose` with stale-base
+  rejection and zero writes, and a second shipping-quote domain where only an
+  imported helper changes.
 
 ### Scope, supported pure values, cleanup, limits, and reproducibility
 

@@ -1,6 +1,6 @@
 # Semantic REPL & Behavioral Comparison (Public SDK Example)
 
-This example demonstrates the RFC 0031 semantic REPL lifecycle (`pin` → `inspect` → `try` → `compare` → `discard` → `closeSession`) using **only** the public `@forma-language/forma` and `@forma-language/forma/host` package entrypoints—with zero repo-private `@forma-language/core` or relative source imports.
+This example demonstrates the full RFC 0031 semantic REPL lifecycle (`pin` → `inspect` → `try` → `compare` → `distinguish` → `propose` → `discard` → `closeSession`) using **only** the public `@forma-language/forma` and `@forma-language/forma/host` package entrypoints—with zero repo-private `@forma-language/core` or relative source imports.
 
 ## What it demonstrates
 
@@ -15,6 +15,8 @@ This example demonstrates the RFC 0031 semantic REPL lifecycle (`pin` → `inspe
      - `base → candidate-b`: **2 / 32** changed (`meals:7501`, `meals:9999`)
      - `candidate-a → candidate-b`: **1 / 32** changed (`meals:10000`, where A and B disagree)
      - `base → base`: **0 / 32** changed (agreement on the supplied 32 cases only)
+   - Runs `host.semanticCompare` on a **28-case corpus without `10000`** (`candidate-a → candidate-b` honestly reports **0 / 28** changed), then calls `host.semanticDistinguish` to discover the withheld `meals:10000` witness (`[10000, "meals"]`) separating `> 10000` from `>= 10000`—with an explicit disclaimer that this is the smallest *observed* witness, not a claim of global minimality or global equivalence.
+   - Calls `host.semanticPropose` to export an **`exportOnly: true`** review proposal (separating `proposedImplementationEdits` from `affectedRequirements` and `proposedRequirementEdits` with `autoApply: false`, plus the recorded `ownerQuestion`/`ownerAnswer`), verifies **zero disk or branch writes**, revalidates against the current pinned heads, and proves `semanticPropose({ ..., validateProposal })` rejects a stale proposal (`semantic/stale-proposal`) when the base revision changes.
    - Explicitly discards all session-local handles and verifies both post-discard (`semantic/unknown-revision`) and post-close (`semantic/invalid-request`) fail closed.
 
 2. **Shipping quote with changed imported rule (`shipping/rules.lisp`, `shipping/quote.lisp`)**
@@ -28,7 +30,7 @@ This example demonstrates the RFC 0031 semantic REPL lifecycle (`pin` → `inspe
 - `expense/policy.lisp` & `expense/observe.lisp`: expense approval policy (matching `trials/expense-rules/src/policy.lisp`) and pure observation wrapper.
 - `shipping/rules.lisp` & `shipping/quote.lisp`: second-domain shipping helper and quote module.
 - `expense-demo.mjs`: runnable SDK consumer importing only from `node:*`, `@forma-language/forma`, and `@forma-language/forma/host`.
-- `verify.mjs`: `node:test` verification suite asserting public-import boundaries, counts, witnesses, and clean teardown.
+- `verify.mjs`: `node:test` verification suite asserting public-import boundaries, counts, witnesses, withheld-case witness discovery, export-only review proposal validation & stale-base rejection, zero disk/branch writes, and clean teardown.
 
 ## Reproduction commands
 

@@ -96,7 +96,12 @@ test("in-repo fixture parity: expense/policy.lisp matches trials/expense-rules/s
   assert.equal(examplePolicy, trialPolicy);
 });
 
-test("Section 1 expense-rules experiment: pin -> inspect -> try -> compare (3/2/1/0) -> discard -> teardown", async () => {
+test("Section 1 expense-rules experiment: pin -> inspect -> try -> compare (3/2/1/0) -> distinguish -> propose (exportOnly + stale rejection) -> discard -> teardown", async () => {
+  const [policyBefore, observeBefore] = await Promise.all([
+    readFile(new URL("./expense/policy.lisp", import.meta.url), "utf8"),
+    readFile(new URL("./expense/observe.lisp", import.meta.url), "utf8"),
+  ]);
+
   const result = await runExpenseExperiment();
 
   // Capability discovery
@@ -196,7 +201,86 @@ test("Section 1 expense-rules experiment: pin -> inspect -> try -> compare (3/2/
     }
   }
 
-  // 5. Discard & clean session teardown
+  // 5. Withheld 28-case compare (without 10000 -> 0 changes) & bounded witness discovery
+  const withheld = result.withheldComparison;
+  assert.equal(withheld.version, 1);
+  assert.equal(withheld.scope, "supplied");
+  assert.equal(withheld.status, "complete");
+  assert.equal(withheld.total, 28);
+  assert.equal(withheld.changed, 0);
+  assert.equal(withheld.equal, 28);
+  assert.equal(withheld.unavailable, 0);
+  assert.deepEqual(withheld.witnesses, []);
+  assert.ok(withheld.coverageNote.length > 0);
+
+  assert.equal(result.distinguished.ok, true);
+  const distReport = result.distinguished.report;
+  assert.equal(distReport.version, 1);
+  assert.equal(distReport.scope, "generated");
+  assert.equal(distReport.status, "complete");
+  assert.ok(distReport.extractedBoundaries.some((b) => b.value === 10000 && b.differsBetweenRevisions));
+  assert.ok(distReport.smallestObservedWitness, "Expected distinguish to find meals:10000 witness");
+  assert.deepEqual(distReport.smallestObservedWitness.args, [
+    { kind: "int", value: 10000 },
+    { kind: "string", value: "meals" },
+  ]);
+  assert.equal(distReport.smallestObservedWitness.left.kind, "value");
+  assert.equal(distReport.smallestObservedWitness.right.kind, "value");
+  assert.deepEqual(decodeExpenseObservation(distReport.smallestObservedWitness.left.value), {
+    requiredApprovals: [],
+    bobCanApprove: false,
+    aliceCanApprove: false,
+  });
+  assert.deepEqual(decodeExpenseObservation(distReport.smallestObservedWitness.right.value), {
+    requiredApprovals: ["manager"],
+    bobCanApprove: true,
+    aliceCanApprove: false,
+  });
+  assert.match(distReport.disclaimer.toLowerCase(), /smallest observed witness/);
+
+  // 6. Export-only review proposal, zero disk/branch writes, and stale-base rejection
+  assert.equal(result.proposed.ok, true);
+  const proposal = result.proposed.proposal;
+  assert.ok(proposal, "Expected exported SemanticReviewProposal");
+  assert.equal(proposal.version, 1);
+  assert.match(proposal.proposalDigest, /^proposal:v1:[0-9a-f]{64}$/);
+  assert.equal(proposal.exportOnly, true);
+  assert.equal(proposal.transactionHandoff.mode, "export-only");
+  assert.equal(proposal.transactionHandoff.requiresRevalidation, true);
+  assert.equal(proposal.transactionHandoff.mutatesStore, false);
+  assert.deepEqual(
+    proposal.proposedImplementationEdits.map((e) => e.moduleId),
+    ["policy.lisp"],
+  );
+  assert.deepEqual(
+    proposal.proposedRequirementEdits.map((e) => e.moduleId),
+    ["policy-test.lisp"],
+  );
+  assert.equal(proposal.proposedRequirementEdits[0].autoApply, false);
+  assert.equal(proposal.affectedRequirements.length, 1);
+  assert.equal(proposal.affectedRequirements[0].requirementId, "policy-test.lisp#meal-over-threshold");
+  assert.equal(proposal.distinguishingWitness?.caseId, "meals:10000");
+  assert.equal(proposal.ownerQuestion, "Should a $100.00 meal require manager approval?");
+  assert.equal(proposal.ownerAnswer?.chosenCandidateLabel, "candidate-a-gt-10000");
+
+  assert.equal(result.proposalRevalidated.ok, true);
+  assert.equal(result.proposalRevalidated.validation.ok, true);
+  assert.equal(result.proposalRevalidated.validation.exportOnly, true);
+  assert.equal(result.proposalRevalidated.validation.proposalDigest, proposal.proposalDigest);
+
+  assert.equal(result.staleProposalCheck.ok, false);
+  assert.equal(result.staleProposalCheck.code, "semantic/stale-proposal");
+
+  // Verify zero branch writes and zero disk writes
+  assert.equal(result.branchHeads.after, result.branchHeads.before);
+  const [policyAfter, observeAfter] = await Promise.all([
+    readFile(new URL("./expense/policy.lisp", import.meta.url), "utf8"),
+    readFile(new URL("./expense/observe.lisp", import.meta.url), "utf8"),
+  ]);
+  assert.equal(policyAfter, policyBefore);
+  assert.equal(observeAfter, observeBefore);
+
+  // 7. Discard & clean session teardown
   assert.equal(result.discarded.candidateA.ok, true);
   assert.equal(result.discarded.candidateA.discarded, true);
   assert.equal(result.discarded.candidateB.ok, true);

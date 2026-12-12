@@ -81,6 +81,8 @@ optional `sourceDigest`, `edits`, and optional `obligations`).
 | `semantic_inspect` | `{ revision, target?, moduleId?, maxBytes?, session? }` | `{ ok, revision, definitions, truncated, diagnostics }`: qualified names, signatures, direct dependents, author spans, and evidence status |
 | `semantic_try` | `{ base, edits, label?, limits?, session? }` | `{ ok, revision, parent, modules, diagnostics }`: isolated in-memory candidate revision from atomic source replacements or edit scripts |
 | `semantic_compare` | `{ left, right, observation, cases, limits?, scope?, maxOutputBytes?, session? }` | `{ ok, report, truncated, diagnostics }`: lossless `SemanticCompareReport` with `status`, `equal`/`changed`/`unavailable` counts, deterministic `comparisonDigest`, and witnesses |
+| `semantic_distinguish` | `{ left, right, observation, argDomains, seedCases?, limits?, maxGeneratedCases?, shrink?, maxShrinkSteps?, maxOutputBytes?, session? }` | `{ ok, report, truncated, diagnostics }`: `SemanticDistinguishReport` with `smallestObservedWitness`, `extractedBoundaries`, `generatedCases`, and non-minimality/non-equivalence `disclaimer` |
+| `semantic_propose` | `{ base, candidate, observation?, comparison?, cases?, distinguishingCaseId?, affectedRequirements?, proposedRequirementEdits?, requirementModuleIds?, capabilityChanges?, ownerQuestion?, ownerAnswer?, validateProposal?, maxOutputBytes?, session? }` | `{ ok, proposal?, validation, truncated?, diagnostics }`: **export-only** (`exportOnly: true`, zero disk/branch writes) `SemanticReviewProposal` in build mode, or revalidation result (`semantic/stale-proposal`, `semantic/altered-dependency`, `semantic/mismatched-evidence`, `semantic/requirement-rewrite-rejected`) when `validateProposal` is supplied |
 | `semantic_discard` | `{ revision, session? }` | `{ ok, discarded, revision, diagnostics }`: releases a session-local revision handle |
 | `repl` | `{ input, session? }` | A code-mode session; see [REPL](#repl). The text content is the readable result |
 
@@ -123,9 +125,12 @@ source again before preparing the next script.
 
 ## Semantic comparison
 
-The five `semantic_*` tools let an agent inspect a pure module graph, fork
-isolated candidate edits in memory, and compare their behavior on typed inputs
-without modifying disk files, branches, or live REPL state.
+The seven `semantic_*` tools (`semantic_pin`, `semantic_inspect`,
+`semantic_try`, `semantic_compare`, `semantic_distinguish`, `semantic_propose`,
+and `semantic_discard`) let an agent inspect a pure module graph, fork isolated
+candidate edits in memory, compare their behavior on typed inputs, discover
+bounded distinguishing witnesses, and export/revalidate read-only review
+proposals without modifying disk files, branches, or live REPL state.
 
 - **Distinction from `diff_snapshots`:** The store tool `diff_snapshots`
   computes a **structural** diff between two content-addressed store snapshots
@@ -152,15 +157,26 @@ without modifying disk files, branches, or live REPL state.
   `semantic/stale-revision`. Call `semantic_discard` to release a revision early;
   all remaining revisions are released automatically when the MCP connection
   closes.
-- **Bounded output and unknown outcomes:** `semantic_inspect` bounds response
-  size with `maxBytes` (default `32_768`, max `131_072`), and `semantic_compare`
-  bounds output with `maxOutputBytes` (default `65_536`, max `262_144`) plus
-  `limits.maxWitnesses` (default `16`, max `128`). Witness preview truncation
-  sets `truncated: true` without lowering `changed`. If either side times out or
-  hits a step/result-size limit on a case, that case counts as `unavailable` and
-  `report.status` becomes `"inconclusive"`—never masquerading as agreement. A
-  `status: "complete"` run with `changed: 0` means agreement only on the
-  supplied cases (`coverageNote`).
+- **Bounded output, witness discovery, export-only proposals, and unknown outcomes:**
+  `semantic_inspect` bounds response size with `maxBytes` (default `32_768`, max
+  `131_072`), and `semantic_compare`, `semantic_distinguish`, and
+  `semantic_propose` bound output with `maxOutputBytes` (default `65_536`, max
+  `262_144`) plus `limits.maxWitnesses` (default `16`, max `128`). Witness
+  preview truncation sets `truncated: true` without lowering `changed`. If
+  either side times out or hits a step/result-size limit on a case, that case
+  counts as `unavailable` and `report.status` becomes `"inconclusive"`—never
+  masquerading as agreement. A `status: "complete"` run with `changed: 0` means
+  agreement only on the supplied or generated cases (`coverageNote` /
+  `disclaimer`), never global equivalence; similarly `semantic_distinguish`
+  reports the smallest *observed* witness under the configured case and shrink
+  budgets, never global minimality. `semantic_propose` is strictly **export-only**
+  (`exportOnly: true`, `transactionHandoff.mutatesStore: false`): it never writes
+  files or commits branches, keeps `proposedImplementationEdits` separate from
+  `proposedRequirementEdits` (`autoApply: false`), and fails closed in
+  `validateProposal` mode on stale heads (`semantic/stale-proposal`), altered
+  dependencies (`semantic/altered-dependency`), mismatched evidence
+  (`semantic/mismatched-evidence`), or requirement/test rewrites
+  (`semantic/requirement-rewrite-rejected`).
 
 ## REPL
 
@@ -259,6 +275,15 @@ The REPL also exposes the same pure behavioral comparison workflow as
   compares two pinned revisions over typed cases using checked pure evaluation
   with zero host capabilities (`--json` emits canonical payloads matching the
   SDK and MCP tools). `:compare` never invokes the generated Effect runner.
+- `:distinguish [--json] <json-spec>` — runs bounded witness discovery between
+  two pinned revisions (resolving session-local aliases in `left` / `right`)
+  over explicit `argDomains` and optional `seedCases`, returning the smallest
+  *observed* witness and non-minimality/non-equivalence disclaimer.
+- `:propose [--json] <json-spec>` — builds or revalidates (`validateProposal`)
+  an **export-only** (`exportOnly: true`, zero disk/branch writes) review
+  proposal between pinned `base` and `candidate` aliases, keeping
+  implementation edits separate from requirement edits and failing closed on
+  stale heads or requirement rewrites.
 - `:discard [--json] <rev>` — releases a pinned revision and removes its alias.
 
 All session-local revision handles and aliases are cleared automatically on

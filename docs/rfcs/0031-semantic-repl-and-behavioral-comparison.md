@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Implemented through Wave 4a on `feat/semantic-repl-comparison` (`b8dd5217`); Waves 0–4a verified (G0–G4a); Section 10 research backlog remains open |
+| Status | Implemented through Wave 4a (including Host/JSON ABI, MCP, REPL, and SDK transport wiring for all 7 semantic operations) on `feat/semantic-repl-comparison`; Section 10 research backlog remains open |
 | Created | 2026-12-12 |
 | Related | [RFC 0002](./0002-modules-and-packages.md), [RFC 0010](./0010-live-sessions.md), [RFC 0012](./0012-checked-evaluation.md), [RFC 0015](./0015-tests-in-forma.md), [RFC 0028](./0028-bounded-verification.md), [RFC 0029](./0029-content-addressed-codebase-store.md) |
 | Scope | Immutable session-local module graph pinning, pure checked evaluation, lossless structural behavioral comparison, bounded witness discovery, and read-only review proposals across Host ABI, MCP, REPL, and SDK |
@@ -17,7 +17,7 @@ This RFC specifies a **semantic REPL and behavioral comparison** contract layere
 1. **Frozen G0 contract (`packages/host/src/semantic/contract.ts`).** Browser-safe (zero `node:*` imports) canonical types, resource limits, error codes, pure typed values (`SemanticTypedValue`), validators, deterministic content digests, and the decoupled `SemanticRunner` boundary.
 2. **Immutable graph capture (`CapturedGraph`).** Pinning a revision copies the full transitive closure of logical module sources, import edges, ordered preludes, package/project tables, and execution profile into a bounded session-local registry.
 3. **Pure checked comparison.** Observations execute via `TsLanguageHost.checkedRun` over generated pure wrapper modules constructed strictly from validated `SemanticTypedValue` nodes, with `grants: []`, `hostCalls: 0`, and explicit paired `steps` + `timeoutMs` budgets.
-4. **Structured operations across transports.** Host ABI, MCP, REPL, and SDK expose `pin`, `inspect`, `try`, `compare`, and `discard` (Waves 1–3), followed by `distinguish` and `propose` (Wave 4).
+4. **Structured operations across transports.** Host ABI, JSON ABI, MCP, REPL, and SDK expose all 7 semantic operations: `pin`, `inspect`, `try`, `compare`, `discard`, `distinguish`, and `propose` (`semantic_pin`, `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_discard`, `semantic_distinguish`, `semantic_propose`; REPL `:pin`, `:inspect`, `:try`, `:compare`, `:discard`, `:distinguish`, `:propose`). `propose` is strictly **export-only** (`exportOnly: true`, zero disk/branch/store writes).
 
 This RFC adds no new Lisp surface syntax, no new evaluator or solver, and no implicit branch, file, or requirement mutations.
 
@@ -167,8 +167,8 @@ export interface SemanticCompareReport {
 
 | Operation | Wave | Purpose | Mutates live state? |
 | --- | --- | --- | --- |
-| `distinguish` | 4a | Bounded witness search over explicit typed domains and safe integer boundary literals (`pred`, `boundary`, `succ` without overflow), shrinking only while replay confirms the difference, returning the smallest *observed* witness. | No |
-| `propose` | 4a | Emit a read-only review bundle bound to base, candidate, observation, corpus, runner, and policy fingerprints, separating the implementation diff from affected requirements / proposed regression edits. Stale proposals fail closed. | No |
+| `distinguish` | 4a | Bounded witness search over explicit typed `argDomains`, optional `seedCases`, and safe integer boundary literals (`pred`, `boundary`, `succ` without overflow), shrinking only while replay confirms the difference, returning the smallest *observed* witness and a non-minimality/non-equivalence disclaimer. Exposed as `semanticDistinguish` / `semantic_distinguish` / `:distinguish`. | No |
+| `propose` | 4a | Strictly **export-only** (`exportOnly: true`, zero disk/branch/store writes) review bundle builder and validator (`validateProposal` mode) bound to base, candidate, observation, corpus, comparison evidence, runner, policy, and transitive dependency digests, separating `proposedImplementationEdits` from `affectedRequirements` and `proposedRequirementEdits` (`autoApply: false`). Stale proposals, altered dependencies, mismatched evidence, and silent requirement rewrites fail closed. Exposed as `semanticPropose` / `semantic_propose` / `:propose`. | No |
 
 ---
 
@@ -263,7 +263,7 @@ Frozen in `SEMANTIC_ERROR_CODES` (`packages/host/src/semantic/contract.ts`):
 ## Migration and compatibility
 
 - **Browser-safe core:** `packages/host/src/semantic/contract.ts` contains zero `node:*` imports and relies only on pure-JS `canonicalJson` and `sha256` from `@forma-language/core/prelude-sdk`.
-- **Optional Host ABI capability:** Semantic operations (`pin`, `inspect`, `try`, `compare`, `discard`, and later `distinguish`, `propose`) are exposed as optional methods on `LanguageHost` with capability discovery so existing third-party adapters continue working without modification.
+- **Optional Host ABI capability:** All seven semantic operations (`semanticPin`, `semanticInspect`, `semanticTry`, `semanticCompare`, `semanticDiscard`, `semanticDistinguish`, `semanticPropose`; JSON ABI `semantic_pin`, `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_discard`, `semantic_distinguish`, `semantic_propose`) are exposed as optional methods on `LanguageHost` with capability discovery (`semanticCapabilitiesFor(host)` advertises `"semantic"` when all 7 are present, and `JsonAbi` returns `abi/unsupported` when omitted) so existing third-party adapters continue working without modification.
 - **Non-breaking MCP/REPL surfaces:** Existing `diff_snapshots` remains structural; behavioral comparison uses distinct operation names. Existing REPL evaluation and `TsLanguageHost` store APIs remain intact (with `#sessionTxStores` cleanup fixed in Wave 2/G2).
 - **Versioned report:** `SemanticCompareReport.version` is frozen at `1`; any breaking schema change requires incrementing the version and updating consumers and fixtures together.
 
@@ -346,17 +346,31 @@ Implemented on branch `feat/semantic-repl-comparison` (base `328bc295` → `b8dd
   - Cross-transport parity (`packages/host/test/semantic-g3-parity.test.ts`):
     asserts identical canonical payloads across SDK, MCP (in-memory and
     disk-path), and REPL `--json` on the 32-case expense experiment.
-- **G4a — Bounded witness search, read-only review bundle & benchmark task (`376f2aa9`, `ab15b4bb`, `a1e08962`, `b8dd5217`):**
+- **G4a — Bounded witness search, export-only review bundle, transport wiring & benchmark task:**
   - `distinguishRevisions` (`packages/host/src/semantic/{generate,distinguish}.ts`):
     extracts safe integer boundary literals, generates deterministic cases over
     explicit `argDomains`, discovers the withheld `meals:10000` witness, and
-    shrinks only while replay confirms the difference persists.
+    shrinks only while replay confirms the difference persists, with explicit
+    non-minimality and non-equivalence disclaimers.
   - `buildReviewProposal` / `validateReviewProposal` (`packages/host/src/semantic/review.ts`):
-    read-only (`exportOnly: true`) review bundle bound to base, candidate,
-    observation, corpus, evidence, runner, policy, and transitive dependency
-    digests; fails closed on `semantic/stale-proposal`,
-    `semantic/mismatched-evidence`, `semantic/altered-dependency`, and
-    `semantic/requirement-rewrite-rejected`.
+    strictly export-only (`exportOnly: true`, zero disk/branch/store writes)
+    review bundle bound to base, candidate, observation, corpus, evidence,
+    runner, policy, and transitive dependency digests; fails closed on
+    `semantic/stale-proposal`, `semantic/mismatched-evidence`,
+    `semantic/altered-dependency`, and `semantic/requirement-rewrite-rejected`.
+  - **Transport wiring across Host/JSON ABI, MCP, REPL, and Public SDK:**
+    - Host & JSON ABI (`2571ba0f`): `TsLanguageHost.semanticDistinguish` /
+      `semanticPropose` and JSON ABI `semantic_distinguish` / `semantic_propose`
+      (completing all 7 semantic operations in `SEMANTIC_CAPABILITIES`).
+    - MCP: `semantic_distinguish` and `semantic_propose` tools with per-connection
+      session isolation, bounded `maxOutputBytes`, and export-only validation.
+    - REPL: `:distinguish [--json] <json-spec>` and `:propose [--json] <json-spec>`
+      resolving session-local revision aliases with zero writes.
+    - Public SDK consumer (`examples/semantic-repl/`): demonstrates the 28-case
+      withheld compare (`0 / 28`), `host.semanticDistinguish` discovering
+      `meals:10000`, `host.semanticPropose` exporting an `exportOnly: true`
+      bundle with separate implementation and requirement edits + owner answer,
+      zero disk/branch writes, and `validateProposal` rejecting a stale base.
   - Cold-agent benchmark task registered in `bench/agent/tasks/meal-threshold/`.
 
 ### Real observed commands and outputs (verified at `b8dd5217`)

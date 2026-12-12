@@ -129,6 +129,13 @@ export function createExpenseCases() {
 }
 
 /**
+ * Build the Section 1 expense corpus omitting one boundary amount (e.g. 10000 -> 28 cases).
+ */
+export function createExpenseCasesWithout(excludedAmountCents) {
+  return createExpenseCases().filter((c) => c.args[0].value !== excludedAmountCents);
+}
+
+/**
  * Build the 10-case shipping corpus (2 tiers x 5 boundary subtotals).
  */
 export function createShippingCases() {
@@ -150,7 +157,10 @@ export function createShippingCases() {
 /**
  * Run the Section 1 expense-rules semantic REPL workflow using ONLY public
  * `@forma-language/forma` and `@forma-language/forma/host` exports:
- *   pin -> inspect -> try (Candidate A & B) -> compare (3 / 2 / 1 / 0) -> discard -> closeSession
+ *   pin -> inspect -> try (Candidate A & B) -> compare (3 / 2 / 1 / 0)
+ *   -> withheld 28-case compare (0) -> distinguish (discovers meals:10000)
+ *   -> propose (exportOnly: true) -> revalidate + stale-base rejection
+ *   -> discard -> closeSession
  */
 export async function runExpenseExperiment() {
   const [policySource, observeSource] = await Promise.all([
@@ -165,12 +175,20 @@ export async function runExpenseExperiment() {
   }
 
   const { sessionId } = await host.openSession();
+  const branchesBefore = await host.listBranches({ sessionId });
+  const initialBranchHead = branchesBefore.branches[0]?.head;
+  let finalBranchHead;
   let pinned;
   let inspectedRequiredApprovals;
   let inspectedApprovable;
   let candidateA;
   let candidateB;
   const comparisons = {};
+  let withheldComparison;
+  let distinguished;
+  let proposed;
+  let proposalRevalidated;
+  let staleProposalCheck;
   const discarded = {};
   let postDiscardInspect;
 
@@ -273,7 +291,112 @@ export async function runExpenseExperiment() {
       comparisons[pairKey] = res.report;
     }
 
-    // 5. Explicitly discard session-local revision handles
+    // 5. Withheld-case compare (28 cases without 10000 -> 0 changes) + bounded witness discovery
+    const withheldCases = createExpenseCasesWithout(10000);
+    const withheldCmpRes = await host.semanticCompare({
+      sessionId,
+      left: candidateA.revision,
+      right: candidateB.revision,
+      observation,
+      cases: withheldCases,
+    });
+    if (!withheldCmpRes.ok) {
+      throw new Error(
+        `semanticCompare(withheld 28-case) failed: ${withheldCmpRes.code}: ${withheldCmpRes.message}`,
+      );
+    }
+    withheldComparison = withheldCmpRes.report;
+
+    distinguished = await host.semanticDistinguish({
+      sessionId,
+      left: candidateA.revision,
+      right: candidateB.revision,
+      observation,
+      argDomains: [
+        { kind: "int", min: 0 },
+        {
+          kind: "finite",
+          values: EXPENSE_CATEGORIES.map((category) => ({ kind: "string", value: category })),
+        },
+      ],
+      seedCases: withheldCases,
+    });
+    if (!distinguished.ok) {
+      throw new Error(
+        `semanticDistinguish(A vs B) failed: ${distinguished.code}: ${distinguished.message}`,
+      );
+    }
+
+    // 6. Export-only review proposal (zero disk/branch writes) + revalidation & stale-base rejection
+    proposed = await host.semanticPropose({
+      sessionId,
+      base: pinned.revision,
+      candidate: candidateA.revision,
+      observation,
+      comparison: comparisons["base->candidate-a"],
+      cases,
+      distinguishingCaseId: "meals:10000",
+      affectedRequirements: [
+        {
+          requirementId: "policy-test.lisp#meal-over-threshold",
+          moduleId: "policy-test.lisp",
+          name: "meal over threshold",
+          status: "failed",
+          reason: "Meal at 7501c no longer requires manager approval under > 10000.",
+          caseId: "meals:7501",
+          expectedSummary: '["manager"]',
+          actualSummary: "[]",
+        },
+      ],
+      proposedRequirementEdits: [
+        {
+          moduleId: "policy-test.lisp",
+          requirementId: "policy-test.lisp#meal-over-threshold",
+          proposedSource:
+            '; Proposed regression update (autoApply: false)\n; Expect meals > 10000 to require ["manager"], meals <= 10000 to require []\n',
+          rationale: "Update meal threshold regression expectation after owner approves > $100.00.",
+        },
+      ],
+      requirementModuleIds: ["policy-test.lisp"],
+      ownerQuestion: "Should a $100.00 meal require manager approval?",
+      ownerAnswer: {
+        answer: "No — keep strict > $100.00 threshold (Candidate A).",
+        chosenCandidateLabel: "candidate-a-gt-10000",
+        decidedBy: "policy-owner",
+        scripted: true,
+        rationale: "Manager review starts strictly above $100.00.",
+      },
+    });
+    if (!proposed.ok) {
+      throw new Error(`semanticPropose(build) failed: ${proposed.code}: ${proposed.message}`);
+    }
+
+    proposalRevalidated = await host.semanticPropose({
+      sessionId,
+      base: pinned.revision,
+      candidate: candidateA.revision,
+      comparison: comparisons["base->candidate-a"],
+      cases,
+      validateProposal: proposed.proposal,
+    });
+    if (!proposalRevalidated.ok) {
+      throw new Error(
+        `semanticPropose(validate current) failed: ${proposalRevalidated.code}: ${proposalRevalidated.message}`,
+      );
+    }
+
+    // Revalidating against a changed base (Candidate B instead of original base) must fail closed.
+    staleProposalCheck = await host.semanticPropose({
+      sessionId,
+      base: candidateB.revision,
+      candidate: candidateA.revision,
+      validateProposal: proposed.proposal,
+    });
+
+    const branchesAfter = await host.listBranches({ sessionId });
+    finalBranchHead = branchesAfter.branches[0]?.head;
+
+    // 7. Explicitly discard session-local revision handles
     discarded.candidateA = await host.semanticDiscard({ sessionId, revision: candidateA.revision });
     discarded.candidateB = await host.semanticDiscard({ sessionId, revision: candidateB.revision });
     discarded.base = await host.semanticDiscard({ sessionId, revision: pinned.revision });
@@ -295,6 +418,10 @@ export async function runExpenseExperiment() {
 
   return {
     capabilities,
+    branchHeads: {
+      before: initialBranchHead,
+      after: finalBranchHead,
+    },
     pinned,
     inspected: {
       requiredApprovals: inspectedRequiredApprovals,
@@ -305,6 +432,11 @@ export async function runExpenseExperiment() {
       candidateB,
     },
     comparisons,
+    withheldComparison,
+    distinguished,
+    proposed,
+    proposalRevalidated,
+    staleProposalCheck,
     discarded,
     postDiscardInspect,
     postCloseInspect,
@@ -419,6 +551,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       `  ${pair}: changed=${report.changed}/${report.total} equal=${report.equal} unavailable=${report.unavailable} status=${report.status} witnesses=[${witnesses}]`,
     );
   }
+  const w = expense.distinguished.report.smallestObservedWitness;
+  console.log("=== Withheld 28-case Compare & Bounded Distinguish (Candidate A vs Candidate B) ===");
+  console.log(
+    `  withheld (28 cases without 10000): changed=${expense.withheldComparison.changed}/${expense.withheldComparison.total} status=${expense.withheldComparison.status}`,
+  );
+  console.log(
+    `  distinguish: status=${expense.distinguished.report.status} witness=${w ? JSON.stringify(w.args) : "none"} (${expense.distinguished.report.disclaimer})`,
+  );
+  console.log("=== Export-Only Review Proposal ===");
+  console.log(
+    `  proposalDigest=${expense.proposed.proposal.proposalDigest} exportOnly=${expense.proposed.proposal.exportOnly} implEdits=${expense.proposed.proposal.proposedImplementationEdits.length} reqEdits=${expense.proposed.proposal.proposedRequirementEdits.length} staleCheck=${expense.staleProposalCheck.ok ? "unexpected-ok" : expense.staleProposalCheck.code}`,
+  );
 
   const shipping = await runShippingExperiment();
   const shippingWitnesses = shipping.comparison.witnesses.map((w) => w.caseId).join(", ") || "none";
