@@ -265,6 +265,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.36.8
         version: 6.43.7
+      '@forma-language/core':
+        specifier: workspace:*
+        version: link:../core
       '@forma-language/host':
         specifier: workspace:*
         version: link:../host
