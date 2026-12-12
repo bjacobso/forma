@@ -2,6 +2,7 @@ import { defaultBuiltins } from "../builtins/index.js";
 import { bootstrapFromSources, type BootstrapOptions } from "../descriptor/bootstrap.js";
 import { checkDescriptors } from "../descriptor/check-descriptors.js";
 import { elaborateProgram, ElaborationFailure, type ProgramSource } from "../descriptor/elaborate.js";
+import { extractFormRejects } from "../descriptor/parse-descriptor.js";
 import { diagnosticCatalog, type DiagnosticCatalog } from "../diagnostic/catalog.js";
 import { diagnosticFromUnknown, type Diagnostic } from "../diagnostic/diagnostic.js";
 import { parse, toSExprMany } from "../reader/index.js";
@@ -20,6 +21,7 @@ export interface CheckPreludeResult {
   readonly diagnostics: readonly Diagnostic[];
   readonly forms: number;
   readonly examples: number;
+  readonly rejects: number;
   /** Deterministic reference Markdown for the consumer's forms. */
   readonly reference: string;
 }
@@ -56,9 +58,9 @@ export function checkPrelude(sources: readonly ProgramSource[], options: CheckPr
   const inputs = [...options.dependencies ?? [], ...sources];
   const diagnostics: Diagnostic[] = [...checkDescriptors(inputs)];
   const catalog = options.catalog ?? diagnosticCatalog;
-  let forms = 0, examples = 0;
+  let forms = 0, examples = 0, rejects = 0;
   const reference = ["# Prelude reference", ""];
-  const result = (): CheckPreludeResult => ({ok:!diagnostics.some(d => d.severity === "error"),diagnostics,forms,examples,reference:reference.join("\n")});
+  const result = (): CheckPreludeResult => ({ok:!diagnostics.some(d => d.severity === "error"),diagnostics,forms,examples,rejects,reference:reference.join("\n")});
   if (diagnostics.some(d => d.severity === "error")) return result();
   try {
     const prelude = bootstrapFromSources(inputs, options);
@@ -112,6 +114,28 @@ export function checkPrelude(sources: readonly ProgramSource[], options: CheckPr
           // A longer fence preserves examples containing Markdown backticks.
           const fence = "`".repeat(Math.max(3, ...[...example.matchAll(/`+/g)].map(m => m[0].length + 1)));
           reference.push(`${fence}forma`, example, fence, "");
+        }
+        for (const [index, reject] of extractFormRejects(descriptor).entries()) {
+          rejects++;
+          const checked = elaborateProgram(reject.source, {
+            prelude,
+            sourceId: `${sourceId}#${descriptor.name}-reject-${index + 1}`,
+          });
+          const errors = checked.diagnostics.filter(d => d.severity === "error");
+          if (checked.ok || errors.length === 0) {
+            report(
+              expr,
+              "prelude/reject-unexpected-pass",
+              `Form ${descriptor.name} :rejects entry ${index + 1} unexpectedly succeeded; expected error ${reject.expectedCode}.`,
+            );
+          } else if (!errors.some(d => d.code === reject.expectedCode)) {
+            const actualCodes = [...new Set(errors.map(d => d.code))].join(", ");
+            report(
+              expr,
+              "prelude/reject-wrong-code",
+              `Form ${descriptor.name} :rejects entry ${index + 1} failed with [${actualCodes}]; expected error ${reject.expectedCode}.`,
+            );
+          }
         }
       }
     }

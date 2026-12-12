@@ -19,6 +19,11 @@ import type { UnifiedForm } from "../surface/form.js";
 // Core descriptor
 // =============================================================================
 
+export interface FormReject {
+  readonly source: string;
+  readonly expectedCode: string;
+}
+
 export interface FormDescriptor {
   readonly surface?: UnifiedForm;
   // --- Identity ---
@@ -28,6 +33,7 @@ export interface FormDescriptor {
   // --- Documentation (pure data, agent-readable) ---
   readonly doc?: string;
   readonly examples?: readonly string[];
+  readonly rejects?: readonly FormReject[];
   readonly commonErrors?: readonly string[];
 
   // --- Syntax (pure data) ---
