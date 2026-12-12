@@ -6,6 +6,7 @@
  */
 
 import { formatSExpr, type LispFormatOptions } from "../Formatter.js";
+import { compareStrings, escapeLispString } from "../internal/utils.js";
 import { parse, toSExprMany, type SExpr } from "../reader/index.js";
 import { headSym } from "../reader/types.js";
 import type { ProjectionSnapshot } from "./projection.js";
@@ -18,9 +19,7 @@ import type {
   StoreDefinitionKind,
 } from "./types.js";
 
-export function compareStrings(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
+export { compareStrings, escapeLispString };
 
 export function splitQualifiedName(
   qualifiedName: QualifiedName,
@@ -34,10 +33,6 @@ export function splitQualifiedName(
     moduleId: qualifiedName.slice(0, sep),
     name: qualifiedName.slice(sep + 2),
   };
-}
-
-export function escapeLispString(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n");
 }
 
 export interface SpanEdit {

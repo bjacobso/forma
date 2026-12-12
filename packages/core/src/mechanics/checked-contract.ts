@@ -282,9 +282,6 @@ export const builtinErrors: ReadonlyMap<string, string> = new Map([
   ["SchemaError", "Schema.SchemaError"],
 ]);
 
-/** Requirements that are not services. */
-export const builtinRequirements: ReadonlySet<string> = new Set(["Scope"]);
-
 export interface CheckedEffectSourceSpan {
   readonly sourceId: string;
   readonly startOffset: number;
@@ -483,6 +480,10 @@ export function keywordName(node: JsonValue | undefined): string | undefined {
     return source["name"].slice(1);
   }
   return undefined;
+}
+
+export function isElseCondition(node: JsonValue | undefined): boolean {
+  return keywordName(node) === "else" || (isRecord(node) && node["kind"] === "Literal" && node["value"] === true);
 }
 
 export function recordKey(node: JsonValue | undefined): string | undefined {

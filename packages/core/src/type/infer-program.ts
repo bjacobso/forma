@@ -8,6 +8,7 @@
  */
 import { Effect, Ref } from "effect";
 import { authorNames } from "../diagnostic/diagnostic.js";
+import { tarjanSccs } from "../internal/scc.js";
 import { sourceTraceOf } from "../evaluator/source-trace.js";
 import type { Type, Row, Scheme as SchemeType } from "./types.js";
 import { tNil, fnType } from "./types.js";
@@ -129,37 +130,10 @@ export function definitionComponents<D extends { readonly name: string; readonly
   const edges = defs.map((def) =>
     [...freeTermVars(def.expr, names)].map((name) => byName.get(name)!),
   );
-  const index: number[] = Array(defs.length).fill(-1);
-  const low: number[] = Array(defs.length).fill(0);
-  const onStack: boolean[] = Array(defs.length).fill(false);
-  const stack: number[] = [];
-  const components: D[][] = [];
-  let counter = 0;
-  const visit = (v: number): void => {
-    index[v] = low[v] = counter++;
-    stack.push(v);
-    onStack[v] = true;
-    for (const w of edges[v]!) {
-      if (index[w] === -1) {
-        visit(w);
-        low[v] = Math.min(low[v]!, low[w]!);
-      } else if (onStack[w]) {
-        low[v] = Math.min(low[v]!, index[w]!);
-      }
-    }
-    if (low[v] === index[v]) {
-      const members: number[] = [];
-      let w: number;
-      do {
-        w = stack.pop()!;
-        onStack[w] = false;
-        members.push(w);
-      } while (w !== v);
-      components.push(members.sort((a, b) => a - b).map((m) => defs[m]!));
-    }
-  };
-  for (let v = 0; v < defs.length; v++) if (index[v] === -1) visit(v);
-  return components;
+  const indices = defs.map((_, i) => i);
+  return tarjanSccs(indices, (v) => edges[v]!).map((members) =>
+    members.sort((a, b) => a - b).map((m) => defs[m]!),
+  );
 }
 
 // ---------------------------------------------------------------------------

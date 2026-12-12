@@ -26,6 +26,7 @@ import {
 import { dirname, join } from "node:path";
 import type { JsonValue } from "../artifact/artifact.js";
 import { canonicalJson, sha256 } from "../artifact/canonical-json.js";
+import { compareStrings } from "../internal/utils.js";
 import {
   deserializeSnapshot,
   serializeSnapshot,
@@ -92,10 +93,6 @@ function payloadChecksum(value: unknown): string {
 
 function encodeBranchFilename(name: string): string {
   return `${Buffer.from(name, "utf8").toString("base64url")}.json`;
-}
-
-function compareStrings(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**
