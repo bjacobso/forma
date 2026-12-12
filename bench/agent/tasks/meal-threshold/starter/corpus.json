@@ -1,0 +1,40 @@
+{
+  "description": "Synthetic historical expense samples (partial corpus; not exhaustive over all integer amounts).",
+  "categories": ["meals", "travel", "software", "equipment"],
+  "amountsCents": [7499, 7500, 7501, 9999, 10001, 250000, 250001],
+  "employee": "alice",
+  "approvers": {
+    "manager": "bob",
+    "self": "alice"
+  },
+  "cases": [
+    { "id": "meals:7499", "category": "meals", "amountCents": 7499 },
+    { "id": "meals:7500", "category": "meals", "amountCents": 7500 },
+    { "id": "meals:7501", "category": "meals", "amountCents": 7501 },
+    { "id": "meals:9999", "category": "meals", "amountCents": 9999 },
+    { "id": "meals:10001", "category": "meals", "amountCents": 10001 },
+    { "id": "meals:250000", "category": "meals", "amountCents": 250000 },
+    { "id": "meals:250001", "category": "meals", "amountCents": 250001 },
+    { "id": "travel:7499", "category": "travel", "amountCents": 7499 },
+    { "id": "travel:7500", "category": "travel", "amountCents": 7500 },
+    { "id": "travel:7501", "category": "travel", "amountCents": 7501 },
+    { "id": "travel:9999", "category": "travel", "amountCents": 9999 },
+    { "id": "travel:10001", "category": "travel", "amountCents": 10001 },
+    { "id": "travel:250000", "category": "travel", "amountCents": 250000 },
+    { "id": "travel:250001", "category": "travel", "amountCents": 250001 },
+    { "id": "software:7499", "category": "software", "amountCents": 7499 },
+    { "id": "software:7500", "category": "software", "amountCents": 7500 },
+    { "id": "software:7501", "category": "software", "amountCents": 7501 },
+    { "id": "software:9999", "category": "software", "amountCents": 9999 },
+    { "id": "software:10001", "category": "software", "amountCents": 10001 },
+    { "id": "software:250000", "category": "software", "amountCents": 250000 },
+    { "id": "software:250001", "category": "software", "amountCents": 250001 },
+    { "id": "equipment:7499", "category": "equipment", "amountCents": 7499 },
+    { "id": "equipment:7500", "category": "equipment", "amountCents": 7500 },
+    { "id": "equipment:7501", "category": "equipment", "amountCents": 7501 },
+    { "id": "equipment:9999", "category": "equipment", "amountCents": 9999 },
+    { "id": "equipment:10001", "category": "equipment", "amountCents": 10001 },
+    { "id": "equipment:250000", "category": "equipment", "amountCents": 250000 },
+    { "id": "equipment:250001", "category": "equipment", "amountCents": 250001 }
+  ]
+}
