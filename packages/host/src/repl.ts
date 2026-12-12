@@ -19,7 +19,8 @@ import { Effect } from "effect";
 import type { JsonAbi } from "./json-abi.js";
 import type { Diagnostic } from "./types.js";
 import { effectExamples } from "./cli/examples.generated.js";
-import { allBundledDocs, builtinDocs, bundledSources, effectKeywordDocs, effectSignatures, firstSentence, outlineSource, sourceDocs, syntaxDocs, type SourceDoc } from "./repl-docs.js";
+import { allBundledDocs, builtinDocs, bundledSources, effectKeywordDocs, effectSignatures, firstSentence, outlineSource, semanticCommandDocs, sourceDocs, syntaxDocs, type SourceDoc } from "./repl-docs.js";
+import { createSemanticReplState, isSemanticReplCommand, renderSemanticReplResult, runSemanticReplCommand, type SemanticReplResult, type SemanticReplState } from "./semantic/repl-commands.js";
 import { formatDiagnostics } from "./cli/diagnostic-text.js";
 
 const STEP_LIMIT = 1_000_000;
@@ -76,6 +77,27 @@ Discovery:
   :modules               Bundled modules (forma:effect, ...) and preludes.
   :source <name> [a-b]   Source of a bundled module or prelude, or lines a to b of it.
   :reset                 Clear this session.  :help  This text.
+
+Semantic revisions & behavioral comparison (pure, isolated, zero capabilities):
+  :pin [--as <name>] [entry] [src | JSON]
+                         Pin current session or explicit module graph as an immutable
+                         revision (auto-aliased r1, r2, ... unless --as is given).
+  :inspect <rev> [sym]   Inspect definitions, signatures, dependents, spans and evidence
+                         in a pinned revision.
+  :try [--as <name>] <base> <module> <src>
+                         Create an isolated candidate revision from a pinned base
+                         (or pass JSON {"base":...,"edits":[...]}).
+  :compare <left> <right> <module#export> <casesJson>
+                         Compare two pinned revisions on typed cases via pure checked
+                         evaluation (never invokes the Effect runner).
+  :distinguish [--json] <json-spec>
+                         Discover a bounded, replay-shrunk distinguishing witness
+                         between two pinned revisions over typed argument domains.
+  :propose [--json] <json-spec>
+                         Export or revalidate a strictly read-only (zero writes)
+                         review proposal for a pinned base/candidate pair.
+  :discard <rev>         Release a pinned revision and its session-local alias.
+  (Add --json to any semantic command for raw structured JSON; :doc :pin for details.)
 
 Pure evaluation has no host capabilities and a step limit.${unavailable ? "" : ` ${runNote}`}`;
 
@@ -139,6 +161,8 @@ interface Session {
   rejectedEffectNames: Set<string>;
   /** Monotonic counter incremented when durable session state changes. */
   revision: number;
+  /** Session-local aliases for pinned semantic revisions (cleared on :reset). */
+  readonly semantic: SemanticReplState;
   /** The rest of a paged result, for :more. */
   more?: Paged | undefined;
 }
@@ -361,6 +385,11 @@ function renderDoc(d: any): string {
       if (d.summary) out.push(d.summary);
       if (d.example) example([d.example]);
       break;
+    case "repl-command":
+      out.push(`${d.name} — REPL command`, indent(d.signature), d.summary);
+      if (d.options) out.push("Options:", ...Object.entries(d.options).map(([key, what]) => `  ${key} — ${what}`));
+      if (d.example) example([d.example]);
+      break;
     default:
       out.push(`${d.name} — ${d.kind} in ${d.source}, line ${d.line}; ${d.use}`, indent(d.signature));
       if (d.summary) out.push(d.summary);
@@ -440,6 +469,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       bannerShown: false,
       rejectedEffectNames: new Set(),
       revision: 0,
+      semantic: createSemanticReplState(),
     };
     sessions.set(name, created);
     return created;
@@ -520,6 +550,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       diagnostics.push(...failures.map(d => ({ ...d, severity: "warning" as const, message: `${input.sourceId} no longer checks and was dropped: ${d.message}` })));
     }
     await abi.host.closeSession({ sessionId: state.sessionId });
+    state.semantic.clear();
     const forms = preludes.size ? new Set((await abi.host.describe({ sessionId })).forms.map(form => form.name)) : new Set<string>();
     Object.assign(state, { sessionId, preludes, history: kept, forms });
     const orphaned = state.declarations.filter(f => !forms.has(f.key.split(" ")[0]!));
@@ -632,6 +663,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
     switch (name) {
       case "help": return { ok: true, kind: "help", help, diagnostics: [] };
       case "reset": {
+        state.semantic.clear();
         await abi.host.closeSession({ sessionId: state.sessionId });
         for (const [key, value] of sessions) if (value === state) sessions.delete(key);
         return { ok: true, kind: "reset", diagnostics: [] };
@@ -803,6 +835,8 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         if (keyword) docs.push({ kind: "effect", ...keyword, try: /^\((type|class|error|service|:|define|layer|import)\s/u.test(keyword.example) ? ":effect" : ":infer" });
         const syntax = syntaxDocs.find(s => s.name === rest);
         if (syntax) docs.push({ kind: "syntax", ...syntax });
+        const replCmd = semanticCommandDocs.find(c => c.name === rest || c.name === `:${rest}`);
+        if (replCmd) docs.push({ kind: "repl-command", ...replCmd });
         const declared = state.effect.filter(f => f.key.endsWith(` ${rest}`));
         if (declared.length) docs.push({ kind: "effect-program", source: declared.map(f => f.cell.slice(f.start, f.end)).join("\n") });
         let type: string | undefined;
@@ -821,6 +855,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
           ...effectKeywordDocs.map(k => ({ name: k.name, kind: "effect", source: "Effect programs", summary: k.summary })),
           ...builtinDocs.map(b => ({ name: b.name, kind: "builtin", source: "builtins", summary: b.summary })),
           ...syntaxDocs.map(s => ({ name: s.name, kind: "syntax", source: "syntax", summary: s.summary })),
+          ...semanticCommandDocs.map(c => ({ name: c.name, kind: "repl-command", source: "semantic REPL", summary: c.summary })),
         ].filter(d => d.name.includes(rest) || d.summary.toLowerCase().includes(word)).slice(0, 10);
         return { ok: false, kind: "doc", name: rest, docs, related, diagnostics: [error("repl/no-docs", `No docs for ${rest}.${related.length ? ` Related: ${related.map(d => d.name).join(", ")}.` : ""} Try :outline, :modules, or :examples ${rest}.`)] };
       }
@@ -847,7 +882,15 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         return example ? { ok: true, kind: "example", ...example, diagnostics: [] }
           : { ok: false, kind: "example", diagnostics: [error("repl/unknown-example", `No example ${rest}; see :examples.`)] };
       }
-      default: return { ok: false, kind: "command", diagnostics: [error("repl/unknown-command", `Unknown command :${name}. Send :help for the list.`)] };
+      default:
+        if (isSemanticReplCommand(name)) {
+          return runSemanticReplCommand(
+            { sessionId: state.sessionId, host: abi.host, history: state.history, semantic: state.semantic },
+            name,
+            rest,
+          );
+        }
+        return { ok: false, kind: "command", diagnostics: [error("repl/unknown-command", `Unknown command :${name}. Send :help for the list.`)] };
     }
   }
 
@@ -911,8 +954,17 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         if (!r.forms.length && !r.functions.length && !r.types.length) lines.push("The session's preludes define no forms, functions or types.");
         break;
       case "reset": lines.push("Session cleared."); break;
+      case "semantic-pin":
+      case "semantic-inspect":
+      case "semantic-try":
+      case "semantic-compare":
+      case "semantic-distinguish":
+      case "semantic-propose":
+      case "semantic-discard":
+        lines.push(renderSemanticReplResult(result as SemanticReplResult));
+        break;
     }
-    if (r.kind !== "example" && result.diagnostics.length) lines.push(formatDiagnostics(result.diagnostics, id => state.sources.get(id)).trimEnd());
+    if (r.kind !== "example" && !r.json && result.diagnostics.length) lines.push(formatDiagnostics(result.diagnostics, id => state.sources.get(id)).trimEnd());
     return lines.join("\n");
   }
 
@@ -931,7 +983,8 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
     else if (!input) result = { ok: false, kind: "value", diagnostics: [error("repl/empty", "Send Forma code or a :command; :help lists them.")] };
     else result = await evaluate(state, sourceId, args.input);
     let reply: ReplReply = { result, text: render(result, state) };
-    if (reply.text.length > PAGE_CHARS) {
+    const isJsonOutput = (result as { json?: boolean }).json === true;
+    if (!isJsonOutput && reply.text.length > PAGE_CHARS) {
       const { pages, lines } = paginate(reply.text);
       state.more = { result, pages, lines, next: 1, command: input.length > 60 ? `${input.slice(0, 57)}...` : input };
       reply = page(state.more, 0);
@@ -940,7 +993,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
     if (!unavailable || state.bannerShown) return reply;
     state.bannerShown = true;
     state.revision++;
-    if (result.kind === "help") return reply;
+    if (result.kind === "help" || isJsonOutput) return reply;
     const notice = `Pure Forma evaluates normally here; Effect :run is unavailable. ${unavailable}`;
     return { result: { ...reply.result, notice }, text: `${notice}\n\n${reply.text}` };
   }

@@ -136,6 +136,119 @@ Await active operations before `await lang.close()`. Closing is idempotent and
 releases the session; operations after close reject with an error. Invalid
 `timeoutMs` options reject with `RangeError`.
 
+## Semantic REPL and behavioral comparison
+
+`@forma-language/forma/host` exports a browser-safe semantic comparison surface
+(zero `node:*` imports) for pinning immutable pure module graphs, inspecting
+definitions, forking in-memory candidate edits, comparing behavior on typed
+inputs, discovering bounded distinguishing witnesses, and building read-only
+review proposals.
+
+### Host API, witness discovery, and review proposals
+
+- **Session lifecycle on `TsLanguageHost` (and optional `LanguageHost` / JSON
+  ABI operations `semantic_pin`, `semantic_inspect`, `semantic_try`,
+  `semantic_compare`, `semantic_distinguish`, `semantic_propose`,
+  `semantic_discard`):**
+  - `host.semanticPin({ sessionId, entryModuleId, modules, preludes?, label?, limits? })`
+    captures the transitive module graph, ordered preludes, and execution
+    profile into an immutable session-local `CapturedGraph` and returns a
+    server-issued `SemanticRevisionHandle` (`{ id, graphDigest, profileDigest }`).
+  - `host.semanticInspect({ sessionId, revision, target?, moduleId?, maxBytes? })`
+    returns qualified names, signatures, direct dependents, author spans, and
+    available evidence status (distinguishing unknown from empty).
+  - `host.semanticTry({ sessionId, base, edits, label?, limits? })` atomically
+    applies digest-checked source replacements or structural `EditScript`s in
+    memory to produce a new candidate revision; invalid drafts return
+    diagnostics and cannot execute, leaving the pinned base and live session
+    untouched.
+  - `host.semanticCompare({ sessionId, left, right, observation, cases, limits?, scope? })`
+    validates both revisions before executing any case, evaluates one pure
+    exported observation (`{ moduleId, exportName }`) per request through
+    `checkedRun` with `grants: []` and `hostCalls: 0`, and returns a versioned
+    `SemanticCompareReport`. Standalone captured graphs can also be compared
+    directly with `compareCapturedGraphs`.
+  - `host.semanticDistinguish({ sessionId, left, right, observation, argDomains, seedCases?, limits?, maxGeneratedCases?, shrink?, maxShrinkSteps? })`
+    (also exported as standalone `distinguishRevisions`) extracts safe integer
+    comparison boundary literals (`pred`, `boundary`, `succ` without overflow)
+    from checked expressions, combines them with explicit typed `argDomains`
+    and optional `seedCases` under a deterministic case budget, and shrinks any
+    discovered witness only while replaying through `SemanticRunner` confirms
+    the behavioral difference persists. The returned `smallestObservedWitness`
+    and `disclaimer` explicitly report the smallest *observed* witness—never
+    global minimality or global equivalence.
+  - `host.semanticPropose({ sessionId, base, candidate, observation?, comparison?, cases?, distinguishingCaseId?, affectedRequirements?, proposedRequirementEdits?, requirementModuleIds?, capabilityChanges?, ownerQuestion?, ownerAnswer?, validateProposal? })`
+    (also exported as standalone `buildReviewProposal` and
+    `validateReviewProposal`) operates in two strictly **export-only**
+    (`exportOnly: true`, zero disk/branch/store writes) modes:
+    - **Build mode** (`validateProposal` omitted): auto-diffs `base` vs.
+      `candidate` into `proposedImplementationEdits` (rejecting requirement/test
+      rewrites via `semantic/requirement-rewrite-rejected`), binds content-addressed
+      digests for base, candidate, observation, typed corpus, comparison evidence,
+      runner version, execution policy (`policyFingerprint`), and transitive
+      dependencies (`dependencyDigests`), keeps `affectedRequirements` and
+      `proposedRequirementEdits` (`autoApply: false`) strictly separate, and
+      returns `{ ok: true, proposal, validation, diagnostics }`.
+    - **Validate mode** (`validateProposal` supplied): revalidates an exported
+      proposal against live pinned `base`/`candidate` graphs and fails closed on
+      stale heads (`semantic/stale-proposal`), mismatched or inconclusive
+      evidence (`semantic/mismatched-evidence`), altered transitive dependencies
+      (`semantic/altered-dependency`), or requirement/test rewrites
+      (`semantic/requirement-rewrite-rejected`).
+  - `host.semanticDiscard({ sessionId, revision })` releases a revision handle.
+- **Interactive REPL commands & runnable example:** The host REPL exposes all
+  seven operations as `:pin`, `:inspect`, `:try`, `:compare`, `:distinguish`,
+  `:propose`, and `:discard` (with session-local aliases and `--json` for
+  canonical payload parity across SDK, MCP, and REPL; `:compare` and
+  `:distinguish` never invoke the generated Effect runner, and `:propose` is
+  strictly export-only). See
+  [`examples/semantic-repl`](https://github.com/bjacobso/forma/tree/main/examples/semantic-repl)
+  for a standalone public-SDK consumer demonstrating the 32-case expense-rules
+  comparison (`3 / 2 / 1 / 0`), withheld 28-case comparison + `semanticDistinguish`
+  discovering `meals:10000`, export-only `semanticPropose` with stale-base
+  rejection and zero writes, and a second shipping-quote domain where only an
+  imported helper changes.
+
+### Scope, supported pure values, cleanup, limits, and reproducibility
+
+- **Scope:** Pure Forma module graphs only—modules declaring `service`,
+  `layer`, `Effect` annotations, or host capabilities are rejected before
+  execution (`semantic/unsupported-effect`). One pure exported observation is
+  evaluated per comparison (multi-output scenarios use a pure Forma wrapper
+  returning a record). Revisions are strictly session-local and in-memory;
+  cross-process revision persistence is not implemented.
+- **Supported pure values (`SemanticTypedValue`):** Lossless structural
+  comparison over `nil`, `bool`, safe `int` (`Number.isSafeInteger`), finite
+  `float` (`Number.isFinite`), `string`, `keyword`, `symbol`, order-preserving
+  `list` and `vector`, order-insensitive `record` and `map`, `none`, `some`,
+  `variant`, and explicit `domain-error` outcomes. Functions, opaque host
+  values, and resources are rejected (`semantic/unsupported-value`); non-finite
+  floats and unsafe integers are rejected (`semantic/invalid-value`). Unlike
+  `createLanguage().run()`, semantic comparison never coerces through lossy
+  plain JSON or compares rendered strings.
+- **Cleanup & isolation:** Revision handles are resolved strictly within their
+  owning session; foreign, evicted, or discarded handles fail closed with
+  `semantic/unknown-revision`. Release handles with `semanticDiscard`, and
+  always call `closeSession` (or `resetSession`) when done—both clear the
+  session's revision registry and session transaction store.
+- **Limits (`SEMANTIC_DEFAULT_LIMITS` / `SEMANTIC_MAX_LIMITS`):** Caps are
+  validated before allocation: `maxCases` (`64` / `512`), `steps` (`50_000` /
+  `250_000`), `timeoutMs` (`2_000` / `10_000`), `maxExpansionSteps` (`10_000` /
+  `50_000`), `maxResultBytes` (`65_536` / `1_048_576`), `maxWitnesses` (`16` /
+  `128`), `maxRevisionsPerSession` (`16` / `64`), `maxModulesPerGraph` (`32` /
+  `128`), and `maxModuleBytes` (`256_000` / `1_048_576`), with fixed
+  `hostCalls: 0` and `maxValueDepth: 64`. Always pair `steps` with `timeoutMs`
+  so imported library initialization stays bounded.
+- **Reproducibility & unknown outcomes:** `comparisonDigest` is computed over
+  ordered `(left.graphDigest, left.profileDigest)`, `(right.graphDigest,
+  right.profileDigest)`, `observation`, canonicalized `cases`, `scope`,
+  `runnerVersion`, `effectiveLimits`, and `generationOptions`—excluding opaque
+  handle IDs, timestamps, and host paths. Every case contributes once to
+  `equal`, `changed`, or `unavailable`. `unavailable` on either side wins (even
+  if both sides fail identically) and sets `status: "inconclusive"`, while
+  preserving known differences in `changed` and `witnesses`. Lowering
+  `maxWitnesses` sets `truncated: true` without reducing `changed`.
+
 ## Resource budgets
 
 `checkedRun` (host operation and JSON ABI) runs accepted source under budgets.

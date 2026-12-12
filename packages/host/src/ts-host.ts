@@ -32,9 +32,29 @@ import * as Syntax from "@forma-language/core/syntax";
 import * as StoreQueries from "@forma-language/core/store-queries";
 import * as VM from "@forma-language/core/vm";
 
-import { typeProjection } from "./abi-projections.js";
+import { semanticReviewValidationDiagnostics, typeProjection } from "./abi-projections.js";
 import { buildSessionDefinitionIndex, recordToDetails, type IndexedSourceDocument } from "./store-queries.js";
 import { HostTransactionStore } from "./store-transactions.js";
+import { compareRevisions, SemanticCompareError } from "./semantic/compare.js";
+import { createCandidate, type CandidateModuleEdit } from "./semantic/candidates.js";
+import { validateSemanticLimits } from "./semantic/contract.js";
+import { distinguishRevisions } from "./semantic/distinguish.js";
+import { inspectCapturedGraph, SemanticInspectError } from "./semantic/inspect.js";
+import {
+  buildReviewProposal,
+  distinguishingWitnessFromRow,
+  SemanticReviewError,
+  validateReviewProposal,
+  type ProposedImplementationEditInput,
+} from "./semantic/review.js";
+import {
+  buildImmutableCapturedGraph,
+  SemanticRevisionError,
+  SemanticRevisionStore,
+  type PinGraphInput,
+  type PinModuleInput,
+} from "./semantic/revisions.js";
+import { createSemanticRunner } from "./semantic/runner.js";
 import {
   JOURNAL_FORMAT,
   JournalRuntime,
@@ -121,6 +141,21 @@ import type {
   ResetSessionRequest,
   ResetSessionResult,
   ResumeHostCallRequest,
+  SemanticCompareOpRequest,
+  SemanticCompareOpResult,
+  SemanticDiscardRequest,
+  SemanticDiscardResult,
+  SemanticDistinguishOpRequest,
+  SemanticDistinguishOpResult,
+  SemanticInspectDefinition,
+  SemanticInspectRequest,
+  SemanticInspectResult,
+  SemanticPinRequest,
+  SemanticPinResult,
+  SemanticProposeOpRequest,
+  SemanticProposeOpResult,
+  SemanticTryRequest,
+  SemanticTryResult,
   SessionInfoRequest,
   SessionInfoResult,
   SourceToOutlineRequest,
@@ -322,6 +357,7 @@ export class TsLanguageHost implements LanguageHost {
   readonly #sessions = new Map<string, TsSession>();
   readonly #defaultTxStore = new HostTransactionStore();
   readonly #sessionTxStores = new Map<string, HostTransactionStore>();
+  readonly #semanticRevisions = new SemanticRevisionStore();
 
   async loadSource(request: LoadSourceRequest): Promise<LoadSourceResult> {
     return this.#locateResult(await this.#loadSourceUnlocated(request), request);
@@ -1090,6 +1126,8 @@ export class TsLanguageHost implements LanguageHost {
     session.evaluations.clear();
     session.hostBuiltins = [];
     session.typePolicy = undefined;
+    this.#semanticRevisions.clearSession(request.sessionId);
+    this.#sessionTxStores.delete(request.sessionId);
     return {
       sessionId: request.sessionId,
       reset: true,
@@ -1103,6 +1141,10 @@ export class TsLanguageHost implements LanguageHost {
       session.evaluations.clear();
       session.valueRefs.clear();
       this.#sessions.delete(request.sessionId);
+    }
+    if (typeof request.sessionId === "string" && request.sessionId.trim().length > 0) {
+      this.#semanticRevisions.clearSession(request.sessionId);
+      this.#sessionTxStores.delete(request.sessionId);
     }
     return { sessionId: request.sessionId, closed: true };
   }
@@ -1493,6 +1535,641 @@ export class TsLanguageHost implements LanguageHost {
   async submitTransaction(request: SubmitTransactionRequest): Promise<SubmitTransactionResult> {
     const store = this.#txStoreFor(request.sessionId);
     return store.submitTransaction(request);
+  }
+
+  async semanticPin(request: SemanticPinRequest): Promise<SemanticPinResult> {
+    const session = this.#sessions.get(request.sessionId);
+    if (!session) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: `Unknown language session: ${String(request.sessionId)}`,
+        diagnostics: [],
+      };
+    }
+
+    let effectiveLimits = this.#semanticRevisions.limits;
+    if (request.limits !== undefined) {
+      const limitsRes = validateSemanticLimits(request.limits, "limits");
+      if (!limitsRes.ok) {
+        const first = limitsRes.issues[0]!;
+        return {
+          ok: false,
+          code: first.code,
+          message: `${first.path}: ${first.message}`,
+          diagnostics: [],
+        };
+      }
+      effectiveLimits = {
+        ...limitsRes.value,
+        maxRevisionsPerSession: Math.min(
+          limitsRes.value.maxRevisionsPerSession,
+          this.#semanticRevisions.limits.maxRevisionsPerSession,
+        ),
+        maxModulesPerGraph: Math.min(
+          limitsRes.value.maxModulesPerGraph,
+          this.#semanticRevisions.limits.maxModulesPerGraph,
+        ),
+        maxModuleBytes: Math.min(
+          limitsRes.value.maxModuleBytes,
+          this.#semanticRevisions.limits.maxModuleBytes,
+        ),
+      };
+    }
+
+    const modulesById = new Map<string, PinModuleInput>();
+    if (request.modules !== undefined) {
+      for (const doc of request.modules) {
+        const id = Modules.normalizeModuleId(doc.sourceId);
+        modulesById.set(id, { moduleId: id, source: doc.source });
+      }
+    } else {
+      for (const src of session.language.orderedSources("source")) {
+        const id = Modules.normalizeModuleId(src.id);
+        modulesById.set(id, { moduleId: id, source: src.text });
+      }
+    }
+
+    const preludes =
+      request.preludes !== undefined
+        ? request.preludes.map((p) => ({ id: p.sourceId, source: p.source }))
+        : session.language.orderedSources("prelude").map((p) => ({ id: p.id, source: p.text }));
+
+    const rawPackages =
+      request.packages !== undefined
+        ? request.packages
+        : session.language.packages;
+    const packages =
+      rawPackages &&
+      (rawPackages.packages.length > 0 || (rawPackages.dependencies?.length ?? 0) > 0)
+        ? rawPackages
+        : undefined;
+    const projects =
+      session.language.projects.length > 0
+        ? session.language.projects.map((p) => ({
+            id: p.id,
+            base: p.base,
+            ...(p.prelude !== undefined ? { prelude: p.prelude } : {}),
+            ...(p.modules !== undefined ? { modules: p.modules } : {}),
+          }))
+        : undefined;
+
+    const graphInput: PinGraphInput = {
+      entryModuleId: request.entryModuleId,
+      modules: [...modulesById.values()],
+      preludes,
+      ...(packages !== undefined ? { packages } : {}),
+      ...(projects !== undefined ? { projects } : {}),
+      ...(session.typePolicy !== undefined ? { typePolicy: session.typePolicy } : {}),
+      ...(request.label !== undefined ? { label: request.label } : {}),
+    };
+
+    try {
+      const graph = buildImmutableCapturedGraph(graphInput, effectiveLimits);
+      const record = this.#semanticRevisions.pinCapturedGraph(request.sessionId, graph, {
+        ...(request.label !== undefined ? { label: request.label } : {}),
+      });
+      return {
+        ok: true,
+        revision: record.handle,
+        entryModuleId: record.graph.entryModuleId,
+        moduleIds: record.graph.modules.map((m) => m.moduleId),
+        preludeIds: record.graph.preludes.map((p) => p.id),
+        diagnostics: [],
+      };
+    } catch (error) {
+      if (error instanceof SemanticRevisionError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: error.diagnostics,
+        };
+      }
+      throw error;
+    }
+  }
+
+  async semanticInspect(request: SemanticInspectRequest): Promise<SemanticInspectResult> {
+    const session = this.#sessions.get(request.sessionId);
+    if (!session) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: `Unknown language session: ${String(request.sessionId)}`,
+        diagnostics: [],
+      };
+    }
+
+    try {
+      const record = this.#semanticRevisions.get(request.sessionId, request.revision);
+      const report = await inspectCapturedGraph(record.graph, record.handle, {
+        host: this,
+        ...(request.target !== undefined ? { symbol: request.target } : {}),
+        ...(request.moduleId !== undefined ? { moduleId: request.moduleId } : {}),
+        ...(request.maxBytes !== undefined ? { maxBytes: request.maxBytes } : {}),
+      });
+
+      const definitions: SemanticInspectDefinition[] = report.definitions.map((def) => ({
+        name: def.name,
+        qualifiedName: def.qualifiedName,
+        moduleId: def.moduleId,
+        kind: def.kind,
+        ...(def.typeSignature !== undefined ? { signature: def.typeSignature } : {}),
+        directDependents: def.directDependents,
+        ...(def.span !== undefined &&
+        def.span.startOffset !== undefined &&
+        def.span.endOffset !== undefined
+          ? {
+              span: {
+                sourceId: def.span.sourceId,
+                startOffset: def.span.startOffset,
+                endOffset: def.span.endOffset,
+                startLine: def.span.startLine,
+                startColumn: def.span.startColumn,
+                endLine: def.span.endLine,
+                endColumn: def.span.endColumn,
+              },
+            }
+          : {}),
+        evidence:
+          def.evidence.status === "available"
+            ? {
+                status: "available",
+                kinds: def.evidence.kinds,
+                summary: `${def.evidence.count} record(s)`,
+              }
+            : {
+                status: "unavailable",
+                summary: def.evidence.reason,
+              },
+      }));
+
+      return {
+        ok: true,
+        revision: report.revision,
+        definitions,
+        ...(report.ambiguousMatches !== undefined ? { ambiguous: report.ambiguousMatches } : {}),
+        truncated: report.truncated,
+        diagnostics: report.diagnostics,
+      };
+    } catch (error) {
+      if (error instanceof SemanticRevisionError || error instanceof SemanticInspectError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: error.diagnostics,
+        };
+      }
+      throw error;
+    }
+  }
+
+  async semanticTry(request: SemanticTryRequest): Promise<SemanticTryResult> {
+    const session = this.#sessions.get(request.sessionId);
+    if (!session) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: `Unknown language session: ${String(request.sessionId)}`,
+        diagnostics: [],
+      };
+    }
+
+    let baseRecord;
+    try {
+      baseRecord = this.#semanticRevisions.get(request.sessionId, request.base);
+    } catch (error) {
+      if (error instanceof SemanticRevisionError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: error.diagnostics,
+        };
+      }
+      throw error;
+    }
+
+    const baseModulesById = new Map(
+      baseRecord.graph.modules.map((m) => [Modules.normalizeModuleId(m.moduleId), m]),
+    );
+    const candidateEdits: CandidateModuleEdit[] = [];
+
+    for (const edit of request.edits) {
+      if (edit.kind === "replace-source") {
+        candidateEdits.push({
+          moduleId: edit.moduleId,
+          source: edit.source,
+          ...(edit.expectedSourceDigest !== undefined
+            ? { expectedSourceDigest: edit.expectedSourceDigest }
+            : {}),
+        });
+      } else {
+        const normalizedId = Modules.normalizeModuleId(edit.moduleId);
+        const baseMod = baseModulesById.get(normalizedId);
+        if (!baseMod) {
+          return {
+            ok: false,
+            code:
+              edit.expectedSourceDigest !== undefined
+                ? "semantic/stale-revision"
+                : "semantic/invalid-request",
+            message: `Cannot apply edit-script to missing module "${normalizedId}" in base revision "${baseRecord.handle.id}"`,
+            diagnostics: [],
+          };
+        }
+        if (
+          edit.expectedSourceDigest !== undefined &&
+          baseMod.sourceDigest !== edit.expectedSourceDigest
+        ) {
+          return {
+            ok: false,
+            code: "semantic/stale-revision",
+            message: `Stale source digest for module "${normalizedId}": expected "${edit.expectedSourceDigest}", actual "${baseMod.sourceDigest}"`,
+            diagnostics: [],
+          };
+        }
+        const applied = Editor.applyEditScript({
+          sourceId: baseMod.moduleId,
+          source: baseMod.source,
+          script: edit.script,
+          ...(edit.identity !== undefined ? { identity: edit.identity } : {}),
+          documents: baseRecord.graph.modules.map((m) => ({
+            sourceId: m.moduleId,
+            source: m.source,
+          })),
+        });
+        if (!applied.ok) {
+          return {
+            ok: false,
+            code: "semantic/invalid-request",
+            message:
+              applied.errors[0]?.message ??
+              `Edit script failed for module "${normalizedId}"`,
+            diagnostics: applied.errors.map((err) => ({
+              code: err.code,
+              severity: "error" as const,
+              phase: "parse" as const,
+              message: err.message,
+            })),
+          };
+        }
+        candidateEdits.push({
+          moduleId: baseMod.moduleId,
+          source: applied.source,
+          ...(edit.expectedSourceDigest !== undefined
+            ? { expectedSourceDigest: edit.expectedSourceDigest }
+            : {}),
+        });
+      }
+    }
+
+    const created = await createCandidate(
+      this.#semanticRevisions,
+      request.sessionId,
+      {
+        baseRevisionId: request.base,
+        edits: candidateEdits,
+        ...(request.label !== undefined ? { label: request.label } : {}),
+        ...(request.limits !== undefined ? { limits: request.limits } : {}),
+      },
+      { host: this },
+    );
+
+    if (!created.ok) {
+      return {
+        ok: false,
+        code: created.code,
+        message: created.message,
+        diagnostics: created.diagnostics,
+      };
+    }
+
+    return {
+      ok: true,
+      revision: created.handle,
+      base: baseRecord.handle,
+      modifiedModuleIds: created.editedModuleIds,
+      diagnostics: [],
+    };
+  }
+
+  async semanticCompare(request: SemanticCompareOpRequest): Promise<SemanticCompareOpResult> {
+    const session = this.#sessions.get(request.sessionId);
+    if (!session) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: `Unknown language session: ${String(request.sessionId)}`,
+        diagnostics: [],
+      };
+    }
+
+    const runner = createSemanticRunner(
+      this,
+      this.#semanticRevisions.createResolver(request.sessionId),
+    );
+    try {
+      const report = await compareRevisions(
+        {
+          left: request.left,
+          right: request.right,
+          observation: request.observation,
+          cases: request.cases,
+          ...(request.limits !== undefined ? { limits: request.limits } : {}),
+          ...(request.scope !== undefined ? { scope: request.scope } : {}),
+          ...(request.generationOptions !== undefined
+            ? { generationOptions: request.generationOptions }
+            : {}),
+        },
+        runner,
+      );
+      return {
+        ok: true,
+        report,
+        diagnostics: [],
+      };
+    } catch (error) {
+      if (error instanceof SemanticCompareError || error instanceof SemanticRevisionError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: error.diagnostics,
+        };
+      }
+      throw error;
+    }
+  }
+
+  async semanticDiscard(request: SemanticDiscardRequest): Promise<SemanticDiscardResult> {
+    const session = this.#sessions.get(request.sessionId);
+    if (!session) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: `Unknown language session: ${String(request.sessionId)}`,
+        diagnostics: [],
+      };
+    }
+
+    try {
+      const discarded = this.#semanticRevisions.discard(request.sessionId, request.revision);
+      return {
+        ok: true,
+        revisionId: request.revision.id,
+        discarded,
+        diagnostics: [],
+      };
+    } catch (error) {
+      if (error instanceof SemanticRevisionError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: error.diagnostics,
+        };
+      }
+      throw error;
+    }
+  }
+
+  async semanticDistinguish(
+    request: SemanticDistinguishOpRequest,
+  ): Promise<SemanticDistinguishOpResult> {
+    const session = this.#sessions.get(request.sessionId);
+    if (!session) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: `Unknown language session: ${String(request.sessionId)}`,
+        diagnostics: [],
+      };
+    }
+
+    try {
+      const leftRecord = this.#semanticRevisions.get(request.sessionId, request.left);
+      const rightRecord = this.#semanticRevisions.get(request.sessionId, request.right);
+      const runner = createSemanticRunner(
+        this,
+        this.#semanticRevisions.createResolver(request.sessionId),
+      );
+      const report = await distinguishRevisions(
+        {
+          left: leftRecord.handle,
+          right: rightRecord.handle,
+          leftGraph: leftRecord.graph,
+          rightGraph: rightRecord.graph,
+          observation: request.observation,
+          argDomains: request.argDomains,
+          ...(request.seedCases !== undefined ? { suppliedCases: request.seedCases } : {}),
+          ...(request.limits !== undefined ? { limits: request.limits } : {}),
+          ...(request.maxGeneratedCases !== undefined
+            ? { maxGeneratedCases: request.maxGeneratedCases }
+            : {}),
+          ...(request.shrink !== undefined ? { shrink: request.shrink } : {}),
+          ...(request.maxShrinkSteps !== undefined
+            ? { maxShrinkSteps: request.maxShrinkSteps }
+            : {}),
+        },
+        runner,
+      );
+      return {
+        ok: true,
+        report,
+        diagnostics: [],
+      };
+    } catch (error) {
+      if (error instanceof SemanticCompareError || error instanceof SemanticRevisionError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: error.diagnostics,
+        };
+      }
+      throw error;
+    }
+  }
+
+  async semanticPropose(
+    request: SemanticProposeOpRequest,
+  ): Promise<SemanticProposeOpResult> {
+    const session = this.#sessions.get(request.sessionId);
+    if (!session) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: `Unknown language session: ${String(request.sessionId)}`,
+        diagnostics: [],
+      };
+    }
+
+    let baseRecord;
+    let candidateRecord;
+    try {
+      baseRecord = this.#semanticRevisions.get(request.sessionId, request.base);
+      candidateRecord = this.#semanticRevisions.get(request.sessionId, request.candidate);
+    } catch (error) {
+      if (error instanceof SemanticRevisionError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: error.diagnostics,
+        };
+      }
+      throw error;
+    }
+
+    // Validate-only mode: revalidate a previously exported proposal against the
+    // session's live pinned base/candidate graphs (export-only, zero writes).
+    if (request.validateProposal !== undefined) {
+      const validation = validateReviewProposal(request.validateProposal, {
+        currentBase: baseRecord.graph,
+        currentCandidate: candidateRecord.graph,
+        ...(request.comparison !== undefined ? { currentComparison: request.comparison } : {}),
+        ...(request.cases !== undefined ? { currentCases: request.cases } : {}),
+        ...(request.requirementModuleIds !== undefined
+          ? { requirementModuleIds: request.requirementModuleIds }
+          : {}),
+      });
+      if (!validation.ok) {
+        const first = validation.issues[0];
+        return {
+          ok: false,
+          code: first?.code ?? "semantic/invalid-proposal",
+          message: first?.message ?? "Review proposal validation failed",
+          validation,
+          diagnostics: semanticReviewValidationDiagnostics(validation.issues),
+        };
+      }
+      return {
+        ok: true,
+        validation,
+        diagnostics: [],
+      };
+    }
+
+    if (
+      request.observation === undefined ||
+      request.comparison === undefined ||
+      request.cases === undefined
+    ) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: "observation, comparison, and cases are required when building a review proposal",
+        diagnostics: [],
+      };
+    }
+
+    // Derive proposedImplementationEdits by diffing pinned base vs candidate module sources.
+    const baseModulesById = new Map(
+      baseRecord.graph.modules.map((m) => [Modules.normalizeModuleId(m.moduleId), m]),
+    );
+    const proposedImplementationEdits: ProposedImplementationEditInput[] = [];
+    for (const candMod of candidateRecord.graph.modules) {
+      const normalizedId = Modules.normalizeModuleId(candMod.moduleId);
+      const baseMod = baseModulesById.get(normalizedId);
+      if (baseMod === undefined || baseMod.sourceDigest !== candMod.sourceDigest) {
+        proposedImplementationEdits.push({
+          moduleId: normalizedId,
+          proposedSource: candMod.source,
+          ...(baseMod !== undefined ? { baseSourceDigest: baseMod.sourceDigest } : {}),
+          ...(candMod.imports.length > 0 ? { imports: candMod.imports } : {}),
+        });
+      }
+    }
+
+    let distinguishingWitness;
+    if (request.distinguishingCaseId !== undefined) {
+      const matchedRow = request.comparison.witnesses.find(
+        (row) => row.caseId === request.distinguishingCaseId,
+      );
+      if (!matchedRow) {
+        return {
+          ok: false,
+          code: "semantic/invalid-proposal",
+          message: `Distinguishing case "${request.distinguishingCaseId}" was not found in comparison.witnesses`,
+          diagnostics: [],
+        };
+      }
+      const matchedCase = request.cases.find((c) => c.id === request.distinguishingCaseId);
+      distinguishingWitness = distinguishingWitnessFromRow(matchedRow, {
+        ...(matchedCase !== undefined ? { args: matchedCase.args } : {}),
+        source: request.comparison.scope,
+      });
+    }
+
+    try {
+      const proposal = buildReviewProposal({
+        base: baseRecord.handle,
+        candidate: candidateRecord.handle,
+        baseGraph: baseRecord.graph,
+        candidateGraph: candidateRecord.graph,
+        observation: request.observation,
+        comparison: request.comparison,
+        cases: request.cases,
+        proposedImplementationEdits,
+        ...(distinguishingWitness !== undefined ? { distinguishingWitness } : {}),
+        ...(request.affectedRequirements !== undefined
+          ? { affectedRequirements: request.affectedRequirements }
+          : {}),
+        ...(request.proposedRequirementEdits !== undefined
+          ? { proposedRequirementEdits: request.proposedRequirementEdits }
+          : {}),
+        ...(request.requirementModuleIds !== undefined
+          ? { requirementModuleIds: request.requirementModuleIds }
+          : {}),
+        ...(request.capabilityChanges !== undefined
+          ? { capabilityChanges: request.capabilityChanges }
+          : {}),
+        ...(request.ownerQuestion !== undefined ? { ownerQuestion: request.ownerQuestion } : {}),
+        ...(request.ownerAnswer !== undefined ? { ownerAnswer: request.ownerAnswer } : {}),
+      });
+
+      const validation = validateReviewProposal(proposal, {
+        currentBase: baseRecord.graph,
+        currentCandidate: candidateRecord.graph,
+        currentComparison: request.comparison,
+        currentCases: request.cases,
+        expectedRunnerVersion: request.comparison.runnerVersion,
+        expectedPolicyFingerprint: proposal.policyFingerprint,
+        ...(request.requirementModuleIds !== undefined
+          ? { requirementModuleIds: request.requirementModuleIds }
+          : {}),
+      });
+      if (!validation.ok) {
+        const first = validation.issues[0];
+        return {
+          ok: false,
+          code: first?.code ?? "semantic/invalid-proposal",
+          message: first?.message ?? "Review proposal validation failed",
+          validation,
+          diagnostics: semanticReviewValidationDiagnostics(validation.issues),
+        };
+      }
+
+      return {
+        ok: true,
+        proposal,
+        validation,
+        diagnostics: [],
+      };
+    } catch (error) {
+      if (error instanceof SemanticReviewError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: semanticReviewValidationDiagnostics(error.issues),
+        };
+      }
+      throw error;
+    }
   }
 
   #indexSymbols(request: SymbolIndexRequest): Editor.SymbolIndex {

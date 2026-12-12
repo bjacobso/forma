@@ -1,0 +1,17 @@
+{
+  "name": "@forma-example/semantic-repl",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "start": "node expense-demo.mjs",
+    "test": "node --test verify.mjs"
+  },
+  "dependencies": {
+    "@forma-language/forma": "^0.8.0",
+    "effect": "4.1.1"
+  }
+}

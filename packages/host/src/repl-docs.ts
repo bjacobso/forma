@@ -141,6 +141,94 @@ export const syntaxDocs: readonly SyntaxDoc[] = [
   },
 ];
 
+/** Built-in REPL `:command` documentation (e.g. semantic revision & comparison commands). */
+export interface ReplCommandDoc {
+  readonly name: string;
+  readonly signature: string;
+  readonly summary: string;
+  readonly options?: Readonly<Record<string, string>>;
+  readonly example: string;
+}
+
+export const semanticCommandDocs: readonly ReplCommandDoc[] = [
+  {
+    name: ":pin",
+    signature: ":pin [--json] [--as <alias>] [entryModuleId] [source | JSON]",
+    summary: "Pins the current pure session sources or an explicit module graph as an immutable session-local revision handle (auto-aliased r1, r2, ... unless --as is given).",
+    options: {
+      "--as": "session-local alias for the pinned revision (e.g. base)",
+      "--label": "optional metadata label attached to the revision",
+      "--json": "output the raw host SemanticPinResult JSON payload",
+    },
+    example: ':pin --as base {"entryModuleId": "observe.lisp", "modules": [{"sourceId": "policy.lisp", "source": "..."}, {"sourceId": "observe.lisp", "source": "..."}]}',
+  },
+  {
+    name: ":inspect",
+    signature: ":inspect [--json] [--module <moduleId>] [--max-bytes <n>] <rev> [symbol]",
+    summary: "Inspects definitions, type signatures, direct dependents, author spans, and available evidence in a pinned revision without mutating the live session.",
+    options: {
+      "--module": "filter or disambiguate definitions by logical module ID",
+      "--max-bytes": "byte budget cap for bounded reflection output",
+      "--json": "output the raw host SemanticInspectResult JSON payload",
+    },
+    example: ":inspect base required-approvals",
+  },
+  {
+    name: ":try",
+    signature: ":try [--json] [--as <alias>] [--expect-digest <digest>] <baseRev> <moduleId> <newSource>",
+    summary: "Creates an isolated immutable candidate revision from a pinned base by replacing a module's source (multiline supported) or applying a JSON edit batch. Invalid edits fail closed without mutating the base or live session.",
+    options: {
+      "--as": "session-local alias for the new candidate (e.g. cand-a)",
+      "--expect-digest": "fail closed with semantic/stale-revision unless base module digest matches",
+      "--label": "optional metadata label attached to the candidate",
+      "--json": "output the raw host SemanticTryResult JSON payload",
+    },
+    example: ":try --as cand-a base policy.lisp\n(export required-approvals)\n...",
+  },
+  {
+    name: ":compare",
+    signature: ":compare [--json] [--max-witnesses <n>] [--steps <n>] [--timeout-ms <n>] <leftRev> <rightRev> <moduleId#exportName> <casesJson>",
+    summary: "Compares two pinned revisions on a pure exported observation over typed cases using checked evaluation with zero host capabilities (never invokes the Effect runner).",
+    options: {
+      "--max-witnesses": "maximum witness rows included in the preview (does not lower changed count)",
+      "--steps": "per-case VM step cap",
+      "--timeout-ms": "per-case wall-clock timeout in milliseconds",
+      "--json": "output the raw host SemanticCompareOpResult JSON payload",
+    },
+    example: ':compare base cand-a observe.lisp#observe-alice-sample [{"id":"meals:7501","args":[{"kind":"int","value":7501},{"kind":"string","value":"meals"}]}]',
+  },
+  {
+    name: ":distinguish",
+    signature: ':distinguish [--json] [--max-witnesses <n>] [--steps <n>] [--timeout-ms <n>] {"left": "<rev>", "right": "<rev>", "observation": "<moduleId#exportName>", "argDomains": [...]}',
+    summary: "Searches a bounded, AST-boundary-guided input space to discover a distinguishing witness between two pinned revisions and shrinks it only while replay confirms the difference persists.",
+    options: {
+      "--max-witnesses": "maximum witness rows included in the preview",
+      "--steps": "per-case VM step cap",
+      "--timeout-ms": "per-case wall-clock timeout in milliseconds",
+      "--json": "output the raw host SemanticDistinguishOpResult JSON payload (unpaginated)",
+    },
+    example: ':distinguish --json {"left":"cand-a","right":"cand-b","observation":"observe.lisp#observe-alice-sample","argDomains":[{"kind":"int","min":0},{"kind":"finite","values":[{"kind":"string","value":"meals"}]}]}',
+  },
+  {
+    name: ":propose",
+    signature: ':propose [--json] {"base": "<rev>", "candidate": "<rev>", "observation": ..., "comparison": ..., "cases": [...]}  OR  :propose [--json] {"base": "<rev>", "candidate": "<rev>", "validateProposal": {...}}',
+    summary: "Builds or revalidates a strictly export-only (zero writes) review proposal tying pinned base/candidate revisions, comparison evidence, and transitive dependencies together, rejecting stale heads and silent requirement rewrites.",
+    options: {
+      "--json": "output the raw host SemanticProposeOpResult JSON payload (unpaginated)",
+    },
+    example: ':propose --json {"base":"base","candidate":"cand-a","observation":"observe.lisp#observe-alice-sample","comparison":{...},"cases":[...]}',
+  },
+  {
+    name: ":discard",
+    signature: ":discard [--json] <rev>",
+    summary: "Releases a pinned revision from the session's revision registry and removes its session-local alias.",
+    options: {
+      "--json": "output the raw host SemanticDiscardResult JSON payload",
+    },
+    example: ":discard cand-a",
+  },
+];
+
 export const builtinDocs: readonly BuiltinDoc[] = [
   builtin("map", "(map f xs)", "Applies f to each element of a list and returns the new list.", "(map (fn [x] (* x 2)) [1 2 3])"),
   builtin("filter", "(filter pred xs)", "Keeps the elements for which pred is true.", "(filter (fn [x] (> x 1)) [1 2 3])"),
