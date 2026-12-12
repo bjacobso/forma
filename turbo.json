@@ -1,9 +1,34 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": ["tsdown.config.ts", "pnpm-lock.yaml"],
+  "globalDependencies": ["tsdown.config.ts", "tsconfig.base.json", "pnpm-workspace.yaml", "pnpm-lock.yaml"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "@forma-language/core#build": {
+      "inputs": ["$TURBO_DEFAULT$", "!test/**"],
+      "outputs": ["dist/**"]
+    },
+    "@forma-language/host#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!test/**"],
+      "outputs": ["dist/**"]
+    },
+    "@forma-language/editor#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "src/grammar/parser.generated*.ts"]
+    },
+    "@forma-language/website#build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/examples/**",
+        "$TURBO_ROOT$/rollout/**",
+        "$TURBO_ROOT$/conformance/**",
+        "$TURBO_ROOT$/preludes/**"
+      ],
       "outputs": ["dist/**"]
     },
     "typecheck": {
@@ -13,6 +38,38 @@
     "test": {
       "dependsOn": ["^build", "build"],
       "outputs": []
+    },
+    "@forma-language/forma#typecheck": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/check-distribution.mjs"]
+    },
+    "@forma-language/forma#test": {
+      "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/check-distribution.mjs",
+        "$TURBO_ROOT$/scripts/optional-dependencies.test.mjs"
+      ]
+    },
+    "@forma-language/prelude-email#test": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/conformance/**"]
+    },
+    "@forma-language/prelude-elm#test": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/conformance/**"]
+    },
+    "@forma-language/prelude-http-api#test": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/conformance/**"]
+    },
+    "@forma-language/prelude-ontology#test": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/examples/**"]
+    },
+    "@forma-language/prelude-tensor-expr#test": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/examples/**"]
     },
     "@forma-language/core#typecheck": {
       "dependsOn": [
@@ -28,6 +85,13 @@
       "outputs": []
     },
     "@forma-language/core#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/conformance/**",
+        "$TURBO_ROOT$/preludes/**",
+        "$TURBO_ROOT$/docs/domain-modeling.md",
+        "$TURBO_ROOT$/examples/**"
+      ],
       "dependsOn": [
         "^build",
         "build",
@@ -45,8 +109,10 @@
       "dependsOn": ["^build", "build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/conformance/modules/**",
-        "$TURBO_ROOT$/conformance/compile-time-modules/**"
+        "$TURBO_ROOT$/conformance/**",
+        "$TURBO_ROOT$/preludes/**",
+        "$TURBO_ROOT$/trials/**",
+        "$TURBO_ROOT$/examples/**"
       ]
     },
     "@forma-language/forma#build": {

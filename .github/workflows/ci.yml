@@ -10,9 +10,14 @@ on:
 permissions:
   contents: read
 
+# Superseded PR commits can stop. Every main push still gets its own deploy gate.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  javascript:
-    name: JavaScript, TypeScript, and website
+  language:
+    name: Language checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +38,42 @@ jobs:
       - name: Check changesets
         if: github.event_name == 'pull_request' && github.head_ref != 'changeset-release/main'
         run: pnpm check:changesets
-      - run: pnpm check
+      # Each main build seeds a fresh archive, without accumulating restored
+      # historical entries. PRs can read main's cache but never write it.
+      - name: Resolve Turbo cache prefix
+        id: turbo
+        run: echo "prefix=turbo-v1-${{ runner.os }}-${{ runner.arch }}-$(node -v)-$(pnpm -v)-${{ hashFiles('pnpm-lock.yaml') }}-" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        if: github.event_name == 'pull_request'
+        with:
+          path: .turbo/cache
+          key: ${{ steps.turbo.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.turbo.outputs.prefix }}
+      - run: pnpm check:language
+      - uses: actions/cache/save@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: .turbo/cache
+          key: ${{ steps.turbo.outputs.prefix }}${{ github.sha }}
+
+  consumer:
+    name: Node 24 packages and benchmarks
+    runs-on: ubuntu-latest
+    steps:
+      # pack:check runs changeset status against origin/main.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/install
+      - run: pnpm exec turbo run build --filter=@forma-language/forma
+      - run: pnpm bench:validate
       - name: Guard prelude startup latency
         run: node scripts/bench-prelude-startup.mjs --check
       - name: Report latency budget
@@ -50,11 +90,27 @@ jobs:
       - run: pnpm pack:check
       - run: pnpm check:tarball
       - run: pnpm check:examples
+
+  website:
+    name: Docs and browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/install
+      # Build the playground for visual tests. Playwright's site config then
+      # runs website:build, reusing this output and assembling the docs once.
+      - run: pnpm exec turbo run build --filter=@forma-language/website
       - run: pnpm --filter @forma-language/website exec playwright install --with-deps chromium
       - run: pnpm test:visual
-      - run: pnpm website:build
-      - run: pnpm website:dry-run
       - run: pnpm test:site
+      - run: pnpm website:dry-run
       - name: Preserve browser traces and Wrangler diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -65,6 +121,19 @@ jobs:
             ~/.config/.wrangler/logs/
           include-hidden-files: true
           retention-days: 7
+
+  # Preserve the existing required status across the three Node 24 jobs.
+  javascript:
+    name: JavaScript, TypeScript, and website
+    needs: [language, consumer, website]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all Node 24 jobs
+        run: |
+          test "${{ needs.language.result }}" = success
+          test "${{ needs.consumer.result }}" = success
+          test "${{ needs.website.result }}" = success
 
   node22:
     # The repository develops on Node 24, but the published package supports
@@ -83,8 +152,7 @@ jobs:
           node-version: 22.19.0
           cache: pnpm
       - uses: ./.github/actions/install
-      # Host tests import the engine's built dist; pnpm check builds it via
-      # turbo in the main job, so build explicitly here.
+      # Host tests import the engine's built dist.
       - run: pnpm exec turbo run build --filter=@forma-language/forma
       - run: pnpm --filter @forma-language/core test
       - run: pnpm --filter @forma-language/host test
