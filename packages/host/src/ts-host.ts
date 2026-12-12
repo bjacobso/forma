@@ -8,6 +8,7 @@ import * as Artifact from "@forma-language/core/artifact";
 import { bootstrapFromSources } from "@forma-language/core/descriptor";
 import * as Modules from "@forma-language/core/modules";
 import {
+  hashPreludeSnapshotKey,
   hydratePreludeSessionState,
   preludeSnapshotCache,
   type PortablePreludeSnapshot,
@@ -454,7 +455,11 @@ export class TsLanguageHost implements LanguageHost {
       ]);
       // Only hydrate if the bundle's descriptor snapshotKey matches these
       // exact preludes and the snapshot cache is active; avoids double-decoding.
-      if (!preludeSnapshotCache || request.snapshotKey !== expectedDescriptorKey) {
+      if (
+        !preludeSnapshotCache ||
+        hashPreludeSnapshotKey(request.snapshotKey) !==
+          hashPreludeSnapshotKey(expectedDescriptorKey)
+      ) {
         return { hydrated: false };
       }
       const descriptorPrelude = bootstrapFromSources(

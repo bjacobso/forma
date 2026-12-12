@@ -20,6 +20,7 @@ import {
 import {
   createLanguage,
   LanguageInitializationError,
+  TsLanguageHost,
   type LanguageBatchSource,
 } from "../src/index.js";
 import { createLanguageFromPackage } from "../src/node-language.js";
@@ -371,10 +372,20 @@ describe("createLanguage with PreludeBundle and batch .lisp/.md validation", () 
       expect(compressedBundle.sessionSnapshot).toBeUndefined();
       expect(typeof compressedBundle.snapshotGzip).toBe("string");
       expect(typeof compressedBundle.sessionSnapshotGzip).toBe("string");
+      expect(compressedBundle.snapshotKey).toMatch(/^snapshot:v1:/);
 
-      // JSON round-trip compressed bundle and hydrate
+      // JSON round-trip compressed bundle and verify hydratePreludeSession hits
+      // on the hashed snapshotKey emitted by buildPreludeBundle.
       const roundTripped: PreludeBundle = JSON.parse(JSON.stringify(compressedBundle));
-      const lang = await createLanguage({ preludeBundle: roundTripped });
+      const hydrateSpy = vi.spyOn(TsLanguageHost.prototype, "hydratePreludeSession");
+      let lang;
+      try {
+        lang = await createLanguage({ preludeBundle: roundTripped });
+        expect(hydrateSpy).toHaveBeenCalledTimes(1);
+        await expect(hydrateSpy.mock.results[0]?.value).resolves.toEqual({ hydrated: true });
+      } finally {
+        hydrateSpy.mockRestore();
+      }
       try {
         expect(await lang.check('(item "gz-1" "ok")')).toMatchObject({ ok: true, diagnostics: [] });
         expect(
@@ -628,6 +639,7 @@ describe("createLanguage with PreludeBundle and batch .lisp/.md validation", () 
             name: "test-forma-pkg",
             version: "0.1.0",
             forma: {
+              exports: {},
               prelude: ["preludes/items.lisp", "preludes/extra.lisp"],
               diagnostics: "diagnostics.json",
               preludeBundle: "dist/prelude-bundle.json",
