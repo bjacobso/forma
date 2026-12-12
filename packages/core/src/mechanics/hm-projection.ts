@@ -21,6 +21,7 @@ import {
   effectOf,
   emptySet,
   prim,
+  resolve,
   tNever,
   tString,
   tUnit,
@@ -416,4 +417,254 @@ export function lookupSpanMType(
 ): MType | undefined {
   const type = lookupSpanType(hm, span);
   return type ? hmTypeToMType(type, env) : undefined;
+}
+
+function mtypesStructurallyEqual(
+  a: MType,
+  b: MType,
+  env: TypeEnvironment,
+  seen: ReadonlySet<string> = new Set(),
+): boolean {
+  if (a === b) return true;
+
+  if (a.kind === "named" && b.kind === "named" && a.name === b.name) {
+    const aArgs = a.args ?? [];
+    const bArgs = b.args ?? [];
+    return (
+      aArgs.length === bArgs.length &&
+      aArgs.every((arg, i) => mtypesStructurallyEqual(arg, bArgs[i]!, env, seen))
+    );
+  }
+  if (a.kind === "named" && env.schemas.has(a.name) && !seen.has(a.name)) {
+    const nextSeen = new Set(seen);
+    nextSeen.add(a.name);
+    const resolvedA = resolve(a, env);
+    if (resolvedA !== a) return mtypesStructurallyEqual(resolvedA, b, env, nextSeen);
+  }
+  if (b.kind === "named" && env.schemas.has(b.name) && !seen.has(b.name)) {
+    const nextSeen = new Set(seen);
+    nextSeen.add(b.name);
+    const resolvedB = resolve(b, env);
+    if (resolvedB !== b) return mtypesStructurallyEqual(a, resolvedB, env, nextSeen);
+  }
+
+  if (a.kind !== b.kind) return false;
+
+  switch (a.kind) {
+    case "prim":
+      return a.name === (b as typeof a).name;
+    case "literal":
+      return a.value === (b as typeof a).value;
+    case "never":
+    case "unknown":
+      return true;
+    case "error":
+    case "class":
+      return a.name === (b as typeof a).name;
+    case "named":
+      return false;
+    case "brand":
+      return (
+        a.name === (b as typeof a).name &&
+        mtypesStructurallyEqual(a.base, (b as typeof a).base, env, seen)
+      );
+    case "var":
+      return a.id === (b as typeof a).id;
+    case "array":
+    case "option":
+    case "ref":
+      return mtypesStructurallyEqual(a.item, (b as typeof a).item, env, seen);
+    case "map":
+      return (
+        mtypesStructurallyEqual(a.key ?? tString, (b as typeof a).key ?? tString, env, seen) &&
+        mtypesStructurallyEqual(a.value, (b as typeof a).value, env, seen)
+      );
+    case "result":
+      return (
+        mtypesStructurallyEqual(a.success, (b as typeof a).success, env, seen) &&
+        mtypesStructurallyEqual(a.failure, (b as typeof a).failure, env, seen)
+      );
+    case "tuple": {
+      const bt = b as typeof a;
+      return (
+        a.items.length === bt.items.length &&
+        a.items.every((item, i) => mtypesStructurallyEqual(item, bt.items[i]!, env, seen))
+      );
+    }
+    case "struct": {
+      const bs = b as typeof a;
+      if (a.fields.length !== bs.fields.length) return false;
+      const bMap = new Map(bs.fields.map((f) => [f.name, f]));
+      return a.fields.every((af) => {
+        const bf = bMap.get(af.name);
+        return (
+          bf !== undefined &&
+          af.optional === bf.optional &&
+          mtypesStructurallyEqual(af.type, bf.type, env, seen)
+        );
+      });
+    }
+    case "union":
+    case "intersect": {
+      const bu = b as typeof a;
+      if (a.members.length !== bu.members.length) return false;
+      return (
+        a.members.every((am) => bu.members.some((bm) => mtypesStructurallyEqual(am, bm, env, seen))) &&
+        bu.members.every((bm) => a.members.some((am) => mtypesStructurallyEqual(am, bm, env, seen)))
+      );
+    }
+    case "function": {
+      const bf = b as typeof a;
+      return (
+        a.params.length === bf.params.length &&
+        a.params.every((p, i) => mtypesStructurallyEqual(p, bf.params[i]!, env, seen)) &&
+        mtypesStructurallyEqual(a.result, bf.result, env, seen)
+      );
+    }
+    case "effect":
+      return mtypesStructurallyEqual(a.success, (b as typeof a).success, env, seen);
+    case "stream":
+      return mtypesStructurallyEqual(a.item, (b as typeof a).item, env, seen);
+    case "fiber":
+      return mtypesStructurallyEqual(a.success, (b as typeof a).success, env, seen);
+    case "layer": {
+      const bl = b as typeof a;
+      return (
+        a.layer.provides.length === bl.layer.provides.length &&
+        a.layer.provides.every((p, i) => p === bl.layer.provides[i])
+      );
+    }
+    case "match": {
+      const bm = b as typeof a;
+      return (
+        a.param === bm.param &&
+        a.arms.length === bm.arms.length &&
+        a.arms.every(
+          (arm, i) =>
+            arm.pattern === bm.arms[i]!.pattern &&
+            mtypesStructurallyEqual(arm.type, bm.arms[i]!.type, env, seen),
+        )
+      );
+    }
+  }
+}
+
+/**
+ * Re-attaches nominal schema aliases from `nominalHint` onto an HM-projected
+ * `MType` wherever the hint's named alias resolves to a type structurally
+ * equivalent to `hmType`. Keeps HM's inferred types, errors, and requirements
+ * authoritative while preventing eager HM alias expansion from erasing named
+ * schema aliases (e.g. `User`, `Order`, `Option<Order>`).
+ */
+export function preserveNamedAliases(
+  hmType: MType,
+  nominalHint: MType | undefined,
+  env: TypeEnvironment,
+): MType {
+  if (
+    !nominalHint ||
+    nominalHint.kind === "unknown" ||
+    nominalHint.kind === "never" ||
+    nominalHint.kind === "var"
+  ) {
+    return hmType;
+  }
+
+  if (nominalHint.kind === "named" && nominalHint.name !== "__Infer") {
+    if (
+      hmType.kind === "named" &&
+      hmType.name === nominalHint.name &&
+      (hmType.args?.length ?? 0) === (nominalHint.args?.length ?? 0)
+    ) {
+      return nominalHint;
+    }
+    if (env.schemas.has(nominalHint.name) && mtypesStructurallyEqual(nominalHint, hmType, env)) {
+      return nominalHint;
+    }
+  }
+
+  if (hmType.kind !== nominalHint.kind) return hmType;
+
+  switch (hmType.kind) {
+    case "effect": {
+      const hint = nominalHint as typeof hmType;
+      return effectOf(
+        preserveNamedAliases(hmType.success, hint.success, env),
+        hmType.errors,
+        hmType.requirements,
+      );
+    }
+    case "option": {
+      const hint = nominalHint as typeof hmType;
+      return { kind: "option", item: preserveNamedAliases(hmType.item, hint.item, env) };
+    }
+    case "array": {
+      const hint = nominalHint as typeof hmType;
+      return { kind: "array", item: preserveNamedAliases(hmType.item, hint.item, env) };
+    }
+    case "ref": {
+      const hint = nominalHint as typeof hmType;
+      return { kind: "ref", item: preserveNamedAliases(hmType.item, hint.item, env) };
+    }
+    case "result": {
+      const hint = nominalHint as typeof hmType;
+      return {
+        kind: "result",
+        success: preserveNamedAliases(hmType.success, hint.success, env),
+        failure: preserveNamedAliases(hmType.failure, hint.failure, env),
+      };
+    }
+    case "map": {
+      const hint = nominalHint as typeof hmType;
+      return {
+        kind: "map",
+        ...(hmType.key ? { key: preserveNamedAliases(hmType.key, hint.key, env) } : {}),
+        value: preserveNamedAliases(hmType.value, hint.value, env),
+      };
+    }
+    case "tuple": {
+      const hint = nominalHint as typeof hmType;
+      if (hmType.items.length !== hint.items.length) return hmType;
+      return {
+        kind: "tuple",
+        items: hmType.items.map((item, i) => preserveNamedAliases(item, hint.items[i], env)),
+      };
+    }
+    case "function": {
+      const hint = nominalHint as typeof hmType;
+      if (hmType.params.length !== hint.params.length) return hmType;
+      return {
+        kind: "function",
+        params: hmType.params.map((p, i) => preserveNamedAliases(p, hint.params[i], env)),
+        result: preserveNamedAliases(hmType.result, hint.result, env),
+      };
+    }
+    case "stream": {
+      const hint = nominalHint as typeof hmType;
+      return {
+        ...hmType,
+        item: preserveNamedAliases(hmType.item, hint.item, env),
+      };
+    }
+    case "fiber": {
+      const hint = nominalHint as typeof hmType;
+      return {
+        ...hmType,
+        success: preserveNamedAliases(hmType.success, hint.success, env),
+      };
+    }
+    case "struct": {
+      const hint = nominalHint as typeof hmType;
+      const hintFields = new Map(hint.fields.map((f) => [f.name, f]));
+      return {
+        kind: "struct",
+        fields: hmType.fields.map((f) => {
+          const hf = hintFields.get(f.name);
+          return hf ? { ...f, type: preserveNamedAliases(f.type, hf.type, env) } : f;
+        }),
+      };
+    }
+    default:
+      return hmType;
+  }
 }

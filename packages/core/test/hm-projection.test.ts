@@ -34,8 +34,10 @@ import {
   hmTypeToMType,
   lookupSpanMType,
   lookupSpanType,
+  preserveNamedAliases,
 } from "../src/mechanics/hm-projection.js";
-import type { TypeEnvironment } from "../src/mechanics/types.js";
+import { elaborateEffectProgram, generateEffectProgram, showMechanicsType } from "../src/Mechanics.js";
+import { effectOf, prim, setOf, type MType, type TypeEnvironment } from "../src/mechanics/types.js";
 
 function emptyEnv(overrides: Partial<TypeEnvironment> = {}): TypeEnvironment {
   return {
@@ -560,5 +562,142 @@ describe("CheckedEffectProgram.spanTypes and lookupSpanMType", () => {
     // Ambiguous bare lookup without sourceId returns undefined
     expect(lookupSpanType(hm2, { start: 10, end: 13 })).toBeUndefined();
     expect(lookupSpanMType(hm2, undefined, env)).toBeUndefined();
+  });
+});
+
+describe("preserveNamedAliases", () => {
+  const userStruct: MType = {
+    kind: "struct",
+    fields: [
+      { name: "id", type: prim("String"), optional: false },
+      { name: "name", type: prim("String"), optional: false },
+    ],
+  };
+  const statusUnion: MType = {
+    kind: "union",
+    members: [
+      { kind: "literal", value: "pending" },
+      { kind: "literal", value: "paid" },
+      { kind: "literal", value: "shipped" },
+    ],
+  };
+  const orderIdBrand: MType = { kind: "brand", name: "OrderId", base: prim("String") };
+  const orderStructNamedFields: MType = {
+    kind: "struct",
+    fields: [
+      { name: "id", type: { kind: "named", name: "OrderId" }, optional: false },
+      { name: "status", type: { kind: "named", name: "Status" }, optional: false },
+      { name: "total-cents", type: prim("Int"), optional: false },
+    ],
+  };
+  const orderStructExpanded: MType = {
+    kind: "struct",
+    fields: [
+      { name: "id", type: orderIdBrand, optional: false },
+      { name: "status", type: statusUnion, optional: false },
+      { name: "total-cents", type: prim("Int"), optional: false },
+    ],
+  };
+  const env = emptyEnv({
+    schemas: new Map<string, MType>([
+      ["User", userStruct],
+      ["OrderId", orderIdBrand],
+      ["Status", statusUnion],
+      ["Order", orderStructNamedFields],
+    ]),
+  });
+
+  test("re-attaches named schema aliases onto structurally matching HM types and containers", () => {
+    expect(preserveNamedAliases(userStruct, { kind: "named", name: "User" }, env)).toEqual({
+      kind: "named",
+      name: "User",
+    });
+    expect(preserveNamedAliases(orderStructExpanded, { kind: "named", name: "Order" }, env)).toEqual({
+      kind: "named",
+      name: "Order",
+    });
+    expect(
+      preserveNamedAliases(
+        { kind: "option", item: orderStructExpanded },
+        { kind: "option", item: { kind: "named", name: "Order" } },
+        env,
+      ),
+    ).toEqual({
+      kind: "option",
+      item: { kind: "named", name: "Order" },
+    });
+
+    // Preserves HM's errors and requirements while re-attaching success alias
+    const hmEff = effectOf(userStruct, setOf(["NotFound"]), setOf(["Users.find"]));
+    const hintEff = effectOf({ kind: "named", name: "User" });
+    const merged = preserveNamedAliases(hmEff, hintEff, env);
+    expect(merged.kind).toBe("effect");
+    if (merged.kind === "effect") {
+      expect(merged.success).toEqual({ kind: "named", name: "User" });
+      expect([...merged.errors.keys()]).toEqual(["NotFound"]);
+      expect([...merged.requirements.keys()]).toEqual(["Users.find"]);
+    }
+  });
+
+  test("does not attach a named alias when structurally incompatible or when hint is anonymous", () => {
+    expect(preserveNamedAliases(prim("Int"), { kind: "named", name: "User" }, env)).toEqual(prim("Int"));
+    expect(preserveNamedAliases(userStruct, userStruct, env)).toEqual(userStruct);
+    expect(preserveNamedAliases(userStruct, { kind: "named", name: "__Infer" }, env)).toEqual(userStruct);
+  });
+
+  test("preserves named record aliases end-to-end for assoc satisfies and Effect body inference", () => {
+    const orderSource = `
+(type OrderId (Brand String))
+(type Status (Union :pending :paid :shipped))
+(type Order {:id OrderId :status Status :total-cents Int})
+(error OrderNotFound {:id OrderId})
+(service Orders
+  (: find (-> OrderId (Effect (Option Order) [] [])))
+  (: save (-> Order (Effect Unit [] []))))
+(: pay (-> OrderId (Effect Order [OrderNotFound] [Orders])))
+(define pay [id]
+  (do! [found (Orders.find id)]
+    (match found
+      None (fail (OrderNotFound {:id id}))
+      (Some order)
+        (do! [paid (succeed (assoc order :status "paid"))
+              _ (Orders.save paid)]
+          (succeed paid)))))
+`;
+    const generated = generateEffectProgram(orderSource, { sourceId: "orders.lisp" });
+    expect(generated.diagnostics).toEqual([]);
+    expect(generated.code).toContain('const paid = { ...order, status: "paid" } satisfies Order;');
+
+    const userSource = `
+(type User {:id String :name String})
+(error NotFound {:id String})
+(service Users (: find (-> String (Effect (Option User)))))
+(layer UsersLive :provides Users
+  (define find [id] (succeed (Some {:id id :name "Ada"}))))
+(: find-user (-> String (Effect User [NotFound] [Users.find])))
+(define find-user [id]
+  (do! [found (Users.find id)]
+    (match found
+      (Some u) (succeed u)
+      None (fail (NotFound {:id id})))))
+(: run-provided (-> (Effect __Infer [] [])))
+(define run-provided []
+  (provide (find-user "u-1") UsersLive))
+(: run-fallback (-> (Effect __Infer [] [])))
+(define run-fallback []
+  (provide
+    (catch (find-user "ghost") (NotFound e) (succeed {:id (get e :id) :name "guest"}))
+    UsersLive))
+`;
+    const elab = elaborateEffectProgram(userSource, { sourceId: "users.lisp" });
+    const bodyTypeOf = (name: string) => {
+      const decl = elab.declarations.find((d) => d.summary.name === name);
+      const body = (decl?.payload as { body?: object } | undefined)?.body;
+      const t = body && elab.check ? elab.check.effectTypes.get(body) : undefined;
+      return t ? showMechanicsType(t) : undefined;
+    };
+    expect(bodyTypeOf("find-user")).toBe("(Effect User [NotFound] [Users.find])");
+    expect(bodyTypeOf("run-provided")).toBe("(Effect User [NotFound] [])");
+    expect(bodyTypeOf("run-fallback")).toBe("(Effect {:id String :name String} [] [])");
   });
 });

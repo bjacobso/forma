@@ -18,7 +18,7 @@ import {
   type CheckedOperationSignature, type EffectType, type LayerInfo, type MatchShape, type ResolvedCall, type ServiceMethodSignature,
 } from "./checked-contract.js";
 import { inlineBrands, recursiveSchemaNames, schemaReferences } from "./effect-schema.js";
-import { hmLayerSummaryToLayerType, lookupSpanMType } from "./hm-projection.js";
+import { hmLayerSummaryToLayerType, lookupSpanMType, preserveNamedAliases } from "./hm-projection.js";
 import {
   arrayItems, containsLiterals, effectOf, emptySet, isRecord, prim, requirementService, resolve, setOf, showType, stringItems,
   tBool, tInt, tNever, tNumber, tString, tUnit, tUnknown, typeFromJson, unionSets, widenLiteral,
@@ -406,6 +406,14 @@ class IrProjector {
     return t?.kind === "effect" ? t : undefined;
   }
 
+  private mergeHmEffect(hmEff: EffectType | undefined, local: EffectType): EffectType {
+    return hmEff ? (preserveNamedAliases(hmEff, local, this.env) as EffectType) : local;
+  }
+
+  private mergeHmValue(hmVal: MType | undefined, local: MType): MType {
+    return hmVal ? preserveNamedAliases(hmVal, local, this.env) : local;
+  }
+
   private recordContextCall(node: object, reqs: Provenance): void {
     if (!this.layerContext || reqs.size === 0) return;
     this.layerContext.contextCalls.add(node);
@@ -528,25 +536,27 @@ class IrProjector {
   private effectInner(node: JsonRecord, scope: ValueScope, expectedSuccess?: MType): EffectType {
     const hmEff = this.hmEffect(node);
     switch (node["kind"]) {
-      case "Succeed": { const s = this.value(node["value"], scope, expectedSuccess); return hmEff ?? effectOf(s); }
+      case "Succeed": { const s = this.value(node["value"], scope, expectedSuccess); return this.mergeHmEffect(hmEff, effectOf(s)); }
       case "Pure":
       case "Value": {
         const val = node["value"];
         const type = this.value(val, scope, expectedSuccess);
         if (type.kind === "effect") { if (isRecord(val)) this.recordContextCall(val, type.requirements); return type; }
-        return hmEff ?? effectOf(type);
+        return this.mergeHmEffect(hmEff, effectOf(type));
       }
       case "Bind": return this.effect(node["value"], scope, expectedSuccess);
       case "Fail": {
         const errNode = node["error"];
-        if (typeof errNode === "string") return hmEff ?? effectOf(tNever, setOf([errNode], node["span"]));
+        const failEff = (fallbackErrors: Provenance): EffectType =>
+          hmEff ? effectOf(tNever, hmEff.errors, hmEff.requirements) : effectOf(tNever, fallbackErrors);
+        if (typeof errNode === "string") return failEff(setOf([errNode], node["span"]));
         if (isRecord(errNode) && errNode["kind"] === "Error") {
           const errName = String(errNode["errorType"] ?? "");
           if (errNode["payload"] !== undefined) this.value(errNode["payload"], scope, { kind: "struct", fields: this.errorFields.get(errName) ?? [] });
-          return hmEff ?? effectOf(tNever, errName ? setOf([errName], node["span"]) : emptySet);
+          return failEff(errName ? setOf([errName], node["span"]) : emptySet);
         }
         const err = this.value(errNode, scope);
-        return hmEff ?? effectOf(tNever, err.kind === "error" ? setOf([err.name], node["span"]) : emptySet);
+        return failEff(err.kind === "error" ? setOf([err.name], node["span"]) : emptySet);
       }
       case "ServiceCall": {
         const service = String(node["service"] ?? ""), method = String(node["method"] ?? "");
@@ -555,14 +565,14 @@ class IrProjector {
           this.error(node["span"], "mechanics/service-member-use", `${service}.${method} is an Effect value, not a function; write ${service}.${method} instead of (${service}.${method}).`);
         }
         arrayItems(node["args"]).forEach((arg, i) => this.value(arg, scope, sig?.params[i]?.type));
-        return hmEff ?? effectOf(sig?.effect.success ?? tUnknown, sig?.effect.errors ?? emptySet, setOf([`${service}.${method}`], node["span"]));
+        return this.mergeHmEffect(hmEff, effectOf(sig?.effect.success ?? tUnknown, sig?.effect.errors ?? emptySet, setOf([`${service}.${method}`], node["span"])));
       }
       case "OperationCall": {
         const sig = this.operations.get(String(node["operation"] ?? ""));
         const args = arrayItems(node["args"]);
         const res = sig ? this.callArgs(sig.params.map((p) => p.type), sig.result, args, scope, hmEff) : (args.forEach((a) => this.value(a, scope)), effectOf(tUnknown));
         const concreteSig = sig && !hasTypeVar(sig.result) && !(sig.result.success.kind === "named" && sig.result.success.name === "__Infer");
-        const eff = concreteSig ? sig.result : (hmEff ?? (res.kind === "effect" ? res : effectOf(res)));
+        const eff = concreteSig ? sig.result : this.mergeHmEffect(hmEff, res.kind === "effect" ? res : effectOf(res));
         this.recordContextCall(node, eff.requirements);
         return eff;
       }
@@ -577,7 +587,7 @@ class IrProjector {
         }
         if (node["body"] !== undefined) {
           const body = this.effect(node["body"], inner, expectedSuccess);
-          return hmEff ?? effectOf(body.success, unionSets(errors, body.errors), unionSets(requirements, body.requirements));
+          return this.mergeHmEffect(hmEff, effectOf(body.success, unionSets(errors, body.errors), unionSets(requirements, body.requirements)));
         }
         const forms = arrayItems(node["forms"]);
         let last: EffectType = effectOf(tUnit);
@@ -585,12 +595,12 @@ class IrProjector {
           last = this.effect(form, inner, i === forms.length - 1 ? expectedSuccess : undefined);
           errors = unionSets(errors, last.errors); requirements = unionSets(requirements, last.requirements);
         });
-        return hmEff ?? effectOf(last.success, errors, requirements);
+        return this.mergeHmEffect(hmEff, effectOf(last.success, errors, requirements));
       }
       case "If": {
         this.value(node["condition"], scope, tBool);
         const t = this.effect(node["then"], scope, expectedSuccess), e = this.effect(node["else"], scope, expectedSuccess);
-        return hmEff ?? effectOf(combineBranches(t.success, e.success), unionSets(t.errors, e.errors), unionSets(t.requirements, e.requirements));
+        return this.mergeHmEffect(hmEff, effectOf(combineBranches(t.success, e.success), unionSets(t.errors, e.errors), unionSets(t.requirements, e.requirements)));
       }
       case "When":
       case "Unless": {
@@ -605,7 +615,7 @@ class IrProjector {
           const eff = this.effect(c["body"], scope, expectedSuccess);
           success = combineBranches(success, eff.success); errors = unionSets(errors, eff.errors); requirements = unionSets(requirements, eff.requirements);
         }
-        return hmEff ?? effectOf(success, errors, requirements);
+        return this.mergeHmEffect(hmEff, effectOf(success, errors, requirements));
       }
       case "Match": {
         const subject = this.value(node["value"], scope);
@@ -616,7 +626,7 @@ class IrProjector {
           const eff = this.effect(arm["body"], this.matchArmScope(scope, subject, shape, parsePattern(arm["pattern"], shape.kind)), expectedSuccess);
           success = combineBranches(success, eff.success); errors = unionSets(errors, eff.errors); requirements = unionSets(requirements, eff.requirements);
         }
-        return hmEff ?? effectOf(success, errors, requirements);
+        return this.mergeHmEffect(hmEff, effectOf(success, errors, requirements));
       }
       case "Catch":
       case "CatchTags":
@@ -647,7 +657,7 @@ class IrProjector {
       const handled = this.effect(h["handler"], handlerScope, expectedSuccess);
       success = combineBranches(success, handled.success); errors = unionSets(errors, handled.errors); requirements = unionSets(requirements, handled.requirements);
     }
-    return hmEff ?? effectOf(success, unionSets(remaining, errors), requirements);
+    return this.mergeHmEffect(hmEff, effectOf(success, unionSets(remaining, errors), requirements));
   }
 
   private effectHandle(node: JsonRecord, scope: ValueScope, expectedSuccess: MType | undefined, hmEff: EffectType | undefined): EffectType {
@@ -687,9 +697,14 @@ class IrProjector {
     }
 
     const combinedReqs = unionSets(remainingReqs, handlerReqs);
+    const localEff = effectOf(success, unionSets(remainingErrors, errHandlerErrors), combinedReqs);
     const result = hmEff && this.partiallyHandledServices.size === 0
-      ? hmEff
-      : effectOf(hmEff?.success ?? success, hmEff?.errors ?? unionSets(remainingErrors, errHandlerErrors), combinedReqs);
+      ? this.mergeHmEffect(hmEff, localEff)
+      : effectOf(
+          hmEff ? preserveNamedAliases(hmEff.success, success, this.env) : success,
+          hmEff?.errors ?? unionSets(remainingErrors, errHandlerErrors),
+          combinedReqs,
+        );
     this.recordContextCall(node, result.requirements);
     return result;
   }
@@ -713,15 +728,15 @@ class IrProjector {
       case "scoped": {
         const inner = this.effect(args[0], scope, expectedSuccess);
         const reqs = new Map(inner.requirements); reqs.delete("Scope");
-        return hmEff ?? effectOf(inner.success, inner.errors, reqs);
+        return this.mergeHmEffect(hmEff, effectOf(inner.success, inner.errors, reqs));
       }
       case "acquire-release": {
         const acq = this.effect(args[0], scope, expectedSuccess), rel = effectCb(args[1], acq.success, tUnit);
-        return hmEff ?? effectOf(acq.success, acq.errors, unionSets(acq.requirements, rel.requirements, setOf(["Scope"], node["span"])));
+        return this.mergeHmEffect(hmEff, effectOf(acq.success, acq.errors, unionSets(acq.requirements, rel.requirements, setOf(["Scope"], node["span"]))));
       }
       case "ensuring": {
         const body = this.effect(args[0], scope, expectedSuccess), fin = this.effect(args[1], scope, tUnit);
-        return hmEff ?? effectOf(body.success, body.errors, unionSets(body.requirements, fin.requirements));
+        return this.mergeHmEffect(hmEff, effectOf(body.success, body.errors, unionSets(body.requirements, fin.requirements)));
       }
       case "add-finalizer": {
         const fin = this.effect(args[0], scope, tUnit);
@@ -739,7 +754,7 @@ class IrProjector {
             errors = unionSets(errors, eff.errors); requirements = unionSets(requirements, eff.requirements);
             if (key !== undefined) fields.push({ name: key, type: eff.success, optional: false });
           }
-          return hmEff ?? effectOf({ kind: "struct", fields }, errors, requirements);
+          return this.mergeHmEffect(hmEff, effectOf({ kind: "struct", fields }, errors, requirements));
         }
         if (isRecord(target) && (target["kind"] === "EffectVector" || target["kind"] === "Vector")) {
           const expTuple = expectedSuccess ? resolve(expectedSuccess, this.env) : undefined;
@@ -748,7 +763,7 @@ class IrProjector {
             errors = unionSets(errors, eff.errors); requirements = unionSets(requirements, eff.requirements);
             return eff.success;
           });
-          return hmEff ?? effectOf({ kind: "tuple", items }, errors, requirements);
+          return this.mergeHmEffect(hmEff, effectOf({ kind: "tuple", items }, errors, requirements));
         }
         return hmEff ?? effectOf(tUnknown);
       }
@@ -757,40 +772,40 @@ class IrProjector {
         const list = resolve(this.value(args[0], scope), this.env);
         const exp = expectedSuccess ? resolve(expectedSuccess, this.env) : undefined;
         const cb = effectCb(args[1], list.kind === "array" ? list.item : tUnknown, exp?.kind === "array" ? exp.item : undefined);
-        return hmEff ?? effectOf({ kind: "array", item: cb.success }, cb.errors, cb.requirements);
+        return this.mergeHmEffect(hmEff, effectOf({ kind: "array", item: cb.success }, cb.errors, cb.requirements));
       }
       case "race": {
         const l = this.effect(args[0], scope, expectedSuccess), r = this.effect(args[1], scope, expectedSuccess);
-        return hmEff ?? effectOf(combineBranches(l.success, r.success), unionSets(l.errors, r.errors), unionSets(l.requirements, r.requirements));
+        return this.mergeHmEffect(hmEff, effectOf(combineBranches(l.success, r.success), unionSets(l.errors, r.errors), unionSets(l.requirements, r.requirements)));
       }
-      case "fork": { const i = this.effect(args[0], scope); return hmEff ?? effectOf({ kind: "fiber", success: i.success, errors: i.errors }, emptySet, i.requirements); }
-      case "join": { const f = resolve(this.value(args[0], scope), this.env); return hmEff ?? (f.kind === "fiber" ? effectOf(f.success, f.errors) : effectOf(tUnknown)); }
+      case "fork": { const i = this.effect(args[0], scope); return this.mergeHmEffect(hmEff, effectOf({ kind: "fiber", success: i.success, errors: i.errors }, emptySet, i.requirements)); }
+      case "join": { const f = resolve(this.value(args[0], scope), this.env); return this.mergeHmEffect(hmEff, f.kind === "fiber" ? effectOf(f.success, f.errors) : effectOf(tUnknown)); }
       case "interrupt":
       case "sleep":
       case "log": args.forEach((a) => this.value(a, scope)); return hmEff ?? effectOf(tUnit);
       case "timeout": {
         const i = this.effect(args[0], scope, expectedSuccess); this.value(args[1], scope);
-        return hmEff ?? effectOf(i.success, unionSets(i.errors, setOf(["TimeoutError"], node["span"])), i.requirements);
+        return this.mergeHmEffect(hmEff, effectOf(i.success, unionSets(i.errors, setOf(["TimeoutError"], node["span"])), i.requirements));
       }
       case "retry":
       case "repeat": {
         const i = this.effect(args[0], scope, expectedSuccess);
         optionEntries.forEach((e) => this.value(e["value"], scope));
-        return hmEff ?? i;
+        return this.mergeHmEffect(hmEff, i);
       }
       case "map-error": {
         const i = this.effect(args[0], scope, expectedSuccess);
         const cb = this.value(args[1], scope, { kind: "function", params: [errorsUnionType(i.errors)], result: tUnknown });
-        return hmEff ?? effectOf(i.success, cb.kind === "function" && cb.result.kind === "error" ? setOf([cb.result.name], node["span"]) : emptySet, i.requirements);
+        return this.mergeHmEffect(hmEff, effectOf(i.success, cb.kind === "function" && cb.result.kind === "error" ? setOf([cb.result.name], node["span"]) : emptySet, i.requirements));
       }
       case "or-else-succeed": {
         const i = this.effect(args[0], scope, expectedSuccess);
         const fb = this.value(args[1], scope, expectedSuccess ?? i.success);
-        return hmEff ?? effectOf(expectedSuccess ?? combineBranches(i.success, fb), emptySet, i.requirements);
+        return this.mergeHmEffect(hmEff, effectOf(expectedSuccess ?? combineBranches(i.success, fb), emptySet, i.requirements));
       }
-      case "or-die": { const i = this.effect(args[0], scope, expectedSuccess); return hmEff ?? effectOf(i.success, emptySet, i.requirements); }
-      case "option": { const i = this.effect(args[0], scope); return hmEff ?? effectOf({ kind: "option", item: i.success }, emptySet, i.requirements); }
-      case "result": { const i = this.effect(args[0], scope); return hmEff ?? effectOf({ kind: "result", success: i.success, failure: i.errors.size === 0 ? tNever : errorsUnionType(i.errors) }, emptySet, i.requirements); }
+      case "or-die": { const i = this.effect(args[0], scope, expectedSuccess); return this.mergeHmEffect(hmEff, effectOf(i.success, emptySet, i.requirements)); }
+      case "option": { const i = this.effect(args[0], scope); return this.mergeHmEffect(hmEff, effectOf({ kind: "option", item: i.success }, emptySet, i.requirements)); }
+      case "result": { const i = this.effect(args[0], scope); return this.mergeHmEffect(hmEff, effectOf({ kind: "result", success: i.success, failure: i.errors.size === 0 ? tNever : errorsUnionType(i.errors) }, emptySet, i.requirements)); }
       case "provide": {
         const saved = this.layerContext; this.layerContext = undefined;
         const inner = this.effect(args[0], scope, expectedSuccess);
@@ -798,7 +813,7 @@ class IrProjector {
         const lv = this.value(args[1], scope), layer = lv.kind === "layer" ? lv.layer : undefined;
         const provided = new Set(layer?.provides ?? []);
         const remaining = new Map([...inner.requirements].filter(([r]) => !provided.has(requirementService(r))));
-        const result = hmEff ?? effectOf(inner.success, unionSets(inner.errors, layer?.errors ?? emptySet), unionSets(remaining, layer?.requirements ?? emptySet));
+        const result = this.mergeHmEffect(hmEff, effectOf(inner.success, unionSets(inner.errors, layer?.errors ?? emptySet), unionSets(remaining, layer?.requirements ?? emptySet)));
         this.recordContextCall(node, result.requirements);
         return result;
       }
@@ -809,7 +824,7 @@ class IrProjector {
         const item = expectedItem ?? (init.kind !== "unknown" ? widenLiteral(init) : undefined);
         return item ? effectOf({ kind: "ref", item }) : (hmEff ?? effectOf({ kind: "ref", item: tUnknown }));
       }
-      case "ref-get": { const r = resolve(this.value(args[0], scope), this.env); return hmEff ?? effectOf(r.kind === "ref" ? r.item : tUnknown); }
+      case "ref-get": { const r = resolve(this.value(args[0], scope), this.env); return this.mergeHmEffect(hmEff, effectOf(r.kind === "ref" ? r.item : tUnknown)); }
       case "ref-set": { const r = resolve(this.value(args[0], scope), this.env); this.value(args[1], scope, r.kind === "ref" ? r.item : undefined); return hmEff ?? effectOf(tUnit); }
       case "ref-update": { const r = resolve(this.value(args[0], scope), this.env); const it = r.kind === "ref" ? r.item : tUnknown; this.value(args[1], scope, { kind: "function", params: [it], result: it }); return hmEff ?? effectOf(tUnit); }
       case "config": {
@@ -966,7 +981,10 @@ class IrProjector {
         resolveAs({ kind: "special", name });
         const paramNodes = isRecord(args[0]) ? arrayItems(args[0]["items"]) : [];
         const fnScope = new Map(scope);
-        const fnHint = hmRes?.kind === "function" ? hmRes : expected ? resolve(expected, this.env) : undefined;
+        const expectedFn = expected ? resolve(expected, this.env) : undefined;
+        const fnHint = hmRes?.kind === "function"
+          ? (expectedFn?.kind === "function" ? preserveNamedAliases(hmRes, expectedFn, this.env) : hmRes)
+          : expectedFn;
         const expectedParams = fnHint?.kind === "function" ? fnHint.params : [];
         const paramTypes = paramNodes.map((p, i) => {
           const pType = expectedParams[i] ?? tUnknown;
@@ -979,7 +997,7 @@ class IrProjector {
         resolveAs({ kind: "special", name });
         this.value(args[0], scope, tBool);
         const t = this.value(args[1], scope, expected), e = this.value(args[2], scope, expected);
-        return hmRes ?? combineBranches(t, e);
+        return this.mergeHmValue(hmRes, combineBranches(t, e));
       }
       case "cond": {
         resolveAs({ kind: "special", name });
@@ -988,7 +1006,7 @@ class IrProjector {
           if (!isElseCondition(args[i])) this.value(args[i], scope, tBool);
           result = combineBranches(result, this.value(args[i + 1], scope, expected));
         }
-        return hmRes ?? result;
+        return this.mergeHmValue(hmRes, result);
       }
       case "let": {
         resolveAs({ kind: "special", name });
@@ -1022,7 +1040,7 @@ class IrProjector {
         for (let i = 1; i + 1 < args.length; i += 2) {
           result = combineBranches(result, this.value(args[i + 1], this.matchArmScope(scope, subject, shape, parsePattern(args[i], shape.kind)), expected));
         }
-        return hmRes ?? result;
+        return this.mergeHmValue(hmRes, result);
       }
       case "=":
       case "!=": resolveAs({ kind: "equality", operator: name }); this.value(args[0], scope); this.value(args[1], scope); return tBool;
@@ -1049,7 +1067,7 @@ class IrProjector {
 
     if (name.startsWith("stream-")) { resolveAs({ kind: "stream", name }); return this.streamApplication(name, args, scope, expected, hmRes); }
     const local = scope.get(name);
-    if (local) { resolveAs({ kind: "local", name }); args.forEach((a, i) => this.value(a, scope, local.kind === "function" ? local.params[i] : undefined)); return hmRes ?? (local.kind === "function" ? local.result : tUnknown); }
+    if (local) { resolveAs({ kind: "local", name }); args.forEach((a, i) => this.value(a, scope, local.kind === "function" ? local.params[i] : undefined)); return this.mergeHmValue(hmRes, local.kind === "function" ? local.result : tUnknown); }
     if (this.errorNames.has(name)) { resolveAs({ kind: "error", name }); if (args[0]) this.value(args[0], scope, { kind: "struct", fields: this.errorFields.get(name) ?? [] }); return { kind: "error", name }; }
     if (this.classes.has(name)) { resolveAs({ kind: "class", name }); if (args[0]) this.value(args[0], scope, { kind: "struct", fields: this.classes.get(name) ?? [] }); return { kind: "class", name }; }
     const tagged = this.findTaggedConstructor(name);
@@ -1070,7 +1088,7 @@ class IrProjector {
     const dot = name.indexOf(".");
     if (dot > 0) {
       const svc = name.slice(0, dot), method = name.slice(dot + 1), sig = this.services.get(svc)?.get(method);
-      if (sig) { resolveAs({ kind: "service", service: svc, method }); args.forEach((a, i) => this.value(a, scope, sig.params[i]?.type)); return hmRes ?? effectOf(sig.effect.success, sig.effect.errors, setOf([name], node["span"])); }
+      if (sig) { resolveAs({ kind: "service", service: svc, method }); args.forEach((a, i) => this.value(a, scope, sig.params[i]?.type)); return this.mergeHmValue(hmRes, effectOf(sig.effect.success, sig.effect.errors, setOf([name], node["span"]))); }
     }
     if (name === "reduce" && args.length === 3 && isRecord(args[0]) && args[0]["kind"] === "Var" && builtinArithmeticOperators.has(String(args[0]["name"]))) {
       const seed = widenLiteral(this.value(args[1], scope, tNumber)), list = resolve(this.value(args[2], scope), this.env);
@@ -1101,27 +1119,27 @@ class IrProjector {
   }
 
   private streamApplication(name: string, args: readonly JsonValue[], scope: ValueScope, expected: MType | undefined, hmRes: MType | undefined): MType {
-    if (name === "stream-of") { const l = resolve(this.value(args[0], scope), this.env); return hmRes ?? { kind: "stream", item: l.kind === "array" ? l.item : tUnknown, errors: emptySet, requirements: emptySet }; }
+    if (name === "stream-of") { const l = resolve(this.value(args[0], scope), this.env); return this.mergeHmValue(hmRes, { kind: "stream", item: l.kind === "array" ? l.item : tUnknown, errors: emptySet, requirements: emptySet }); }
     if (name === "stream-range") { this.value(args[0], scope, tInt); this.value(args[1], scope, tInt); return hmRes ?? { kind: "stream", item: tInt, errors: emptySet, requirements: emptySet }; }
     const st = resolve(this.value(args[0], scope), this.env);
     const item = st.kind === "stream" ? st.item : tUnknown, errs = st.kind === "stream" ? st.errors : emptySet, reqs = st.kind === "stream" ? st.requirements : emptySet;
     switch (name) {
-      case "stream-map": { const cb = this.value(args[1], scope, { kind: "function", params: [item], result: tUnknown }); return hmRes ?? { kind: "stream", item: cb.kind === "function" ? cb.result : tUnknown, errors: errs, requirements: reqs }; }
-      case "stream-filter": this.value(args[1], scope, { kind: "function", params: [item], result: tBool }); return hmRes ?? st;
-      case "stream-take": this.value(args[1], scope, tInt); return hmRes ?? st;
+      case "stream-map": { const cb = this.value(args[1], scope, { kind: "function", params: [item], result: tUnknown }); return this.mergeHmValue(hmRes, { kind: "stream", item: cb.kind === "function" ? cb.result : tUnknown, errors: errs, requirements: reqs }); }
+      case "stream-filter": this.value(args[1], scope, { kind: "function", params: [item], result: tBool }); return this.mergeHmValue(hmRes, st);
+      case "stream-take": this.value(args[1], scope, tInt); return this.mergeHmValue(hmRes, st);
       case "stream-map-effect": {
         const cb = this.value(args[1], scope, { kind: "function", params: [item], result: effectOf(tUnknown) });
         if (args[2] !== undefined) this.value(args[2], scope, tInt);
         const eff = cb.kind === "function" && cb.result.kind === "effect" ? cb.result : effectOf(tUnknown);
-        return hmRes ?? { kind: "stream", item: eff.success, errors: unionSets(errs, eff.errors), requirements: unionSets(reqs, eff.requirements) };
+        return this.mergeHmValue(hmRes, { kind: "stream", item: eff.success, errors: unionSets(errs, eff.errors), requirements: unionSets(reqs, eff.requirements) });
       }
-      case "stream-run-collect": return hmRes ?? effectOf({ kind: "array", item }, errs, reqs);
+      case "stream-run-collect": return this.mergeHmValue(hmRes, effectOf({ kind: "array", item }, errs, reqs));
       case "stream-run-fold": {
         const expAcc = expected?.kind === "effect" ? expected.success : hmRes?.kind === "effect" ? hmRes.success : undefined;
         const init = this.value(args[1], scope, expAcc);
         const acc = expAcc ?? widenLiteral(init);
         const cb = this.value(args[2], scope, { kind: "function", params: [acc, item], result: acc });
-        return hmRes ?? effectOf(expAcc ?? (cb.kind === "function" ? cb.result : acc), errs, reqs);
+        return this.mergeHmValue(hmRes, effectOf(expAcc ?? (cb.kind === "function" ? cb.result : acc), errs, reqs));
       }
       case "stream-run-for-each": {
         const cb = this.value(args[1], scope, { kind: "function", params: [item], result: effectOf(tUnit) });
@@ -1135,8 +1153,13 @@ class IrProjector {
   private callArgs(params: readonly MType[], result: MType, args: readonly JsonValue[], scope: ValueScope, hmOrExpected?: MType): MType {
     const deferred: number[] = [];
     args.forEach((arg, i) => { if (isFnNode(arg)) deferred.push(i); else this.value(arg, scope, params[i]); });
-    for (const i of deferred) this.value(args[i], scope, (isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined) ?? params[i]);
-    return hmOrExpected && hmOrExpected.kind !== "unknown" && !hasTypeVar(hmOrExpected) ? hmOrExpected : result;
+    for (const i of deferred) {
+      const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
+      this.value(args[i], scope, hmArg ? preserveNamedAliases(hmArg, params[i], this.env) : params[i]);
+    }
+    return hmOrExpected && hmOrExpected.kind !== "unknown" && !hasTypeVar(hmOrExpected)
+      ? preserveNamedAliases(hmOrExpected, result, this.env)
+      : result;
   }
 
   private projectBuiltinCall(
@@ -1152,9 +1175,7 @@ class IrProjector {
       const intRes = hmRes ? isIntType(hmRes) : (name === "abs" ? a0 !== undefined && isIntType(a0) : a0?.kind === "array" && isIntType(a0.item));
       chosen = overloads.find((o) => isIntType(o.result) === intRes) ?? chosen;
     }
-    const expectedForArg = (i: number): MType | undefined => {
-      const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
-      if (hmArg) return hmArg;
+    const localExpectedForArg = (i: number): MType | undefined => {
       if (name === "get-or-else" && i === 1) return a0?.kind === "option" ? a0.item : expected;
       if ((name === "map" || name === "filter" || name === "find" || name === "any?" || name === "every?") && i === 0) {
         const expArr = expected ? resolve(expected, this.env) : undefined;
@@ -1167,10 +1188,14 @@ class IrProjector {
       if ((name === "conj" || name === "includes?") && i === 1 && a0?.kind === "array") return a0.item;
       return chosen.params[i];
     };
+    const expectedForArg = (i: number): MType | undefined => {
+      const local = localExpectedForArg(i);
+      const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
+      return hmArg ? preserveNamedAliases(hmArg, local, this.env) : local;
+    };
     const contextual = chosen.contextualArgs ?? [];
     for (let i = 0; i < args.length; i++) if (isContextualArg(args[i]) || contextual.includes(i)) argTypes[i] = this.value(args[i], scope, expectedForArg(i));
 
-    const namedOptionItem = name === "get-or-else" && a0?.kind === "option" && a0.item.kind === "named" ? a0.item : undefined;
     const fallbackResult = (): MType => {
       if (chosen.result.kind !== "var" && !hasTypeVar(chosen.result)) return chosen.result;
       if (name === "map") return { kind: "array", item: argTypes[0]?.kind === "function" ? argTypes[0].result : tUnknown };
@@ -1182,7 +1207,7 @@ class IrProjector {
       if (name === "dissoc") return argTypes[0] ?? tUnknown;
       return expected ?? chosen.result;
     };
-    const resultType = namedOptionItem ?? hmRes ?? fallbackResult();
+    const resultType = this.mergeHmValue(hmRes, fallbackResult());
     this.info.calls.set(node, { kind: "builtin", name, overload: { ...chosen, result: resultType } });
     return resultType;
   }
@@ -1275,9 +1300,12 @@ function errorsUnionType(errors: Provenance): MType {
 }
 
 function combineBranches(a: MType, b: MType): MType {
-  if (a.kind === "never") return b;
-  if (b.kind === "never") return a;
+  if (a.kind === "never" || a.kind === "var") return b;
+  if (b.kind === "never" || b.kind === "var") return a;
   if (a.kind === "unknown" || b.kind === "unknown") return tUnknown;
+  if (a.kind === "named") {
+    return b.kind === "named" && a.name === b.name ? a : b.kind === "named" ? tUnknown : b;
+  }
   const wa = widenLiteral(a), wb = widenLiteral(b);
   if (wa.kind === "prim" && wb.kind === "prim") {
     if (wa.name === wb.name) return wa;
