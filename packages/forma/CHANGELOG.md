@@ -1,5 +1,30 @@
 # @forma-language/forma
 
+## 0.9.0
+
+### Minor Changes
+
+- 64434e5: Complete single-typechecker cutover for Effect mechanics, retire legacy modules, and trim package footprint:
+  
+  - **Single authoritative Effect typechecker:** Replaced the parallel `IrAnnotator` and `MType` solver/algebra with HM-backed IR projection (`CheckedEffectProgram.spanTypes` + `hm-projection.ts`), preserving nominal schema aliases for TypeScript codegen and REPL display.
+  - **Retired legacy exports:** Removed the superseded `makeMechanicsRuntime` interpreter (`mechanics/runtime.ts`; use `runElaboratedEffectProgram` or generated Effect 4 TypeScript instead) and unused `type/authority.ts` exports.
+  - **Leaner package & codebase (`~6,200` net lines removed):** Removed 34 dead unexported built files from `@forma-language/forma/dist`, rewrote mechanics payload validation with declarative Effect `Schema`, retired the `declarationsToSExprs` reverse-compiler fallback, and deduplicated store projections, structural editing, host/LSP manifest loading, and prelude helpers.
+- 6c735b1: Add multi-tenant per-call capabilities, first-class stateful REPL, and serializable REPL snapshots on `Language`:
+  
+  - **Per-call `capabilities` (and `onHostCall`) on `language.run()` and `language.check()`:** Share one hydrated `Language` instance across tenants/requests with zero-overhead handler dispatch when signatures match and isolated ephemeral sessions when per-call capabilities add or change signatures.
+  - **First-class `language.openRepl(options?)`:** Returns a stateful `LanguageRepl` (`eval`, `check`, `declarations`, `cells`, `reset`, `snapshot`, `close`) with transactional rollback on failed cells, domain-form declaration accumulation, and per-REPL / per-eval capability & `onHostCall` overrides.
+  - **Serializable REPL snapshots:** `repl.snapshot()` (`forma-repl-snapshot:v1` with `preludeDigest`), `language.resumeRepl(snapshot, options?)`, `isLanguageReplSnapshot`, and browser-safe `compressReplSnapshot` / `decompressReplSnapshot` for stateless HTTP MCP servers.
+- 7bc38b2: Unify top-level type inference, eliminate module-level inference globals, and add compressed prelude bundles and shared-scope multi-file emission:
+  
+  - **One meaning per program:** Binder-aware free term variable analysis for SCCs (fixing alpha-renaming / let-polymorphism), a single dependency-ordered top-level inference driver shared by `inferSource`, `inferSourceAll`, and debug tooling, parsed top-level module syntax classification replacing raw regexes, and request-local `InferContext` state.
+  - **Compressed prelude bundles & CI checks:** SHA-256 hashed `snapshotKey` (`snapshot:v1:<sha256>`), `forma bundle-prelude --compress` (compact JSON with gzipped snapshots), and `forma bundle-prelude --check` for CI drift detection.
+  - **Multi-file `package.json#forma` & one-line package loader:** Support `prelude: string | string[]`, `diagnostics`, and `preludeBundle` in `package.json#forma` (including `forma-language-server`), plus `loadPreludeFromPackage` (`@forma-language/forma/node`) and `createLanguageFromPackage(import.meta.url)` with automatic freshness fallback.
+  - **Cross-file `emitMany({ sharedScope: true })`:** Browser-safe shared declaration scope across `.md` and `.lisp` batch files while preserving exact author source spans.
+
+### Patch Changes
+
+- 443a92b: Keep source-qualified type lookups within the requested file and isolate incremental inference caches by request and scope.
+
 ## 0.8.0
 
 ### Minor Changes
