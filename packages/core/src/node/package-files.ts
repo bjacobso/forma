@@ -1,6 +1,8 @@
 /** Filesystem boundary for vendored packages. This module never fetches. */
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import type { JsonValue } from "../artifact/artifact.js";
+import { canonicalJson } from "../artifact/canonical-json.js";
 import { ModuleError } from "../modules/graph.js";
 import { packageTableErrors, splitPackageSpecifier, type ModulePackage, type PackageTable } from "../modules/packages.js";
 import { sha256 } from "../source/sha256.js";
@@ -132,34 +134,31 @@ function extractPackageJsonForma(pkg: Record<string, unknown>, label: string): R
     ...(version !== undefined ? { version } : {}),
   };
 }
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
-}
+const hashFormaSection = (pkg: Record<string, unknown>, label: string): string =>
+  sha256(canonicalJson(JSON.parse(JSON.stringify(extractPackageJsonForma(pkg, label))) as JsonValue));
 export function hashFormaManifestContent(kind: "forma.json" | "package.json", text: string, label: string = kind): string {
   if (kind === "forma.json") return sha256(text);
   let parsed: unknown;
   try { parsed = JSON.parse(text); }
   catch (error) { return packageError("package-manifest", `Cannot parse ${label}: ${String(error)}`); }
   if (!record(parsed)) return packageError("package-manifest", `Invalid package.json in ${label}.`);
-  return sha256(canonicalJson(extractPackageJsonForma(parsed, label)));
+  return hashFormaSection(parsed, label);
 }
 export function hashFormaManifest(directory: string): string {
   const location = resolveManifestLocation(directory);
   if (location.kind === "forma.json") return sha256(readFileSync(location.path, "utf8"));
-  return sha256(canonicalJson(extractPackageJsonForma(location.packageJson, directory)));
+  return hashFormaSection(location.packageJson, directory);
 }
 export function readFormaManifest(directory: string): FormaManifest {
   const location = resolveManifestLocation(directory);
   const value = location.kind === "forma.json"
     ? readPackageJson(location.path)
     : extractPackageJsonForma(location.packageJson, directory);
+  const rawExports = record(value)
+    ? (location.kind === "package.json" && value.exports === undefined ? {} : value.exports)
+    : undefined;
   if (!record(value) || typeof value.name !== "string" || !validPackageName(value.name) ||
-      !strings(value.exports) || (value.version !== undefined && typeof value.version !== "string") ||
+      !strings(rawExports) || (value.version !== undefined && typeof value.version !== "string") ||
       (value.prelude !== undefined && !validPrelude(value.prelude)) ||
       (value.diagnostics !== undefined && typeof value.diagnostics !== "string") ||
       (value.preludeBundle !== undefined && typeof value.preludeBundle !== "string") ||
@@ -170,7 +169,7 @@ export function readFormaManifest(directory: string): FormaManifest {
   const manifest: FormaManifest = {
     name: value.name,
     ...(value.version !== undefined ? { version: value.version } : {}),
-    exports: value.exports,
+    exports: rawExports,
     ...(value.prelude !== undefined ? { prelude: Array.isArray(value.prelude) ? [...value.prelude] : value.prelude } : {}),
     ...(value.diagnostics !== undefined ? { diagnostics: value.diagnostics } : {}),
     ...(value.preludeBundle !== undefined ? { preludeBundle: value.preludeBundle } : {}),

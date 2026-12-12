@@ -10,7 +10,6 @@
  * @module node/bundle-prelude
  */
 
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,6 +45,7 @@ import {
   type PreludeSnapshotCache,
 } from "../preludes/snapshot-cache.js";
 import type { SExpr } from "../reader/types.js";
+import { sha256 } from "../source/sha256.js";
 import { hashSourceText } from "../source/source.js";
 import { findFormaRoot, hasFormaManifest, manifestPreludePaths, readFormaManifest } from "./package-files.js";
 
@@ -218,7 +218,7 @@ function computePreludeBundleDigest(input: {
     ...(input.modules && input.modules.length > 0 ? { modules: input.modules } : {}),
     ...(input.diagnostics !== undefined ? { diagnostics: input.diagnostics } : {}),
   });
-  return `sha256:${createHash("sha256").update(digestInput).digest("hex")}`;
+  return `sha256:${sha256(digestInput)}`;
 }
 
 /**
