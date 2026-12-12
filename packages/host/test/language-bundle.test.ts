@@ -1,6 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPreludeBundle } from "@forma-language/core/node";
 import {
@@ -19,8 +20,10 @@ import {
 import {
   createLanguage,
   LanguageInitializationError,
+  TsLanguageHost,
   type LanguageBatchSource,
 } from "../src/index.js";
+import { createLanguageFromPackage } from "../src/node-language.js";
 
 const itemPreludeSource = `(type ItemIR {:kind "Item" :id String :value String})
 (form (item id value {:keys [doc]})
@@ -369,10 +372,20 @@ describe("createLanguage with PreludeBundle and batch .lisp/.md validation", () 
       expect(compressedBundle.sessionSnapshot).toBeUndefined();
       expect(typeof compressedBundle.snapshotGzip).toBe("string");
       expect(typeof compressedBundle.sessionSnapshotGzip).toBe("string");
+      expect(compressedBundle.snapshotKey).toMatch(/^snapshot:v1:/);
 
-      // JSON round-trip compressed bundle and hydrate
+      // JSON round-trip compressed bundle and verify hydratePreludeSession hits
+      // on the hashed snapshotKey emitted by buildPreludeBundle.
       const roundTripped: PreludeBundle = JSON.parse(JSON.stringify(compressedBundle));
-      const lang = await createLanguage({ preludeBundle: roundTripped });
+      const hydrateSpy = vi.spyOn(TsLanguageHost.prototype, "hydratePreludeSession");
+      let lang;
+      try {
+        lang = await createLanguage({ preludeBundle: roundTripped });
+        expect(hydrateSpy).toHaveBeenCalledTimes(1);
+        await expect(hydrateSpy.mock.results[0]?.value).resolves.toEqual({ hydrated: true });
+      } finally {
+        hydrateSpy.mockRestore();
+      }
       try {
         expect(await lang.check('(item "gz-1" "ok")')).toMatchObject({ ok: true, diagnostics: [] });
         expect(
@@ -477,6 +490,226 @@ describe("createLanguage with PreludeBundle and batch .lisp/.md validation", () 
         expect(catalog).toEqual(expect.arrayContaining([...diagnosticsArray]));
       } finally {
         await builtLang.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports cross-file emitMany({ sharedScope: true }) across .md and .lisp with exact diagnostic spans", async () => {
+    const crossFilePrelude = [
+      '(type AttributeIR {:kind "Attribute" :id Symbol :label String})',
+      '(type FieldIR {:kind "Field" :name Symbol :attr Symbol})',
+      "(form (attribute id label)",
+      "  :types {:id (Declares Attribute) :label String}",
+      '  :ir AttributeIR {:kind "Attribute" :id id :label label})',
+      "(form (field name attr)",
+      "  :types {:name (Declares Field) :attr (Refers Attribute)}",
+      '  :ir FieldIR {:kind "Field" :name name :attr attr})',
+    ].join("\n");
+
+    const accountMd = [
+      "# Account Attributes", // line 1
+      "", // line 2
+      "Canonical attributes shared across forms.", // line 3
+      "", // line 4
+      "```forma", // line 5
+      '(attribute ssn "Social Security Number")', // line 6
+      '(attribute legal-name "Legal Name")', // line 7
+      "```", // line 8
+    ].join("\n");
+
+    const w4Lisp = [
+      "(field employee-ssn ssn)",
+      "(field employee-name legal-name)",
+    ].join("\n");
+
+    const lang = await createLanguage({
+      preludes: [{ id: "cross-file-prelude.lisp", source: crossFilePrelude }],
+    });
+    try {
+      const batch: readonly LanguageBatchSource[] = [
+        { path: "account.md", source: accountMd },
+        { path: "forms/w4.lisp", source: w4Lisp },
+      ];
+
+      // Default (sharedScope: false) isolates each file so file 2 cannot see file 1's declarations.
+      const isolated = await lang.emitMany(batch, { sharedScope: false });
+      expect(isolated.ok).toBe(false);
+      expect(isolated.files[0]?.ok).toBe(true);
+      expect(isolated.files[1]?.ok).toBe(false);
+      expect(isolated.files[1]?.diagnostics.some((d) => d.severity === "error")).toBe(true);
+
+      // sharedScope: true elaborates all files together while preserving per-file paths and spans.
+      const shared = await lang.emitMany(batch, { sharedScope: true });
+      expect(shared.diagnostics).toEqual([]);
+      expect(shared.ok).toBe(true);
+      expect(shared.files).toHaveLength(2);
+      expect(shared.files[0]).toMatchObject({
+        path: "account.md",
+        format: "markdown",
+        ok: true,
+      });
+      expect(shared.files[1]).toMatchObject({
+        path: "forms/w4.lisp",
+        format: "lisp",
+        ok: true,
+      });
+      expect(shared.files[0]?.declarations).toHaveLength(2);
+      expect(shared.files[0]?.declarations[0]?.path).toBe("account.md");
+      expect(shared.files[0]?.declarations[0]?.span).toMatchObject({
+        sourceId: "account.md",
+        startLine: 6,
+        startColumn: 1,
+      });
+      expect(shared.files[1]?.declarations).toHaveLength(2);
+      expect(shared.files[1]?.declarations[0]?.path).toBe("forms/w4.lisp");
+      expect(shared.files[1]?.declarations[0]?.span).toMatchObject({
+        sourceId: "forms/w4.lisp",
+        startLine: 1,
+        startColumn: 1,
+      });
+      expect(shared.declarations.map((d) => ({ path: d.path, payload: d.payload }))).toEqual([
+        { path: "account.md", payload: { kind: "Attribute", id: "ssn", label: "Social Security Number" } },
+        { path: "account.md", payload: { kind: "Attribute", id: "legal-name", label: "Legal Name" } },
+        { path: "forms/w4.lisp", payload: { kind: "Field", name: "employee-ssn", attr: "ssn" } },
+        { path: "forms/w4.lisp", payload: { kind: "Field", name: "employee-name", attr: "legal-name" } },
+      ]);
+
+      // Deliberate cross-file typo in file 2 must report exact file 2 line and column.
+      const w4TypoLisp = [
+        "(field employee-ssn ssn)", // line 1
+        "(field bad-field ssn-typo)", // line 2: `ssn-typo` starts at column 18 (1-based)
+      ].join("\n");
+      const typoResult = await lang.emitMany(
+        [
+          { path: "account.md", source: accountMd },
+          { path: "forms/w4.lisp", source: w4TypoLisp },
+        ],
+        { sharedScope: true },
+      );
+      expect(typoResult.ok).toBe(false);
+      expect(typoResult.files[0]?.ok).toBe(true);
+      expect(typoResult.files[1]?.ok).toBe(false);
+      const typoDiag = typoResult.diagnostics.find((d) => d.severity === "error");
+      expect(typoDiag).toBeDefined();
+      expect(typoDiag?.span).toMatchObject({
+        sourceId: "forms/w4.lisp",
+        startLine: 2,
+        startColumn: 18,
+      });
+
+      // Shared emit must not leak declarations into the language's persistent session.
+      const leaked = await lang.emit("(field after-shared ssn)", { sourceId: "solo.lisp" });
+      expect(leaked.ok).toBe(false);
+    } finally {
+      await lang.close();
+    }
+  });
+
+  it("loads a fresh preludeBundle and falls back to raw prelude[] when stale via createLanguageFromPackage", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "forma-pkg-lang-"));
+    try {
+      mkdirSync(join(dir, "preludes"), { recursive: true });
+      mkdirSync(join(dir, "dist"), { recursive: true });
+      mkdirSync(join(dir, "src"), { recursive: true });
+
+      const itemsPath = join(dir, "preludes/items.lisp");
+      const extraPath = join(dir, "preludes/extra.lisp");
+      const diagPath = join(dir, "diagnostics.json");
+      const bundlePath = join(dir, "dist/prelude-bundle.json");
+      const entryFilePath = join(dir, "src/index.ts");
+
+      writeFileSync(itemsPath, itemPreludeSource, "utf8");
+      writeFileSync(extraPath, extraPreludeSource, "utf8");
+      writeFileSync(entryFilePath, "export {};\n", "utf8");
+
+      const diagnosticsArray: readonly PreludeDiagnosticEntry[] = [
+        {
+          code: "pkg/invalid-item",
+          summary: "Invalid item declaration.",
+          stability: "stable",
+        },
+      ];
+      writeFileSync(diagPath, JSON.stringify(diagnosticsArray, null, 2), "utf8");
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify(
+          {
+            name: "test-forma-pkg",
+            version: "0.1.0",
+            forma: {
+              exports: {},
+              prelude: ["preludes/items.lisp", "preludes/extra.lisp"],
+              diagnostics: "diagnostics.json",
+              preludeBundle: "dist/prelude-bundle.json",
+            },
+          },
+          null,
+          2,
+        ),
+        "utf8",
+      );
+
+      // Build a fresh precompiled bundle matching the raw preludes + diagnostics.
+      const builtBundle = buildPreludeBundle({
+        rootDir: dir,
+        preludes: ["preludes/items.lisp", "preludes/extra.lisp"],
+        diagnosticsPath: "diagnostics.json",
+        compressSnapshot: true,
+      });
+      writeFileSync(bundlePath, JSON.stringify(builtBundle, null, 2), "utf8");
+
+      // 1. Fresh hit via import.meta.url-style file:// URL inside src/.
+      const moduleUrl = pathToFileURL(entryFilePath).href;
+      const freshLang = await createLanguageFromPackage(moduleUrl);
+      try {
+        expect(await freshLang.check('(item "pkg-1" "ok")')).toMatchObject({
+          ok: true,
+          diagnostics: [],
+        });
+        expect(
+          await freshLang.run('(item-summary {:kind "Item" :id "pkg-1" :value "ok"})'),
+        ).toMatchObject({
+          ok: true,
+          value: "pkg-1:ok",
+        });
+        expect(freshLang.describe().diagnosticCatalog).toEqual(diagnosticsArray);
+      } finally {
+        await freshLang.close();
+      }
+
+      // 2. Edit a raw prelude file on disk without rebuilding the bundle -> stale digest
+      //    must fall back to compiling the updated raw prelude[] files!
+      const updatedExtraSource = `(: item-summary (-> ItemIR String))
+(define item-summary [it] (str "v2:" it.id ":" it.value))`;
+      writeFileSync(extraPath, updatedExtraSource, "utf8");
+
+      const staleFallbackLang = await createLanguageFromPackage(moduleUrl);
+      try {
+        expect(
+          await staleFallbackLang.run('(item-summary {:kind "Item" :id "pkg-1" :value "ok"})'),
+        ).toMatchObject({
+          ok: true,
+          value: "v2:pkg-1:ok",
+        });
+        expect(staleFallbackLang.describe().diagnosticCatalog).toEqual(diagnosticsArray);
+      } finally {
+        await staleFallbackLang.close();
+      }
+
+      // 3. Plain directory path also works when preludeBundle file is absent.
+      rmSync(bundlePath);
+      const fromDirLang = await createLanguageFromPackage(dir);
+      try {
+        expect(
+          await fromDirLang.run('(item-summary {:kind "Item" :id "dir-1" :value "ok"})'),
+        ).toMatchObject({
+          ok: true,
+          value: "v2:dir-1:ok",
+        });
+      } finally {
+        await fromDirLang.close();
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

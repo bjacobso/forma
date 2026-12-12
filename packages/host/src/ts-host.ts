@@ -8,6 +8,7 @@ import * as Artifact from "@forma-language/core/artifact";
 import { bootstrapFromSources } from "@forma-language/core/descriptor";
 import * as Modules from "@forma-language/core/modules";
 import {
+  hashPreludeSnapshotKey,
   hydratePreludeSessionState,
   preludeSnapshotCache,
   type PortablePreludeSnapshot,
@@ -454,7 +455,11 @@ export class TsLanguageHost implements LanguageHost {
       ]);
       // Only hydrate if the bundle's descriptor snapshotKey matches these
       // exact preludes and the snapshot cache is active; avoids double-decoding.
-      if (!preludeSnapshotCache || request.snapshotKey !== expectedDescriptorKey) {
+      if (
+        !preludeSnapshotCache ||
+        hashPreludeSnapshotKey(request.snapshotKey) !==
+          hashPreludeSnapshotKey(expectedDescriptorKey)
+      ) {
         return { hydrated: false };
       }
       const descriptorPrelude = bootstrapFromSources(
@@ -1116,7 +1121,7 @@ export class TsLanguageHost implements LanguageHost {
     } catch (error) {
       return {sourceId, success:false, parse, typedSpans:[], errors:[], diagnostics:[Engine.diagnosticFromUnknown(error,"typecheck",sourceId)]};
     }
-    if (session && (session.language.projects.length || /\((?:import|export|export-from)\s/.test(request.source))) {
+    if (session && (session.language.projects.length || Modules.hasTopLevelModuleForms(request.source))) {
       try {
         const graph = this.#moduleGraph({ sessionId: request.sessionId!, sourceId, source: request.source });
         const checked = Modules.checkModuleGraph(graph, {
@@ -1518,7 +1523,7 @@ export class TsLanguageHost implements LanguageHost {
     return Editor.indexSymbols(documents, {
       moduleSourceIds: session ? [
         ...session.language.orderedSources("source").map((source) => source.id),
-        ...(session.language.orderedSources("source").length > 0 || /\((?:import|export|export-from)\s/.test(request.source) ? [sourceId] : []),
+        ...(session.language.orderedSources("source").length > 0 || Modules.hasTopLevelModuleForms(request.source) ? [sourceId] : []),
       ] : undefined,
     });
   }

@@ -124,6 +124,7 @@ export type {
   LanguageCapability,
   LanguageCheckResult,
   LanguageDescription,
+  LanguageEmitManyOptions,
   LanguageEmitResult,
   LanguageJson,
   LanguageOptions,

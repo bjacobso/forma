@@ -83,6 +83,7 @@ export interface ProjectContext {
   readonly packages: NodePackages;
   readonly stamp: string;
   readonly preludePath?: string | undefined;
+  readonly preludePaths?: readonly string[] | undefined;
 }
 
 export interface ModuleAnalysis {
@@ -225,6 +226,18 @@ export function projectStamp(root: string): string {
   return parts.join("|");
 }
 
+function isValidPreludeValue(value: unknown): value is string | readonly string[] {
+  return (
+    typeof value === "string" ||
+    (Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string"))
+  );
+}
+
+function normalizeManifestPreludes(prelude: FormaManifest["prelude"]): readonly string[] {
+  if (prelude === undefined) return [];
+  return typeof prelude === "string" ? [prelude] : prelude;
+}
+
 function readPackageJsonFormaManifest(root: string): FormaManifest {
   const pkgPath = join(root, "package.json");
   let parsed: unknown;
@@ -241,6 +254,8 @@ function readPackageJsonFormaManifest(root: string): FormaManifest {
   const version = forma["version"] ?? parsed["version"];
   const exportsValue = forma["exports"] ?? {};
   const prelude = forma["prelude"];
+  const diagnostics = forma["diagnostics"];
+  const preludeBundle = forma["preludeBundle"];
   const dependencies = forma["dependencies"];
 
   if (
@@ -248,26 +263,37 @@ function readPackageJsonFormaManifest(root: string): FormaManifest {
     name.length === 0 ||
     !isStringRecord(exportsValue) ||
     (version !== undefined && typeof version !== "string") ||
-    (prelude !== undefined && typeof prelude !== "string") ||
+    (prelude !== undefined && !isValidPreludeValue(prelude)) ||
+    (diagnostics !== undefined && typeof diagnostics !== "string") ||
+    (preludeBundle !== undefined && typeof preludeBundle !== "string") ||
     (dependencies !== undefined &&
       (!isStringRecord(dependencies) || Object.entries(dependencies).some(([k, v]) => !k || !v)))
   ) {
     manifestError(
-      `Invalid package.json#forma in ${root}; expected name (from forma or package.json), optional exports, version, prelude, dependencies.`,
+      `Invalid package.json#forma in ${root}; expected name (from forma or package.json), optional exports, version, prelude, diagnostics, preludeBundle, dependencies.`,
     );
   }
 
-  for (const path of [...Object.values(exportsValue), ...(prelude !== undefined ? [prelude] : [])]) {
+  const preludeList = normalizeManifestPreludes(prelude);
+  for (const path of [...Object.values(exportsValue), ...preludeList]) {
     if (!safePackageFile(path.replace(/^\.\//, "")) || !path.endsWith(".lisp")) {
       manifestError(`${name}: exports and prelude must name .lisp files inside the package.`);
     }
+  }
+  if (diagnostics !== undefined && (!safePackageFile(diagnostics.replace(/^\.\//, "")) || !diagnostics.endsWith(".json"))) {
+    manifestError(`${name}: diagnostics must name a .json file inside the package.`);
+  }
+  if (preludeBundle !== undefined && (!safePackageFile(preludeBundle.replace(/^\.\//, "")) || !/\.(json|mjs|ts)$/.test(preludeBundle))) {
+    manifestError(`${name}: preludeBundle must name a .json, .mjs, or .ts file inside the package.`);
   }
 
   return {
     name,
     ...(version !== undefined ? { version } : {}),
     exports: exportsValue,
-    ...(prelude !== undefined ? { prelude } : {}),
+    ...(prelude !== undefined ? { prelude: Array.isArray(prelude) ? [...prelude] : prelude } : {}),
+    ...(diagnostics !== undefined ? { diagnostics } : {}),
+    ...(preludeBundle !== undefined ? { preludeBundle } : {}),
     ...(dependencies !== undefined ? { dependencies } : {}),
   };
 }
@@ -286,11 +312,19 @@ export function loadProjectContext(root: string): ProjectContext {
     );
   }
 
+  const resolveProjectPreludes = (manifest: FormaManifest) => {
+    const preludePaths = normalizeManifestPreludes(manifest.prelude).map((p) => canonicalPath(resolve(root, p)));
+    const preludePath = preludePaths[0];
+    return {
+      ...(preludePath ? { preludePath } : {}),
+      ...(preludePaths.length > 0 ? { preludePaths } : {}),
+    };
+  };
+
   if (hasFormaJson) {
     const manifest = readFormaManifest(root);
     const packages = readVendoredPackages(root);
-    const preludePath = manifest.prelude ? canonicalPath(resolve(root, manifest.prelude)) : undefined;
-    return { root, manifestPath: formaJsonPath, manifest, packages, stamp, ...(preludePath ? { preludePath } : {}) };
+    return { root, manifestPath: formaJsonPath, manifest, packages, stamp, ...resolveProjectPreludes(manifest) };
   }
 
   if (hasPkgForma) {
@@ -301,14 +335,12 @@ export function loadProjectContext(root: string): ProjectContext {
       hasDeps || hasLock
         ? readVendoredPackages(root)
         : { table: { packages: [], dependencies: [] }, directories: new Map() };
-    const preludePath = manifest.prelude ? canonicalPath(resolve(root, manifest.prelude)) : undefined;
-    return { root, manifestPath: packageJsonPath, manifest, packages, stamp, ...(preludePath ? { preludePath } : {}) };
+    return { root, manifestPath: packageJsonPath, manifest, packages, stamp, ...resolveProjectPreludes(manifest) };
   }
 
   const manifest = readFormaManifest(root);
   const packages = readVendoredPackages(root);
-  const preludePath = manifest.prelude ? canonicalPath(resolve(root, manifest.prelude)) : undefined;
-  return { root, manifestPath: formaJsonPath, manifest, packages, stamp, ...(preludePath ? { preludePath } : {}) };
+  return { root, manifestPath: formaJsonPath, manifest, packages, stamp, ...resolveProjectPreludes(manifest) };
 }
 
 /** Resolve and typecheck one file module with open-document overlays. */
@@ -403,17 +435,18 @@ export function analyzeModuleDocument(
     }
   };
 
+  const primaryProjectPrelude = project ? normalizeManifestPreludes(project.manifest.prelude)[0] : undefined;
   const coreOptions: ModuleCoreOptions = {
     ...(packages ? { packages: packages.table } : {}),
-    ...(project?.manifest.prelude
+    ...(project && primaryProjectPrelude
       ? {
           projects: [
             {
               id: project.root,
               base: project.manifestPath,
-              prelude: project.manifest.prelude.startsWith("./")
-                ? project.manifest.prelude
-                : `./${project.manifest.prelude}`,
+              prelude: primaryProjectPrelude.startsWith("./")
+                ? primaryProjectPrelude
+                : `./${primaryProjectPrelude}`,
             },
           ],
           projectForModule: (id: string) =>

@@ -11,6 +11,7 @@ import type { BootstrappedPrelude } from "../descriptor/bootstrap.js";
 import type { Env } from "../Env.js";
 import type { MechanicsAnalysisSource } from "../mechanics/analysis.js";
 import type { SExpr } from "../reader/types.js";
+import { sha256 } from "../source/sha256.js";
 import { hashSourceText } from "../source/source.js";
 import type { InferenceSnapshot } from "../type/inference-snapshot.js";
 import type { TypeEnv } from "../type/substitution.js";
@@ -25,6 +26,16 @@ import type { PreludeSnapshotCache } from "./snapshot-cache.js";
 
 export const PRELUDE_BUNDLE_FORMAT = "forma-prelude-bundle:v1" as const;
 export const PORTABLE_PRELUDE_SESSION_FORMAT = "forma-prelude-session:v1" as const;
+export const PRELUDE_SNAPSHOT_KEY_PREFIX = "snapshot:v1:" as const;
+
+/**
+ * Hash a prelude snapshot cache key into a compact, deterministic SHA-256 key
+ * (`snapshot:v1:<sha256>`). Idempotent if the key is already hashed.
+ */
+export function hashPreludeSnapshotKey(key: string): string {
+  if (key.startsWith(PRELUDE_SNAPSHOT_KEY_PREFIX)) return key;
+  return `${PRELUDE_SNAPSHOT_KEY_PREFIX}${sha256(key)}`;
+}
 
 export interface PreludeBundleSource {
   readonly id: string;
@@ -252,24 +263,40 @@ export function createMemoryPreludeSnapshotCache(
   initial?: Iterable<readonly [string, PortablePreludeSnapshot]>,
 ): MemoryPreludeSnapshotCache {
   const entries = new Map<string, PortablePreludeSnapshot>(initial);
+  const hashedIndex = new Map<string, string>();
+  for (const key of entries.keys()) {
+    hashedIndex.set(hashPreludeSnapshotKey(key), key);
+  }
+  const resolveKey = (key: string): string | undefined => {
+    if (entries.has(key)) return key;
+    const hashed = hashPreludeSnapshotKey(key);
+    if (entries.has(hashed)) return hashed;
+    const indexed = hashedIndex.get(hashed);
+    return indexed !== undefined && entries.has(indexed) ? indexed : undefined;
+  };
   return {
     entries,
     get<T>(key: string): T | undefined {
-      const snapshot = entries.get(key);
-      if (snapshot === undefined) return undefined;
-      return decodePreludeSnapshot<T>(snapshot);
+      const resolved = resolveKey(key);
+      if (resolved === undefined) return undefined;
+      return decodePreludeSnapshot<T>(entries.get(resolved)!);
     },
     set(key: string, value: unknown): void {
       entries.set(key, encodePreludeSnapshot(value));
+      hashedIndex.set(hashPreludeSnapshotKey(key), key);
     },
     has(key: string): boolean {
-      return entries.has(key);
+      return resolveKey(key) !== undefined;
     },
     delete(key: string): boolean {
-      return entries.delete(key);
+      const resolved = resolveKey(key);
+      if (resolved === undefined) return false;
+      hashedIndex.delete(hashPreludeSnapshotKey(resolved));
+      return entries.delete(resolved);
     },
     clear(): void {
       entries.clear();
+      hashedIndex.clear();
     },
   };
 }

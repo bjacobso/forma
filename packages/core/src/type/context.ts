@@ -19,6 +19,9 @@ import { emptySubst, applyType } from "./substitution.js";
 import type { Origin } from "./errors.js";
 import { InferenceError } from "./errors.js";
 import { builtinScheme, type BuiltinSchemeProvider } from "./builtin-schemes.js";
+import type { DSLTypeProvider } from "./dsl-provider.js";
+import type { SccMemoSession } from "./scc-memo.js";
+import type { SExpr } from "../reader/index.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import { sha256 } from "../source/sha256.js";
 
@@ -144,6 +147,14 @@ export interface InferContextService {
   readonly importNames: Ref.Ref<ReadonlySet<string>>;
   readonly scopeNames: Ref.Ref<ReadonlySet<string>>;
   readonly effectAllowance: Ref.Ref<EffectAllowance | undefined>;
+  /** Active DSL type provider for the current program inference request. */
+  readonly dslProvider: Ref.Ref<DSLTypeProvider | undefined>;
+  /** Raw parsed S-expressions for the current program inference request. */
+  readonly rawExprs: Ref.Ref<readonly SExpr[] | undefined>;
+  /** Top-level type names declared in the current program inference request. */
+  readonly programTypeNames: Ref.Ref<ReadonlySet<string> | undefined>;
+  /** Optional request-local SCC memoization session. */
+  readonly sccMemoSession: Ref.Ref<SccMemoSession | undefined>;
   readonly sourceId: string;
   readonly sourceText: string | undefined;
   readonly sourceDigest: string | undefined;
@@ -217,6 +228,10 @@ export interface MakeInferContextOptions {
   readonly effectMode?: boolean | undefined;
   readonly sourceId?: string | undefined;
   readonly sourceText?: string | undefined;
+  readonly dslProvider?: DSLTypeProvider | undefined;
+  readonly rawExprs?: readonly SExpr[] | undefined;
+  readonly programTypeNames?: ReadonlySet<string> | undefined;
+  readonly sccMemoSession?: SccMemoSession | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -259,6 +274,10 @@ function makeContext(
     const importNames = yield* Ref.make<ReadonlySet<string>>(new Set());
     const scopeNames = yield* Ref.make<ReadonlySet<string>>(new Set());
     const effectAllowance = yield* Ref.make<EffectAllowance | undefined>(undefined);
+    const dslProvider = yield* Ref.make<DSLTypeProvider | undefined>(options.dslProvider);
+    const rawExprs = yield* Ref.make<readonly SExpr[] | undefined>(options.rawExprs);
+    const programTypeNames = yield* Ref.make<ReadonlySet<string> | undefined>(options.programTypeNames);
+    const sccMemoSession = yield* Ref.make<SccMemoSession | undefined>(options.sccMemoSession);
     const sourceId = options.sourceId ?? "";
     const sourceText = options.sourceText;
     const sourceDigest = sourceText !== undefined ? sha256(sourceText) : undefined;
@@ -296,6 +315,10 @@ function makeContext(
       importNames,
       scopeNames,
       effectAllowance,
+      dslProvider,
+      rawExprs,
+      programTypeNames,
+      sccMemoSession,
       sourceId,
       sourceText,
       sourceDigest,

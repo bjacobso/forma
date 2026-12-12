@@ -39,7 +39,9 @@ export interface FormaManifest {
   readonly name: string;
   readonly version: string;
   readonly exports: Readonly<Record<string, string>>;
-  readonly prelude?: string | undefined;
+  readonly prelude?: string | readonly string[] | undefined;
+  readonly diagnostics?: string | undefined;
+  readonly preludeBundle?: string | undefined;
   readonly dependencies?: Readonly<Record<string, string>> | undefined;
   readonly imports?: Readonly<Record<string, FormaManifestImport>> | undefined;
 }
@@ -183,11 +185,14 @@ export function composePreludePackages<
 
     const manifestDeps = Object.keys(pkg.formaManifest.dependencies ?? {});
     const mergedDeps = [...new Set([...(pkg.dependsOn ?? []), ...manifestDeps])];
+    const primaryPrelude = typeof pkg.formaManifest.prelude === "string"
+      ? pkg.formaManifest.prelude
+      : pkg.formaManifest.prelude?.[0];
     modulePackages.push({
       name: pkg.formaManifest.name,
       version: pkg.formaManifest.version,
       exports: pkg.formaManifest.exports,
-      ...(pkg.formaManifest.prelude !== undefined ? { prelude: pkg.formaManifest.prelude } : {}),
+      ...(primaryPrelude !== undefined ? { prelude: primaryPrelude } : {}),
       ...(mergedDeps.length > 0 ? { dependencies: mergedDeps } : {}),
     });
 

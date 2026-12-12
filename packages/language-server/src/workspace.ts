@@ -151,7 +151,9 @@ export class FormaWorkspace {
       const cached = this.#moduleAnalyses.get(openId);
       if (cached?.projectRoot) {
         const proj = this.#projectCache.get(cached.projectRoot)?.project;
-        if (proj?.preludePath === moduleId) impactedModuleIds.add(openId);
+        if (proj?.preludePath === moduleId || proj?.preludePaths?.includes(moduleId)) {
+          impactedModuleIds.add(openId);
+        }
       }
     }
 
@@ -405,6 +407,12 @@ export class FormaWorkspace {
     if (uri.startsWith("file:")) {
       const loaded = this.#getProject(moduleId);
       if (loaded.error) return true;
+      if (
+        (loaded.project?.preludePaths?.length ?? 0) > 0 &&
+        !loaded.project!.preludePaths!.includes(moduleId)
+      ) {
+        return true;
+      }
       if (loaded.project?.preludePath && loaded.project.preludePath !== moduleId) {
         return true;
       }

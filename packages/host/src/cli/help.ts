@@ -17,7 +17,7 @@ Human commands:
                                       export supports --format lisp|md.
   bundle-prelude --out <file> [--format ts|mjs|json] [--prelude <path>]... [--module <path>]...
                  [--diagnostics <path>] [--name <name>] [--version <ver>] [--dir <dir>]
-                 [--no-snapshot] [--json]
+                 [--compress] [--check] [--no-snapshot] [--json]
                                       Bundle preludes into a portable .ts, .mjs, or .json module.
   help                                Print this help.
 

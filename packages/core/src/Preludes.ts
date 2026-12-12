@@ -35,6 +35,8 @@ export {
 export {
   PRELUDE_BUNDLE_FORMAT,
   PORTABLE_PRELUDE_SESSION_FORMAT,
+  PRELUDE_SNAPSHOT_KEY_PREFIX,
+  hashPreludeSnapshotKey,
   isPreludeBundle,
   isPreludeDiagnosticEntry,
   normalizePreludeDiagnostics,

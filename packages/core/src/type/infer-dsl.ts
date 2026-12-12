@@ -13,7 +13,6 @@ import { InferenceError } from "./errors.js";
 import type { CoreExpr } from "./core-expr.js";
 import type { SExpr } from "../reader/index.js";
 import { originOf, typeExprToType } from "./infer-core.js";
-import { getInferDslProvider, getInferRawExprs } from "./infer-state.js";
 import type { InferFn } from "./infer-binding.js";
 
 // ---------------------------------------------------------------------------
@@ -105,8 +104,8 @@ export const inferDSLForm = (
 ): Effect.Effect<Type, InferenceError, InferContext> =>
   Effect.gen(function* () {
     const ctx = yield* InferContext;
-    const _inferDslProvider = getInferDslProvider();
-    const _inferRawExprs = getInferRawExprs();
+    const _inferDslProvider = yield* Ref.get(ctx.dslProvider);
+    const _inferRawExprs = yield* Ref.get(ctx.rawExprs);
     if (_inferDslProvider?.typeApplication) {
       const type = yield* _inferDslProvider.typeApplication(env, expr);
       if (type) return type;
@@ -140,7 +139,7 @@ export const inferDSLForm = (
     }
 
     yield* Ref.set(ctx.scopeNames, injectedScope);
-    try {
+    yield* Effect.gen(function* () {
       // Type-check each child expression and unify with expected types
       for (const child of expr.children) {
         const s = yield* Ref.get(ctx.subst);
@@ -156,9 +155,7 @@ export const inferDSLForm = (
           );
         }
       }
-    } finally {
-      yield* Ref.set(ctx.scopeNames, scopeBefore);
-    }
+    }).pipe(Effect.ensuring(Ref.set(ctx.scopeNames, scopeBefore)));
 
     // Run form-level validation if the provider supports it.
     // This collects non-fatal diagnostics (e.g., CEL type errors in string literals)
