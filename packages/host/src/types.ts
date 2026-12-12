@@ -1,33 +1,57 @@
 import type { ModuleInterface, LinkedEffectProgram, PackageTable } from "@forma-language/core/modules";
 import type { Diagnostic, Span } from "@forma-language/core/diagnostic";
 export type { Diagnostic, Span } from "@forma-language/core/diagnostic";
+import type {
+  AstNode,
+  ExpressionType,
+  TypePolicy,
+  TypeProjection,
+  TypeSchemeExpr,
+} from "@forma-language/core/engine";
+export type {
+  AstNode,
+  ExpressionType,
+  TypePolicy,
+  TypeProjection,
+  TypeSchemeExpr,
+} from "@forma-language/core/engine";
+import type {
+  OutlineItem,
+  OutlineRowError,
+  SyntaxAnchor,
+  SyntaxIdentity,
+  SyntaxNode,
+  SyntaxNodeKind,
+  SyntaxSpan as OffsetSpan,
+  TextChange,
+} from "@forma-language/core/syntax";
+export type {
+  OutlineItem,
+  OutlineRowError,
+  SyntaxAnchor,
+  SyntaxIdentity,
+  SyntaxNode,
+  SyntaxNodeKind,
+  SyntaxSpan as OffsetSpan,
+  TextChange,
+} from "@forma-language/core/syntax";
+import type {
+  EditOp,
+  EditPlace,
+  EditScript,
+  EditScriptError,
+  NodeDescription,
+} from "@forma-language/core/editor";
+export type {
+  EditOp,
+  EditPlace,
+  EditScript,
+  EditScriptError,
+  NodeDescription,
+} from "@forma-language/core/editor";
 import type { DefinitionDetails, DefHash } from "@forma-language/core/store-queries";
 export type { DefinitionDetails, DefHash } from "@forma-language/core/store-queries";
 import type { HostCallJournal, JournalRequest, OnJournalEntryCallback } from "./journal.js";
-
-export type AstNode =
-  | { readonly kind: "nil"; readonly span?: Span | undefined }
-  | { readonly kind: "bool"; readonly value: boolean; readonly span?: Span | undefined }
-  | { readonly kind: "int" | "float"; readonly value: number; readonly span?: Span | undefined }
-  | { readonly kind: "string"; readonly value: string; readonly span?: Span | undefined }
-  | { readonly kind: "symbol"; readonly value: string; readonly span?: Span | undefined }
-  | { readonly kind: "keyword"; readonly value: string; readonly span?: Span | undefined }
-  | {
-      readonly kind: "list" | "vector";
-      readonly items: readonly AstNode[];
-      readonly span?: Span | undefined;
-    }
-  | {
-      readonly kind: "map";
-      readonly entries: readonly { readonly key: AstNode; readonly value: AstNode }[];
-      readonly span?: Span | undefined;
-    }
-  | {
-      readonly kind: "set";
-      readonly items: readonly AstNode[];
-      readonly span?: Span | undefined;
-    }
-  | { readonly kind: "error"; readonly message: string; readonly span?: Span | undefined };
 
 interface RetainedValueProjection {
   readonly valueRef?: string | undefined;
@@ -58,18 +82,6 @@ export type ValueProjection =
       readonly tag: string;
       readonly display?: string | undefined;
     } & RetainedValueProjection);
-
-export type TypeProjection =
-  | { readonly kind: "named"; readonly name: string; readonly display: string }
-  | { readonly kind: "display"; readonly display: string };
-
-export interface ExpressionType {
-  readonly expressionId: string;
-  readonly formIndex: number;
-  readonly span?: Span | undefined;
-  readonly display: string;
-  readonly type: TypeProjection;
-}
 
 export interface SyntaxTreeProjection {
   readonly kind: string;
@@ -130,38 +142,12 @@ export interface EditorAnalysisResult {
   readonly parse: EditorParseProjection;
 }
 
-export type TypeSchemeExpr =
-  | { readonly kind: "type"; readonly name: string }
-  | {
-      readonly kind: "function";
-      readonly params: readonly TypeSchemeExpr[];
-      readonly result: TypeSchemeExpr;
-    }
-  | {
-      readonly kind: "variadic-function";
-      readonly params: readonly TypeSchemeExpr[];
-      readonly rest: TypeSchemeExpr;
-      readonly result: TypeSchemeExpr;
-    }
-  | { readonly kind: "list"; readonly item: TypeSchemeExpr }
-  | { readonly kind: "map"; readonly key: TypeSchemeExpr; readonly value: TypeSchemeExpr }
-  | { readonly kind: "any" };
-
 export interface HostBuiltinDescriptor {
   readonly name: string;
   readonly arity: number | { readonly min: number; readonly max?: number | undefined };
   readonly typeScheme?: TypeSchemeExpr | undefined;
   readonly handler: { readonly kind: "host-effect"; readonly effect: string };
   readonly purity?: "pure" | "read" | "write" | "service" | undefined;
-}
-
-export interface TypePolicy {
-  readonly unboundSymbols?: readonly {
-    readonly match: { readonly kind: "exact" | "prefix"; readonly value: string };
-    readonly type: TypeSchemeExpr;
-    readonly reason?: string | undefined;
-  }[];
-  readonly defaultBuiltinScheme?: "kernel" | "none" | undefined;
 }
 
 export interface HostCall {
@@ -582,54 +568,6 @@ export interface CloseSessionResult {
 // Structural editor services. See docs/language-services.md.
 // =============================================================================
 
-export type SyntaxNodeKind =
-  | "List"
-  | "Vector"
-  | "Map"
-  | "Set"
-  | "Symbol"
-  | "String"
-  | "Number"
-  | "Boolean"
-  | "ReaderMacro"
-  | "Error"
-  | "Comment";
-
-/** Offsets into one source text. */
-export interface OffsetSpan {
-  readonly start: number;
-  readonly end: number;
-}
-
-export interface SyntaxNode {
-  readonly id: string;
-  readonly kind: SyntaxNodeKind;
-  readonly span: OffsetSpan;
-  readonly parent: string | null;
-  /** Position among the parent's identified children, comments included. */
-  readonly index: number;
-}
-
-/** Ids for every node and comment of one source text. JSON-safe; pass it back to reconcile. */
-export interface SyntaxIdentity {
-  readonly version: 1;
-  readonly idPrefix: string;
-  readonly nextId: number;
-  readonly nodes: readonly SyntaxNode[];
-  readonly errors: readonly { readonly message: string; readonly span: OffsetSpan }[];
-}
-
-export interface TextChange {
-  readonly start: number;
-  readonly end: number;
-  readonly text: string;
-}
-
-export interface SyntaxAnchor {
-  readonly id: string;
-  readonly span: OffsetSpan;
-}
-
 export interface SyntaxIdentityRequest {
   readonly sourceId?: string | undefined;
   readonly source: string;
@@ -721,30 +659,6 @@ export interface FindReferencesResult {
   readonly diagnostics: readonly Diagnostic[];
 }
 
-/** Edit operations address nodes by id. The full contract is `editScriptSchema()`. */
-export type EditPlace =
-  | { readonly before: string }
-  | { readonly after: string }
-  | { readonly parent: string | null; readonly index?: number | undefined };
-
-export type EditOp =
-  | { readonly op: "replace"; readonly target: string; readonly text: string }
-  | { readonly op: "insert"; readonly at: EditPlace; readonly text: string }
-  | { readonly op: "delete"; readonly target: string }
-  | { readonly op: "wrap"; readonly targets: readonly string[]; readonly head: string }
-  | { readonly op: "splice"; readonly target: string }
-  | { readonly op: "unwrap"; readonly target: string }
-  | { readonly op: "raise"; readonly target: string }
-  | { readonly op: "move"; readonly target: string; readonly to: EditPlace }
-  | { readonly op: "rename"; readonly target: string; readonly to: string }
-  | { readonly op: "extract"; readonly target: string; readonly name: string };
-
-export interface EditScript {
-  readonly version: 1;
-  readonly description?: string | undefined;
-  readonly ops: readonly EditOp[];
-}
-
 export interface EditScriptRequest {
   readonly sourceId?: string | undefined;
   readonly source: string;
@@ -754,13 +668,6 @@ export interface EditScriptRequest {
   readonly script: EditScript | unknown;
   /** Resolve renames and extracts against the session's sources too. */
   readonly sessionId?: string | undefined;
-}
-
-export interface EditScriptError {
-  /** Index of the failing operation, or -1 for a malformed script. */
-  readonly op: number;
-  readonly code: string;
-  readonly message: string;
 }
 
 export type EditScriptResult =
@@ -791,31 +698,8 @@ export interface DescribeNodesRequest {
   readonly ids: readonly string[];
 }
 
-export interface NodeDescription {
-  readonly id: string;
-  readonly kind: SyntaxNodeKind;
-  readonly text: string;
-  readonly parent: string | null;
-  readonly head?: string | undefined;
-  /** Ids from the top-level form down to the parent. */
-  readonly path: readonly string[];
-  readonly topLevel: { readonly id: string; readonly text: string };
-}
-
 export interface DescribeNodesResult {
   readonly nodes: readonly NodeDescription[];
-}
-
-/** An outline row: one form, written the way indentation-sensitive Lisp (wisp) writes it. */
-export interface OutlineItem {
-  readonly id: string;
-  readonly text: string;
-  readonly children: readonly OutlineItem[];
-}
-
-export interface OutlineRowError {
-  readonly id: string;
-  readonly message: string;
 }
 
 export interface SourceToOutlineRequest {
