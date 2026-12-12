@@ -1,4 +1,7 @@
 import type { DescriptorExtensionValue, FormDescriptor, SlotSpec } from "./FormDescriptor.js";
+import { toCamelCase } from "./schema-naming.js";
+
+export { toCamelCase };
 
 export type DescriptorTreeChildrenSpec =
   | { readonly kind: "any" }
@@ -86,10 +89,6 @@ function eventFieldRecord(
   const array = stringArray(value);
   if (!array) return undefined;
   return Object.fromEntries(array.map((event) => [event, toCamelCase(event)]));
-}
-
-export function toCamelCase(key: string): string {
-  return key.replace(/-([a-z])/g, (_: string, c: string) => c.toUpperCase());
 }
 
 function slotCompileKind(
