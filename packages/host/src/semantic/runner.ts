@@ -89,6 +89,8 @@ export interface SemanticRunnerWithRegistry extends SemanticRunner {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
+const VALIDATION_WRAPPER_MIN_RESULT_BYTES = 64;
+
 const textEncoder = new TextEncoder();
 
 function utf8ByteLength(text: string): number {
@@ -547,7 +549,17 @@ async function validateLoadedSession(
     sourceId: validationSourceId,
     source: validationSource,
     grants: [],
-    limits: checkedRunLimitsFrom(limits),
+    limits: {
+      ...checkedRunLimitsFrom(limits),
+      // The validation wrapper returns dummy `nil` ({"kind":"nil"}, 14 bytes)
+      // after typechecking and initializing module definitions; floor the
+      // validation-only result budget so tiny per-case `maxResultBytes` values
+      // (e.g. 8 bytes) still validate and fail per-case during evaluation.
+      maxResultBytes: Math.max(
+        limits.maxResultBytes,
+        VALIDATION_WRAPPER_MIN_RESULT_BYTES,
+      ),
+    },
     retainValues: "none",
   });
 
