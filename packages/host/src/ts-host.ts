@@ -32,13 +32,21 @@ import * as Syntax from "@forma-language/core/syntax";
 import * as StoreQueries from "@forma-language/core/store-queries";
 import * as VM from "@forma-language/core/vm";
 
-import { typeProjection } from "./abi-projections.js";
+import { semanticReviewValidationDiagnostics, typeProjection } from "./abi-projections.js";
 import { buildSessionDefinitionIndex, recordToDetails, type IndexedSourceDocument } from "./store-queries.js";
 import { HostTransactionStore } from "./store-transactions.js";
 import { compareRevisions, SemanticCompareError } from "./semantic/compare.js";
 import { createCandidate, type CandidateModuleEdit } from "./semantic/candidates.js";
 import { validateSemanticLimits } from "./semantic/contract.js";
+import { distinguishRevisions } from "./semantic/distinguish.js";
 import { inspectCapturedGraph, SemanticInspectError } from "./semantic/inspect.js";
+import {
+  buildReviewProposal,
+  distinguishingWitnessFromRow,
+  SemanticReviewError,
+  validateReviewProposal,
+  type ProposedImplementationEditInput,
+} from "./semantic/review.js";
 import {
   buildImmutableCapturedGraph,
   SemanticRevisionError,
@@ -137,11 +145,15 @@ import type {
   SemanticCompareOpResult,
   SemanticDiscardRequest,
   SemanticDiscardResult,
+  SemanticDistinguishOpRequest,
+  SemanticDistinguishOpResult,
   SemanticInspectDefinition,
   SemanticInspectRequest,
   SemanticInspectResult,
   SemanticPinRequest,
   SemanticPinResult,
+  SemanticProposeOpRequest,
+  SemanticProposeOpResult,
   SemanticTryRequest,
   SemanticTryResult,
   SessionInfoRequest,
@@ -1912,6 +1924,242 @@ export class TsLanguageHost implements LanguageHost {
           code: error.code,
           message: error.message,
           diagnostics: error.diagnostics,
+        };
+      }
+      throw error;
+    }
+  }
+
+  async semanticDistinguish(
+    request: SemanticDistinguishOpRequest,
+  ): Promise<SemanticDistinguishOpResult> {
+    const session = this.#sessions.get(request.sessionId);
+    if (!session) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: `Unknown language session: ${String(request.sessionId)}`,
+        diagnostics: [],
+      };
+    }
+
+    try {
+      const leftRecord = this.#semanticRevisions.get(request.sessionId, request.left);
+      const rightRecord = this.#semanticRevisions.get(request.sessionId, request.right);
+      const runner = createSemanticRunner(
+        this,
+        this.#semanticRevisions.createResolver(request.sessionId),
+      );
+      const report = await distinguishRevisions(
+        {
+          left: leftRecord.handle,
+          right: rightRecord.handle,
+          leftGraph: leftRecord.graph,
+          rightGraph: rightRecord.graph,
+          observation: request.observation,
+          argDomains: request.argDomains,
+          ...(request.seedCases !== undefined ? { suppliedCases: request.seedCases } : {}),
+          ...(request.limits !== undefined ? { limits: request.limits } : {}),
+          ...(request.maxGeneratedCases !== undefined
+            ? { maxGeneratedCases: request.maxGeneratedCases }
+            : {}),
+          ...(request.shrink !== undefined ? { shrink: request.shrink } : {}),
+          ...(request.maxShrinkSteps !== undefined
+            ? { maxShrinkSteps: request.maxShrinkSteps }
+            : {}),
+        },
+        runner,
+      );
+      return {
+        ok: true,
+        report,
+        diagnostics: [],
+      };
+    } catch (error) {
+      if (error instanceof SemanticCompareError || error instanceof SemanticRevisionError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: error.diagnostics,
+        };
+      }
+      throw error;
+    }
+  }
+
+  async semanticPropose(
+    request: SemanticProposeOpRequest,
+  ): Promise<SemanticProposeOpResult> {
+    const session = this.#sessions.get(request.sessionId);
+    if (!session) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: `Unknown language session: ${String(request.sessionId)}`,
+        diagnostics: [],
+      };
+    }
+
+    let baseRecord;
+    let candidateRecord;
+    try {
+      baseRecord = this.#semanticRevisions.get(request.sessionId, request.base);
+      candidateRecord = this.#semanticRevisions.get(request.sessionId, request.candidate);
+    } catch (error) {
+      if (error instanceof SemanticRevisionError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: error.diagnostics,
+        };
+      }
+      throw error;
+    }
+
+    // Validate-only mode: revalidate a previously exported proposal against the
+    // session's live pinned base/candidate graphs (export-only, zero writes).
+    if (request.validateProposal !== undefined) {
+      const validation = validateReviewProposal(request.validateProposal, {
+        currentBase: baseRecord.graph,
+        currentCandidate: candidateRecord.graph,
+        ...(request.comparison !== undefined ? { currentComparison: request.comparison } : {}),
+        ...(request.cases !== undefined ? { currentCases: request.cases } : {}),
+        ...(request.requirementModuleIds !== undefined
+          ? { requirementModuleIds: request.requirementModuleIds }
+          : {}),
+      });
+      if (!validation.ok) {
+        const first = validation.issues[0];
+        return {
+          ok: false,
+          code: first?.code ?? "semantic/invalid-proposal",
+          message: first?.message ?? "Review proposal validation failed",
+          validation,
+          diagnostics: semanticReviewValidationDiagnostics(validation.issues),
+        };
+      }
+      return {
+        ok: true,
+        validation,
+        diagnostics: [],
+      };
+    }
+
+    if (
+      request.observation === undefined ||
+      request.comparison === undefined ||
+      request.cases === undefined
+    ) {
+      return {
+        ok: false,
+        code: "semantic/invalid-request",
+        message: "observation, comparison, and cases are required when building a review proposal",
+        diagnostics: [],
+      };
+    }
+
+    // Derive proposedImplementationEdits by diffing pinned base vs candidate module sources.
+    const baseModulesById = new Map(
+      baseRecord.graph.modules.map((m) => [Modules.normalizeModuleId(m.moduleId), m]),
+    );
+    const proposedImplementationEdits: ProposedImplementationEditInput[] = [];
+    for (const candMod of candidateRecord.graph.modules) {
+      const normalizedId = Modules.normalizeModuleId(candMod.moduleId);
+      const baseMod = baseModulesById.get(normalizedId);
+      if (baseMod === undefined || baseMod.sourceDigest !== candMod.sourceDigest) {
+        proposedImplementationEdits.push({
+          moduleId: normalizedId,
+          proposedSource: candMod.source,
+          ...(baseMod !== undefined ? { baseSourceDigest: baseMod.sourceDigest } : {}),
+          ...(candMod.imports.length > 0 ? { imports: candMod.imports } : {}),
+        });
+      }
+    }
+
+    let distinguishingWitness;
+    if (request.distinguishingCaseId !== undefined) {
+      const matchedRow = request.comparison.witnesses.find(
+        (row) => row.caseId === request.distinguishingCaseId,
+      );
+      if (!matchedRow) {
+        return {
+          ok: false,
+          code: "semantic/invalid-proposal",
+          message: `Distinguishing case "${request.distinguishingCaseId}" was not found in comparison.witnesses`,
+          diagnostics: [],
+        };
+      }
+      const matchedCase = request.cases.find((c) => c.id === request.distinguishingCaseId);
+      distinguishingWitness = distinguishingWitnessFromRow(matchedRow, {
+        ...(matchedCase !== undefined ? { args: matchedCase.args } : {}),
+        source: request.comparison.scope,
+      });
+    }
+
+    try {
+      const proposal = buildReviewProposal({
+        base: baseRecord.handle,
+        candidate: candidateRecord.handle,
+        baseGraph: baseRecord.graph,
+        candidateGraph: candidateRecord.graph,
+        observation: request.observation,
+        comparison: request.comparison,
+        cases: request.cases,
+        proposedImplementationEdits,
+        ...(distinguishingWitness !== undefined ? { distinguishingWitness } : {}),
+        ...(request.affectedRequirements !== undefined
+          ? { affectedRequirements: request.affectedRequirements }
+          : {}),
+        ...(request.proposedRequirementEdits !== undefined
+          ? { proposedRequirementEdits: request.proposedRequirementEdits }
+          : {}),
+        ...(request.requirementModuleIds !== undefined
+          ? { requirementModuleIds: request.requirementModuleIds }
+          : {}),
+        ...(request.capabilityChanges !== undefined
+          ? { capabilityChanges: request.capabilityChanges }
+          : {}),
+        ...(request.ownerQuestion !== undefined ? { ownerQuestion: request.ownerQuestion } : {}),
+        ...(request.ownerAnswer !== undefined ? { ownerAnswer: request.ownerAnswer } : {}),
+      });
+
+      const validation = validateReviewProposal(proposal, {
+        currentBase: baseRecord.graph,
+        currentCandidate: candidateRecord.graph,
+        currentComparison: request.comparison,
+        currentCases: request.cases,
+        expectedRunnerVersion: request.comparison.runnerVersion,
+        expectedPolicyFingerprint: proposal.policyFingerprint,
+        ...(request.requirementModuleIds !== undefined
+          ? { requirementModuleIds: request.requirementModuleIds }
+          : {}),
+      });
+      if (!validation.ok) {
+        const first = validation.issues[0];
+        return {
+          ok: false,
+          code: first?.code ?? "semantic/invalid-proposal",
+          message: first?.message ?? "Review proposal validation failed",
+          validation,
+          diagnostics: semanticReviewValidationDiagnostics(validation.issues),
+        };
+      }
+
+      return {
+        ok: true,
+        proposal,
+        validation,
+        diagnostics: [],
+      };
+    } catch (error) {
+      if (error instanceof SemanticReviewError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.message,
+          diagnostics: semanticReviewValidationDiagnostics(error.issues),
         };
       }
       throw error;

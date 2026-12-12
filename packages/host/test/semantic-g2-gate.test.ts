@@ -8,15 +8,20 @@ import type {
   SemanticCompareOpResult,
   SemanticCompareReport,
   SemanticDiscardResult,
+  SemanticDistinguishOpResult,
   SemanticInspectResult,
   SemanticPinResult,
+  SemanticProposeOpResult,
+  SemanticReviewProposal,
   SemanticRevisionHandle,
   SemanticTryResult,
 } from "../src/index.js";
 import {
+  EXPENSE_CATEGORIES,
   EXPENSE_EXPECTED_ROWS,
   EXPENSE_PAIR_EXPECTATIONS,
   createExpenseCases,
+  createExpenseCasesWithout,
   loadExpenseGraph,
 } from "./semantic-fixtures/expense-oracle.js";
 import {
@@ -512,5 +517,276 @@ describe("Gate G2: TsLanguageHost wiring, session teardown, isolation, and JsonA
     // Default tx store remains untouched by session-scoped semantic operations.
     const defaultSnap = await sharedHost.getSnapshot({});
     expect(Object.keys(defaultSnap.snapshot?.bindings ?? {})).toEqual([]);
+  });
+
+  it("discovers withheld meals:10000 via semantic_distinguish and exports/validates/rejects proposals via semantic_propose over JsonAbi", async () => {
+    const beforeDisk = snapshotDirectoryDigests(EXPENSE_TRIAL_DIR);
+    const abi = new JsonAbi();
+    const { sessionId } = (await send(abi, { op: "openSession" })).value as { sessionId: string };
+
+    const baseGraph = loadExpenseGraph("base");
+    expect(
+      (
+        await send(abi, {
+          op: "loadSourceBundle",
+          sessionId,
+          sources: baseGraph.map((m) => ({
+            sourceId: m.sourceId,
+            source: m.source,
+            kind: m.kind,
+          })),
+        })
+      ).ok,
+    ).toBe(true);
+
+    const branchesBefore = await send(abi, { op: "listBranches", sessionId });
+    const initialBranchHead = (
+      branchesBefore.value as { branches: { name: string; head: string }[] }
+    ).branches[0]!.head;
+
+    // 1. Pin base, derive Candidate A and Candidate B.
+    const pinBase = await send(abi, {
+      op: "semantic_pin",
+      sessionId,
+      entryModuleId: "observe.lisp",
+      label: "expense-base",
+    });
+    expect(pinBase.ok).toBe(true);
+    const baseHandle = (pinBase.value as Extract<SemanticPinResult, { ok: true }>).revision;
+
+    const candAPolicy = loadExpenseGraph("candidate-a").find((m) => m.sourceId === "policy.lisp")!.source;
+    const candBPolicy = loadExpenseGraph("candidate-b").find((m) => m.sourceId === "policy.lisp")!.source;
+
+    const tryA = await send(abi, {
+      op: "semantic_try",
+      sessionId,
+      base: baseHandle,
+      label: "candidate-a",
+      edits: [{ kind: "replace-source", moduleId: "policy.lisp", source: candAPolicy }],
+    });
+    expect(tryA.ok).toBe(true);
+    const handleA = (tryA.value as Extract<SemanticTryResult, { ok: true }>).revision;
+
+    const tryB = await send(abi, {
+      op: "semantic_try",
+      sessionId,
+      base: baseHandle,
+      label: "candidate-b",
+      edits: [{ kind: "replace-source", moduleId: "policy.lisp", source: candBPolicy }],
+    });
+    expect(tryB.ok).toBe(true);
+    const handleB = (tryB.value as Extract<SemanticTryResult, { ok: true }>).revision;
+
+    // 2. semantic_distinguish between Candidate A and Candidate B with 10000 withheld from seedCases.
+    const withheldCases = createExpenseCasesWithout(10000).map((c) => ({ id: c.id, args: c.args }));
+    const distinguishRes = await send(abi, {
+      op: "semantic_distinguish",
+      sessionId,
+      left: handleA,
+      right: handleB,
+      observation: { moduleId: "observe.lisp", exportName: "observe-alice-sample" },
+      argDomains: [
+        { kind: "int", min: 0 },
+        {
+          kind: "finite",
+          values: EXPENSE_CATEGORIES.map((category) => ({ kind: "string", value: category })),
+        },
+      ],
+      seedCases: withheldCases,
+    });
+    expect(distinguishRes.ok).toBe(true);
+    const distVal = distinguishRes.value as Extract<SemanticDistinguishOpResult, { ok: true }>;
+    expect(distVal.report.status).toBe("complete");
+    expect(distVal.report.scope).toBe("generated");
+    expect(distVal.report.smallestObservedWitness).not.toBeNull();
+    expect(distVal.report.smallestObservedWitness!.args).toEqual([
+      { kind: "int", value: 10000 },
+      { kind: "string", value: "meals" },
+    ]);
+    expect(distVal.report.smallestObservedWitness!.left.kind).toBe("value");
+    expect(distVal.report.smallestObservedWitness!.right.kind).toBe("value");
+    if (
+      distVal.report.smallestObservedWitness!.left.kind === "value" &&
+      distVal.report.smallestObservedWitness!.right.kind === "value"
+    ) {
+      expect(decodeSemanticExpenseObservation(distVal.report.smallestObservedWitness!.left.value)).toEqual(
+        EXPENSE_EXPECTED_ROWS["candidate-a"]["meals:10000"],
+      );
+      expect(decodeSemanticExpenseObservation(distVal.report.smallestObservedWitness!.right.value)).toEqual(
+        EXPENSE_EXPECTED_ROWS["candidate-b"]["meals:10000"],
+      );
+    }
+
+    // 3. Compare base vs candidate-a on the full 32-case corpus, then build an export-only proposal.
+    const fullCases = createExpenseCases().map((c) => ({ id: c.id, args: c.args }));
+    const cmpRes = await send(abi, {
+      op: "semantic_compare",
+      sessionId,
+      left: baseHandle,
+      right: handleA,
+      observation: { moduleId: "observe.lisp", exportName: "observe-alice-sample" },
+      cases: fullCases,
+    });
+    expect(cmpRes.ok).toBe(true);
+    const cmpReport = (cmpRes.value as Extract<SemanticCompareOpResult, { ok: true }>).report;
+
+    const proposeRes = await send(abi, {
+      op: "semantic_propose",
+      sessionId,
+      base: baseHandle,
+      candidate: handleA,
+      observation: { moduleId: "observe.lisp", exportName: "observe-alice-sample" },
+      comparison: cmpReport,
+      cases: fullCases,
+      distinguishingCaseId: "meals:10000",
+      ownerQuestion: "Should a $100.00 meal require manager approval?",
+      ownerAnswer: {
+        answer: "No — keep strict > $100.00 threshold.",
+        chosenCandidateLabel: "candidate-a",
+        decidedBy: "policy-owner",
+        scripted: true,
+      },
+    });
+    expect(proposeRes.ok).toBe(true);
+    const proposed = proposeRes.value as Extract<SemanticProposeOpResult, { ok: true }>;
+    expect(proposed.proposal).toBeDefined();
+    const proposal: SemanticReviewProposal = proposed.proposal!;
+    expect(proposal.exportOnly).toBe(true);
+    expect(proposal.transactionHandoff).toMatchObject({
+      mode: "export-only",
+      requiresRevalidation: true,
+      mutatesStore: false,
+    });
+    expect(proposal.proposedImplementationEdits.map((e) => e.moduleId)).toEqual(["policy.lisp"]);
+    expect(proposal.dependencyDigests.some((d) => d.moduleId === "observe.lisp" && d.role === "module")).toBe(true);
+    expect(proposal.distinguishingWitness?.caseId).toBe("meals:10000");
+    expect(proposal.policyFingerprint).toMatch(/^policy:v1:[0-9a-f]{64}$/);
+    expect(proposed.validation).toEqual({
+      ok: true,
+      proposalDigest: proposal.proposalDigest,
+      exportOnly: true,
+    });
+
+    // 4. Validate mode accepts the exported proposal against the same pinned heads.
+    const revalidateOk = await send(abi, {
+      op: "semantic_propose",
+      sessionId,
+      base: baseHandle,
+      candidate: handleA,
+      comparison: cmpReport,
+      cases: fullCases,
+      validateProposal: proposal,
+    });
+    expect(revalidateOk.ok).toBe(true);
+    expect(revalidateOk.value).toMatchObject({
+      ok: true,
+      validation: { ok: true, proposalDigest: proposal.proposalDigest, exportOnly: true },
+    });
+
+    // 5. Reject stale proposal when base advances to a new pinned revision.
+    const staleTry = await send(abi, {
+      op: "semantic_try",
+      sessionId,
+      base: baseHandle,
+      edits: [{ kind: "replace-source", moduleId: "policy.lisp", source: candBPolicy }],
+    });
+    expect(staleTry.ok).toBe(true);
+    const movedBaseHandle = (staleTry.value as Extract<SemanticTryResult, { ok: true }>).revision;
+
+    const staleRes = await send(abi, {
+      op: "semantic_propose",
+      sessionId,
+      base: movedBaseHandle,
+      candidate: handleA,
+      validateProposal: proposal,
+    });
+    expect(staleRes.ok).toBe(false);
+    expect(staleRes).toMatchObject({
+      ok: false,
+      value: { ok: false, code: "semantic/stale-proposal" },
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({ code: "semantic/stale-proposal", severity: "error" }),
+      ]),
+    });
+
+    // 6. Reject altered transitive dependency when an unedited module (observe.lisp) changes.
+    const origObserve = baseGraph.find((m) => m.sourceId === "observe.lisp")!.source;
+    const alteredObserveTry = await send(abi, {
+      op: "semantic_try",
+      sessionId,
+      base: baseHandle,
+      edits: [
+        {
+          kind: "replace-source",
+          moduleId: "observe.lisp",
+          source: `${origObserve}\n; dependency drift comment\n`,
+        },
+      ],
+    });
+    expect(alteredObserveTry.ok).toBe(true);
+    const alteredBaseHandle = (alteredObserveTry.value as Extract<SemanticTryResult, { ok: true }>).revision;
+
+    const alteredDepRes = await send(abi, {
+      op: "semantic_propose",
+      sessionId,
+      base: alteredBaseHandle,
+      candidate: handleA,
+      validateProposal: proposal,
+    });
+    expect(alteredDepRes.ok).toBe(false);
+    expect(alteredDepRes.diagnostics.some((d) => d.code === "semantic/altered-dependency")).toBe(true);
+
+    // 7. Reject silent requirement/test module rewrite in build mode (when policy.lisp is declared a requirement module).
+    const reqRewriteRes = await send(abi, {
+      op: "semantic_propose",
+      sessionId,
+      base: baseHandle,
+      candidate: handleA,
+      observation: { moduleId: "observe.lisp", exportName: "observe-alice-sample" },
+      comparison: cmpReport,
+      cases: fullCases,
+      requirementModuleIds: ["policy.lisp"],
+    });
+    expect(reqRewriteRes.ok).toBe(false);
+    expect(reqRewriteRes).toMatchObject({
+      ok: false,
+      value: { ok: false, code: "semantic/requirement-rewrite-rejected" },
+      diagnostics: [{ code: "semantic/requirement-rewrite-rejected", severity: "error" }],
+    });
+
+    // 8. Reject unknown/post-discard handles cleanly for both semantic_distinguish and semantic_propose.
+    await send(abi, { op: "semantic_discard", sessionId, revision: handleB });
+    expect(
+      await send(abi, {
+        op: "semantic_distinguish",
+        sessionId,
+        left: handleA,
+        right: handleB,
+        observation: { moduleId: "observe.lisp", exportName: "observe-alice-sample" },
+        argDomains: [{ kind: "int", min: 0 }],
+      }),
+    ).toMatchObject({
+      ok: false,
+      value: { ok: false, code: "semantic/unknown-revision" },
+    });
+    expect(
+      await send(abi, {
+        op: "semantic_propose",
+        sessionId,
+        base: baseHandle,
+        candidate: handleB,
+        validateProposal: proposal,
+      }),
+    ).toMatchObject({
+      ok: false,
+      value: { ok: false, code: "semantic/unknown-revision" },
+    });
+
+    // 9. Verify ZERO mutations to branches or disk files.
+    const branchesAfter = await send(abi, { op: "listBranches", sessionId });
+    expect(
+      (branchesAfter.value as { branches: { name: string; head: string }[] }).branches[0]!.head,
+    ).toBe(initialBranchHead);
+    expect(snapshotDirectoryDigests(EXPENSE_TRIAL_DIR)).toEqual(beforeDisk);
   });
 });

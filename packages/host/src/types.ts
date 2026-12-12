@@ -19,6 +19,17 @@ import type {
   SemanticRow,
   SemanticTypedValue,
 } from "./semantic/contract.js";
+import type { SemanticDistinguishReport } from "./semantic/distinguish.js";
+import type { SemanticValueDomain } from "./semantic/generate.js";
+import type {
+  ProposedRequirementEditInput,
+  SemanticAffectedRequirement,
+  SemanticCapabilityChange,
+  SemanticOwnerAnswer,
+  SemanticReviewErrorCode,
+  SemanticReviewProposal,
+  SemanticReviewValidationResult,
+} from "./semantic/review.js";
 export type {
   CapturedGraph,
   SemanticCase,
@@ -34,6 +45,17 @@ export type {
   SemanticRow,
   SemanticTypedValue,
 } from "./semantic/contract.js";
+export type { SemanticDistinguishReport } from "./semantic/distinguish.js";
+export type { SemanticValueDomain } from "./semantic/generate.js";
+export type {
+  ProposedRequirementEditInput,
+  SemanticAffectedRequirement,
+  SemanticCapabilityChange,
+  SemanticOwnerAnswer,
+  SemanticReviewErrorCode,
+  SemanticReviewProposal,
+  SemanticReviewValidationResult,
+} from "./semantic/review.js";
 
 export type AstNode =
   | { readonly kind: "nil"; readonly span?: Span | undefined }
@@ -1022,6 +1044,8 @@ export interface LanguageHost {
   semanticTry?(request: SemanticTryRequest): Promise<SemanticTryResult>;
   semanticCompare?(request: SemanticCompareOpRequest): Promise<SemanticCompareOpResult>;
   semanticDiscard?(request: SemanticDiscardRequest): Promise<SemanticDiscardResult>;
+  semanticDistinguish?(request: SemanticDistinguishOpRequest): Promise<SemanticDistinguishOpResult>;
+  semanticPropose?(request: SemanticProposeOpRequest): Promise<SemanticProposeOpResult>;
 }
 
 /** Shared source/session targeting for read-only semantic definition queries (RFC 0029). */
@@ -1310,5 +1334,77 @@ export type SemanticDiscardResult =
       readonly ok: false;
       readonly code: SemanticErrorCode;
       readonly message: string;
+      readonly diagnostics: readonly Diagnostic[];
+    };
+
+export type SemanticArgDomain = SemanticValueDomain;
+
+export interface SemanticDistinguishOpRequest {
+  readonly sessionId: string;
+  readonly left: SemanticRevisionHandle;
+  readonly right: SemanticRevisionHandle;
+  readonly observation: SemanticObservation;
+  readonly argDomains: readonly SemanticArgDomain[];
+  readonly seedCases?: readonly SemanticCase[] | undefined;
+  readonly limits?: Partial<SemanticLimits> | undefined;
+  readonly maxGeneratedCases?: number | undefined;
+  readonly shrink?: boolean | undefined;
+  readonly maxShrinkSteps?: number | undefined;
+}
+
+export type SemanticDistinguishOpResult =
+  | {
+      readonly ok: true;
+      readonly report: SemanticDistinguishReport;
+      readonly diagnostics: readonly Diagnostic[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: SemanticErrorCode;
+      readonly message: string;
+      readonly diagnostics: readonly Diagnostic[];
+    };
+
+export type SemanticProposeErrorCode = SemanticErrorCode | SemanticReviewErrorCode;
+
+export interface SemanticProposeOpRequest {
+  readonly sessionId: string;
+  readonly base: SemanticRevisionHandle;
+  readonly candidate: SemanticRevisionHandle;
+  /** Required when building a new proposal; optional when revalidating via `validateProposal`. */
+  readonly observation?: SemanticObservation | undefined;
+  /** Required when building a new proposal; optional when revalidating via `validateProposal`. */
+  readonly comparison?: SemanticCompareReport | undefined;
+  /** Required when building a new proposal; optional when revalidating via `validateProposal`. */
+  readonly cases?: readonly SemanticCase[] | undefined;
+  readonly distinguishingCaseId?: string | undefined;
+  readonly affectedRequirements?: readonly SemanticAffectedRequirement[] | undefined;
+  readonly proposedRequirementEdits?: readonly ProposedRequirementEditInput[] | undefined;
+  readonly requirementModuleIds?: readonly string[] | undefined;
+  readonly capabilityChanges?: readonly SemanticCapabilityChange[] | undefined;
+  readonly ownerQuestion?: string | undefined;
+  readonly ownerAnswer?: SemanticOwnerAnswer | undefined;
+  /**
+   * When supplied, validates this proposal against the session's live pinned
+   * `base`/`candidate` graphs (export-only, zero writes) instead of building a
+   * new proposal.
+   */
+  readonly validateProposal?: SemanticReviewProposal | undefined;
+}
+
+export type SemanticProposeOpResult =
+  | {
+      readonly ok: true;
+      /** Present when building a new proposal; omitted in validate-only mode. */
+      readonly proposal?: SemanticReviewProposal | undefined;
+      readonly validation: SemanticReviewValidationResult;
+      readonly diagnostics: readonly Diagnostic[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: SemanticProposeErrorCode;
+      readonly message: string;
+      /** Present when `validateReviewProposal` rejected a proposal with structured issues. */
+      readonly validation?: SemanticReviewValidationResult | undefined;
       readonly diagnostics: readonly Diagnostic[];
     };

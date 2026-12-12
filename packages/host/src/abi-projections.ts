@@ -11,6 +11,8 @@ import {
   type SemanticValidationIssue,
   type SemanticValidationResult,
 } from "./semantic/contract.js";
+import { validateValueDomain, type SemanticValueDomain } from "./semantic/generate.js";
+import type { SemanticReviewValidationIssue } from "./semantic/review.js";
 
 const utf8Encoder = new TextEncoder();
 const GRAPH_DIGEST_PATTERN = /^graph:v1:[0-9a-f]{64}$/u;
@@ -128,8 +130,26 @@ export function decodeSemanticLimits(
   return validateSemanticLimits(input, path);
 }
 
+export function decodeSemanticValueDomain(
+  input: unknown,
+  path = "domain",
+): SemanticValidationResult<SemanticValueDomain> {
+  return validateValueDomain(input, path);
+}
+
 export function semanticValidationDiagnostics(
   issues: readonly SemanticValidationIssue[],
+): readonly Diagnostic[] {
+  return issues.map((issue) => ({
+    code: issue.code,
+    severity: "error" as const,
+    message: `${issue.path}: ${issue.message}`,
+    details: { path: issue.path },
+  }));
+}
+
+export function semanticReviewValidationDiagnostics(
+  issues: readonly SemanticReviewValidationIssue[],
 ): readonly Diagnostic[] {
   return issues.map((issue) => ({
     code: issue.code,

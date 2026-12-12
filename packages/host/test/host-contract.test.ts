@@ -21,6 +21,7 @@ import {
   decodeSemanticLimits,
   decodeSemanticRevisionHandle,
   decodeSemanticTypedValue,
+  decodeSemanticValueDomain,
   encodeSemanticTypedValue,
 } from "../src/abi-projections.js";
 import { SEMANTIC_MAX_LIMITS, SEMANTIC_MAX_VALUE_DEPTH } from "../src/semantic/contract.js";
@@ -219,6 +220,8 @@ describe("shared host contract", () => {
       "semantic_try",
       "semantic_compare",
       "semantic_discard",
+      "semantic_distinguish",
+      "semantic_propose",
     ]);
     expect(Object.keys(schema.responses)).toEqual(SEMANTIC_CAPABILITIES);
     for (const op of SEMANTIC_OPERATIONS) {
@@ -226,7 +229,10 @@ describe("shared host contract", () => {
     }
     expect(JSON.stringify(schema.requests)).toContain('"$ref":"#/$defs/SemanticTypedValue"');
     expect(JSON.stringify(schema.requests)).toContain('"$ref":"#/$defs/SemanticRevisionHandle"');
+    expect(JSON.stringify(schema.requests)).toContain('"$ref":"#/$defs/SemanticValueDomain"');
     expect(JSON.stringify(schema.responses.semantic_compare!.schema)).toContain('"$ref":"#/$defs/SemanticCompareReport"');
+    expect(JSON.stringify(schema.responses.semantic_distinguish!.schema)).toContain('"$ref":"#/$defs/SemanticDistinguishReport"');
+    expect(JSON.stringify(schema.responses.semantic_propose!.schema)).toContain('"$ref":"#/$defs/SemanticReviewProposal"');
 
     const inline = { referencePolicy: () => undefined };
     expectEquivalent(schema.requests, Schema.toJsonSchemaDocument(SemanticJsonRequest, { ...inline, onExcessProperty: "error" }));
@@ -241,6 +247,8 @@ describe("shared host contract", () => {
       semanticTry: undefined,
       semanticCompare: undefined,
       semanticDiscard: undefined,
+      semanticDistinguish: undefined,
+      semanticPropose: undefined,
     });
     expect(semanticCapabilitiesFor(minimalHost)).toEqual([]);
     const minimalVersion = (await send(new JsonAbi(minimalHost as TsLanguageHost), { op: "version" })).value as { capabilities: string[] };
@@ -252,7 +260,7 @@ describe("shared host contract", () => {
     });
     expect(semanticCapabilitiesFor(partialHost)).toEqual(["semantic_pin"]);
 
-    // Default TsLanguageHost implements all 5 optional semantic methods and advertises "semantic" plus all 5 capabilities.
+    // Default TsLanguageHost implements all 7 optional semantic methods and advertises "semantic" plus all 7 capabilities.
     const defaultHost = new TsLanguageHost();
     expect(semanticCapabilitiesFor(defaultHost)).toEqual([SEMANTIC_CAPABILITY, ...SEMANTIC_CAPABILITIES]);
     const fullVersion = (await send(new JsonAbi(defaultHost), { op: "version" })).value as { capabilities: string[] };
@@ -358,5 +366,10 @@ describe("shared host contract", () => {
     const overLimit = decodeSemanticLimits({ maxCases: SEMANTIC_MAX_LIMITS.maxCases + 1 });
     expect(overLimit.ok).toBe(false);
     if (!overLimit.ok) expect(overLimit.issues[0]!.code).toBe("semantic/limit-exceeded");
+
+    // Value domains validation.
+    expect(decodeSemanticValueDomain({ kind: "int", min: 0, max: 100 }).ok).toBe(true);
+    expect(decodeSemanticValueDomain({ kind: "int", min: 10, max: 5 }).ok).toBe(false);
+    expect(decodeSemanticValueDomain({ kind: "finite", values: [] }).ok).toBe(false);
   });
 });
