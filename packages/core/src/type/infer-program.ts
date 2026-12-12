@@ -1,8 +1,10 @@
 /**
- * Top-level program inference: inferProgram and inferProgramAll.
+ * Top-level program inference: single dependency-ordered driver backing
+ * both `inferProgram` and `inferProgramAll`.
  *
- * These functions process a sequence of CoreExprs, maintaining the type
- * environment across definitions.
+ * Processes a sequence of CoreExprs, maintaining the type environment across
+ * definitions and recording one resolved type per top-level expression keyed
+ * by its source ordinal.
  */
 import { Effect, Ref } from "effect";
 import { authorNames } from "../diagnostic/diagnostic.js";
@@ -676,14 +678,14 @@ export interface InferProgramOptions {
   readonly onFormError?: (error: InferenceError) => Effect.Effect<void>;
 }
 
-export const inferProgram = (
+const inferProgramCore = (
   exprs: readonly CoreExpr[],
   initialEnv?: TypeEnv,
   dslProvider?: DSLTypeProvider,
   rawExprs?: readonly SExpr[],
   captureEnv?: (env: TypeEnv) => void,
   options: InferProgramOptions = {},
-): Effect.Effect<Type, InferenceError, InferContext> =>
+): Effect.Effect<readonly Type[], InferenceError, InferContext> =>
   Effect.gen(function* () {
     // Set module-level provider for use by inferDSLForm
     const prevProvider = getInferDslProvider();
@@ -704,7 +706,7 @@ export const inferProgram = (
       yield* Ref.set(ctx.importNames, importSet);
       yield* Ref.set(ctx.moduleNames, moduleSet);
       const knownServices = new Set<string>();
-      let lastType: Type = tNil;
+      const exprTypes: Type[] = new Array(exprs.length).fill(tNil);
       // Closed successful components are reused only inside an analysis workspace,
       // for documents without holes, declarations, descriptors or macros.
       const session = getActiveSccMemoSession();
@@ -766,7 +768,7 @@ export const inferProgram = (
           if (expr._tag === "TypeDef") {
             // Clear any previous constructor schemes
             getAdtConstructorSchemes().clear();
-            lastType = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
+            exprTypes[exprIndex] = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
             // Register constructor schemes in the environment
             const _adtConstructorSchemes = getAdtConstructorSchemes();
             if (_adtConstructorSchemes.size > 0) {
@@ -781,7 +783,7 @@ export const inferProgram = (
             }
           } else if (expr._tag === "DefClass") {
             getClassMethodSchemes().clear();
-            lastType = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
+            exprTypes[exprIndex] = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
             // Register class method schemes in the environment
             const _classMethodSchemes = getClassMethodSchemes();
             if (_classMethodSchemes.size > 0) {
@@ -795,14 +797,14 @@ export const inferProgram = (
               _classMethodSchemes.clear();
             }
           } else if (expr._tag === "Instance") {
-            lastType = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
+            exprTypes[exprIndex] = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
           } else if (expr._tag === "DefService") {
             for (const method of expr.methods) {
               yield* validateSignatureEffectSets(method.typeExpr, expr.span, knownServices, false);
             }
             knownServices.add(expr.name);
             getServiceMethodSchemes().clear();
-            lastType = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
+            exprTypes[exprIndex] = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
             const serviceMethodSchemes = getServiceMethodSchemes();
             if (serviceMethodSchemes.size > 0) {
               const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
@@ -818,24 +820,27 @@ export const inferProgram = (
             const layerT = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
             const sAfter = yield* Ref.get(ctx.subst);
             const updatedEnv = applyEnv(sAfter, env);
+            const resolvedLayerT = applyType(sAfter, layerT);
             updatedEnv.set(expr.name, {
-              ...mono(applyType(sAfter, layerT)),
+              ...mono(resolvedLayerT),
               declaration: expr.span,
               ...(expr.signature ? { annotation: expr.signature.span } : {}),
             });
             moduleSet.add(expr.name);
             yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
             env = updatedEnv;
-            lastType = applyType(sAfter, layerT);
+            exprTypes[exprIndex] = resolvedLayerT;
           } else if (expr._tag === "Def") {
             const defGroup: Array<CoreExpr & { _tag: "Def" }> = [expr];
+            const defOrdinals = new Map<CoreExpr & { _tag: "Def" }, number>([[expr, exprIndex]]);
             while (exprIndex + 1 < exprs.length && exprs[exprIndex + 1]!._tag === "Def") {
-              defGroup.push(exprs[++exprIndex]! as CoreExpr & { _tag: "Def" });
+              const nextDef = exprs[++exprIndex]! as CoreExpr & { _tag: "Def" };
+              defGroup.push(nextDef);
+              defOrdinals.set(nextDef, exprIndex);
             }
 
             // Split the run of definitions into binding groups so each name is
             // generalized before the definitions that use it are typed.
-            const lastDefType = new Map<string, Type>();
             let envOwned = false;
             for (const component of definitionComponents(defGroup)) {
               let memoKey: string | null = null;
@@ -858,7 +863,7 @@ export const inferProgram = (
                   const mutable = env as Map<string, import("./types.js").Scheme>;
                   component.forEach((defExpr, index) => {
                     mutable.set(defExpr.name, replay.schemes[index]!);
-                    lastDefType.set(defExpr.name, replay.defTypes[index]!);
+                    exprTypes[defOrdinals.get(defExpr)!] = replay.defTypes[index]!;
                   });
                   memo.cache.recordHit();
                   continue;
@@ -897,7 +902,7 @@ export const inferProgram = (
                 }
               }
 
-              const inferredDefs: Array<{ name: string; type: Type; pendingStart: number; annotation?: import("./core-expr.js").Span; declaration: import("./core-expr.js").Span }> = [];
+              const inferredDefs: Array<{ name: string; ordinal: number; type: Type; pendingStart: number; annotation?: import("./core-expr.js").Span; declaration: import("./core-expr.js").Span }> = [];
               for (const defExpr of component) moduleSet.add(defExpr.name);
               yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
               yield* Ref.set(ctx.globalNames, new Set(seedEnv.keys()));
@@ -950,6 +955,7 @@ export const inferProgram = (
                 const boundType = applyType(sAfterDef, defT);
                 inferredDefs.push({
                   name: defExpr.name,
+                  ordinal: defOrdinals.get(defExpr)!,
                   declaration: defExpr.span,
                   ...(defExpr.signature ? {annotation:defExpr.signature.span} : {}),
                   type: boundType,
@@ -986,7 +992,9 @@ export const inferProgram = (
               }
               env = updatedEnv;
               envOwned = true;
-              for (const inferredDef of inferredDefs) lastDefType.set(inferredDef.name, inferredDef.type);
+              for (const inferredDef of inferredDefs) {
+                exprTypes[inferredDef.ordinal] = inferredDef.type;
+              }
 
               if (memo !== undefined && memoKey !== null && supplyBefore !== undefined &&
                   failedNames.length === 0 && inferredDefs.length === component.length &&
@@ -1010,13 +1018,10 @@ export const inferProgram = (
                 else { memo.cache.set(memoKey, entry); memo.cache.recordStore(); }
               }
             }
-            const finalType = lastDefType.get(defGroup[defGroup.length - 1]!.name);
-            if (finalType) lastType = finalType;
-            rawExprIndex += defGroup.length - 1;
           } else if (expr._tag === "DSLForm" && dslProvider && rawExprs) {
             // Find the corresponding raw SExpr for this DSLForm
             const rawExpr = findRawExprForDSLForm(expr, rawExprs, rawExprIndex);
-            lastType = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
+            exprTypes[exprIndex] = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
 
             // Add type bindings introduced by this form (e.g., entity types)
             if (rawExpr) {
@@ -1032,7 +1037,7 @@ export const inferProgram = (
             }
           } else {
             const specialized = yield* specializeEffectPolyCalls(expr, envN);
-            lastType = (yield* withAmbientEffectScope(inferExpr(specialized.env, specialized.expr))).value;
+            exprTypes[exprIndex] = (yield* withAmbientEffectScope(inferExpr(specialized.env, specialized.expr))).value;
           }
         });
 
@@ -1049,19 +1054,25 @@ export const inferProgram = (
               if (failed._tag === "Def") recovered.set(failed.name, yield* unknownScheme);
             }
             env = recovered;
-            lastType = tNil;
+            for (let i = firstIndex; i <= exprIndex; i++) {
+              exprTypes[i] = tNil;
+            }
           }
         }
-        rawExprIndex++;
+        rawExprIndex += exprIndex - firstIndex + 1;
       }
 
       yield* checkPendingTypedMacros();
 
-      const lastExpr = exprs.at(-1);
       const sBeforeNumeric = yield* Ref.get(ctx.subst);
-      const protectedVars = lastExpr?._tag === "Var"
-        ? functionInputTypeVars(applyType(sBeforeNumeric, lastType))
-        : new Set<string>();
+      const protectedVars = new Set<string>();
+      for (let i = 0; i < exprs.length; i++) {
+        if (exprs[i]?._tag === "Var" && exprTypes[i]) {
+          for (const v of functionInputTypeVars(applyType(sBeforeNumeric, exprTypes[i]!))) {
+            protectedVars.add(v);
+          }
+        }
+      }
       yield* solveNumeric(true, protectedVars);
       // Discharge pending type class constraints
       const pending = yield* Ref.get(ctx.pendingConstraints);
@@ -1095,7 +1106,7 @@ export const inferProgram = (
       yield* runLinearityAndInfoFlowChecks(exprs, finalEnv, rawExprs);
       yield* reportHoles;
       captureEnv?.(finalEnv);
-      return applyType(sFinal, lastType);
+      return exprTypes.map((type) => applyType(sFinal, type));
     } finally {
       setInferDslProvider(prevProvider);
       setInferRawExprs(prevRawExprs);
@@ -1103,204 +1114,32 @@ export const inferProgram = (
     }
   });
 
-// ---------------------------------------------------------------------------
-// inferProgramAll
-// ---------------------------------------------------------------------------
-
 /**
- * Infer types for all expressions in a program.
- * Returns an array of types, one per expression.
+ * Infer types for all top-level expressions in a program, ordered by source
+ * ordinal while inferring contiguous definition runs in dependency order.
  */
 export const inferProgramAll = (
   exprs: readonly CoreExpr[],
   initialEnv?: TypeEnv,
   dslProvider?: DSLTypeProvider,
   rawExprs?: readonly SExpr[],
+  captureEnv?: (env: TypeEnv) => void,
+  options: InferProgramOptions = {},
 ): Effect.Effect<readonly Type[], InferenceError, InferContext> =>
-  Effect.gen(function* () {
-    // Set module-level provider for use by inferDSLForm
-    const prevProvider = getInferDslProvider();
-    const prevRawExprs = getInferRawExprs();
-    const prevProgramTypeNames = getProgramTypeNames();
-    setInferDslProvider(dslProvider);
-    setInferRawExprs(rawExprs);
-    setProgramTypeNames(new Set(exprs.flatMap(e => e._tag === "TypeDef" ? [e.name] : [])));
+  inferProgramCore(exprs, initialEnv, dslProvider, rawExprs, captureEnv, options);
 
-    try {
-      const ctx = yield* InferContext;
-      let env: TypeEnv = new Map(initialEnv ?? []);
-      const knownServices = new Set<string>();
-      const types: Type[] = [];
-      let rawExprIndex = 0;
-      const typedMacros = rawExprs ? extractTypedMacroDecls(rawExprs) : [];
-      let nextTypedMacroIndex = 0;
-
-      const checkPendingTypedMacros = (beforeOffset?: number) =>
-        Effect.gen(function* () {
-          while (
-            nextTypedMacroIndex < typedMacros.length &&
-            (beforeOffset === undefined ||
-              typedMacros[nextTypedMacroIndex]!.macroSpan.start < beforeOffset)
-          ) {
-            const decl = typedMacros[nextTypedMacroIndex++]!;
-            const sBefore = yield* Ref.get(ctx.subst);
-            yield* checkTypedMacroDecl(decl, applyEnv(sBefore, env), knownServices);
-          }
-        });
-
-      for (const expr of exprs) {
-        yield* checkPendingTypedMacros(expr.span.start);
-        yield* Ref.set(ctx.globalNames, new Set(env.keys()));
-        const s = yield* Ref.get(ctx.subst);
-        const envN = applyEnv(s, env);
-
-        if (expr._tag === "TypeDef") {
-          getAdtConstructorSchemes().clear();
-          const t = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
-          const _adtConstructorSchemes = getAdtConstructorSchemes();
-          if (_adtConstructorSchemes.size > 0) {
-            const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
-            for (const [name, scheme] of _adtConstructorSchemes) {
-              updatedEnv.set(name, scheme);
-            }
-            env = updatedEnv;
-            _adtConstructorSchemes.clear();
-          }
-          const sAfter = yield* Ref.get(ctx.subst);
-          types.push(applyType(sAfter, t));
-        } else if (expr._tag === "DefClass") {
-          getClassMethodSchemes().clear();
-          const t = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
-          const _classMethodSchemes = getClassMethodSchemes();
-          if (_classMethodSchemes.size > 0) {
-            const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
-            for (const [name, scheme] of _classMethodSchemes) {
-              updatedEnv.set(name, scheme);
-            }
-            env = updatedEnv;
-            _classMethodSchemes.clear();
-          }
-          const sAfter = yield* Ref.get(ctx.subst);
-          types.push(applyType(sAfter, t));
-        } else if (expr._tag === "Instance") {
-          const t = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
-          const sAfter = yield* Ref.get(ctx.subst);
-          types.push(applyType(sAfter, t));
-        } else if (expr._tag === "DefService") {
-          for (const method of expr.methods) {
-            yield* validateSignatureEffectSets(method.typeExpr, expr.span, knownServices, false);
-          }
-          knownServices.add(expr.name);
-          getServiceMethodSchemes().clear();
-          const t = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
-          const serviceMethodSchemes = getServiceMethodSchemes();
-          if (serviceMethodSchemes.size > 0) {
-            const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
-            for (const [name, scheme] of serviceMethodSchemes) {
-              updatedEnv.set(name, scheme);
-            }
-            env = updatedEnv;
-            serviceMethodSchemes.clear();
-          }
-          const sAfter = yield* Ref.get(ctx.subst);
-          types.push(applyType(sAfter, t));
-        } else if (expr._tag === "DefLayer") {
-          const layerT = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
-          const sAfter = yield* Ref.get(ctx.subst);
-          const updatedEnv = applyEnv(sAfter, env);
-          updatedEnv.set(expr.name, {
-            ...mono(applyType(sAfter, layerT)),
-            declaration: expr.span,
-            ...(expr.signature ? { annotation: expr.signature.span } : {}),
-          });
-          env = updatedEnv;
-          types.push(applyType(sAfter, layerT));
-        } else if (expr._tag === "Def") {
-          const pendingStart = (yield* Ref.get(ctx.pendingConstraints)).length;
-          let sigT: Type | undefined;
-          if (expr.signature) {
-            yield* validateSignatureEffectSets(expr.signature, expr.span, knownServices, true);
-            sigT = yield* typeExprToType(expr.signature, new Map(), new Map());
-          }
-          const specialized = yield* specializeEffectPolyCalls(expr, envN, sigT);
-          const rawInferDef = withAmbientEffectScope(inferExpr(specialized.env, specialized.expr));
-          const defT = (yield* (sigT
-            ? rawInferDef.pipe(
-                Effect.catch((err) =>
-                  Effect.flatMap(
-                    refineEffectDefFailure(
-                      specialized.expr as CoreExpr & { _tag: "Def" },
-                      sigT,
-                      specialized.env,
-                      err,
-                    ),
-                    (refined) => Effect.fail(refined),
-                  ),
-                ),
-              )
-            : rawInferDef)).value;
-          const sAfter = yield* Ref.get(ctx.subst);
-          const genEnv = applyEnv(sAfter, env);
-          const boundType = applyType(sAfter, defT);
-          const pending = yield* Ref.get(ctx.pendingConstraints);
-          const normalizedPending = pending.map((pendingConstraint) => ({
-            ...pendingConstraint,
-            constraint: {
-              className: pendingConstraint.constraint.className,
-              args: pendingConstraint.constraint.args.map((arg) => applyType(sAfter, arg)),
-            },
-          }));
-          yield* Ref.set(ctx.pendingConstraints, normalizedPending);
-          const scheme = yield* generalizeBinding(genEnv, boundType, pendingStart);
-          const updatedEnv = applyEnv(sAfter, env);
-          updatedEnv.set(expr.name, {...scheme,declaration:expr.span,...(expr.signature ? {annotation:expr.signature.span} : {})});
-          env = updatedEnv;
-          types.push(applyType(sAfter, defT));
-        } else if (expr._tag === "DSLForm" && dslProvider && rawExprs) {
-          const rawExpr = findRawExprForDSLForm(expr, rawExprs, rawExprIndex);
-          const t = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
-
-          // Add type bindings introduced by this form
-          if (rawExpr) {
-            const bindings = dslProvider.getTypeBindings(expr.name, rawExpr);
-            if (bindings.size > 0) {
-              const sAfter = yield* Ref.get(ctx.subst);
-              const updatedEnv = applyEnv(sAfter, env);
-              for (const [name, scheme] of bindings) {
-                updatedEnv.set(name, scheme);
-              }
-              env = updatedEnv;
-            }
-          }
-
-          const sAfter = yield* Ref.get(ctx.subst);
-          types.push(applyType(sAfter, t));
-        } else {
-          const specialized = yield* specializeEffectPolyCalls(expr, envN);
-          const t = (yield* withAmbientEffectScope(inferExpr(specialized.env, specialized.expr))).value;
-          const sAfter = yield* Ref.get(ctx.subst);
-          types.push(applyType(sAfter, t));
-        }
-        rawExprIndex++;
-      }
-
-      yield* checkPendingTypedMacros();
-
-      const sBeforeNumeric = yield* Ref.get(ctx.subst);
-      const protectedVars = new Set<string>();
-      for (let i = 0; i < exprs.length; i++) {
-        if (exprs[i]?._tag === "Var" && types[i]) {
-          for (const v of functionInputTypeVars(applyType(sBeforeNumeric, types[i]!))) protectedVars.add(v);
-        }
-      }
-      yield* solveNumeric(true, protectedVars);
-      const finalSubst = yield* Ref.get(ctx.subst);
-      yield* runLinearityAndInfoFlowChecks(exprs, applyEnv(finalSubst, env), rawExprs);
-      yield* reportHoles;
-      return types.map(type => applyType(finalSubst, type));
-    } finally {
-      setInferDslProvider(prevProvider);
-      setInferRawExprs(prevRawExprs);
-      setProgramTypeNames(prevProgramTypeNames);
-    }
-  });
+/**
+ * Infer the final type of a program as a projection of `inferProgramAll`.
+ */
+export const inferProgram = (
+  exprs: readonly CoreExpr[],
+  initialEnv?: TypeEnv,
+  dslProvider?: DSLTypeProvider,
+  rawExprs?: readonly SExpr[],
+  captureEnv?: (env: TypeEnv) => void,
+  options: InferProgramOptions = {},
+): Effect.Effect<Type, InferenceError, InferContext> =>
+  Effect.map(
+    inferProgramCore(exprs, initialEnv, dslProvider, rawExprs, captureEnv, options),
+    (types) => types.at(-1) ?? tNil,
+  );
