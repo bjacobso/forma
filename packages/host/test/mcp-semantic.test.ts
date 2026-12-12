@@ -8,9 +8,11 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { createMcpServer } from "../src/cli/mcp.js";
 import { JsonAbi } from "../src/json-abi.js";
 import {
+  EXPENSE_CATEGORIES,
   buildExpenseCandidateASource,
   buildExpenseCandidateBSource,
   createExpenseCases,
+  createExpenseCasesWithout,
   loadExpenseBasePolicySource,
   loadExpenseWrapperSource,
 } from "./semantic-fixtures/expense-oracle.js";
@@ -94,7 +96,7 @@ describe("MCP semantic tools (Card 3A, RFC 0031)", () => {
     rmSync(outside, { recursive: true, force: true });
   });
 
-  test("advertises all 5 semantic tools alongside unchanged legacy tools including structural diff_snapshots", async () => {
+  test("advertises all 7 semantic tools alongside unchanged legacy tools including structural diff_snapshots", async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
 
@@ -105,6 +107,8 @@ describe("MCP semantic tools (Card 3A, RFC 0031)", () => {
         "semantic_try",
         "semantic_compare",
         "semantic_discard",
+        "semantic_distinguish",
+        "semantic_propose",
         "diff_snapshots",
         "check",
         "run",
@@ -119,6 +123,10 @@ describe("MCP semantic tools (Card 3A, RFC 0031)", () => {
     expect(diffSnapshotsTool.inputSchema.required).toEqual(["from", "to"]);
     const semanticCompareTool = tools.find((t) => t.name === "semantic_compare")!;
     expect(semanticCompareTool.inputSchema.required).toEqual(["left", "right", "observation", "cases"]);
+    const semanticDistinguishTool = tools.find((t) => t.name === "semantic_distinguish")!;
+    expect(semanticDistinguishTool.inputSchema.required).toEqual(["left", "right", "observation", "argDomains"]);
+    const semanticProposeTool = tools.find((t) => t.name === "semantic_propose")!;
+    expect(semanticProposeTool.inputSchema.required).toEqual(["base", "candidate"]);
     expect(stderr).toBe("");
   });
 
@@ -507,6 +515,25 @@ describe("MCP semantic tools (Card 3A, RFC 0031)", () => {
       expect(foreignCompare.isError).toBe(true);
       expect(foreignCompare.data).toMatchObject({ ok: false, code: "semantic/unknown-revision" });
 
+      const foreignDistinguish = await callTool(clientB, "semantic_distinguish", {
+        left: revA,
+        right: pinnedB.data.revision,
+        observation: { moduleId: "a.lisp", exportName: "f" },
+        argDomains: [{ kind: "int", min: 0 }],
+      });
+      expect(foreignDistinguish.isError).toBe(true);
+      expect(foreignDistinguish.data).toMatchObject({ ok: false, code: "semantic/unknown-revision" });
+
+      const foreignPropose = await callTool(clientB, "semantic_propose", {
+        base: revA,
+        candidate: pinnedB.data.revision,
+        observation: { moduleId: "a.lisp", exportName: "f" },
+        comparison: {},
+        cases: [],
+      });
+      expect(foreignPropose.isError).toBe(true);
+      expect(foreignPropose.data).toMatchObject({ ok: false, code: "semantic/unknown-revision" });
+
       const foreignDiscard = await callTool(clientB, "semantic_discard", { revision: revA });
       expect(foreignDiscard.isError).toBe(false);
       expect(foreignDiscard.data).toMatchObject({ ok: true, revisionId: revA.id, discarded: false });
@@ -637,4 +664,297 @@ describe("MCP semantic tools (Card 3A, RFC 0031)", () => {
     });
     expect(diff.data.diff).toBeDefined();
   });
+
+  test("semantic_distinguish discovers withheld meals:10000 witness between Candidate A (> 10000) and Candidate B (>= 10000) without 10000 in seedCases", async () => {
+    const pinned = await callTool(client, "semantic_pin", {
+      session: "distinguish-test",
+      path: "expense/observe.lisp",
+      label: "expense-base",
+    });
+    expect(pinned.isError).toBe(false);
+    const baseRev = pinned.data.revision;
+
+    const tryA = await callTool(client, "semantic_try", {
+      session: "distinguish-test",
+      base: baseRev,
+      label: "candidate-a",
+      edits: [{ kind: "replace-source", moduleId: "expense/policy.lisp", source: candidateAPolicy }],
+    });
+    expect(tryA.isError).toBe(false);
+    const revA = tryA.data.revision;
+
+    const tryB = await callTool(client, "semantic_try", {
+      session: "distinguish-test",
+      base: baseRev,
+      label: "candidate-b",
+      edits: [{ kind: "replace-source", moduleId: "expense/policy.lisp", source: candidateBPolicy }],
+    });
+    expect(tryB.isError).toBe(false);
+    const revB = tryB.data.revision;
+
+    const observation = { moduleId: "expense/observe.lisp", exportName: "observe-alice-sample" };
+    const withheldCases = createExpenseCasesWithout(10000).map((c) => ({ id: c.id, args: c.args }));
+    expect(withheldCases.some((c) => c.id === "meals:10000")).toBe(false);
+
+    // Fixed-corpus comparison without 10000 reports 0 changes
+    const fixedCompare = await callTool(client, "semantic_compare", {
+      session: "distinguish-test",
+      left: revA,
+      right: revB,
+      observation,
+      cases: withheldCases,
+    });
+    expect(fixedCompare.isError).toBe(false);
+    expect(fixedCompare.data.report).toMatchObject({
+      status: "complete",
+      total: 28,
+      changed: 0,
+    });
+
+    const argDomains = [
+      { kind: "int", min: 0 },
+      {
+        kind: "finite",
+        values: EXPENSE_CATEGORIES.map((category) => ({ kind: "string", value: category })),
+      },
+    ];
+
+    // Bounded witness search discovers meals:10000 without 10000 in seedCases
+    const distinguished = await callTool(client, "semantic_distinguish", {
+      session: "distinguish-test",
+      left: revA,
+      right: revB,
+      observation,
+      argDomains,
+      seedCases: withheldCases,
+    });
+    expect(distinguished.isError).toBe(false);
+    expect(distinguished.data.ok).toBe(true);
+    expect(distinguished.data.truncated).toBe(false);
+    expect(distinguished.data.report).toMatchObject({
+      version: 1,
+      scope: "generated",
+      status: "complete",
+    });
+    expect(distinguished.data.report.extractedBoundaries[0]).toMatchObject({
+      value: 10000,
+      differsBetweenRevisions: true,
+      leftOperators: [">"],
+      rightOperators: [">="],
+    });
+    expect(distinguished.data.report.smallestObservedWitness).toMatchObject({
+      args: [
+        { kind: "int", value: 10000 },
+        { kind: "string", value: "meals" },
+      ],
+      shrunk: false,
+    });
+    expect(distinguished.data.report.report.changed).toBe(1);
+
+    // Bounded output truncation via maxOutputBytes
+    const truncatedDistinguish = await callTool(client, "semantic_distinguish", {
+      session: "distinguish-test",
+      left: revA,
+      right: revB,
+      observation,
+      argDomains,
+      seedCases: withheldCases,
+      maxOutputBytes: 1200,
+    });
+    expect(truncatedDistinguish.isError).toBe(false);
+    expect(truncatedDistinguish.data.ok).toBe(true);
+    expect(truncatedDistinguish.data.truncated).toBe(true);
+    expect(truncatedDistinguish.data.report.smallestObservedWitness).toMatchObject({
+      args: [
+        { kind: "int", value: 10000 },
+        { kind: "string", value: "meals" },
+      ],
+    });
+    expect(truncatedDistinguish.data.report.generatedCases.length).toBeLessThan(
+      distinguished.data.report.generatedCases.length,
+    );
+  }, 60_000);
+
+  test("semantic_propose exports exportOnly review proposal with zero writes, rejects stale proposals after re-pinning, and rejects silent requirement rewrites (policy-test.lisp)", async () => {
+    const snapBefore = await callTool(client, "get_snapshot", { branch: "main" });
+    const headHashBefore = snapBefore.data.snapshot.hash;
+    const diskBefore = readFileSync(join(dir, "expense/policy.lisp"), "utf8");
+
+    const pinned = await callTool(client, "semantic_pin", {
+      session: "propose-test",
+      path: "expense/observe.lisp",
+      label: "expense-base",
+    });
+    expect(pinned.isError).toBe(false);
+    const baseRev = pinned.data.revision;
+
+    const tryA = await callTool(client, "semantic_try", {
+      session: "propose-test",
+      base: baseRev,
+      label: "candidate-a",
+      edits: [{ kind: "replace-source", moduleId: "expense/policy.lisp", source: candidateAPolicy }],
+    });
+    expect(tryA.isError).toBe(false);
+    const revA = tryA.data.revision;
+
+    const observation = { moduleId: "expense/observe.lisp", exportName: "observe-alice-sample" };
+    const compared = await callTool(client, "semantic_compare", {
+      session: "propose-test",
+      left: baseRev,
+      right: revA,
+      observation,
+      cases: expenseCases,
+    });
+    expect(compared.isError).toBe(false);
+    const compareReport = compared.data.report;
+
+    // 1. Build mode: export read-only review proposal
+    const proposed = await callTool(client, "semantic_propose", {
+      session: "propose-test",
+      base: baseRev,
+      candidate: revA,
+      observation,
+      comparison: compareReport,
+      cases: expenseCases,
+      distinguishingCaseId: "meals:10000",
+      ownerQuestion: "Should a $100.00 meal require manager approval?",
+      ownerAnswer: {
+        answer: "No, strictly above $100.00 (> 10000 cents).",
+        chosenCandidateLabel: "candidate-a",
+      },
+    });
+    expect(proposed.isError).toBe(false);
+    expect(proposed.data).toMatchObject({
+      ok: true,
+      truncated: false,
+      validation: { ok: true, exportOnly: true },
+      diagnostics: [],
+    });
+    const proposal = proposed.data.proposal;
+    expect(proposal).toMatchObject({
+      version: 1,
+      exportOnly: true,
+      proposalDigest: expect.stringMatching(/^proposal:v1:/u),
+      base: baseRev,
+      candidate: revA,
+      transactionHandoff: {
+        mode: "export-only",
+        requiresRevalidation: true,
+        mutatesStore: false,
+      },
+    });
+    expect(proposal.distinguishingWitness?.caseId).toBe("meals:10000");
+
+    // Zero disk or branch writes
+    expect(readFileSync(join(dir, "expense/policy.lisp"), "utf8")).toBe(diskBefore);
+    const snapAfter = await callTool(client, "get_snapshot", { branch: "main" });
+    expect(snapAfter.data.snapshot.hash).toBe(headHashBefore);
+
+    // 2. Validate mode: succeeds against matching live base/candidate
+    const validated = await callTool(client, "semantic_propose", {
+      session: "propose-test",
+      base: baseRev,
+      candidate: revA,
+      validateProposal: proposal,
+    });
+    expect(validated.isError).toBe(false);
+    expect(validated.data).toMatchObject({
+      ok: true,
+      validation: { ok: true, exportOnly: true },
+      truncated: false,
+    });
+    expect(validated.data.proposal).toBeUndefined();
+
+    // 3. Stale proposal rejection after re-pinning an altered base
+    const alteredBasePolicy = `${basePolicy}\n;; base moved forward\n`;
+    const repinnedBase = await callTool(client, "semantic_pin", {
+      session: "propose-test",
+      entryModuleId: "expense/observe.lisp",
+      modules: [
+        { sourceId: "expense/observe.lisp", source: observeSource },
+        { sourceId: "expense/policy.lisp", source: alteredBasePolicy },
+      ],
+      label: "expense-base-v2",
+    });
+    expect(repinnedBase.isError).toBe(false);
+
+    const staleCheck = await callTool(client, "semantic_propose", {
+      session: "propose-test",
+      base: repinnedBase.data.revision,
+      candidate: revA,
+      validateProposal: proposal,
+    });
+    expect(staleCheck.isError).toBe(true);
+    expect(staleCheck.data).toMatchObject({
+      ok: false,
+      code: "semantic/stale-proposal",
+      validation: { ok: false },
+    });
+
+    // 4. Reject silent requirement rewrites (policy-test.lisp)
+    const testModuleBase = '(import "./policy.lisp" [required-approvals])\n(export test-ok)\n(define test-ok true)\n';
+    const testModuleRewritten = '(import "./policy.lisp" [required-approvals])\n(export test-ok)\n(define test-ok false)\n';
+    const pinnedWithTests = await callTool(client, "semantic_pin", {
+      session: "propose-req-test",
+      entryModuleId: "expense/observe.lisp",
+      modules: [
+        { sourceId: "expense/observe.lisp", source: observeSource },
+        { sourceId: "expense/policy.lisp", source: basePolicy },
+        { sourceId: "expense/policy-test.lisp", source: testModuleBase },
+      ],
+    });
+    expect(pinnedWithTests.isError).toBe(false);
+    const baseWithTests = pinnedWithTests.data.revision;
+
+    const tryRewriteTest = await callTool(client, "semantic_try", {
+      session: "propose-req-test",
+      base: baseWithTests,
+      edits: [
+        { kind: "replace-source", moduleId: "expense/policy.lisp", source: candidateAPolicy },
+        { kind: "replace-source", moduleId: "expense/policy-test.lisp", source: testModuleRewritten },
+      ],
+    });
+    expect(tryRewriteTest.isError).toBe(false);
+    const candRewriteTest = tryRewriteTest.data.revision;
+
+    const compareWithTests = await callTool(client, "semantic_compare", {
+      session: "propose-req-test",
+      left: baseWithTests,
+      right: candRewriteTest,
+      observation,
+      cases: expenseCases,
+    });
+    expect(compareWithTests.isError).toBe(false);
+
+    const rejectedRewrite = await callTool(client, "semantic_propose", {
+      session: "propose-req-test",
+      base: baseWithTests,
+      candidate: candRewriteTest,
+      observation,
+      comparison: compareWithTests.data.report,
+      cases: expenseCases,
+    });
+    expect(rejectedRewrite.isError).toBe(true);
+    expect(rejectedRewrite.data).toMatchObject({
+      ok: false,
+      code: "semantic/requirement-rewrite-rejected",
+    });
+
+    // 5. Bounded output truncation via maxOutputBytes
+    const truncatedPropose = await callTool(client, "semantic_propose", {
+      session: "propose-test",
+      base: baseRev,
+      candidate: revA,
+      observation,
+      comparison: compareReport,
+      cases: expenseCases,
+      maxOutputBytes: 900,
+    });
+    expect(truncatedPropose.isError).toBe(false);
+    expect(truncatedPropose.data).toMatchObject({
+      ok: true,
+      truncated: true,
+    });
+    expect(truncatedPropose.data.proposal.exportOnly).toBe(true);
+  }, 60_000);
 });
