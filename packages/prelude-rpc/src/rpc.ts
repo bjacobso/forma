@@ -7,7 +7,7 @@ import type { SExpr } from "@forma-language/core/reader";
 import { checkEffectForms } from "@forma-language/core/type";
 import {
   arrayItems,
-  checkMechanicsProgram,
+  projectCheckedMechanics,
   emitFormTypeScript,
   head,
   isRecord,
@@ -70,7 +70,7 @@ export const rpcExtension: EffectExtension = {
     }
     if (!syntheticTypes.length) return;
     const hm = checkEffectForms([...(scopeForms ?? []), ...syntheticTypes], source, { sourceId });
-    diagnose(checkMechanicsProgram([], hm, sourceId).diagnostics.map(d => ({ ...d, phase: "typecheck" as const })));
+    diagnose(projectCheckedMechanics([], hm, sourceId).diagnostics.map(d => ({ ...d, phase: "typecheck" as const })));
   },
   emit: (d, { prelude }) => {
     if (d.formName !== "rpc-group" || !isRecord(d.payload)) return [];

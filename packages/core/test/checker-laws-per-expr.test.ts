@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { Engine, Type } from "../src/index.js";
-import { SccDocumentCache, withSccMemoSession } from "../src/type/scc-memo.js";
+import { SccDocumentCache } from "../src/type/scc-memo.js";
 
 /** Normalize freshly allocated type-variable names (`a`, `b`, `t0`, ...) for alpha-comparison. */
 function normalizeDisplay(display: string): string {
@@ -225,14 +225,19 @@ describe("checker law: single dependency-ordered top-level inference driver", ()
     `;
     const cache = new SccDocumentCache();
 
-    const cold = withSccMemoSession(cache, "test-scope", () => runInferSourceAll(source));
+    const infer = Type.inferSourceAll(source, { sccMemoSession: { cache, scopeKey: "test-scope" } });
+    const cold = Effect.runSync(infer);
     const afterCold = cache.stats();
     expect(afterCold.lastRun.stores).toBeGreaterThan(0);
 
-    const warm = withSccMemoSession(cache, "test-scope", () => runInferSourceAll(source));
+    const warm = Effect.runSync(infer);
     const afterWarm = cache.stats();
     expect(afterWarm.lastRun.hits).toBeGreaterThan(0);
     expect(afterWarm.lastRun.misses).toBe(0);
+
+    Effect.runSync(Type.inferSourceAll(source, { sccMemoSession: { cache, scopeKey: "other" } }));
+    expect(cache.stats().lastRun.hits).toBe(0);
+    expect(cache.stats().lastRun.stores).toBeGreaterThan(0);
 
     expect(warm.types).toHaveLength(4);
     expect(cold.types).toHaveLength(4);

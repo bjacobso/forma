@@ -91,7 +91,7 @@ export {
 } from "./surface/effect.js";
 export { mechanicsPackageableDeclarations } from "./mechanics/artifact.js";
 export { effectProgramStrayForms } from "./mechanics/elaborate.js";
-export { checkMechanicsProgram } from "./mechanics/checked.js";
+export { checkMechanicsProgram, projectCheckedMechanics } from "./mechanics/checked.js";
 export type { CheckedEffectInfo } from "./mechanics/checked-contract.js";
 export { generateMechanicsEffectTypeScriptModule } from "./mechanics/effect-typescript.js";
 export { typeName, camelIdentifier } from "./mechanics/naming.js";

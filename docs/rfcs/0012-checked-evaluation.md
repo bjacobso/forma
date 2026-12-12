@@ -62,13 +62,9 @@ playgrounds, rule editors, and plugins.
   Effect programs have checked `:requires` and `:throws` rows
   ([Effect reference](../effect/reference.md)), but the kernel does not run
   Effect programs (`module/effect-runtime`).
-- **Typed authority.** `Type.checkAuthority`
-  (`packages/ts/src/type/authority.ts`) abstractly interprets lowered code to
-  find the attributes of the facts it can produce, and compares them with
-  grant facts of the form `[author "can" attribute]`. Unknown attributes are
-  reported as `*`. It covers produced data, not host calls. It is pinned by
-  `conformance/typed-authority/`. (It was never implemented in the OCaml
-  engine, which has since been removed.)
+- **Typed authority (retired).** The former `Type.checkAuthority` compared
+  attributes of produced facts with grants of the form `[author "can" attribute]`.
+  It reported unknown attributes as `*` and did not cover host calls.
 - **Workbench approvals.** The Foldworks-hosted workbench uses Forma's
   `requirementsFor` helper (`@formalang/ts/authoring`) to compute capabilities
   reachable from resolved symbols, and turns each `HostCall` into a permission

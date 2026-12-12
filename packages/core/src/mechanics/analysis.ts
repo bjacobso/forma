@@ -1,5 +1,5 @@
-/** Route explicitly typed Effect declarations and their signed helpers to the
- * mechanics checker. Unrelated kernel/descriptor forms remain HM inputs.
+/** Collect Effect forms and signed helpers for HM checking and IR projection.
+ * The enclosing analysis checks unrelated kernel and descriptor forms.
  */
 import type { PackageableDeclaration } from "../artifact/artifact.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
@@ -8,7 +8,7 @@ import type { SExpr } from "../reader/types.js";
 import { head, name, normalizeEffectProgram } from "../surface/effect.js";
 import { reachableHelpers } from "../surface/helpers.js";
 import { mechanicsPackageableDeclarations } from "./artifact.js";
-import { checkMechanicsProgram, type CheckedMechanicsDeclarations } from "./checked.js";
+import { projectCheckedMechanics, projectDetachedMechanics, type CheckedMechanicsDeclarations } from "./checked.js";
 import { checkEffectForms } from "../type/effect-check.js";
 
 export interface MechanicsAnalysisSource {
@@ -101,7 +101,7 @@ export function analyzeMechanicsSources(sources: readonly MechanicsAnalysisSourc
   try { normalized = normalizeEffectProgram(usable); }
   catch (error) {
     const d = diagnosticFromUnknown(error, "elaborate", sources.at(-1)?.sourceId ?? "source");
-    return { ...checkMechanicsProgram([]), ok: false, diagnostics: [...diagnostics, d], owned };
+    return { ...projectDetachedMechanics([]), ok: false, diagnostics: [...diagnostics, d], owned };
   }
   const declarations: PackageableDeclaration[] = [];
   for (const source of sources) {
@@ -133,7 +133,7 @@ export function analyzeMechanicsSources(sources: readonly MechanicsAnalysisSourc
   });
   const primarySource = sources.at(-1);
   const hm = checkEffectForms(ownedWithSourceId, primarySource?.source, { sourceId: primarySource?.sourceId ?? "source" });
-  const checked = checkMechanicsProgram(declarations, hm, primarySource?.sourceId ?? "source");
+  const checked = projectCheckedMechanics(declarations, hm, primarySource?.sourceId ?? "source");
   return { ...checked, ok: checked.ok && !diagnostics.some(d => d.severity === "error"), diagnostics: [...diagnostics, ...checked.diagnostics], owned };
 }
 

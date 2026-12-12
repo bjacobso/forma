@@ -129,11 +129,10 @@ The generator prints a callback parameter with its concrete type, for example
 
 The kernel (HM) checker already infers latent effect rows on function types.
 `TFun` carries an `ERow` (`EEmpty`, `EVar`, `EExtend` in
-`packages/ts/src/type/types.ts`), inference tracks an ambient row
-(`type/effect-helpers.ts`), and `type/authority.ts` turns the inferred row of a
-program into an authority manifest checked against grants
-(`conformance/typed-authority`, including a higher-order call-site case). For
-example, the kernel infers:
+`packages/core/src/type/types.ts`). Inference tracks an ambient row
+(`type/effect-helpers.ts`). The separate authority manifest checker described
+in the original RFC has since been retired. The following examples show
+inferred rows.
 
 ```text
 (fn [f x] (f (f x)))      :: (t3 -{e4}-> t3) -> t3 -{e4}-> t3

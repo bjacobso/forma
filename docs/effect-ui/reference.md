@@ -6,8 +6,8 @@ currently targeting `foldkit@0.170.0` (Foldkit has since merged into Effect) and
 `effect@4.1.1`. It has no general HM/editor support.
 
 `preludes/elm.lisp` defines the forms, typed declaration IR, and target adapter
-emit hooks. `generateElmProgram` links their expressions through the existing
-Effect mechanics checker. No new application concepts live in the core checker.
+emit hooks. `generateElmProgram` checks their expressions through the shared
+HM checker. The prelude owns the application concepts.
 
 ## Generate and mount
 

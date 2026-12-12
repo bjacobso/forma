@@ -35,7 +35,7 @@ import { ordinaryEffectGraph } from "./modules.js";
 import type { LinkedEffectModule } from "../modules/link.js";
 import { head, normalizeEffectProgram } from "../surface/effect.js";
 import { mechanicsPackageableDeclarations } from "../mechanics/artifact.js";
-import { checkMechanicsProgram } from "../mechanics/checked.js";
+import { projectCheckedMechanics } from "../mechanics/checked.js";
 import { checkEffectForms } from "../type/effect-check.js";
 import { expandEffectLibrary } from "../mechanics/effect-library.js";
 
@@ -260,7 +260,7 @@ function moduleMechanics(authored: readonly SExpr[], input: EffectModuleInput, s
   const projected = mechanicsPackageableDeclarations(local, sourceId, true, scope);
   if (!projected.ok) return { declarations: [], diagnostics: projected.diagnostics.map(d => ({ ...d, severity: "error" as const, phase: "typecheck" as const })), check: undefined };
   const hm = checkEffectForms(rawScope, "", { sourceId });
-  const checked = checkMechanicsProgram([...input.dependencies, ...projected.declarations], hm, sourceId);
+  const checked = projectCheckedMechanics([...input.dependencies, ...projected.declarations], hm, sourceId);
   return { declarations: projected.declarations, diagnostics: checked.diagnostics, check: checked.check };
 }
 

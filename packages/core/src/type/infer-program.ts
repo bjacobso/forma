@@ -48,7 +48,6 @@ import {
   buildComponentCacheKey,
   captureCachedSccEntry,
   collectComponentNodes,
-  getActiveSccMemoSession,
   isClosedEnv,
   isDocumentEligibleForSccMemo,
   replayCachedSccEntry,
@@ -680,7 +679,8 @@ const inferProgramCore = (
       const exprTypes: Type[] = new Array(exprs.length).fill(tNil);
       // Closed successful components are reused only inside an analysis workspace,
       // for documents without holes, declarations, descriptors or macros.
-      const session = (yield* Ref.get(ctx.sccMemoSession)) ?? getActiveSccMemoSession();
+      const session = yield* Ref.get(ctx.sccMemoSession);
+      session?.cache.beginRun(session.scopeKey);
       const memo = session !== undefined &&
         isDocumentEligibleForSccMemo(exprs, rawExprs) && isClosedEnv(env) &&
         (yield* Ref.get(ctx.pendingConstraints)).length === 0

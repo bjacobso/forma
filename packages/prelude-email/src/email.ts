@@ -8,7 +8,7 @@ import { preludeSource } from "@forma-language/core/preludes";
 import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
 import { checkEffectForms } from "@forma-language/core/type";
 import {
-  checkMechanicsProgram,
+  projectCheckedMechanics,
   createSourceLocator,
   effectProgramStrayForms,
   emitFormTypeScript,
@@ -179,7 +179,7 @@ export function generateEmailProgram(source: string, options: { readonly sourceI
     if (!mechanics.ok) { issues(mechanics.diagnostics); return result(); }
     const hmTypeLike = (e: SExpr) => ["type", "error", "class", "service"].includes(head(e) ?? "");
     const hm = checkEffectForms([...lowered.filter(hmTypeLike), ...lowered.filter(e => !hmTypeLike(e))], source, { sourceId });
-    const checked = checkMechanicsProgram(mechanics.declarations, hm, sourceId);
+    const checked = projectCheckedMechanics(mechanics.declarations, hm, sourceId);
     issues(checked.diagnostics);
     check = checked.check;
     declarations = [...mechanics.declarations, ...projected.declarations];

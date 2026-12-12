@@ -14,7 +14,7 @@ modules, described below.
 Each library is an extension of one linker: a prelude plus hooks that check its
 declarations, emit native code, and add its graph nodes. `generateRpcProgram`,
 `generateHttpApiProgram`, and `generateClusterProgram` are that linker with one
-extension. The mechanics checker has no RPC, HTTP, or Cluster cases.
+extension. The HM checker has no RPC, HTTP, or Cluster cases.
 
 ## One domain, three interfaces
 
