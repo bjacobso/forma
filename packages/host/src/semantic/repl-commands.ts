@@ -1,5 +1,5 @@
 /**
- * Browser-safe semantic REPL commands (`:pin`, `:inspect`, `:try`, `:compare`, `:discard`).
+ * Browser-safe semantic REPL commands (`:pin`, `:inspect`, `:try`, `:compare`, `:distinguish`, `:propose`, `:discard`).
  *
  * Bridges interactive REPL commands to the Host ABI semantic operations (RFC 0031)
  * with strictly session-local short aliases (`r1`, `base`, `cand-a`, ...) and
@@ -11,33 +11,54 @@ import type {
   Diagnostic,
   EditScript,
   LanguageHost,
+  SemanticArgDomain,
   SemanticCompareOpResult,
   SemanticDiscardResult,
+  SemanticDistinguishOpResult,
   SemanticInspectDefinition,
   SemanticInspectResult,
   SemanticModuleEdit,
   SemanticPinResult,
+  SemanticProposeErrorCode,
+  SemanticProposeOpResult,
   SemanticTryResult,
   SourceDocument,
 } from "../types.js";
 import type {
   SemanticCase,
   SemanticCompareReport,
-  SemanticErrorCode,
   SemanticLimits,
   SemanticObservation,
   SemanticOutcome,
   SemanticRevisionHandle,
   SemanticTypedValue,
 } from "./contract.js";
+import type { SemanticDistinguishReport } from "./distinguish.js";
+import type {
+  ProposedRequirementEditInput,
+  SemanticAffectedRequirement,
+  SemanticCapabilityChange,
+  SemanticOwnerAnswer,
+  SemanticReviewProposal,
+  SemanticReviewValidationResult,
+} from "./review.js";
 
-export type SemanticReplCommandName = "pin" | "inspect" | "try" | "compare" | "discard";
+export type SemanticReplCommandName =
+  | "pin"
+  | "inspect"
+  | "try"
+  | "compare"
+  | "distinguish"
+  | "propose"
+  | "discard";
 
 export const SEMANTIC_REPL_COMMANDS: ReadonlySet<SemanticReplCommandName> = new Set([
   "pin",
   "inspect",
   "try",
   "compare",
+  "distinguish",
+  "propose",
   "discard",
 ]);
 
@@ -54,6 +75,8 @@ export type SemanticReplResult = Record<string, unknown> & {
     | "semantic-inspect"
     | "semantic-try"
     | "semantic-compare"
+    | "semantic-distinguish"
+    | "semantic-propose"
     | "semantic-discard";
   readonly json?: boolean | undefined;
   readonly payload: unknown;
@@ -147,12 +170,13 @@ function makeErrorDiagnostic(code: string, message: string): Diagnostic {
 
 function failureResult(
   kind: SemanticReplResult["kind"],
-  code: SemanticErrorCode,
+  code: SemanticProposeErrorCode,
   message: string,
   json: boolean,
   diagnostics: readonly Diagnostic[] = [],
+  extraPayload?: Record<string, unknown>,
 ): SemanticReplResult {
-  const payload = { ok: false as const, code, message, diagnostics };
+  const payload = { ok: false as const, code, message, ...(extraPayload ?? {}), diagnostics };
   const mergedDiagnostics =
     diagnostics.length > 0 ? diagnostics : [makeErrorDiagnostic(code, message)];
   return {
@@ -161,6 +185,7 @@ function failureResult(
     ...(json ? { json: true } : {}),
     code,
     message,
+    ...(extraPayload ?? {}),
     payload,
     diagnostics: mergedDiagnostics,
   };
@@ -1108,6 +1133,420 @@ async function handleDiscard(ctx: SemanticReplSessionContext, rest: string): Pro
   };
 }
 
+async function handleDistinguish(ctx: SemanticReplSessionContext, rest: string): Promise<SemanticReplResult> {
+  const parsedFlags = parseLeadingFlags(rest, {
+    "--json": "bool",
+    "--max-witnesses": "int",
+    "--steps": "int",
+    "--timeout-ms": "int",
+  });
+  if (!parsedFlags.ok) {
+    return failureResult("semantic-distinguish", "semantic/invalid-request", parsedFlags.message, false);
+  }
+  const { flags } = parsedFlags;
+  const json = flags.json;
+
+  if (!ctx.host.semanticDistinguish) {
+    return failureResult(
+      "semantic-distinguish",
+      "semantic/invalid-request",
+      "This host does not support semantic REPL operations (:distinguish).",
+      json,
+    );
+  }
+
+  const trimmed = flags.rest.trim();
+  if (!trimmed) {
+    return failureResult(
+      "semantic-distinguish",
+      "semantic/invalid-request",
+      'Usage: :distinguish [--json] {"left": "<rev>", "right": "<rev>", "observation": "<moduleId#exportName>", "argDomains": [...]}',
+      json,
+    );
+  }
+
+  const objRes = parseJsonObject(trimmed);
+  if (!objRes.ok) {
+    return failureResult("semantic-distinguish", "semantic/invalid-request", objRes.message, json);
+  }
+  const obj = objRes.value;
+
+  let leftRef: string | SemanticRevisionHandle;
+  if (typeof obj.left === "string" || isRevisionHandleObject(obj.left)) {
+    leftRef = obj.left;
+  } else {
+    return failureResult(
+      "semantic-distinguish",
+      "semantic/invalid-request",
+      'JSON :distinguish payload requires "left" (alias string or SemanticRevisionHandle).',
+      json,
+    );
+  }
+
+  let rightRef: string | SemanticRevisionHandle;
+  if (typeof obj.right === "string" || isRevisionHandleObject(obj.right)) {
+    rightRef = obj.right;
+  } else {
+    return failureResult(
+      "semantic-distinguish",
+      "semantic/invalid-request",
+      'JSON :distinguish payload requires "right" (alias string or SemanticRevisionHandle).',
+      json,
+    );
+  }
+
+  const obsRes = parseObservation(obj.observation);
+  if (!obsRes.ok) {
+    return failureResult("semantic-distinguish", "semantic/invalid-request", obsRes.message, json);
+  }
+
+  if (!Array.isArray(obj.argDomains)) {
+    return failureResult(
+      "semantic-distinguish",
+      "semantic/invalid-request",
+      'JSON :distinguish payload requires an "argDomains" array.',
+      json,
+    );
+  }
+  const argDomains = obj.argDomains as readonly SemanticArgDomain[];
+
+  let seedCases: readonly SemanticCase[] | undefined;
+  if (obj.seedCases !== undefined) {
+    if (!Array.isArray(obj.seedCases)) {
+      return failureResult(
+        "semantic-distinguish",
+        "semantic/invalid-request",
+        '"seedCases" must be an array of { id, args } case objects.',
+        json,
+      );
+    }
+    seedCases = obj.seedCases as readonly SemanticCase[];
+  }
+
+  const flagLimits: Partial<SemanticLimits> = {
+    ...(flags.maxWitnesses !== undefined ? { maxWitnesses: flags.maxWitnesses } : {}),
+    ...(flags.steps !== undefined ? { steps: flags.steps } : {}),
+    ...(flags.timeoutMs !== undefined ? { timeoutMs: flags.timeoutMs } : {}),
+  };
+
+  let limits: Partial<SemanticLimits> | undefined;
+  if (obj.limits !== undefined) {
+    if (!isRecord(obj.limits)) {
+      return failureResult("semantic-distinguish", "semantic/invalid-limits", '"limits" must be an object.', json);
+    }
+    limits = { ...(obj.limits as Partial<SemanticLimits>), ...flagLimits };
+  } else if (Object.keys(flagLimits).length > 0) {
+    limits = flagLimits;
+  }
+
+  let maxGeneratedCases: number | undefined;
+  if (obj.maxGeneratedCases !== undefined) {
+    if (typeof obj.maxGeneratedCases !== "number" || !Number.isInteger(obj.maxGeneratedCases) || obj.maxGeneratedCases <= 0) {
+      return failureResult(
+        "semantic-distinguish",
+        "semantic/invalid-limits",
+        '"maxGeneratedCases" must be a positive integer.',
+        json,
+      );
+    }
+    maxGeneratedCases = obj.maxGeneratedCases;
+  }
+
+  let shrink: boolean | undefined;
+  if (obj.shrink !== undefined) {
+    if (typeof obj.shrink !== "boolean") {
+      return failureResult("semantic-distinguish", "semantic/invalid-request", '"shrink" must be a boolean.', json);
+    }
+    shrink = obj.shrink;
+  }
+
+  let maxShrinkSteps: number | undefined;
+  if (obj.maxShrinkSteps !== undefined) {
+    if (typeof obj.maxShrinkSteps !== "number" || !Number.isInteger(obj.maxShrinkSteps) || obj.maxShrinkSteps < 0) {
+      return failureResult(
+        "semantic-distinguish",
+        "semantic/invalid-limits",
+        '"maxShrinkSteps" must be a non-negative integer.',
+        json,
+      );
+    }
+    maxShrinkSteps = obj.maxShrinkSteps;
+  }
+
+  const resolvedLeft = resolveRefOrHandle(ctx.semantic, leftRef);
+  if (!resolvedLeft.ok) {
+    return failureResult("semantic-distinguish", "semantic/unknown-revision", resolvedLeft.message, json);
+  }
+  const resolvedRight = resolveRefOrHandle(ctx.semantic, rightRef);
+  if (!resolvedRight.ok) {
+    return failureResult("semantic-distinguish", "semantic/unknown-revision", resolvedRight.message, json);
+  }
+
+  // Strictly calls host.semanticDistinguish — never invokes any generated Effect runner.
+  const hostResult: SemanticDistinguishOpResult = await ctx.host.semanticDistinguish({
+    sessionId: ctx.sessionId,
+    left: resolvedLeft.handle,
+    right: resolvedRight.handle,
+    observation: obsRes.observation,
+    argDomains,
+    ...(seedCases !== undefined ? { seedCases } : {}),
+    ...(limits !== undefined ? { limits } : {}),
+    ...(maxGeneratedCases !== undefined ? { maxGeneratedCases } : {}),
+    ...(shrink !== undefined ? { shrink } : {}),
+    ...(maxShrinkSteps !== undefined ? { maxShrinkSteps } : {}),
+  });
+
+  if (!hostResult.ok) {
+    return failureResult(
+      "semantic-distinguish",
+      hostResult.code,
+      hostResult.message,
+      json,
+      hostResult.diagnostics,
+    );
+  }
+
+  return {
+    ok: true,
+    kind: "semantic-distinguish",
+    ...(json ? { json: true } : {}),
+    ...(resolvedLeft.alias !== undefined ? { leftAlias: resolvedLeft.alias } : {}),
+    ...(resolvedRight.alias !== undefined ? { rightAlias: resolvedRight.alias } : {}),
+    report: hostResult.report,
+    payload: hostResult,
+    diagnostics: hostResult.diagnostics,
+  };
+}
+
+async function handlePropose(ctx: SemanticReplSessionContext, rest: string): Promise<SemanticReplResult> {
+  const parsedFlags = parseLeadingFlags(rest, { "--json": "bool" });
+  if (!parsedFlags.ok) {
+    return failureResult("semantic-propose", "semantic/invalid-request", parsedFlags.message, false);
+  }
+  const { flags } = parsedFlags;
+  const json = flags.json;
+
+  if (!ctx.host.semanticPropose) {
+    return failureResult(
+      "semantic-propose",
+      "semantic/invalid-request",
+      "This host does not support semantic REPL operations (:propose).",
+      json,
+    );
+  }
+
+  const trimmed = flags.rest.trim();
+  if (!trimmed) {
+    return failureResult(
+      "semantic-propose",
+      "semantic/invalid-request",
+      'Usage: :propose [--json] {"base": "<rev>", "candidate": "<rev>", "observation": ..., "comparison": ..., "cases": [...]}  OR  :propose [--json] {"base": "<rev>", "candidate": "<rev>", "validateProposal": {...}}',
+      json,
+    );
+  }
+
+  const objRes = parseJsonObject(trimmed);
+  if (!objRes.ok) {
+    return failureResult("semantic-propose", "semantic/invalid-request", objRes.message, json);
+  }
+  const obj = objRes.value;
+
+  let baseRef: string | SemanticRevisionHandle;
+  if (typeof obj.base === "string" || isRevisionHandleObject(obj.base)) {
+    baseRef = obj.base;
+  } else {
+    return failureResult(
+      "semantic-propose",
+      "semantic/invalid-request",
+      'JSON :propose payload requires "base" (alias string or SemanticRevisionHandle).',
+      json,
+    );
+  }
+
+  let candidateRef: string | SemanticRevisionHandle;
+  if (typeof obj.candidate === "string" || isRevisionHandleObject(obj.candidate)) {
+    candidateRef = obj.candidate;
+  } else {
+    return failureResult(
+      "semantic-propose",
+      "semantic/invalid-request",
+      'JSON :propose payload requires "candidate" (alias string or SemanticRevisionHandle).',
+      json,
+    );
+  }
+
+  let validateProposal: SemanticReviewProposal | undefined;
+  if (obj.validateProposal !== undefined) {
+    if (!isRecord(obj.validateProposal)) {
+      return failureResult(
+        "semantic-propose",
+        "semantic/invalid-proposal",
+        '"validateProposal" must be a review proposal JSON object.',
+        json,
+      );
+    }
+    validateProposal = obj.validateProposal as unknown as SemanticReviewProposal;
+  }
+
+  let observation: SemanticObservation | undefined;
+  if (obj.observation !== undefined) {
+    const obsRes = parseObservation(obj.observation);
+    if (!obsRes.ok) {
+      return failureResult("semantic-propose", "semantic/invalid-request", obsRes.message, json);
+    }
+    observation = obsRes.observation;
+  }
+
+  let comparison: SemanticCompareReport | undefined;
+  if (obj.comparison !== undefined) {
+    if (!isRecord(obj.comparison)) {
+      return failureResult(
+        "semantic-propose",
+        "semantic/invalid-request",
+        '"comparison" must be a SemanticCompareReport object.',
+        json,
+      );
+    }
+    comparison = obj.comparison as unknown as SemanticCompareReport;
+  }
+
+  let cases: readonly SemanticCase[] | undefined;
+  if (obj.cases !== undefined) {
+    if (!Array.isArray(obj.cases)) {
+      return failureResult(
+        "semantic-propose",
+        "semantic/invalid-request",
+        '"cases" must be an array of { id, args } case objects.',
+        json,
+      );
+    }
+    cases = obj.cases as readonly SemanticCase[];
+  }
+
+  if (validateProposal === undefined) {
+    if (observation === undefined || comparison === undefined || cases === undefined) {
+      return failureResult(
+        "semantic-propose",
+        "semantic/invalid-request",
+        'JSON :propose payload requires "observation", "comparison", and "cases" (unless "validateProposal" is provided).',
+        json,
+      );
+    }
+  }
+
+  let distinguishingCaseId: string | undefined;
+  if (obj.distinguishingCaseId !== undefined) {
+    if (typeof obj.distinguishingCaseId !== "string") {
+      return failureResult("semantic-propose", "semantic/invalid-request", '"distinguishingCaseId" must be a string.', json);
+    }
+    distinguishingCaseId = obj.distinguishingCaseId;
+  }
+
+  let affectedRequirements: readonly SemanticAffectedRequirement[] | undefined;
+  if (obj.affectedRequirements !== undefined) {
+    if (!Array.isArray(obj.affectedRequirements)) {
+      return failureResult("semantic-propose", "semantic/invalid-request", '"affectedRequirements" must be an array.', json);
+    }
+    affectedRequirements = obj.affectedRequirements as readonly SemanticAffectedRequirement[];
+  }
+
+  let proposedRequirementEdits: readonly ProposedRequirementEditInput[] | undefined;
+  if (obj.proposedRequirementEdits !== undefined) {
+    if (!Array.isArray(obj.proposedRequirementEdits)) {
+      return failureResult("semantic-propose", "semantic/invalid-request", '"proposedRequirementEdits" must be an array.', json);
+    }
+    proposedRequirementEdits = obj.proposedRequirementEdits as readonly ProposedRequirementEditInput[];
+  }
+
+  let requirementModuleIds: readonly string[] | undefined;
+  if (obj.requirementModuleIds !== undefined) {
+    if (!Array.isArray(obj.requirementModuleIds) || !obj.requirementModuleIds.every((m) => typeof m === "string")) {
+      return failureResult(
+        "semantic-propose",
+        "semantic/invalid-request",
+        '"requirementModuleIds" must be an array of module ID strings.',
+        json,
+      );
+    }
+    requirementModuleIds = obj.requirementModuleIds;
+  }
+
+  let capabilityChanges: readonly SemanticCapabilityChange[] | undefined;
+  if (obj.capabilityChanges !== undefined) {
+    if (!Array.isArray(obj.capabilityChanges)) {
+      return failureResult("semantic-propose", "semantic/invalid-request", '"capabilityChanges" must be an array.', json);
+    }
+    capabilityChanges = obj.capabilityChanges as readonly SemanticCapabilityChange[];
+  }
+
+  let ownerQuestion: string | undefined;
+  if (obj.ownerQuestion !== undefined) {
+    if (typeof obj.ownerQuestion !== "string") {
+      return failureResult("semantic-propose", "semantic/invalid-request", '"ownerQuestion" must be a string.', json);
+    }
+    ownerQuestion = obj.ownerQuestion;
+  }
+
+  let ownerAnswer: SemanticOwnerAnswer | undefined;
+  if (obj.ownerAnswer !== undefined) {
+    if (!isRecord(obj.ownerAnswer)) {
+      return failureResult("semantic-propose", "semantic/invalid-request", '"ownerAnswer" must be an object.', json);
+    }
+    ownerAnswer = obj.ownerAnswer as unknown as SemanticOwnerAnswer;
+  }
+
+  const resolvedBase = resolveRefOrHandle(ctx.semantic, baseRef);
+  if (!resolvedBase.ok) {
+    return failureResult("semantic-propose", "semantic/unknown-revision", resolvedBase.message, json);
+  }
+  const resolvedCandidate = resolveRefOrHandle(ctx.semantic, candidateRef);
+  if (!resolvedCandidate.ok) {
+    return failureResult("semantic-propose", "semantic/unknown-revision", resolvedCandidate.message, json);
+  }
+
+  // Strictly export-only with zero writes — calls host.semanticPropose only.
+  const hostResult: SemanticProposeOpResult = await ctx.host.semanticPropose({
+    sessionId: ctx.sessionId,
+    base: resolvedBase.handle,
+    candidate: resolvedCandidate.handle,
+    ...(observation !== undefined ? { observation } : {}),
+    ...(comparison !== undefined ? { comparison } : {}),
+    ...(cases !== undefined ? { cases } : {}),
+    ...(distinguishingCaseId !== undefined ? { distinguishingCaseId } : {}),
+    ...(affectedRequirements !== undefined ? { affectedRequirements } : {}),
+    ...(proposedRequirementEdits !== undefined ? { proposedRequirementEdits } : {}),
+    ...(requirementModuleIds !== undefined ? { requirementModuleIds } : {}),
+    ...(capabilityChanges !== undefined ? { capabilityChanges } : {}),
+    ...(ownerQuestion !== undefined ? { ownerQuestion } : {}),
+    ...(ownerAnswer !== undefined ? { ownerAnswer } : {}),
+    ...(validateProposal !== undefined ? { validateProposal } : {}),
+  });
+
+  if (!hostResult.ok) {
+    return failureResult(
+      "semantic-propose",
+      hostResult.code,
+      hostResult.message,
+      json,
+      hostResult.diagnostics,
+      hostResult.validation !== undefined ? { validation: hostResult.validation } : undefined,
+    );
+  }
+
+  return {
+    ok: true,
+    kind: "semantic-propose",
+    ...(json ? { json: true } : {}),
+    ...(resolvedBase.alias !== undefined ? { baseAlias: resolvedBase.alias } : {}),
+    ...(resolvedCandidate.alias !== undefined ? { candidateAlias: resolvedCandidate.alias } : {}),
+    ...(hostResult.proposal !== undefined ? { proposal: hostResult.proposal } : {}),
+    validation: hostResult.validation,
+    exportOnly: true,
+    payload: hostResult,
+    diagnostics: hostResult.diagnostics,
+  };
+}
+
 export async function runSemanticReplCommand(
   ctx: SemanticReplSessionContext,
   name: SemanticReplCommandName,
@@ -1122,6 +1561,10 @@ export async function runSemanticReplCommand(
       return handleTry(ctx, rest);
     case "compare":
       return handleCompare(ctx, rest);
+    case "distinguish":
+      return handleDistinguish(ctx, rest);
+    case "propose":
+      return handlePropose(ctx, rest);
     case "discard":
       return handleDiscard(ctx, rest);
   }
@@ -1269,6 +1712,68 @@ export function renderSemanticReplResult(result: SemanticReplResult): string {
             `  [${witness.caseId}] left=${formatOutcome(witness.left)} | right=${formatOutcome(witness.right)}`,
           );
         }
+      }
+      break;
+    }
+    case "semantic-distinguish": {
+      if (!result.ok) {
+        lines.push(`Distinguish failed (${String(r.code ?? "error")}): ${String(r.message ?? "")}`);
+      } else {
+        const dReport = r.report as SemanticDistinguishReport;
+        const cmp = dReport.report;
+        lines.push(
+          `Distinguish ${String(r.leftAlias ?? cmp.left.id)} -> ${String(r.rightAlias ?? cmp.right.id)} on ${cmp.observation.moduleId}#${cmp.observation.exportName}`,
+        );
+        lines.push(
+          `Status: ${dReport.status} | total: ${cmp.total}, equal: ${cmp.equal}, changed: ${cmp.changed}, unavailable: ${cmp.unavailable} | generated: ${dReport.generatedCases.length}/${dReport.totalCandidateSpace}${dReport.budgetExhausted ? " (budget exhausted)" : ""}`,
+        );
+        if (dReport.smallestObservedWitness) {
+          const w = dReport.smallestObservedWitness;
+          const shrinkNote = w.shrunk
+            ? `, shrunk in ${w.shrinkSteps} step${w.shrinkSteps === 1 ? "" : "s"} from ${w.originalCaseId}`
+            : "";
+          lines.push(
+            `Smallest observed witness [${w.caseId}${shrinkNote}]: args=[${w.args.map(formatTypedValue).join(", ")}]`,
+          );
+          lines.push(`  left=${formatOutcome(w.left)} | right=${formatOutcome(w.right)}`);
+        } else {
+          lines.push("Smallest observed witness: none");
+        }
+        lines.push(`Disclaimer: ${dReport.disclaimer}`);
+      }
+      break;
+    }
+    case "semantic-propose": {
+      if (!result.ok) {
+        lines.push(`Propose failed (${String(r.code ?? "error")}): ${String(r.message ?? "")}`);
+      } else if (r.proposal !== undefined) {
+        const proposal = r.proposal as SemanticReviewProposal;
+        const editedModules = proposal.proposedImplementationEdits.map((e) => e.moduleId);
+        lines.push(`Review proposal (export-only, zero writes): ${proposal.proposalDigest}`);
+        lines.push(
+          `  base: ${String(r.baseAlias ?? proposal.base.id)} -> candidate: ${String(r.candidateAlias ?? proposal.candidate.id)} on ${proposal.observation.moduleId}#${proposal.observation.exportName}`,
+        );
+        lines.push(
+          `  comparison: ${proposal.comparisonSummary.status} (total: ${proposal.comparisonSummary.total}, equal: ${proposal.comparisonSummary.equal}, changed: ${proposal.comparisonSummary.changed}, unavailable: ${proposal.comparisonSummary.unavailable})`,
+        );
+        lines.push(
+          `  implementation edits: ${proposal.proposedImplementationEdits.length} (${editedModules.join(", ") || "none"}) | requirement edits: ${proposal.proposedRequirementEdits.length} | affected requirements: ${proposal.affectedRequirements.length}`,
+        );
+        if (proposal.distinguishingWitness) {
+          const w = proposal.distinguishingWitness;
+          lines.push(
+            `  distinguishing witness: [${w.caseId}] left=${formatOutcome(w.left)} | right=${formatOutcome(w.right)}`,
+          );
+        }
+        lines.push("  validation: ok");
+      } else {
+        const validation = r.validation as SemanticReviewValidationResult;
+        lines.push(
+          `Proposal valid (export-only, zero writes): ${validation.ok ? validation.proposalDigest : "invalid"}`,
+        );
+        lines.push(
+          `  base: ${String(r.baseAlias ?? "base")} -> candidate: ${String(r.candidateAlias ?? "candidate")}`,
+        );
       }
       break;
     }
