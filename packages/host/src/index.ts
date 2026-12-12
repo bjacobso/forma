@@ -109,7 +109,14 @@ export type {
   OnJournalEntryCallback,
 } from "./journal.js";
 export { HOST_ABI_VERSION, HOST_CAPABILITIES, hostAbiSchema } from "./host-contract.js";
-export { createLanguage, LanguageInitializationError } from "./language.js";
+export {
+  compressReplSnapshot,
+  createLanguage,
+  decompressReplSnapshot,
+  isLanguageReplSnapshot,
+  LanguageInitializationError,
+  REPL_SNAPSHOT_FORMAT,
+} from "./language.js";
 export type {
   CapabilityResult,
   HostCallDecision,
@@ -122,12 +129,19 @@ export type {
   LanguageBatchEmitResult,
   LanguageBatchSource,
   LanguageCapability,
+  LanguageCheckOptions,
   LanguageCheckResult,
   LanguageDescription,
   LanguageEmitManyOptions,
   LanguageEmitResult,
   LanguageJson,
   LanguageOptions,
+  LanguageRepl,
+  LanguageReplCell,
+  LanguageReplEvalOptions,
+  LanguageReplOptions,
+  LanguageReplSnapshot,
+  LanguageResumeReplOptions,
   LanguageRunOptions,
   LanguageRunResult,
   LanguageSourceOptions,
