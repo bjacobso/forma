@@ -75,7 +75,14 @@ export const fileModuleResolver: ModuleResolver = Object.assign(
   },
 );
 
-export { readFormaManifest, readFormaLock, readVendoredPackages } from "./node/package-files.js";
+export {
+  findFormaRoot,
+  hasFormaManifest,
+  manifestPreludePaths,
+  readFormaLock,
+  readFormaManifest,
+  readVendoredPackages,
+} from "./node/package-files.js";
 export type { FormaManifest, FormaManifestImport, FormaLock, LockedPackage, NodePackages } from "./node/package-files.js";
 export {
   collectDeclarativeImports,
