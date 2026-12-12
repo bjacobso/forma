@@ -147,7 +147,8 @@ test("prelude errors show their actual diagnostic in Result and jump into prelud
     prelude: `${research.prelude}\n(+ 1 "nope")`,
   };
   await page.goto(`/playground/custom${encodePreludeDemo(brokenPrelude)}`);
-  await page.getByRole("tab", { name: "Result", exact: true }).click();
+  // The diagnostic count joins the tab name if checking finishes before the click.
+  await page.getByRole("tab", { name: /^Result(?: 1)?$/ }).click();
   const problem = output(page).locator(".rd-problem").filter({ hasText: "prelude.lisp:" }).first();
   await expect(problem).toBeVisible();
   await expect(problem).toContainText(/String|Int|Float/);
