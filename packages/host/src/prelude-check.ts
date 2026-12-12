@@ -34,5 +34,5 @@ export function preludeCheck(args: readonly string[]): JsonResponse {
     mkdirSync(dirname(resolve(out)),{recursive:true});
     writeFileSync(out,result.reference);
   }
-  return {ok:result.ok,value:{forms:result.forms,examples:result.examples,...out ? {referencePath:resolve(out)} : {reference:result.reference}},diagnostics:[...result.diagnostics]};
+  return {ok:result.ok,value:{forms:result.forms,examples:result.examples,rejects:result.rejects,...out ? {referencePath:resolve(out)} : {reference:result.reference}},diagnostics:[...result.diagnostics]};
 }

@@ -236,6 +236,54 @@ describe("createRepl DX and session behavior", () => {
     expect(stillValid.result.source).toBe(validSrc);
   });
 
+  test(":prelude validates :rejects and rejects broken rejection expectations", async () => {
+    const repl = createRepl(new JsonAbi());
+    await repl.call({ input: "(define keep-me 7)" });
+
+    const makePrelude = (rejectsBlock: string) => `(type DrillIR {:kind "Drill" :name Symbol :difficulty Int})
+(form (drill name {:keys [difficulty]})
+  "A practice drill."
+  :examples [[(drill good :difficulty 3)]]
+  :rejects ${rejectsBlock}
+  :types {:name (Declares Drill) :difficulty Int}
+  :ir DrillIR
+  :check (fn [{:keys [difficulty]}]
+    (if (or (< difficulty 1) (> difficulty 5))
+      [{:code "dose/bad-difficulty" :message "difficulty must be between 1 and 5"}]
+      []))
+  {:kind "Drill" :name name :difficulty difficulty})`;
+
+    // Unexpected pass in :rejects rejects the prelude with prelude/reject-unexpected-pass.
+    const unexpectedPass = await repl.call({
+      input: `:prelude dose ${makePrelude('[["(drill fine :difficulty 3)" :dose/bad-difficulty]]')}`,
+    });
+    expect(unexpectedPass.result.ok).toBe(false);
+    expect(unexpectedPass.result.changed).toBe("rejected");
+    expect(unexpectedPass.result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "prelude/reject-unexpected-pass", severity: "error" }),
+    );
+    expect((await repl.call({ input: "keep-me" })).result.printed).toBe("7");
+
+    // Wrong diagnostic code in :rejects rejects the prelude with prelude/reject-wrong-code.
+    const wrongCode = await repl.call({
+      input: `:prelude dose ${makePrelude('[["(drill bad :difficulty 9)" :dose/other-code]]')}`,
+    });
+    expect(wrongCode.result.ok).toBe(false);
+    expect(wrongCode.result.changed).toBe("rejected");
+    expect(wrongCode.result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "prelude/reject-wrong-code", severity: "error" }),
+    );
+
+    // Valid :rejects succeeds and includes rejects count in counts and concise summary.
+    const valid = await repl.call({
+      input: `:prelude dose ${makePrelude('[["(drill too-hard :difficulty 6)" :dose/bad-difficulty] [(drill too-easy :difficulty 0) "dose/bad-difficulty"]]')}`,
+    });
+    expect(valid.result.ok).toBe(true);
+    expect(valid.result.changed).toBe("added");
+    expect(valid.result.counts).toEqual({ forms: 1, functions: 0, types: 1, examples: 1, rejects: 2 });
+    expect(valid.text).toContain("1 form, 0 functions, 1 type, 1 example, 2 rejects checked");
+  });
+
   test(":doc prioritizes core special forms over bundled domain preludes and supports prelude/name", async () => {
     const repl = createRepl(new JsonAbi());
 
