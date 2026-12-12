@@ -1,4 +1,5 @@
 /** Isolated file modules. Hosts own resolution; this entry point is browser-safe. */
+export * from "./modules/classify.js";
 export * from "./modules/graph.js";
 export * from "./modules/check.js";
 export * from "./modules/runtime.js";
