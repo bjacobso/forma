@@ -11,7 +11,7 @@ import { typeSyntaxErrors, retiredNumericTypeErrors, unknownTypeReferences, prim
 import { InferenceError, KernelTypeError, type KernelError } from "../diagnostic/errors.js";
 import { KKeyword, KSymbol, mapKey, mapKeyValue, isKKeyword, isKSymbol } from "../evaluator/types.js";
 import { Effect, Layer, Ref } from "effect";
-import type { SExpr } from "../reader/types.js";
+import type { Loc, SExpr } from "../reader/types.js";
 import { authorNames, failureLocation, type DiagnosticTextEdit } from "../diagnostic/diagnostic.js";
 import { closestName } from "../diagnostic/closest-name.js";
 import type { FormDescriptor, IdentifierSpec, SlotSpec, DescriptorExtensionValue } from "../descriptor/FormDescriptor.js";
@@ -787,7 +787,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
         }
       }
       const check = spec.options.get(":check");
-      if (check) {
+      if (check && !diagnostics.some(d => d.severity === "error")) {
         const context = `:check ${authorNames(name(check) ?? "<anonymous>")} of form ${authorNames(descriptor.name)}`;
         const missing = missingCheckHoles(check, spec);
         if (missing.length) return yield* Effect.fail(new ElaborationError({
@@ -797,34 +797,56 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
         const extra = yield* invoke(check).pipe(Effect.mapError(error => new ElaborationError({
           message: `${context}: ${formatHookFailure(error)}`, hookName: descriptor.name, phase: "validate",
         })));
+        const resolveAt = (target: KValue | undefined): Loc | undefined => {
+          if (target === undefined || target === null) return undefined;
+          // Preserve Syntax datum identity before interpreting a constructed list as a path.
+          const syntax = syntaxForDatum(target);
+          if (syntax) return syntax.loc;
+          if (Array.isArray(target)) return locateSyntax(values, target)?.loc;
+          if (isKKeyword(target) || isKSymbol(target) || typeof target === "string") return locateSyntax(values, [target])?.loc;
+          if (typeof target === "object" && "loc" in target && target.loc && typeof (target as { loc?: unknown }).loc === "object") {
+            const candidate = (target as { loc: { start?: unknown; end?: unknown } }).loc;
+            if (typeof candidate.start === "number" && typeof candidate.end === "number") return candidate as Loc;
+          }
+          return undefined;
+        };
         // Authored hook results are contract failures, not defects in the Effect runtime.
         yield* Effect.try({
           try: () => {
-            if (!Array.isArray(extra)) throw new ElaborationError({message: ":check must return a list of diagnostics",hookName:descriptor.name,phase:"validate"});
-            for (const problem of extra) {
+            const problems = typeof extra === "string" || extra instanceof Map ? [extra] : extra;
+            if (!Array.isArray(problems)) throw new ElaborationError({message: ":check must return a list of diagnostics",hookName:descriptor.name,phase:"validate"});
+            for (const problem of problems) {
+              if (typeof problem === "string") {
+                diagnostics.push({fromCheck: true, severity: "error", message: problem, loc: input.loc});
+                continue;
+              }
               if (!(problem instanceof Map)) throw new ElaborationError({message:"Each :check diagnostic must be a record",hookName:descriptor.name,phase:"validate"});
               const severity = String(problem.get(":severity") ?? problem.get("severity") ?? "error").replace(/^:/, "");
               if (!["error","warning","info"].includes(severity)) throw new ElaborationError({message:"Invalid diagnostic severity",hookName:descriptor.name,phase:"validate"});
               const slot = String(problem.get(":slot") ?? problem.get("slot") ?? "").replace(/^:/,"");
               const code = problem.get(":code") ?? problem.get("code");
               if (code !== undefined && typeof code !== "string") throw new ElaborationError({message:"Diagnostic code must be a string",hookName:descriptor.name,phase:"validate"});
-              // Preserve Syntax datum identity before interpreting a constructed list as a path.
               const at = problem.get(":at") ?? problem.get("at");
-              const loc = (at === undefined ? undefined : syntaxForDatum(at)?.loc) ?? (Array.isArray(at) ? locateSyntax(values, at)?.loc : undefined) ?? values.get(slot)?.loc ?? input.loc;
+              const resolvedAt = resolveAt(at);
+              const explicitLoc = resolvedAt ?? (slot ? values.get(slot)?.loc : undefined);
+              const loc = explicitLoc ?? input.loc;
               const details = problem.get(":details") ?? problem.get("details");
               const help = problem.get(":help") ?? problem.get("help");
-              const edits = problem.get(":fix") ?? problem.get("fix");
+              const rawFix = problem.get(":fix") ?? problem.get("fix");
               if (details !== undefined && !(details instanceof Map)) throw new ElaborationError({message:"Diagnostic details must be a record",hookName:descriptor.name,phase:"validate"});
               if (help !== undefined && typeof help !== "string") throw new ElaborationError({message:"Diagnostic help must be a string",hookName:descriptor.name,phase:"validate"});
-              if (edits !== undefined && !Array.isArray(edits)) throw new ElaborationError({message:"Diagnostic fix must be a list of edits",hookName:descriptor.name,phase:"validate"});
-              const fix = Array.isArray(edits) ? edits.map(edit => {
-                const at = edit instanceof Map ? edit.get(":at") ?? edit.get("at") : undefined;
-                const newText = edit instanceof Map ? edit.get(":new-text") ?? edit.get("new-text") : undefined;
-                const loc = at === undefined ? undefined : syntaxForDatum(at)?.loc ?? (Array.isArray(at) ? locateSyntax(values,at)?.loc : undefined);
-                if (!loc || typeof newText !== "string") throw new ElaborationError({message:"Diagnostic edits require authored :at syntax and a :new-text string",hookName:descriptor.name,phase:"validate"});
-                return {loc,newText};
+              if (rawFix !== undefined && !Array.isArray(rawFix) && !(rawFix instanceof Map)) throw new ElaborationError({message:"Diagnostic fix must be a list of edits",hookName:descriptor.name,phase:"validate"});
+              const editList = rawFix === undefined ? undefined : Array.isArray(rawFix) ? rawFix : [rawFix];
+              const fix = editList ? editList.map(edit => {
+                if (!(edit instanceof Map)) throw new ElaborationError({message:"Diagnostic edits require authored :at syntax and a :new-text string",hookName:descriptor.name,phase:"validate"});
+                const editAt = edit.get(":at") ?? edit.get("at");
+                const replace = edit.get(":replace") ?? edit.get("replace");
+                const newText = replace ?? edit.get(":new-text") ?? edit.get("new-text");
+                const editLoc = editAt !== undefined ? resolveAt(editAt) : (replace !== undefined ? loc : explicitLoc);
+                if (!editLoc || typeof newText !== "string") throw new ElaborationError({message:"Diagnostic edits require authored :at syntax and a :new-text string",hookName:descriptor.name,phase:"validate"});
+                return {loc: editLoc, newText};
               }) : undefined;
-              diagnostics.push({...(code !== undefined ? {code} : {}),severity:severity as Diagnostic["severity"],message:String(problem.get(":message") ?? problem.get("message") ?? "Form validation failed"),loc,...(details ? {details:toJsonValue(details) as Record<string,unknown>} : {}),...(typeof help === "string" ? {help} : {}),...(fix ? {fix} : {})});
+              diagnostics.push({...(code !== undefined ? {code} : {}),fromCheck: true,severity:severity as Diagnostic["severity"],message:String(problem.get(":message") ?? problem.get("message") ?? "Form validation failed"),loc,...(details ? {details:toJsonValue(details) as Record<string,unknown>} : {}),...(typeof help === "string" ? {help} : {}),...(fix ? {fix} : {})});
             }
           },
           catch: error => new ElaborationError({message:error instanceof Error ? error.message : String(error),hookName:descriptor.name,phase:"validate"}),
