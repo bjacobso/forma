@@ -227,8 +227,6 @@ also reject the code generated with the checker bypassed.
   predicates), `Queue`, `PubSub`, `Deferred`, `Semaphore`, and scoped forks.
 - JavaScript interop such as `Effect.promise`. Host code supplies that
   through services.
-- The hosted mechanics runtime (`makeMechanicsRuntime`) still executes only
-  the original body forms.
 - The low-level HM API (`Type.inferSourceStr`) remains separate and does not
   understand every mechanics form. The shared path routes supported declarations
   to the mechanics checker; it does not merge the two type systems.

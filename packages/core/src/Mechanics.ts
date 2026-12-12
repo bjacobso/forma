@@ -1,5 +1,5 @@
 /**
- * Mechanics artifact projection and hosted operation runtime.
+ * Mechanics artifact projection, Effect elaboration, and in-process runner.
  *
  * @module Mechanics
  */
@@ -63,16 +63,6 @@ export function generateMechanicsEffectTypeScriptModule(
   const check = options.check ?? annotateEffectDeclarations(declarations).info;
   return generateMechanicsEffectTypeScriptModuleChecked(declarations, { ...options, check });
 }
-
-export {
-  makeMechanicsRuntime,
-  MechanicsRuntimeError,
-  type MechanicsRuntime,
-  type MechanicsRuntimeOptions,
-  type MechanicsRuntimeValue,
-  type MechanicsServiceImplementation,
-  type MechanicsServiceMethod,
-} from "./mechanics/runtime.js";
 
 /** Display a mechanics checker type in Forma notation. */
 export { showType as showMechanicsType, type MType as MechanicsType } from "./mechanics/types.js";
