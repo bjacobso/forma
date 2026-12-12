@@ -954,7 +954,14 @@ describe("MCP semantic tools (Card 3A, RFC 0031)", () => {
     expect(truncatedPropose.data).toMatchObject({
       ok: true,
       truncated: true,
+      proposalOmitted: true,
+      exportOnly: true,
+      validation: { ok: true },
     });
-    expect(truncatedPropose.data.proposal.exportOnly).toBe(true);
+    expect(truncatedPropose.data.proposal).toBeUndefined();
+    expect(typeof truncatedPropose.data.proposalDigest).toBe("string");
+    expect(truncatedPropose.data.summary).toMatchObject({
+      comparisonDigest: compareReport.comparisonDigest,
+    });
   }, 60_000);
 });

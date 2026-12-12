@@ -1185,10 +1185,12 @@ export interface SemanticPinRequest {
   readonly sessionId: string;
   /** Logical entry module ID to pin from the session (or explicit `modules`). */
   readonly entryModuleId: string;
-  /** Optional explicit module documents to capture in place of or overlaying session sources. */
+  /** Optional explicit module documents to capture in place of session sources. */
   readonly modules?: readonly SourceDocument[] | undefined;
   /** Optional explicit preludes in exact load order. */
   readonly preludes?: readonly SourceDocument[] | undefined;
+  /** Optional explicit package table for this pin (avoids mutating session packages). */
+  readonly packages?: PackageTable | undefined;
   readonly label?: string | undefined;
   readonly limits?: Partial<SemanticLimits> | undefined;
 }

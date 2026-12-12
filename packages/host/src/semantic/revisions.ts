@@ -434,6 +434,21 @@ export function buildImmutableCapturedGraph(
     });
   }
 
+  // Enforce prelude count cap BEFORE allocating/hashing prelude structures.
+  if (rawPreludes.length > limits.maxModulesPerGraph) {
+    throw new SemanticRevisionError({
+      code: "semantic/limit-exceeded",
+      message: `Prelude count (${rawPreludes.length}) exceeds maxModulesPerGraph (${limits.maxModulesPerGraph})`,
+      issues: [
+        {
+          code: "semantic/limit-exceeded",
+          path: "graphInput.preludes",
+          message: `Prelude count (${rawPreludes.length}) exceeds maxModulesPerGraph (${limits.maxModulesPerGraph})`,
+        },
+      ],
+    });
+  }
+
   const capturedPreludes: CapturedPrelude[] = [];
   for (let i = 0; i < rawPreludes.length; i++) {
     const p = rawPreludes[i];
@@ -707,6 +722,9 @@ export class SemanticRevisionStore {
 
   /**
    * Explicitly discard a single revision handle from `sessionId`.
+   * Verifies `expectedGraphDigest` and `expectedProfileDigest` when a full
+   * `SemanticRevisionHandle` is passed, failing closed with
+   * `semantic/stale-revision` instead of silently discarding a mismatched revision.
    * Never affects any other session. Returns `true` if removed, `false` if absent.
    */
   discard(
@@ -717,6 +735,19 @@ export class SemanticRevisionStore {
     const ref = extractRevisionRef(revisionIdOrHandle);
     const bucket = this.#sessions.get(sid);
     if (!bucket) return false;
+    const record = bucket.get(ref.id);
+    if (!record) return false;
+    if (
+      (ref.expectedGraphDigest !== undefined &&
+        record.handle.graphDigest !== ref.expectedGraphDigest) ||
+      (ref.expectedProfileDigest !== undefined &&
+        record.handle.profileDigest !== ref.expectedProfileDigest)
+    ) {
+      throw new SemanticRevisionError({
+        code: "semantic/stale-revision",
+        message: `Revision handle "${ref.id}" digests do not match pinned graph in session "${sid}"`,
+      });
+    }
     const removed = bucket.delete(ref.id);
     if (bucket.size === 0) {
       this.#sessions.delete(sid);

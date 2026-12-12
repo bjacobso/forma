@@ -163,11 +163,15 @@ async function setupMealThresholdScenario() {
     runner,
   );
 
-  const witnessRow = aToB.witnesses.find((w) => w.caseId === "meals:10000");
-  if (!witnessRow) {
+  const aToBWitness = aToB.witnesses.find((w) => w.caseId === "meals:10000");
+  if (!aToBWitness) {
     throw new Error("Expected distinguishing witness meals:10000 between A and B");
   }
-  const witnessCase = cases.find((c) => c.id === "meals:10000")!;
+  const witnessRow = baseToB.witnesses.find((w) => w.caseId === "meals:7501");
+  if (!witnessRow) {
+    throw new Error("Expected distinguishing witness meals:7501 between base and B");
+  }
+  const witnessCase = cases.find((c) => c.id === "meals:7501")!;
 
   const affectedRequirements: readonly SemanticAffectedRequirement[] = [
     {
@@ -289,10 +293,11 @@ describe("Card 4B read-only review bundle & stale-proposal rejection", () => {
     expect(proposal.comparisonDigest).toBe(baseToB.comparisonDigest);
     expect(proposal.runnerVersion).toBe(SEMANTIC_RUNNER_VERSION);
 
-    // Distinguishing witness is meals:10000 (A -> B disagreement).
-    expect(proposal.distinguishingWitness?.caseId).toBe("meals:10000");
+    // Distinguishing witness is meals:7501 (base -> B behavioral change), and A -> B disagrees on meals:10000.
+    expect(ctx.aToB.witnesses.some((w) => w.caseId === "meals:10000")).toBe(true);
+    expect(proposal.distinguishingWitness?.caseId).toBe("meals:7501");
     expect(proposal.distinguishingWitness?.args).toEqual([
-      { kind: "int", value: 10000 },
+      { kind: "int", value: 7501 },
       { kind: "string", value: "meals" },
     ]);
 

@@ -14,16 +14,19 @@
  *   writes, and
  * - bounding structured output sizes with explicit `truncated` markers.
  */
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { Diagnostic } from "@forma-language/core/diagnostic";
 import { ModuleError, resolveModuleGraph } from "@forma-language/core/modules";
 import { nodeModuleResolver, type NodePackages } from "@forma-language/core/node";
 import type { JsonAbi } from "../json-abi.js";
-import type {
-  SemanticCompareReport,
-  SemanticRevisionHandle,
+import {
+  SEMANTIC_DEFAULT_LIMITS,
+  SEMANTIC_MAX_LIMITS,
+  validateSemanticLimits,
+  type SemanticCompareReport,
+  type SemanticRevisionHandle,
 } from "../semantic/contract.js";
 import type {
   EditScript,
@@ -71,6 +74,29 @@ export class SemanticPathEscapeError extends Error {
     super(message);
     this.name = "SemanticPathEscapeError";
   }
+}
+
+class SemanticPinLimitExceededError extends Error {
+  readonly code = "semantic/limit-exceeded" as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = "SemanticPinLimitExceededError";
+  }
+}
+
+function readConfinedFileBounded(
+  canonicalPath: string,
+  maxBytes: number,
+  logicalLabel: string,
+): string {
+  const size = statSync(canonicalPath).size;
+  if (size > maxBytes) {
+    throw new SemanticPinLimitExceededError(
+      `File "${logicalLabel}" size (${size} bytes) exceeds maxModuleBytes (${maxBytes}).`,
+    );
+  }
+  return readFileSync(canonicalPath, "utf8");
 }
 
 export interface SemanticMcpHandlerOptions {
@@ -716,12 +742,28 @@ function truncateDistinguishReport(
   return { report: current, truncated: true };
 }
 
+interface ProposeOmittedSummary {
+  readonly base: SemanticRevisionHandle;
+  readonly candidate: SemanticRevisionHandle;
+  readonly observation: SemanticReviewProposal["observation"];
+  readonly comparisonDigest: string;
+  readonly comparisonSummary: SemanticReviewProposal["comparisonSummary"];
+  readonly implementationEditCount: number;
+  readonly requirementEditCount: number;
+  readonly affectedRequirementCount: number;
+  readonly dependencyDigestCount: number;
+}
+
 function truncateProposeOutput(
   proposal: SemanticReviewProposal | undefined,
   validation: SemanticReviewValidationResult,
   maxOutputBytes: number,
 ): {
   readonly proposal?: SemanticReviewProposal | undefined;
+  readonly proposalOmitted?: true | undefined;
+  readonly proposalDigest?: string | undefined;
+  readonly exportOnly?: true | undefined;
+  readonly summary?: ProposeOmittedSummary | undefined;
   readonly validation: SemanticReviewValidationResult;
   readonly truncated: boolean;
 } {
@@ -743,52 +785,30 @@ function truncateProposeOutput(
     return { validation: currentValidation, truncated: true };
   }
 
-  const implEdits = proposal.proposedImplementationEdits.map((e) => ({ ...e }));
-  const reqEdits = proposal.proposedRequirementEdits.map((e) => ({ ...e }));
-  const affectedRequirements = [...proposal.affectedRequirements];
-  const dependencyDigests = [...proposal.dependencyDigests];
+  // Never mutate proposal content (e.g. proposedSource or dependencyDigests)
+  // while leaving validation.ok: true intact. Omit the oversized proposal
+  // payload cleanly and preserve its digest, exportOnly marker, validation,
+  // and a bounded metadata summary.
+  const summary: ProposeOmittedSummary = {
+    base: proposal.base,
+    candidate: proposal.candidate,
+    observation: proposal.observation,
+    comparisonDigest: proposal.comparisonDigest,
+    comparisonSummary: proposal.comparisonSummary,
+    implementationEditCount: proposal.proposedImplementationEdits.length,
+    requirementEditCount: proposal.proposedRequirementEdits.length,
+    affectedRequirementCount: proposal.affectedRequirements.length,
+    dependencyDigestCount: proposal.dependencyDigests.length,
+  };
 
-  const build = (): SemanticReviewProposal => ({
-    ...proposal,
-    proposedImplementationEdits: implEdits,
-    proposedRequirementEdits: reqEdits,
-    affectedRequirements: [...affectedRequirements],
-    dependencyDigests: [...dependencyDigests],
-  });
-
-  let currentProposal = build();
-  const size = () => Buffer.byteLength(JSON.stringify({ proposal: currentProposal, validation: currentValidation }), "utf8");
-
-  // First truncate large inline proposedSource fields while keeping digests intact.
-  for (let i = 0; i < implEdits.length && size() > maxOutputBytes; i++) {
-    if (implEdits[i]!.proposedSource.length > 128) {
-      implEdits[i] = { ...implEdits[i]!, proposedSource: `${implEdits[i]!.proposedSource.slice(0, 128)}… (truncated)` };
-      currentProposal = build();
-    }
-  }
-  for (let i = 0; i < reqEdits.length && size() > maxOutputBytes; i++) {
-    if (reqEdits[i]!.proposedSource.length > 128) {
-      reqEdits[i] = { ...reqEdits[i]!, proposedSource: `${reqEdits[i]!.proposedSource.slice(0, 128)}… (truncated)` };
-      currentProposal = build();
-    }
-  }
-  while (dependencyDigests.length > 0 && size() > maxOutputBytes) {
-    dependencyDigests.pop();
-    currentProposal = build();
-  }
-  while (affectedRequirements.length > 0 && size() > maxOutputBytes) {
-    affectedRequirements.pop();
-    currentProposal = build();
-  }
-  while (reqEdits.length > 0 && size() > maxOutputBytes) {
-    reqEdits.pop();
-    currentProposal = build();
-  }
-  while (implEdits.length > 0 && size() > maxOutputBytes) {
-    implEdits.pop();
-    currentProposal = build();
-  }
-  return { proposal: currentProposal, validation: currentValidation, truncated: true };
+  return {
+    proposalOmitted: true,
+    proposalDigest: proposal.proposalDigest,
+    exportOnly: proposal.exportOnly,
+    summary,
+    validation: currentValidation,
+    truncated: true,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -853,6 +873,24 @@ export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): Se
     }
 
     try {
+      let effectiveMaxModuleBytes = SEMANTIC_DEFAULT_LIMITS.maxModuleBytes;
+      let effectiveMaxModulesPerGraph = SEMANTIC_DEFAULT_LIMITS.maxModulesPerGraph;
+      if (args.limits !== undefined) {
+        const limitsRes = validateSemanticLimits(args.limits, "limits");
+        if (!limitsRes.ok) {
+          const first = limitsRes.issues[0]!;
+          return semanticFailure("semantic_pin", first.code, `${first.path}: ${first.message}`);
+        }
+        effectiveMaxModuleBytes = Math.min(
+          limitsRes.value.maxModuleBytes,
+          SEMANTIC_MAX_LIMITS.maxModuleBytes,
+        );
+        effectiveMaxModulesPerGraph = Math.min(
+          limitsRes.value.maxModulesPerGraph,
+          SEMANTIC_MAX_LIMITS.maxModulesPerGraph,
+        );
+      }
+
       let entryModuleId: string;
       let modules: SourceDocument[];
       let discoveredPackages: NodePackages | undefined;
@@ -881,20 +919,52 @@ export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): Se
           throw error;
         }
 
+        const entrySource = readConfinedFileBounded(
+          canonicalEntry,
+          effectiveMaxModuleBytes,
+          toLogicalModuleId(canonicalEntry, root),
+        );
+        const loadedPaths = new Set<string>([canonicalEntry]);
+
         const packageResolver = nodeModuleResolver(discoveredPackages);
         const graph = resolveModuleGraph(
-          { id: canonicalEntry, source: readFileSync(canonicalEntry, "utf8") },
+          { id: canonicalEntry, source: entrySource },
           (specifier, importer) => {
-            if (importer.startsWith("pkg:")) return packageResolver(specifier, importer);
+            if (importer.startsWith("pkg:")) {
+              const pkgResolved = packageResolver(specifier, importer);
+              if (pkgResolved !== undefined && !loadedPaths.has(pkgResolved.id)) {
+                if (loadedPaths.size >= effectiveMaxModulesPerGraph) {
+                  throw new SemanticPinLimitExceededError(
+                    `Module graph exceeds maxModulesPerGraph (${effectiveMaxModulesPerGraph}).`,
+                  );
+                }
+                loadedPaths.add(pkgResolved.id);
+              }
+              return pkgResolved;
+            }
             if (isAbsolute(specifier) || /^[a-zA-Z]:[\\/]/u.test(specifier)) {
               throw new SemanticPathEscapeError();
             }
             if (!specifier.startsWith("./") && !specifier.startsWith("../")) return undefined;
             try {
               const depPath = confineSemanticPath(root, resolve(dirname(importer), specifier));
-              return { id: depPath, source: readFileSync(depPath, "utf8") };
+              if (!loadedPaths.has(depPath)) {
+                if (loadedPaths.size >= effectiveMaxModulesPerGraph) {
+                  throw new SemanticPinLimitExceededError(
+                    `Module graph exceeds maxModulesPerGraph (${effectiveMaxModulesPerGraph}).`,
+                  );
+                }
+                loadedPaths.add(depPath);
+              }
+              const depSource = readConfinedFileBounded(
+                depPath,
+                effectiveMaxModuleBytes,
+                toLogicalModuleId(depPath, root),
+              );
+              return { id: depPath, source: depSource };
             } catch (error) {
               if (isPathEscapeError(error)) throw new SemanticPathEscapeError();
+              if (error instanceof SemanticPinLimitExceededError) throw error;
               if (["ENOENT", "ENOTDIR"].includes(String((error as NodeJS.ErrnoException).code))) {
                 return undefined;
               }
@@ -919,6 +989,16 @@ export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): Se
         }));
       }
 
+      const preludePathCount = Array.isArray(args.preludePaths) ? args.preludePaths.length : 0;
+      const inlinePreludeCount = Array.isArray(args.preludes) ? args.preludes.length : 0;
+      if (preludePathCount + inlinePreludeCount > effectiveMaxModulesPerGraph) {
+        return semanticFailure(
+          "semantic_pin",
+          "semantic/limit-exceeded",
+          `Prelude count (${preludePathCount + inlinePreludeCount}) exceeds maxModulesPerGraph (${effectiveMaxModulesPerGraph}).`,
+        );
+      }
+
       const preludes: SourceDocument[] = [];
       if (Array.isArray(args.preludePaths)) {
         for (const rawPreludePath of args.preludePaths as readonly string[]) {
@@ -935,10 +1015,16 @@ export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): Se
             }
             throw error;
           }
+          const logicalPreludeId = toLogicalModuleId(canonicalPrelude, root);
+          const preludeSource = readConfinedFileBounded(
+            canonicalPrelude,
+            effectiveMaxModuleBytes,
+            logicalPreludeId,
+          );
           preludes.push({
             kind: "prelude",
-            sourceId: toLogicalModuleId(canonicalPrelude, root),
-            source: readFileSync(canonicalPrelude, "utf8"),
+            sourceId: logicalPreludeId,
+            source: preludeSource,
           });
         }
       }
@@ -953,19 +1039,19 @@ export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): Se
       }
 
       const sessionId = await getOrOpenSession(args.session);
-      if (
+      const pinPackages =
         discoveredPackages &&
         (discoveredPackages.table.packages.length > 0 ||
           (discoveredPackages.table.dependencies?.length ?? 0) > 0)
-      ) {
-        await abi.host.configureSession({ sessionId, packages: discoveredPackages.table });
-      }
+          ? discoveredPackages.table
+          : undefined;
 
       const pinRequest: SemanticPinRequest = {
         sessionId,
         entryModuleId,
         modules,
         ...(preludes.length > 0 ? { preludes } : {}),
+        ...(pinPackages !== undefined ? { packages: pinPackages } : {}),
         ...(args.label !== undefined ? { label: args.label } : {}),
         ...(args.limits !== undefined ? { limits: args.limits } : {}),
       };
@@ -996,6 +1082,9 @@ export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): Se
           "semantic/path-escape",
           error instanceof Error ? error.message : "Path leaves the MCP server working directory.",
         );
+      }
+      if (error instanceof SemanticPinLimitExceededError) {
+        return semanticFailure("semantic_pin", error.code, error.message);
       }
       if (error instanceof ModuleError) {
         return semanticFailure(
@@ -1346,12 +1435,20 @@ export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): Se
     const diagnostics = boundDiagnostics(res.diagnostics, root);
     const modeLabel = bounded.proposal !== undefined
       ? `exportOnly=${bounded.proposal.exportOnly}, proposalDigest=${bounded.proposal.proposalDigest}`
-      : "validated=true";
+      : bounded.proposalOmitted
+        ? `exportOnly=${bounded.exportOnly}, proposalDigest=${bounded.proposalDigest}, proposalOmitted=true`
+        : "validated=true";
 
     return {
       result: {
         ok: true,
         ...(bounded.proposal !== undefined ? { proposal: bounded.proposal } : {}),
+        ...(bounded.proposalOmitted ? {
+          proposalOmitted: true,
+          proposalDigest: bounded.proposalDigest,
+          exportOnly: bounded.exportOnly,
+          summary: bounded.summary,
+        } : {}),
         validation: bounded.validation,
         truncated: bounded.truncated,
         diagnostics,

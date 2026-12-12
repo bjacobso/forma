@@ -1369,9 +1369,9 @@ export function validateReviewProposal(
     }
 
     // If the caller supplied a current base graph or explicit dependency set,
-    // detect newly introduced unpinned dependencies too.
+    // detect newly introduced or omitted unpinned dependencies too.
     for (const [key, current] of currentDepsByKey.entries()) {
-      if (!pinnedDepKeys.has(key) && (proposal.dependencyDigests ?? []).length > 0) {
+      if (!pinnedDepKeys.has(key)) {
         issues.push({
           code: "semantic/altered-dependency",
           path: `dependencyDigests.${current.moduleId}`,
@@ -1397,6 +1397,26 @@ export function validateReviewProposal(
     const candPreludes = new Map(
       candidateGraph.preludes.map((p) => [p.id, p.digest]),
     );
+    for (let i = 0; i < (proposal.proposedImplementationEdits ?? []).length; i++) {
+      const edit = proposal.proposedImplementationEdits[i]!;
+      const normalizedId = normalizeModuleId(edit.moduleId);
+      const candDigest = candModules.get(normalizedId);
+      if (candDigest === undefined) {
+        issues.push({
+          code: "semantic/mismatched-evidence",
+          path: `proposedImplementationEdits[${i}].moduleId`,
+          message: `Edited module "${normalizedId}" is not present in current candidate graph`,
+        });
+      } else if (candDigest !== edit.proposedSourceDigest) {
+        issues.push({
+          code: "semantic/mismatched-evidence",
+          path: `proposedImplementationEdits[${i}].proposedSourceDigest`,
+          message:
+            `Proposed implementation edit for "${normalizedId}" does not match ` +
+            `current candidate graph (edit ${edit.proposedSourceDigest}, candidate ${candDigest})`,
+        });
+      }
+    }
     for (const pinned of proposal.dependencyDigests ?? []) {
       const normalizedId = normalizeDependencyId(pinned);
       const candDigest =
@@ -1484,6 +1504,85 @@ export function validateReviewProposal(
         path: "currentComparison.status",
         message: `Current comparison status is "${cmp.status}" (must be "complete")`,
       });
+    }
+    if (proposal.comparisonSummary.scope !== cmp.scope) {
+      issues.push({
+        code: "semantic/mismatched-evidence",
+        path: "comparisonSummary.scope",
+        message: `Comparison summary scope "${proposal.comparisonSummary.scope}" does not match current comparison "${cmp.scope}"`,
+      });
+    }
+    if (proposal.comparisonSummary.status !== cmp.status) {
+      issues.push({
+        code: "semantic/mismatched-evidence",
+        path: "comparisonSummary.status",
+        message: `Comparison summary status "${proposal.comparisonSummary.status}" does not match current comparison "${cmp.status}"`,
+      });
+    }
+    if (proposal.comparisonSummary.total !== cmp.total) {
+      issues.push({
+        code: "semantic/mismatched-evidence",
+        path: "comparisonSummary.total",
+        message: `Comparison summary total (${proposal.comparisonSummary.total}) does not match current comparison (${cmp.total})`,
+      });
+    }
+    if (proposal.comparisonSummary.equal !== cmp.equal) {
+      issues.push({
+        code: "semantic/mismatched-evidence",
+        path: "comparisonSummary.equal",
+        message: `Comparison summary equal (${proposal.comparisonSummary.equal}) does not match current comparison (${cmp.equal})`,
+      });
+    }
+    if (proposal.comparisonSummary.changed !== cmp.changed) {
+      issues.push({
+        code: "semantic/mismatched-evidence",
+        path: "comparisonSummary.changed",
+        message: `Comparison summary changed (${proposal.comparisonSummary.changed}) does not match current comparison (${cmp.changed})`,
+      });
+    }
+    if (proposal.comparisonSummary.unavailable !== cmp.unavailable) {
+      issues.push({
+        code: "semantic/mismatched-evidence",
+        path: "comparisonSummary.unavailable",
+        message: `Comparison summary unavailable (${proposal.comparisonSummary.unavailable}) does not match current comparison (${cmp.unavailable})`,
+      });
+    }
+    if (proposal.comparisonSummary.truncated !== cmp.truncated) {
+      issues.push({
+        code: "semantic/mismatched-evidence",
+        path: "comparisonSummary.truncated",
+        message: `Comparison summary truncated (${String(proposal.comparisonSummary.truncated)}) does not match current comparison (${String(cmp.truncated)})`,
+      });
+    }
+    if (proposal.distinguishingWitness !== undefined) {
+      const w = proposal.distinguishingWitness;
+      const matchedRow = cmp.witnesses.find((row) => row.caseId === w.caseId);
+      if (matchedRow === undefined) {
+        issues.push({
+          code: "semantic/mismatched-evidence",
+          path: "distinguishingWitness.caseId",
+          message: `Distinguishing witness case "${w.caseId}" was not found in current comparison`,
+        });
+      } else {
+        const expectedLeft = canonicalJson(outcomeToCanonicalJson(matchedRow.left));
+        const actualLeft = canonicalJson(outcomeToCanonicalJson(w.left));
+        if (actualLeft !== expectedLeft) {
+          issues.push({
+            code: "semantic/mismatched-evidence",
+            path: "distinguishingWitness.left",
+            message: `Distinguishing witness left outcome for "${w.caseId}" does not match current comparison`,
+          });
+        }
+        const expectedRight = canonicalJson(outcomeToCanonicalJson(matchedRow.right));
+        const actualRight = canonicalJson(outcomeToCanonicalJson(w.right));
+        if (actualRight !== expectedRight) {
+          issues.push({
+            code: "semantic/mismatched-evidence",
+            path: "distinguishingWitness.right",
+            message: `Distinguishing witness right outcome for "${w.caseId}" does not match current comparison`,
+          });
+        }
+      }
     }
   }
 

@@ -12,6 +12,7 @@ import { canonicalJson } from "@forma-language/core/prelude-sdk";
 import { compareRevisions, SemanticCompareError } from "./compare.js";
 import {
   SEMANTIC_MAX_LIMITS,
+  SEMANTIC_MAX_VALUE_DEPTH,
   SEMANTIC_REPORT_VERSION,
   typedValueToCanonicalJson,
   validateSemanticLimits,
@@ -96,7 +97,13 @@ function canonicalArgsKey(args: readonly SemanticTypedValue[]): string {
   return canonicalJson(args.map(typedValueToCanonicalJson));
 }
 
-function valueComplexity(value: SemanticTypedValue): number {
+function valueComplexity(value: SemanticTypedValue, depth = 0): number {
+  if (depth > SEMANTIC_MAX_VALUE_DEPTH) {
+    throw new SemanticCompareError({
+      code: "semantic/limit-exceeded",
+      message: `Typed value nesting depth exceeds maximum (${SEMANTIC_MAX_VALUE_DEPTH})`,
+    });
+  }
   switch (value.kind) {
     case "nil":
     case "none":
@@ -113,28 +120,28 @@ function valueComplexity(value: SemanticTypedValue): number {
     case "symbol":
       return value.value.length;
     case "some":
-      return 1 + valueComplexity(value.value);
+      return 1 + valueComplexity(value.value, depth + 1);
     case "variant":
-      return 1 + (value.payload !== undefined ? valueComplexity(value.payload) : 0);
+      return 1 + (value.payload !== undefined ? valueComplexity(value.payload, depth + 1) : 0);
     case "list":
     case "vector": {
       let sum = 1 + value.items.length;
       for (const item of value.items) {
-        sum += valueComplexity(item);
+        sum += valueComplexity(item, depth + 1);
       }
       return sum;
     }
     case "record": {
       let sum = 1 + value.entries.length;
       for (const entry of value.entries) {
-        sum += valueComplexity(entry.value);
+        sum += valueComplexity(entry.value, depth + 1);
       }
       return sum;
     }
     case "map": {
       let sum = 1 + value.entries.length;
       for (const entry of value.entries) {
-        sum += valueComplexity(entry.key) + valueComplexity(entry.value);
+        sum += valueComplexity(entry.key, depth + 1) + valueComplexity(entry.value, depth + 1);
       }
       return sum;
     }
@@ -219,7 +226,14 @@ function shrinkIntValue(
 function generateValueShrinks(
   value: SemanticTypedValue,
   domain: SemanticValueDomain,
+  depth = 0,
 ): readonly SemanticTypedValue[] {
+  if (depth > SEMANTIC_MAX_VALUE_DEPTH) {
+    throw new SemanticCompareError({
+      code: "semantic/limit-exceeded",
+      message: `Value domain nesting depth exceeds maximum (${SEMANTIC_MAX_VALUE_DEPTH})`,
+    });
+  }
   switch (domain.kind) {
     case "const":
       return [];
@@ -250,7 +264,7 @@ function generateValueShrinks(
       if (domain.includeNone !== false) {
         out.push({ kind: "none" });
       }
-      for (const innerShrink of generateValueShrinks(value.value, domain.inner)) {
+      for (const innerShrink of generateValueShrinks(value.value, domain.inner, depth + 1)) {
         out.push({ kind: "some", value: innerShrink });
       }
       return out;
@@ -260,7 +274,7 @@ function generateValueShrinks(
       if (value.kind !== "variant" || value.payload === undefined || domain.payload === undefined) {
         return [];
       }
-      return generateValueShrinks(value.payload, domain.payload).map((payload) => ({
+      return generateValueShrinks(value.payload, domain.payload, depth + 1).map((payload) => ({
         kind: "variant" as const,
         tag: value.tag,
         payload,
@@ -275,7 +289,7 @@ function generateValueShrinks(
         const entry = value.entries[i]!;
         const fieldDomain = domainByKey.get(entry.key);
         if (!fieldDomain) continue;
-        for (const fieldShrink of generateValueShrinks(entry.value, fieldDomain)) {
+        for (const fieldShrink of generateValueShrinks(entry.value, fieldDomain, depth + 1)) {
           const nextEntries = value.entries.map((e, idx) =>
             idx === i ? { key: e.key, value: fieldShrink } : e,
           );
@@ -292,7 +306,7 @@ function generateValueShrinks(
       for (let i = 0; i < value.items.length; i++) {
         const elemDomain = domain.elements[i];
         if (!elemDomain) continue;
-        for (const elemShrink of generateValueShrinks(value.items[i]!, elemDomain)) {
+        for (const elemShrink of generateValueShrinks(value.items[i]!, elemDomain, depth + 1)) {
           const nextItems = value.items.map((item, idx) =>
             idx === i ? elemShrink : item,
           );

@@ -1578,14 +1578,15 @@ export class TsLanguageHost implements LanguageHost {
     }
 
     const modulesById = new Map<string, PinModuleInput>();
-    for (const src of session.language.orderedSources("source")) {
-      const id = Modules.normalizeModuleId(src.id);
-      modulesById.set(id, { moduleId: id, source: src.text });
-    }
     if (request.modules !== undefined) {
       for (const doc of request.modules) {
         const id = Modules.normalizeModuleId(doc.sourceId);
         modulesById.set(id, { moduleId: id, source: doc.source });
+      }
+    } else {
+      for (const src of session.language.orderedSources("source")) {
+        const id = Modules.normalizeModuleId(src.id);
+        modulesById.set(id, { moduleId: id, source: src.text });
       }
     }
 
@@ -1594,9 +1595,14 @@ export class TsLanguageHost implements LanguageHost {
         ? request.preludes.map((p) => ({ id: p.sourceId, source: p.source }))
         : session.language.orderedSources("prelude").map((p) => ({ id: p.id, source: p.text }));
 
+    const rawPackages =
+      request.packages !== undefined
+        ? request.packages
+        : session.language.packages;
     const packages =
-      session.language.packages && Object.keys(session.language.packages).length > 0
-        ? session.language.packages
+      rawPackages &&
+      (rawPackages.packages.length > 0 || (rawPackages.dependencies?.length ?? 0) > 0)
+        ? rawPackages
         : undefined;
     const projects =
       session.language.projects.length > 0

@@ -11,6 +11,7 @@ import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
 import {
   SEMANTIC_DEFAULT_LIMITS,
   SEMANTIC_MAX_LIMITS,
+  SEMANTIC_MAX_VALUE_DEPTH,
   typedValueToCanonicalJson,
   validateTypedValue,
   type CapturedGraph,
@@ -543,10 +544,33 @@ export function expandSafeIntegerNeighborhood(
 // Domain validation & value materialization
 // ---------------------------------------------------------------------------
 
+class DomainDepthLimitError extends Error {
+  readonly path: string;
+
+  constructor(path: string) {
+    super(`Value domain nesting depth exceeds maximum (${SEMANTIC_MAX_VALUE_DEPTH})`);
+    this.name = "DomainDepthLimitError";
+    this.path = path;
+  }
+}
+
 export function validateValueDomain(
   domain: unknown,
   path = "domain",
+  depth = 0,
 ): SemanticValidationResult<SemanticValueDomain> {
+  if (depth > SEMANTIC_MAX_VALUE_DEPTH) {
+    return {
+      ok: false,
+      issues: [
+        {
+          code: "semantic/limit-exceeded",
+          path,
+          message: `Value domain nesting depth exceeds maximum (${SEMANTIC_MAX_VALUE_DEPTH})`,
+        },
+      ],
+    };
+  }
   if (typeof domain !== "object" || domain === null || Array.isArray(domain)) {
     return {
       ok: false,
@@ -600,6 +624,12 @@ export function validateValueDomain(
             path: `${path}.seeds`,
             message: "Expected array of safe integers for int domain `seeds`",
           });
+        } else if (d.seeds.length > SEMANTIC_MAX_LIMITS.maxCases) {
+          issues.push({
+            code: "semantic/limit-exceeded",
+            path: `${path}.seeds`,
+            message: `Int domain seeds count (${d.seeds.length}) exceeds maximum (${SEMANTIC_MAX_LIMITS.maxCases})`,
+          });
         } else {
           for (let i = 0; i < d.seeds.length; i++) {
             const s = d.seeds[i];
@@ -649,6 +679,18 @@ export function validateValueDomain(
               code: "semantic/invalid-request",
               path: `${path}.values`,
               message: "Expected non-empty array of typed values for `finite` domain",
+            },
+          ],
+        };
+      }
+      if (d.values.length > SEMANTIC_MAX_LIMITS.maxCases) {
+        return {
+          ok: false,
+          issues: [
+            {
+              code: "semantic/limit-exceeded",
+              path: `${path}.values`,
+              message: `Finite domain value count (${d.values.length}) exceeds maximum (${SEMANTIC_MAX_LIMITS.maxCases})`,
             },
           ],
         };
@@ -704,7 +746,7 @@ export function validateValueDomain(
           continue;
         }
         seenKeys.add(raw.key);
-        const sub = validateValueDomain(raw.domain, `${fieldPath}.domain`);
+        const sub = validateValueDomain(raw.domain, `${fieldPath}.domain`, depth + 1);
         if (sub.ok) fields.push({ key: raw.key, domain: sub.value });
         else issues.push(...sub.issues);
       }
@@ -728,7 +770,7 @@ export function validateValueDomain(
       }
       const elements: SemanticValueDomain[] = [];
       for (let i = 0; i < d.elements.length; i++) {
-        const sub = validateValueDomain(d.elements[i], `${path}.elements[${i}]`);
+        const sub = validateValueDomain(d.elements[i], `${path}.elements[${i}]`, depth + 1);
         if (sub.ok) elements.push(sub.value);
         else issues.push(...sub.issues);
       }
@@ -737,7 +779,7 @@ export function validateValueDomain(
     }
 
     case "option": {
-      const sub = validateValueDomain(d.inner, `${path}.inner`);
+      const sub = validateValueDomain(d.inner, `${path}.inner`, depth + 1);
       if (!sub.ok) return sub;
       if (d.includeNone !== undefined && typeof d.includeNone !== "boolean") {
         return {
@@ -777,7 +819,7 @@ export function validateValueDomain(
       if (d.payload === undefined) {
         return { ok: true, value: { kind: "variant", tag: d.tag } };
       }
-      const sub = validateValueDomain(d.payload, `${path}.payload`);
+      const sub = validateValueDomain(d.payload, `${path}.payload`, depth + 1);
       if (!sub.ok) return sub;
       return { ok: true, value: { kind: "variant", tag: d.tag, payload: sub.value } };
     }
@@ -860,7 +902,11 @@ function materializeDomain(
   domain: SemanticValueDomain,
   extractedValues: readonly number[],
   budget: number,
+  depth = 0,
 ): MaterializedDomain {
+  if (depth > SEMANTIC_MAX_VALUE_DEPTH) {
+    throw new DomainDepthLimitError("argDomains");
+  }
   switch (domain.kind) {
     case "const":
       return { values: [domain.value], totalSpace: 1 };
@@ -922,7 +968,7 @@ function materializeDomain(
         compareStrings(a.key, b.key),
       );
       const fieldDomains = sortedFields.map((f) =>
-        materializeDomain(f.domain, extractedValues, budget),
+        materializeDomain(f.domain, extractedValues, budget, depth + 1),
       );
       const prod = cappedProduct(
         fieldDomains.map((fd) => fd.values),
@@ -952,7 +998,7 @@ function materializeDomain(
     case "list":
     case "vector": {
       const elemDomains = domain.elements.map((el) =>
-        materializeDomain(el, extractedValues, budget),
+        materializeDomain(el, extractedValues, budget, depth + 1),
       );
       const prod = cappedProduct(
         elemDomains.map((ed) => ed.values),
@@ -977,7 +1023,7 @@ function materializeDomain(
     }
 
     case "option": {
-      const inner = materializeDomain(domain.inner, extractedValues, budget);
+      const inner = materializeDomain(domain.inner, extractedValues, budget, depth + 1);
       const includeNone = domain.includeNone !== false;
       const values: SemanticTypedValue[] = [];
       if (includeNone && values.length < budget) {
@@ -1001,7 +1047,7 @@ function materializeDomain(
           totalSpace: 1,
         };
       }
-      const payload = materializeDomain(domain.payload, extractedValues, budget);
+      const payload = materializeDomain(domain.payload, extractedValues, budget, depth + 1);
       const values: SemanticTypedValue[] = payload.values.map((v) => ({
         kind: "variant",
         tag: domain.tag,
@@ -1086,6 +1132,19 @@ export function generateBoundaryCases(
     };
   }
 
+  if (options.suppliedCases !== undefined && options.suppliedCases.length > maxCases) {
+    return {
+      ok: false,
+      issues: [
+        {
+          code: "semantic/limit-exceeded",
+          path: "suppliedCases",
+          message: `Supplied case count (${options.suppliedCases.length}) exceeds maxCases (${maxCases})`,
+        },
+      ],
+    };
+  }
+
   const validatedDomains: SemanticValueDomain[] = [];
   const issues: SemanticValidationIssue[] = [];
   for (let i = 0; i < options.argDomains.length; i++) {
@@ -1102,9 +1161,26 @@ export function generateBoundaryCases(
     options.rightGraph,
   );
 
-  const materializedArgs = validatedDomains.map((dom) =>
-    materializeDomain(dom, extraction.values, maxCases),
-  );
+  let materializedArgs: MaterializedDomain[];
+  try {
+    materializedArgs = validatedDomains.map((dom) =>
+      materializeDomain(dom, extraction.values, maxCases),
+    );
+  } catch (error) {
+    if (error instanceof DomainDepthLimitError) {
+      return {
+        ok: false,
+        issues: [
+          {
+            code: "semantic/limit-exceeded",
+            path: error.path,
+            message: error.message,
+          },
+        ],
+      };
+    }
+    throw error;
+  }
 
   let totalCandidateSpace = 1;
   for (const m of materializedArgs) {

@@ -34,19 +34,27 @@ import {
   buildImmutableCapturedGraph,
   buildReviewProposal,
   compareRevisions,
+  computeProposalDigest,
   computeSourceDigest,
   createCandidate,
   createSemanticRunner,
   distinguishRevisions,
+  distinguishingWitnessFromRow,
+  generateBoundaryCases,
+  SEMANTIC_MAX_LIMITS,
+  SEMANTIC_MAX_VALUE_DEPTH,
   SemanticCompareError,
   SemanticReviewError,
+  SemanticRevisionError,
   SemanticRevisionStore,
   validateReviewProposal,
+  validateValueDomain,
   type SemanticCase,
   type SemanticCompareReport,
   type SemanticRevisionHandle,
   type SemanticRunner,
   type SemanticTypedValue,
+  type SemanticValueDomain,
 } from "../src/semantic/index.js";
 import { TsLanguageHost } from "../src/ts-host.js";
 
@@ -2007,6 +2015,584 @@ describe("9. Attempted silent requirement rewrite in proposedImplementationEdits
       expect(
         writeRes.issues.some((i) => i.code === "semantic/invalid-proposal"),
       ).toBe(true);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. Wave D1 adversarial review regressions (#150)
+// ---------------------------------------------------------------------------
+
+describe("10. Wave D1 adversarial review regressions (#150)", () => {
+  test("CRITICAL #1: rejects tampered implementation edits, forged comparisonSummary, and forged distinguishingWitness even with recomputed proposalDigest", async () => {
+    const host = new TsLanguageHost();
+    const { sessionId } = await host.openSession();
+    try {
+      const store = new SemanticRevisionStore();
+      const base = store.pin(sessionId, {
+        entryModuleId: "policy.lisp",
+        modules: [{ moduleId: "policy.lisp", source: PURE_ADD_V1 }],
+      });
+      const candRes = await createCandidate(
+        store,
+        sessionId,
+        {
+          baseRevisionId: base.handle,
+          edits: [{ moduleId: "policy.lisp", source: PURE_ADD_V2 }],
+        },
+        { host },
+      );
+      expect(candRes.ok).toBe(true);
+      if (!candRes.ok) return;
+
+      const cases: readonly SemanticCase[] = [
+        { id: "c0", args: [{ kind: "int", value: 0 }] },
+        { id: "c1", args: [{ kind: "int", value: 1 }] },
+      ];
+      const runner = createSemanticRunner(host, store.createResolver(sessionId));
+      const comparison = await compareRevisions(
+        {
+          left: base.handle,
+          right: candRes.handle,
+          observation: { moduleId: "policy.lisp", exportName: "calc" },
+          cases,
+        },
+        runner,
+      );
+      expect(comparison.changed).toBe(2);
+
+      const witnessRow = comparison.witnesses[0]!;
+      const validProposal = buildReviewProposal({
+        base: base.handle,
+        candidate: candRes.handle,
+        baseGraph: base.graph,
+        candidateGraph: candRes.graph,
+        observation: { moduleId: "policy.lisp", exportName: "calc" },
+        comparison,
+        cases,
+        distinguishingWitness: distinguishingWitnessFromRow(witnessRow, {
+          args: cases[0]!.args,
+          source: "supplied",
+        }),
+        proposedImplementationEdits: [
+          { moduleId: "policy.lisp", proposedSource: PURE_ADD_V2 },
+        ],
+      });
+
+      // 1a. Backdoored proposedSource with recomputed proposedSourceDigest & proposalDigest
+      const backdooredSource = [
+        "(export calc)",
+        "(: calc (-> Int Int))",
+        "(define calc [x] (+ x 999))",
+        "",
+      ].join("\n");
+      const { proposalDigest: _d1, ...body1 } = validProposal;
+      const tamperedEditBody = {
+        ...body1,
+        proposedImplementationEdits: [
+          {
+            ...validProposal.proposedImplementationEdits[0]!,
+            proposedSource: backdooredSource,
+            proposedSourceDigest: computeSourceDigest(backdooredSource),
+          },
+        ],
+      };
+      const tamperedEditProposal = {
+        ...tamperedEditBody,
+        proposalDigest: computeProposalDigest(tamperedEditBody),
+      };
+      const editRes = validateReviewProposal(tamperedEditProposal, {
+        currentBase: base.graph,
+        currentCandidate: candRes.graph,
+        currentComparison: comparison,
+        currentCases: cases,
+      });
+      expect(editRes.ok).toBe(false);
+      if (!editRes.ok) {
+        expect(
+          editRes.issues.some(
+            (i) =>
+              i.code === "semantic/mismatched-evidence" &&
+              i.path === "proposedImplementationEdits[0].proposedSourceDigest",
+          ),
+        ).toBe(true);
+      }
+
+      // 1b. Forged comparisonSummary (claiming changed: 0, equal: 2) with recomputed proposalDigest
+      const { proposalDigest: _d2, ...body2 } = validProposal;
+      const forgedSummaryBody = {
+        ...body2,
+        comparisonSummary: {
+          ...validProposal.comparisonSummary,
+          changed: 0,
+          equal: 2,
+        },
+      };
+      const forgedSummaryProposal = {
+        ...forgedSummaryBody,
+        proposalDigest: computeProposalDigest(forgedSummaryBody),
+      };
+      const summaryRes = validateReviewProposal(forgedSummaryProposal, {
+        currentBase: base.graph,
+        currentCandidate: candRes.graph,
+        currentComparison: comparison,
+        currentCases: cases,
+      });
+      expect(summaryRes.ok).toBe(false);
+      if (!summaryRes.ok) {
+        expect(
+          summaryRes.issues.some(
+            (i) =>
+              i.code === "semantic/mismatched-evidence" &&
+              i.path === "comparisonSummary.changed",
+          ),
+        ).toBe(true);
+      }
+
+      // 1c. Forged distinguishingWitness outcome with recomputed proposalDigest
+      const { proposalDigest: _d3, ...body3 } = validProposal;
+      const forgedWitnessBody = {
+        ...body3,
+        distinguishingWitness: {
+          ...validProposal.distinguishingWitness!,
+          right: { kind: "value" as const, value: { kind: "int" as const, value: 999 } },
+        },
+      };
+      const forgedWitnessProposal = {
+        ...forgedWitnessBody,
+        proposalDigest: computeProposalDigest(forgedWitnessBody),
+      };
+      const witnessRes = validateReviewProposal(forgedWitnessProposal, {
+        currentBase: base.graph,
+        currentCandidate: candRes.graph,
+        currentComparison: comparison,
+        currentCases: cases,
+      });
+      expect(witnessRes.ok).toBe(false);
+      if (!witnessRes.ok) {
+        expect(
+          witnessRes.issues.some(
+            (i) =>
+              i.code === "semantic/mismatched-evidence" &&
+              i.path === "distinguishingWitness.right",
+          ),
+        ).toBe(true);
+      }
+    } finally {
+      await host.closeSession({ sessionId });
+    }
+  });
+
+  test("CRITICAL #2: empty dependencyDigests: [] cannot bypass altered/unpinned dependency checks", async () => {
+    const host = new TsLanguageHost();
+    const { sessionId } = await host.openSession();
+    try {
+      const store = new SemanticRevisionStore();
+      const helperSource = [
+        "(export offset)",
+        "(: offset Int)",
+        "(define offset 1)",
+        "",
+      ].join("\n");
+      const entryV1 = [
+        '(import "./helper.lisp" [offset])',
+        "(export calc)",
+        "(: calc (-> Int Int))",
+        "(define calc [x] (+ x offset))",
+        "",
+      ].join("\n");
+      const entryV2 = [
+        '(import "./helper.lisp" [offset])',
+        "(export calc)",
+        "(: calc (-> Int Int))",
+        "(define calc [x] (+ x (+ offset 1)))",
+        "",
+      ].join("\n");
+
+      const base = store.pin(sessionId, {
+        entryModuleId: "entry.lisp",
+        modules: [
+          { moduleId: "entry.lisp", source: entryV1 },
+          { moduleId: "helper.lisp", source: helperSource },
+        ],
+      });
+      const candRes = await createCandidate(
+        store,
+        sessionId,
+        {
+          baseRevisionId: base.handle,
+          edits: [{ moduleId: "entry.lisp", source: entryV2 }],
+        },
+        { host },
+      );
+      expect(candRes.ok).toBe(true);
+      if (!candRes.ok) return;
+
+      const cases: readonly SemanticCase[] = [
+        { id: "c0", args: [{ kind: "int", value: 5 }] },
+      ];
+      const runner = createSemanticRunner(host, store.createResolver(sessionId));
+      const comparison = await compareRevisions(
+        {
+          left: base.handle,
+          right: candRes.handle,
+          observation: { moduleId: "entry.lisp", exportName: "calc" },
+          cases,
+        },
+        runner,
+      );
+
+      const validProposal = buildReviewProposal({
+        base: base.handle,
+        candidate: candRes.handle,
+        baseGraph: base.graph,
+        candidateGraph: candRes.graph,
+        observation: { moduleId: "entry.lisp", exportName: "calc" },
+        comparison,
+        cases,
+        proposedImplementationEdits: [
+          { moduleId: "entry.lisp", proposedSource: entryV2 },
+        ],
+      });
+      expect(validProposal.dependencyDigests.length).toBeGreaterThan(0);
+
+      // Strip dependencyDigests to [] and recompute proposalDigest
+      const { proposalDigest: _old, ...body } = validProposal;
+      const strippedBody = { ...body, dependencyDigests: [] };
+      const strippedProposal = {
+        ...strippedBody,
+        proposalDigest: computeProposalDigest(strippedBody),
+      };
+
+      const res = validateReviewProposal(strippedProposal, {
+        currentBase: base.graph,
+        currentCandidate: candRes.graph,
+        currentComparison: comparison,
+        currentCases: cases,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(
+          res.issues.some(
+            (i) =>
+              i.code === "semantic/altered-dependency" &&
+              i.path === "dependencyDigests.helper.lisp",
+          ),
+        ).toBe(true);
+      }
+    } finally {
+      await host.closeSession({ sessionId });
+    }
+  });
+
+  test("HIGH #3: explicit semanticPin modules do not merge session sources and MCP package tables do not leak across pins", async () => {
+    // 3a. TsLanguageHost.semanticPin with explicit request.modules ignores unrelated session sources.
+    const host = new TsLanguageHost();
+    const { sessionId } = await host.openSession();
+    try {
+      await host.loadSource({
+        sessionId,
+        sourceId: "ambient-session.lisp",
+        source: "(define ambient-val 42)\n",
+      });
+      const pinned = await host.semanticPin({
+        sessionId,
+        entryModuleId: "isolated.lisp",
+        modules: [{ kind: "source", sourceId: "isolated.lisp", source: PURE_ADD_V1 }],
+      });
+      expect(pinned.ok).toBe(true);
+      if (pinned.ok) {
+        expect(pinned.moduleIds).toEqual(["isolated.lisp"]);
+        expect(pinned.moduleIds).not.toContain("ambient-session.lisp");
+      }
+    } finally {
+      await host.closeSession({ sessionId });
+    }
+
+    // 3b. MCP: pinning a packaged file does not leak its package table into a subsequent inline pin in the same session.
+    const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), "forma-adv-pkg-leak-")));
+    try {
+      writeFileSync(
+        join(tmpDir, "forma.json"),
+        JSON.stringify({ name: "demo-pkg", version: "0.1.0", exports: { ".": "./main.lisp" } }),
+      );
+      writeFileSync(join(tmpDir, "main.lisp"), PURE_ADD_V1);
+
+      const pair = await openMcpPair(new JsonAbi(), tmpDir);
+
+      try {
+        // First pin the packaged file in session "shared"
+        const pkgPin = await callMcpTool(pair.client, "semantic_pin", {
+          session: "shared",
+          path: "main.lisp",
+        });
+        expect(pkgPin.isError).toBe(false);
+        expect(pkgPin.data.ok).toBe(true);
+
+        // Next pin an inline module in the SAME session "shared"
+        const inlineInShared = await callMcpTool(pair.client, "semantic_pin", {
+          session: "shared",
+          entryModuleId: "inline.lisp",
+          modules: [{ sourceId: "inline.lisp", source: PURE_ADD_V1 }],
+        });
+        expect(inlineInShared.isError).toBe(false);
+        expect(inlineInShared.data.ok).toBe(true);
+
+        // Compare against an identical inline pin in a clean session "clean"
+        const inlineInClean = await callMcpTool(pair.client, "semantic_pin", {
+          session: "clean",
+          entryModuleId: "inline.lisp",
+          modules: [{ sourceId: "inline.lisp", source: PURE_ADD_V1 }],
+        });
+        expect(inlineInClean.isError).toBe(false);
+        expect(inlineInClean.data.ok).toBe(true);
+
+        // graphDigest must be identical (no leaked package table)
+        expect(inlineInShared.data.revision.graphDigest).toBe(inlineInClean.data.revision.graphDigest);
+      } finally {
+        await pair.close();
+      }
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test("HIGH #4: MCP semantic_pin rejects oversized files and module/prelude counts before reading into RAM", async () => {
+    const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), "forma-adv-mcp-caps-")));
+    try {
+      // Oversized entry file (> 1024 bytes when maxModuleBytes = 1024)
+      writeFileSync(join(tmpDir, "huge.lisp"), `; ${"x".repeat(2048)}\n${PURE_ADD_V1}`);
+      // Oversized prelude file
+      writeFileSync(join(tmpDir, "small.lisp"), PURE_ADD_V1);
+      writeFileSync(join(tmpDir, "huge-prelude.lisp"), `; ${"p".repeat(2048)}\n`);
+      // Transitive import chain exceeding maxModulesPerGraph = 2
+      writeFileSync(join(tmpDir, "m3.lisp"), "(export v3)\n(: v3 Int)\n(define v3 3)\n");
+      writeFileSync(
+        join(tmpDir, "m2.lisp"),
+        '(import "./m3.lisp" [v3])\n(export v2)\n(: v2 Int)\n(define v2 (+ v3 1))\n',
+      );
+      writeFileSync(
+        join(tmpDir, "m1.lisp"),
+        '(import "./m2.lisp" [v2])\n(export v1)\n(: v1 Int)\n(define v1 (+ v2 1))\n',
+      );
+
+      const pair = await openMcpPair(new JsonAbi(), tmpDir);
+
+      try {
+        const hugeEntry = await callMcpTool(pair.client, "semantic_pin", {
+          path: "huge.lisp",
+          limits: { maxModuleBytes: 1024 },
+        });
+        expect(hugeEntry.isError).toBe(true);
+        expect(hugeEntry.data.code).toBe("semantic/limit-exceeded");
+
+        const hugePrelude = await callMcpTool(pair.client, "semantic_pin", {
+          path: "small.lisp",
+          preludePaths: ["huge-prelude.lisp"],
+          limits: { maxModuleBytes: 1024 },
+        });
+        expect(hugePrelude.isError).toBe(true);
+        expect(hugePrelude.data.code).toBe("semantic/limit-exceeded");
+
+        const tooManyMods = await callMcpTool(pair.client, "semantic_pin", {
+          path: "m1.lisp",
+          limits: { maxModulesPerGraph: 2 },
+        });
+        expect(tooManyMods.isError).toBe(true);
+        expect(tooManyMods.data.code).toBe("semantic/limit-exceeded");
+      } finally {
+        await pair.close();
+      }
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test("HIGH #5: rejects deeply nested argDomains, oversized finite/seeds/suppliedCases, and oversized preludes with semantic/limit-exceeded", () => {
+    // 5a. Deeply nested option domain (> SEMANTIC_MAX_VALUE_DEPTH)
+    let deepDomain: SemanticValueDomain = { kind: "int", min: 0, max: 1 };
+    for (let i = 0; i < SEMANTIC_MAX_VALUE_DEPTH + 10; i++) {
+      deepDomain = { kind: "option", inner: deepDomain };
+    }
+    const deepRes = validateValueDomain(deepDomain, "argDomains[0]");
+    expect(deepRes.ok).toBe(false);
+    if (!deepRes.ok) {
+      expect(deepRes.issues[0]?.code).toBe("semantic/limit-exceeded");
+    }
+
+    // 5b. Oversized finite.values (> SEMANTIC_MAX_LIMITS.maxCases)
+    const manyValues: SemanticTypedValue[] = Array.from(
+      { length: SEMANTIC_MAX_LIMITS.maxCases + 1 },
+      (_, i) => ({ kind: "int" as const, value: i }),
+    );
+    const finiteRes = validateValueDomain({ kind: "finite", values: manyValues }, "argDomains[0]");
+    expect(finiteRes.ok).toBe(false);
+    if (!finiteRes.ok) {
+      expect(finiteRes.issues[0]?.code).toBe("semantic/limit-exceeded");
+    }
+
+    // 5c. Oversized int.seeds (> SEMANTIC_MAX_LIMITS.maxCases)
+    const manySeeds = Array.from({ length: SEMANTIC_MAX_LIMITS.maxCases + 1 }, (_, i) => i);
+    const seedsRes = validateValueDomain({ kind: "int", seeds: manySeeds }, "argDomains[0]");
+    expect(seedsRes.ok).toBe(false);
+    if (!seedsRes.ok) {
+      expect(seedsRes.issues[0]?.code).toBe("semantic/limit-exceeded");
+    }
+
+    // 5d. Oversized suppliedCases (> maxCases)
+    const graph = buildImmutableCapturedGraph({
+      entryModuleId: "m.lisp",
+      modules: [{ moduleId: "m.lisp", source: PURE_ADD_V1 }],
+    });
+    const tooManySupplied: SemanticCase[] = Array.from({ length: 5 }, (_, i) => ({
+      id: `s${i}`,
+      args: [{ kind: "int" as const, value: i }],
+    }));
+    const genRes = generateBoundaryCases({
+      leftGraph: graph,
+      rightGraph: graph,
+      argDomains: [{ kind: "int", min: 0, max: 2 }],
+      maxCases: 4,
+      suppliedCases: tooManySupplied,
+    });
+    expect(genRes.ok).toBe(false);
+    if (!genRes.ok) {
+      expect(genRes.issues[0]?.code).toBe("semantic/limit-exceeded");
+    }
+
+    // 5e. Oversized graphInput.preludes.length (> maxModulesPerGraph)
+    const tooManyPreludes = Array.from({ length: 3 }, (_, i) => ({
+      id: `p${i}.lisp`,
+      source: `(define p${i} ${i})\n`,
+    }));
+    expect(() =>
+      buildImmutableCapturedGraph(
+        {
+          entryModuleId: "m.lisp",
+          modules: [{ moduleId: "m.lisp", source: PURE_ADD_V1 }],
+          preludes: tooManyPreludes,
+        },
+        {
+          ...SEMANTIC_MAX_LIMITS,
+          maxModulesPerGraph: 2,
+        },
+      ),
+    ).toThrowError(SemanticRevisionError);
+    try {
+      buildImmutableCapturedGraph(
+        {
+          entryModuleId: "m.lisp",
+          modules: [{ moduleId: "m.lisp", source: PURE_ADD_V1 }],
+          preludes: tooManyPreludes,
+        },
+        {
+          ...SEMANTIC_MAX_LIMITS,
+          maxModulesPerGraph: 2,
+        },
+      );
+    } catch (err) {
+      expect((err as SemanticRevisionError).code).toBe("semantic/limit-exceeded");
+    }
+  });
+
+  test("MEDIUM #9: SemanticRevisionStore.discard rejects stale handle digests without discarding the live revision", () => {
+    const store = new SemanticRevisionStore();
+    const rec = store.pin("sess-discard", {
+      entryModuleId: "m.lisp",
+      modules: [{ moduleId: "m.lisp", source: PURE_ADD_V1 }],
+    });
+
+    const staleGraphHandle: SemanticRevisionHandle = {
+      ...rec.handle,
+      graphDigest: `graph:v1:${"0".repeat(64)}`,
+    };
+    expect(() => store.discard("sess-discard", staleGraphHandle)).toThrowError(SemanticRevisionError);
+    try {
+      store.discard("sess-discard", staleGraphHandle);
+    } catch (err) {
+      expect((err as SemanticRevisionError).code).toBe("semantic/stale-revision");
+    }
+
+    const staleProfileHandle: SemanticRevisionHandle = {
+      ...rec.handle,
+      profileDigest: `profile:v1:${"f".repeat(64)}`,
+    };
+    try {
+      store.discard("sess-discard", staleProfileHandle);
+      expect.unreachable("Expected stale profile discard to throw");
+    } catch (err) {
+      expect((err as SemanticRevisionError).code).toBe("semantic/stale-revision");
+    }
+
+    // Live revision must still be intact!
+    expect(store.get("sess-discard", rec.handle).handle).toEqual(rec.handle);
+    // Exact handle succeeds
+    expect(store.discard("sess-discard", rec.handle)).toBe(true);
+    expect(store.list("sess-discard")).toHaveLength(0);
+  });
+
+  test("MEDIUM #10: MCP semantic_propose truncation omits oversized proposal cleanly instead of mutating proposedSource", async () => {
+    const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), "forma-adv-propose-trunc-")));
+    try {
+      const pair = await openMcpPair(new JsonAbi(), tmpDir);
+
+      try {
+        const pin = await callMcpTool(pair.client, "semantic_pin", {
+          session: "trunc",
+          entryModuleId: "policy.lisp",
+          modules: [{ sourceId: "policy.lisp", source: PURE_ADD_V1 }],
+        });
+        const baseRev = pin.data.revision;
+
+        const paddedV2 = `; ${"a".repeat(500)}\n${PURE_ADD_V2}`;
+        const tried = await callMcpTool(pair.client, "semantic_try", {
+          session: "trunc",
+          base: baseRev,
+          edits: [{ kind: "replace-source", moduleId: "policy.lisp", source: paddedV2 }],
+        });
+        const candRev = tried.data.revision;
+
+        const cases = [{ id: "c1", args: [{ kind: "int", value: 1 }] }];
+        const cmp = await callMcpTool(pair.client, "semantic_compare", {
+          session: "trunc",
+          left: baseRev,
+          right: candRev,
+          observation: { moduleId: "policy.lisp", exportName: "calc" },
+          cases,
+        });
+        const cmpReport = cmp.data.report;
+
+        const propose = await callMcpTool(pair.client, "semantic_propose", {
+          session: "trunc",
+          base: baseRev,
+          candidate: candRev,
+          observation: { moduleId: "policy.lisp", exportName: "calc" },
+          comparison: cmpReport,
+          cases,
+          maxOutputBytes: 400,
+        });
+        expect(propose.isError).toBe(false);
+        const proposeData = propose.data;
+        expect(proposeData.ok).toBe(true);
+        expect(proposeData.truncated).toBe(true);
+        expect(proposeData.proposalOmitted).toBe(true);
+        expect(proposeData.proposal).toBeUndefined();
+        expect(proposeData.exportOnly).toBe(true);
+        expect(typeof proposeData.proposalDigest).toBe("string");
+        expect(proposeData.validation).toEqual({
+          ok: true,
+          proposalDigest: proposeData.proposalDigest,
+          exportOnly: true,
+        });
+        expect(proposeData.summary).toMatchObject({
+          comparisonDigest: cmpReport.comparisonDigest,
+          implementationEditCount: 1,
+        });
+      } finally {
+        await pair.close();
+      }
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 });
