@@ -48,7 +48,7 @@ export interface UnifiedForm {
 
 /** Documentation and constant metadata do not belong to the executable closure. */
 export function formHookExpressions(spec: Pick<UnifiedForm, "body" | "options">): readonly SExpr[] {
-  return [spec.body, ...[...spec.options].filter(([key]) => key !== ":examples" && key !== ":extensions").map(([, value]) => value)];
+  return [spec.body, ...[...spec.options].filter(([key]) => key !== ":examples" && key !== ":rejects" && key !== ":extensions").map(([, value]) => value)];
 }
 
 function formExamples(value: SExpr | undefined, formName: string): readonly string[] | undefined {
@@ -61,6 +61,28 @@ function formExamples(value: SExpr | undefined, formName: string): readonly stri
     if (example._tag === "Str" && example.value.trim()) return example.value.trim();
     if (example._tag === "Vector" && example.items.length) return formatSExprMany(example.items).trimEnd();
     return invalid(example);
+  });
+}
+
+function formRejects(value: SExpr | undefined, formName: string): readonly { readonly source: string; readonly expectedCode: string }[] | undefined {
+  if (!value) return undefined;
+  const invalid = (at: SExpr): never => {
+    throw surfaceError(`form ${formName}: :rejects expects a vector of [source expected-code] pairs`, at, "elaborate/form-definition");
+  };
+  if (value._tag !== "Vector") return invalid(value);
+  return value.items.map(entry => {
+    if (entry._tag !== "Vector" || entry.items.length !== 2) return invalid(entry);
+    const [rawSource, rawCode] = entry.items as [SExpr, SExpr];
+    let source: string;
+    if (rawSource._tag === "Str" && rawSource.value.trim()) source = rawSource.value.trim();
+    else if (rawSource._tag === "Vector" && rawSource.items.length) source = formatSExprMany(rawSource.items).trimEnd();
+    else if (rawSource._tag === "List") source = formatSExpr(rawSource).trimEnd();
+    else return invalid(rawSource);
+    let expectedCode: string;
+    if (rawCode._tag === "Str" && rawCode.value.trim()) expectedCode = rawCode.value.trim().replace(/^:/, "");
+    else if (rawCode._tag === "Sym" && rawCode.name.startsWith(":") && rawCode.name.length > 1) expectedCode = rawCode.name.slice(1);
+    else return invalid(rawCode);
+    return { source, expectedCode };
   });
 }
 
@@ -173,13 +195,14 @@ function parseUnifiedFormInner(e: SExpr, types: ReadonlyMap<string, SExpr>, help
   while (i < e.items.length - 1) {
     const key = name(e.items[i]);
     if (!key?.startsWith(":")) throw surfaceError(`form ${formName}: expected a :key value option`, e.items[i]!, "elaborate/form-definition");
-    if (![":types", ":ir", ":type", ":infer-fn", ":scope", ":check", ":examples", ":emit", ":print", ":graph", ":extensions"].includes(key)) throw surfaceError(`form ${formName}: unknown option ${key}`, e.items[i]!, "elaborate/form-definition");
+    if (![":types", ":ir", ":type", ":infer-fn", ":scope", ":check", ":examples", ":rejects", ":emit", ":print", ":graph", ":extensions"].includes(key)) throw surfaceError(`form ${formName}: unknown option ${key}`, e.items[i]!, "elaborate/form-definition");
     if (options.has(key)) throw surfaceError(`form ${formName}: duplicate option ${key}`, e.items[i]!, "elaborate/form-definition");
     const value = e.items[++i]!; // The option loop leaves at least one following expression.
     options.set(key, value);
     i++;
   }
   const examples = formExamples(options.get(":examples"), formName);
+  const rejects = formRejects(options.get(":rejects"), formName);
   const holeTypes = options.get(":types");
   const irName = name(options.get(":ir"));
   const body = e.items[i];
@@ -249,7 +272,7 @@ function parseUnifiedFormInner(e: SExpr, types: ReadonlyMap<string, SExpr>, help
     ...(extensionSyntax ? descriptorConstant(extensionSyntax) as Record<string, DescriptorExtensionValue> : {}),
   };
   return {
-    name: formName, phase: "domain", ...(doc ? { doc } : {}), ...(examples ? { examples } : {}), identifiers, slots,
+    name: formName, phase: "domain", ...(doc ? { doc } : {}), ...(examples ? { examples } : {}), ...(rejects ? { rejects } : {}), identifiers, slots,
     bindings: declares ? { kind: "static", rules: identifiers.filter(i => i.declaration).map(i => ({ kind: "declaration" as const, identifier: i.name, type: name(arg(unwrapOption(holes.get(i.name)!)))! })) } : { kind: "none" },
     validation: { kind: "hook", fn: `form/${formName}/validate` },
     elaboration: { kind: "hook", fn: `form/${formName}/construct` },
@@ -824,7 +847,8 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
               const severity = String(problem.get(":severity") ?? problem.get("severity") ?? "error").replace(/^:/, "");
               if (!["error","warning","info"].includes(severity)) throw new ElaborationError({message:"Invalid diagnostic severity",hookName:descriptor.name,phase:"validate"});
               const slot = String(problem.get(":slot") ?? problem.get("slot") ?? "").replace(/^:/,"");
-              const code = problem.get(":code") ?? problem.get("code");
+              const rawCode = problem.get(":code") ?? problem.get("code");
+              const code = rawCode !== undefined && isKKeyword(rawCode) ? rawCode.name.replace(/^:/, "") : rawCode;
               if (code !== undefined && typeof code !== "string") throw new ElaborationError({message:"Diagnostic code must be a string",hookName:descriptor.name,phase:"validate"});
               const at = problem.get(":at") ?? problem.get("at");
               const resolvedAt = resolveAt(at);
@@ -842,6 +866,11 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
                 const editAt = edit.get(":at") ?? edit.get("at");
                 const replace = edit.get(":replace") ?? edit.get("replace");
                 const newText = replace ?? edit.get(":new-text") ?? edit.get("new-text");
+                const rawConfidence = edit.get(":confidence") ?? edit.get("confidence");
+                const confidence = rawConfidence !== undefined && isKKeyword(rawConfidence) ? rawConfidence.name.replace(/^:/, "") : rawConfidence;
+                if (confidence !== undefined && confidence !== "safe" && confidence !== "likely" && confidence !== "speculative") {
+                  throw new ElaborationError({message:'Diagnostic edit :confidence must be "safe", "likely", or "speculative"',hookName:descriptor.name,phase:"validate"});
+                }
                 const editLoc = editAt !== undefined ? resolveAt(editAt) : (replace !== undefined ? loc : explicitLoc);
                 if (!editLoc || typeof newText !== "string") throw new ElaborationError({message:"Diagnostic edits require authored :at syntax and a :new-text string",hookName:descriptor.name,phase:"validate"});
                 return {loc: editLoc, newText};
