@@ -7,3 +7,14 @@ packages:
 overrides:
   "@alchemy.run/cloudflare>@effect/sql-d1": 4.1.1
   "alchemy>@effect/vitest": 4.1.1
+
+# The facade bundles private packages without publishing their names in its
+# manifest. Core integration tests also load preludes which depend on core.
+# Keep these links available without making them global Turbo dependencies.
+hoistWorkspacePackages: true
+publicHoistPattern:
+  - "@forma-language/core"
+  - "@forma-language/editor"
+  - "@forma-language/host"
+  - "@forma-language/language-server"
+  - "@forma-language/prelude-*"

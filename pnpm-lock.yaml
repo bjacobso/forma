@@ -30,48 +30,6 @@ importers:
       '@fontsource/ibm-plex-mono':
         specifier: ^5.2.6
         version: 5.3.0
-      '@forma-language/core':
-        specifier: workspace:*
-        version: link:packages/core
-      '@forma-language/editor':
-        specifier: workspace:*
-        version: link:packages/editor
-      '@forma-language/host':
-        specifier: workspace:*
-        version: link:packages/host
-      '@forma-language/language-server':
-        specifier: workspace:*
-        version: link:packages/language-server
-      '@forma-language/prelude-cluster':
-        specifier: workspace:*
-        version: link:packages/prelude-cluster
-      '@forma-language/prelude-elm':
-        specifier: workspace:*
-        version: link:packages/prelude-elm
-      '@forma-language/prelude-email':
-        specifier: workspace:*
-        version: link:packages/prelude-email
-      '@forma-language/prelude-http-api':
-        specifier: workspace:*
-        version: link:packages/prelude-http-api
-      '@forma-language/prelude-metakit':
-        specifier: workspace:*
-        version: link:packages/prelude-metakit
-      '@forma-language/prelude-ontology':
-        specifier: workspace:*
-        version: link:packages/prelude-ontology
-      '@forma-language/prelude-rpc':
-        specifier: workspace:*
-        version: link:packages/prelude-rpc
-      '@forma-language/prelude-symbolic':
-        specifier: workspace:*
-        version: link:packages/prelude-symbolic
-      '@forma-language/prelude-tensor-expr':
-        specifier: workspace:*
-        version: link:packages/prelude-tensor-expr
-      '@forma-language/prelude-workflow-laws':
-        specifier: workspace:*
-        version: link:packages/prelude-workflow-laws
       '@types/node':
         specifier: ^25.9.1
         version: 25.9.6
