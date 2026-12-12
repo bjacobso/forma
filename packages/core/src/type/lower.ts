@@ -95,36 +95,36 @@ export function lowerProgram(
     for (const expr of exprs) validateCondOrder(expr);
   }
   const prevNullaryFn = setAllowNullaryFnType(Boolean(options.effectMode));
-  const formTypes = new Map([...options.types ?? [], ...exprs.flatMap(expr => {const entry=typeDefinition(expr);return entry ? [entry] : [];})]);
-  // Set the module-level provider for use by lower/lowerList/lowerDSLForm
   const prevProvider = getDslProvider();
   const prevInternalBindingCounter = getInternalBindingCounter();
   setDslProvider(dslProvider);
   setInternalBindingCounter(0);
-  const effectModule = exprs.some(e => ["service","layer"].includes(head(e) ?? ""));
-  const signatures = new Map(exprs.flatMap(e=>head(e)===":" && e._tag === "List" ? [[name(e.items[1])!,e.items[2]!] as const] : []));
-  const normalized = effectModule ? normalizeEffectProgram(exprs).map((e, i)=>{
-    if (["class", "error"].includes(head(exprs[i]) ?? "")) return exprs[i]!;
-    if (head(e)==="__operation" && e._tag === "List" && e.items[2]?._tag === "Vector" && !e.items[2].items.length && head(signatures.get(name(e.items[1])!))==="Effect") return list(e,[sym(e,"define"),e.items[1]!,e.items.length === 4 ? e.items[3]! : list(e,[sym(e,"do"),...e.items.slice(3)])]);
-    return e;
-  }) : exprs;
-  const expanded = expandKernelExprsSync(normalized, {
-    builtins: defaultBuiltins,
-    ...(options.includePrelude === false ? {includePrelude:false} : {}),
-    ...(options.macroEnv ? { env: options.macroEnv } : {}),
-    ...(options.contextTypes?.length ? { contextTypes: options.contextTypes } : {}),
-  }).expanded;
 
   try {
-    const signatures = new Map<string, ReturnType<typeof parseTypeExpr>>();
+    const formTypes = new Map([...options.types ?? [], ...exprs.flatMap(expr => {const entry=typeDefinition(expr);return entry ? [entry] : [];})]);
+    const effectModule = exprs.some(e => ["service","layer"].includes(head(e) ?? ""));
+    const signatures = new Map(exprs.flatMap(e=>head(e)===":" && e._tag === "List" ? [[name(e.items[1])!,e.items[2]!] as const] : []));
+    const normalized = effectModule ? normalizeEffectProgram(exprs).map((e, i)=>{
+      if (["class", "error"].includes(head(exprs[i]) ?? "")) return exprs[i]!;
+      if (head(e)==="__operation" && e._tag === "List" && e.items[2]?._tag === "Vector" && !e.items[2].items.length && head(signatures.get(name(e.items[1])!))==="Effect") return list(e,[sym(e,"define"),e.items[1]!,e.items.length === 4 ? e.items[3]! : list(e,[sym(e,"do"),...e.items.slice(3)])]);
+      return e;
+    }) : exprs;
+    const expanded = expandKernelExprsSync(normalized, {
+      builtins: defaultBuiltins,
+      ...(options.includePrelude === false ? {includePrelude:false} : {}),
+      ...(options.macroEnv ? { env: options.macroEnv } : {}),
+      ...(options.contextTypes?.length ? { contextTypes: options.contextTypes } : {}),
+    }).expanded;
+
+    const parsedSignatures = new Map<string, ReturnType<typeof parseTypeExpr>>();
     const signatureSources = new Map<string, SExpr>();
     const definitions = new Set<string>(collectMacroNames(normalized));
     for (const expr of expanded) {
       if (isTypeSig(expr)) {
         const name = expr.items[1]!;
         if (name._tag !== "Sym") throw new InferenceError({ message: "Signature name must be a symbol" });
-        if (signatures.has(name.name)) throw new InferenceError({ details:{code:"typecheck/lower"}, message: `Duplicate signature for '${name.name}'`, origin:{nodeId:`signature:${expr.loc.start}`,kind:"signature",span:spanOf(expr)} });
-        signatures.set(name.name, parseTypeExpr(expr.items[2]!));
+        if (parsedSignatures.has(name.name)) throw new InferenceError({ details:{code:"typecheck/lower"}, message: `Duplicate signature for '${name.name}'`, origin:{nodeId:`signature:${expr.loc.start}`,kind:"signature",span:spanOf(expr)} });
+        parsedSignatures.set(name.name, parseTypeExpr(expr.items[2]!));
         signatureSources.set(name.name, expr);
       }
       if (isDef(expr) && expr.items[1]?._tag === "Sym") definitions.add(expr.items[1].name);
@@ -144,7 +144,7 @@ export function lowerProgram(
       }
       const lowered = lower(expr);
       const annotation =
-        lowered._tag === "Def" || lowered._tag === "DefLayer" ? signatures.get(lowered.name) : undefined;
+        lowered._tag === "Def" || lowered._tag === "DefLayer" ? parsedSignatures.get(lowered.name) : undefined;
       result.push(
         lowered._tag === "Def" && annotation
           ? CDef(lowered.span, lowered.name, lowered.expr, annotation)

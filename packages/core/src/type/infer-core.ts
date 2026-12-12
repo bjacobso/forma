@@ -619,15 +619,15 @@ const inferExprInner = (
     case "DSLForm":
       return inferDSLForm(env, expr, inferExpr);
     case "TypeDef":
-      return inferTypeDef(expr);
+      return Effect.map(inferTypeDef(expr), (result) => result.type);
     case "Match":
       return inferMatch(env, expr, inferExpr);
     case "DefClass":
-      return inferDefClass(expr);
+      return Effect.map(inferDefClass(expr), (result) => result.type);
     case "Instance":
       return inferInstance(env, expr, inferExpr);
     case "DefService":
-      return inferDefService(expr);
+      return Effect.map(inferDefService(expr), (result) => result.type);
     case "DefLayer":
       return inferDefLayer(env, expr, inferExpr);
   }

@@ -32,16 +32,11 @@ import { functionInputTypeVars, solveNumeric } from "./numeric.js";
 import { withAmbientEffectScope } from "./effect-helpers.js";
 import { findRawExprForDSLForm } from "./infer-dsl.js";
 import {
-  getInferDslProvider,
-  setInferDslProvider,
-  getInferRawExprs,
-  setInferRawExprs,
-  getProgramTypeNames,
-  setProgramTypeNames,
-  getAdtConstructorSchemes,
-  getClassMethodSchemes,
-  getServiceMethodSchemes,
-} from "./infer-state.js";
+  inferDefClass,
+  inferDefService,
+  inferTypeDef,
+  type DeclarationInferResult,
+} from "./infer-typedef.js";
 import { Scheme, mono } from "./types.js";
 import { reportHoles } from "./holes.js";
 import { checkTypedMacroDecl, extractTypedMacroDecls } from "./typed-macros.js";
@@ -526,7 +521,7 @@ const refineEffectDefFailure = (
     const first = diagnostics[0];
     if (!first) return originalError;
 
-    const rawExprs = getInferRawExprs();
+    const rawExprs = yield* Ref.get(ctx.rawExprs);
     const effectTypeForm = findAuthorEffectSignature(rawExprs, defExpr.name);
     const makeEffectRepair = (diag: (typeof diagnostics)[number]) =>
       effectTypeForm && diag.entry
@@ -687,16 +682,18 @@ const inferProgramCore = (
   options: InferProgramOptions = {},
 ): Effect.Effect<readonly Type[], InferenceError, InferContext> =>
   Effect.gen(function* () {
-    // Set module-level provider for use by inferDSLForm
-    const prevProvider = getInferDslProvider();
-    const prevRawExprs = getInferRawExprs();
-    const prevProgramTypeNames = getProgramTypeNames();
-    setInferDslProvider(dslProvider);
-    setInferRawExprs(rawExprs);
-    setProgramTypeNames(new Set(exprs.flatMap(e => e._tag === "TypeDef" ? [e.name] : [])));
+    const ctx = yield* InferContext;
+    const prevProvider = yield* Ref.get(ctx.dslProvider);
+    const prevRawExprs = yield* Ref.get(ctx.rawExprs);
+    const prevProgramTypeNames = yield* Ref.get(ctx.programTypeNames);
+    yield* Ref.set(ctx.dslProvider, dslProvider);
+    yield* Ref.set(ctx.rawExprs, rawExprs);
+    yield* Ref.set(
+      ctx.programTypeNames,
+      new Set(exprs.flatMap((e) => (e._tag === "TypeDef" ? [e.name] : []))),
+    );
 
-    try {
-      const ctx = yield* InferContext;
+    return yield* Effect.gen(function* () {
       let env: TypeEnv = new Map(initialEnv ?? []);
       const importSet = new Set<string>();
       for (const key of env.keys()) {
@@ -709,7 +706,7 @@ const inferProgramCore = (
       const exprTypes: Type[] = new Array(exprs.length).fill(tNil);
       // Closed successful components are reused only inside an analysis workspace,
       // for documents without holes, declarations, descriptors or macros.
-      const session = getActiveSccMemoSession();
+      const session = (yield* Ref.get(ctx.sccMemoSession)) ?? getActiveSccMemoSession();
       const memo = session !== undefined &&
         isDocumentEligibleForSccMemo(exprs, rawExprs) && isClosedEnv(env) &&
         (yield* Ref.get(ctx.pendingConstraints)).length === 0
@@ -764,38 +761,28 @@ const inferProgramCore = (
         const pendingBefore = yield* Ref.get(ctx.pendingConstraints);
         yield* Ref.set(ctx.globalNames, new Set(env.keys()));
 
+        const applyDeclarationResult = (declExpr: CoreExpr, decl: DeclarationInferResult) =>
+          Effect.gen(function* () {
+            yield* ctx.recordType(declExpr.id, decl.type);
+            exprTypes[exprIndex] = decl.type;
+            if (decl.bindings.size > 0) {
+              const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
+              for (const [name, scheme] of decl.bindings) {
+                updatedEnv.set(name, { ...scheme, declaration: scheme.declaration ?? declExpr.span });
+                moduleSet.add(name);
+              }
+              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
+              env = updatedEnv;
+            }
+          });
+
         const inferForm = Effect.gen(function* () {
           if (expr._tag === "TypeDef") {
-            // Clear any previous constructor schemes
-            getAdtConstructorSchemes().clear();
-            exprTypes[exprIndex] = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
-            // Register constructor schemes in the environment
-            const _adtConstructorSchemes = getAdtConstructorSchemes();
-            if (_adtConstructorSchemes.size > 0) {
-              const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
-              for (const [name, scheme] of _adtConstructorSchemes) {
-                updatedEnv.set(name, { ...scheme, declaration: scheme.declaration ?? expr.span });
-                moduleSet.add(name);
-              }
-              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
-              env = updatedEnv;
-              _adtConstructorSchemes.clear();
-            }
+            const decl = (yield* withAmbientEffectScope(inferTypeDef(expr))).value;
+            yield* applyDeclarationResult(expr, decl);
           } else if (expr._tag === "DefClass") {
-            getClassMethodSchemes().clear();
-            exprTypes[exprIndex] = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
-            // Register class method schemes in the environment
-            const _classMethodSchemes = getClassMethodSchemes();
-            if (_classMethodSchemes.size > 0) {
-              const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
-              for (const [name, scheme] of _classMethodSchemes) {
-                updatedEnv.set(name, { ...scheme, declaration: scheme.declaration ?? expr.span });
-                moduleSet.add(name);
-              }
-              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
-              env = updatedEnv;
-              _classMethodSchemes.clear();
-            }
+            const decl = (yield* withAmbientEffectScope(inferDefClass(expr))).value;
+            yield* applyDeclarationResult(expr, decl);
           } else if (expr._tag === "Instance") {
             exprTypes[exprIndex] = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
           } else if (expr._tag === "DefService") {
@@ -803,19 +790,8 @@ const inferProgramCore = (
               yield* validateSignatureEffectSets(method.typeExpr, expr.span, knownServices, false);
             }
             knownServices.add(expr.name);
-            getServiceMethodSchemes().clear();
-            exprTypes[exprIndex] = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
-            const serviceMethodSchemes = getServiceMethodSchemes();
-            if (serviceMethodSchemes.size > 0) {
-              const updatedEnv = applyEnv(yield* Ref.get(ctx.subst), env);
-              for (const [name, scheme] of serviceMethodSchemes) {
-                updatedEnv.set(name, { ...scheme, declaration: scheme.declaration ?? expr.span });
-                moduleSet.add(name);
-              }
-              yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
-              env = updatedEnv;
-              serviceMethodSchemes.clear();
-            }
+            const decl = (yield* withAmbientEffectScope(inferDefService(expr))).value;
+            yield* applyDeclarationResult(expr, decl);
           } else if (expr._tag === "DefLayer") {
             const layerT = (yield* withAmbientEffectScope(inferExpr(envN, expr))).value;
             const sAfter = yield* Ref.get(ctx.subst);
@@ -1107,11 +1083,15 @@ const inferProgramCore = (
       yield* reportHoles;
       captureEnv?.(finalEnv);
       return exprTypes.map((type) => applyType(sFinal, type));
-    } finally {
-      setInferDslProvider(prevProvider);
-      setInferRawExprs(prevRawExprs);
-      setProgramTypeNames(prevProgramTypeNames);
-    }
+    }).pipe(
+      Effect.ensuring(
+        Effect.all([
+          Ref.set(ctx.dslProvider, prevProvider),
+          Ref.set(ctx.rawExprs, prevRawExprs),
+          Ref.set(ctx.programTypeNames, prevProgramTypeNames),
+        ]),
+      ),
+    );
   });
 
 /**
