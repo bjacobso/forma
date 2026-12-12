@@ -194,4 +194,104 @@ describe("descriptor :check gating, codes, sub-form spans, and repairs", () => {
       },
     ]);
   });
+
+  test("diag/error normalizes keyword :code, resolves nested :at paths, and preserves :help/:details", () => {
+    const prelude = bootstrapFromSources("", `
+(type RungIR {:kind "Rung" :level Int :reps Int})
+(type rung RungIR)
+(form (rung {:keys [level reps]})
+  :types {:level Int :reps Int}
+  :ir RungIR
+  {:kind "Rung" :level level :reps reps})
+(type LadderIR {:kind "Ladder" :name Symbol :rungs (List RungIR)})
+(form (ladder name rungs ...)
+  :types {:name (Declares Ladder) :rungs (List rung)}
+  :check (fn [{:keys [rungs]}]
+    (if (and (>= (count rungs) 2) (> (- (get (nth rungs 1) :level) (get (nth rungs 0) :level)) 1))
+      [(diag/error
+         :code :dose/skipped-level
+         :message "rung 1 skipped a level"
+         :at [:rungs 1]
+         :help "Increase level by 1 per rung."
+         :details {:expected 2 :actual (get (nth rungs 1) :level)})]
+      []))
+  :ir LadderIR
+  {:kind "Ladder" :name name :rungs rungs})`);
+
+    const source = `(ladder climb\n  (rung :level 1 :reps 5)\n  (rung :level 3 :reps 5))`;
+    const result = elaborateProgram(source, { prelude, sourceId: "ladder.lisp" });
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics).toHaveLength(1);
+
+    const diag = result.diagnostics[0]!;
+    expect(diag.code).toBe("dose/skipped-level");
+    expect(diag.severity).toBe("error");
+    expect(diag.message).toBe("rung 1 skipped a level");
+    expect(diag.help).toBe("Increase level by 1 per rung.");
+    expect(diag.details).toMatchObject({ expected: 2, actual: 3 });
+    expect(source.slice(diag.span!.startOffset, diag.span!.endOffset)).toBe("(rung :level 3 :reps 5)");
+  });
+
+  test("diag/error supports :fix with :at/:replace/:confidence and plain map :check normalizes keyword :code", () => {
+    const prelude = bootstrapFromSources("", `
+(type DrillIR {:kind "Drill" :name Symbol :difficulty Int})
+(form (drill name {:keys [difficulty]})
+  :types {:name (Declares Drill) :difficulty Int}
+  :check (fn [{:keys [difficulty]}]
+    (if (> difficulty 5)
+      [(diag/error
+         :code :dose/difficulty-range
+         :message "difficulty must be between 1 and 5"
+         :at :difficulty
+         :help "Clamp difficulty to 5."
+         :fix {:at :difficulty :replace "5" :confidence "safe"})]
+      (if (< difficulty 1)
+        [{:code :dose/difficulty-range
+          :message "difficulty must be at least 1"
+          :at :difficulty
+          :fix [{:replace "1" :confidence "likely"}]}]
+        [])))
+  :ir DrillIR
+  {:kind "Drill" :name name :difficulty difficulty})`);
+
+    const highSource = `(drill sprint :difficulty 9)`;
+    const highResult = elaborateProgram(highSource, { prelude, sourceId: "drill.lisp" });
+    expect(highResult.ok).toBe(false);
+    expect(highResult.diagnostics).toHaveLength(1);
+
+    const highDiag = highResult.diagnostics[0]!;
+    expect(highDiag.code).toBe("dose/difficulty-range");
+    expect(highDiag.help).toBe("Clamp difficulty to 5.");
+    expect(highDiag.fix).toEqual([
+      {
+        span: expect.objectContaining({
+          sourceId: "drill.lisp",
+          startOffset: highSource.indexOf("9"),
+          endOffset: highSource.indexOf("9") + 1,
+        }),
+        newText: "5",
+      },
+    ]);
+
+    const edit = highDiag.fix![0]!;
+    const repaired = highSource.slice(0, edit.span.startOffset) + edit.newText + highSource.slice(edit.span.endOffset);
+    expect(repaired).toBe(`(drill sprint :difficulty 5)`);
+    expect(elaborateProgram(repaired, { prelude }).ok).toBe(true);
+
+    const lowSource = `(drill sprint :difficulty 0)`;
+    const lowResult = elaborateProgram(lowSource, { prelude, sourceId: "drill.lisp" });
+    expect(lowResult.ok).toBe(false);
+    expect(lowResult.diagnostics).toHaveLength(1);
+    expect(lowResult.diagnostics[0]!.code).toBe("dose/difficulty-range");
+    expect(lowResult.diagnostics[0]!.fix).toEqual([
+      {
+        span: expect.objectContaining({
+          sourceId: "drill.lisp",
+          startOffset: lowSource.indexOf("0"),
+          endOffset: lowSource.indexOf("0") + 1,
+        }),
+        newText: "1",
+      },
+    ]);
+  });
 });
