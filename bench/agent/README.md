@@ -1,9 +1,9 @@
 # Cold-agent benchmark
 
-Twenty-two tasks measure whether a cold coding agent can author checked Forma.
+Twenty-three tasks measure whether a cold coding agent can author checked Forma.
 The `core` tier preserves the original twelve tasks: four kernel programs,
 four library consumers, and four module-defined forms (including vendor risk).
-The `hard` tier adds ten integration tasks targeting 20–60 minutes each,
+The `hard` tier adds eleven integration tasks targeting 20–60 minutes each,
 including typed-hole repair and `forma describe`-driven domain authoring.
 The original real-agent baseline passed 12/12 core tasks with a median of zero
 repairs (gpt-6.1-sol, revision bb59a29); compare core separately when measuring
@@ -149,6 +149,7 @@ node bench/agent/report.mjs gate3-cli.json gate3-mcp.json
 | tagged-ledger | Closed literal unions and tagged events through polymorphic helpers and map/filter/reduce |
 | effect-checkout | Errors and service requirements, recovery, generated Effect execution against test services |
 | embedded-gate | Isolated facade modules, typed capability, no effects before checking, step limits and lifecycle |
+| meal-threshold | Expense policy change analysis (`> 10000` vs `>= 10000`), distinguishing witness at omitted boundary, pure observation, bounded-scope reporting |
 | repair-dispatch | Seven seeded module, visibility, arity, name, Option, numeric, and boundary faults |
 | numeric-invoice | Integer per-line tax rounding, negative credits, Float telemetry and smoothing |
 | typed-hole-repair | Seeded repair-protocol diagnostics (`defn`, unbound typo, field typo) and typed `?holes` across modules |
@@ -184,7 +185,7 @@ Create `tasks/<id>/` with:
 then runs the real harness with a simulated agent that fails once, copies a
 reference, and checks it. It verifies both acceptance and telemetry. Update
 its explicit task/kind/tier counts when intentionally extending the suite.
-All twenty-two empty submissions, references, and simulated agents are validated.
+All twenty-three empty submissions, references, and simulated agents are validated.
 Reference checks use at most two worker processes to bound validation time.
 The simulator uses the legacy file commands for core and a human check followed
 by a file check for hard, pinning both telemetry paths. Harness
