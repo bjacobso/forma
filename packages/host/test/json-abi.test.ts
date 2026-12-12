@@ -4,8 +4,10 @@ import { createInterface } from "node:readline";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { JsonAbi } from "../src/json-abi.js";
+import { JsonAbi, SEMANTIC_CAPABILITIES, SEMANTIC_CAPABILITY } from "../src/json-abi.js";
+import { SEMANTIC_DEFAULT_LIMITS, SEMANTIC_MAX_LIMITS, SEMANTIC_MAX_VALUE_DEPTH, SEMANTIC_REPORT_VERSION, SEMANTIC_RUNNER_VERSION } from "../src/semantic/contract.js";
 import { TsLanguageHost } from "../src/ts-host.js";
+import type { LanguageHost, SemanticRevisionHandle, SemanticTypedValue } from "../src/types.js";
 
 const cli = resolve(import.meta.dirname, "../dist/cli.mjs");
 const request = (abi: JsonAbi, input: unknown) => abi.handleJson(JSON.stringify(input));
@@ -208,4 +210,370 @@ describe("JSON process ABI", () => {
       expect(JSON.parse(failed.stdout)).toMatchObject({ok:false,diagnostics:[{span:{sourceId:join(dir,"main.lisp")}}]});
     } finally { rmSync(dir,{recursive:true,force:true}); }
   }, 60_000);
+
+  it("enforces request payload byte caps before JSON.parse", async () => {
+    expect(() => new JsonAbi(new TsLanguageHost(), { maxRequestBytes: 0 })).toThrow(RangeError);
+    expect(() => new JsonAbi(new TsLanguageHost(), { maxRequestBytes: -10 })).toThrow(RangeError);
+    expect(() => new JsonAbi(new TsLanguageHost(), { maxRequestBytes: 1.5 })).toThrow(RangeError);
+
+    const exactPayload = JSON.stringify({ op: "version" });
+    const exactBytes = Buffer.byteLength(exactPayload, "utf8");
+    const abiAtLimit = new JsonAbi(new TsLanguageHost(), { maxRequestBytes: exactBytes });
+    expect(await abiAtLimit.handleJson(exactPayload)).toMatchObject({ ok: true });
+
+    const abiUnderLimit = new JsonAbi(new TsLanguageHost(), { maxRequestBytes: exactBytes - 1 });
+    expect(await abiUnderLimit.handleJson(exactPayload)).toMatchObject({
+      ok: false,
+      diagnostics: [{ code: "abi/limit-exceeded", severity: "error" }],
+    });
+
+    // Rejects invalid JSON bomb BEFORE JSON.parse (returns abi/limit-exceeded, not abi/invalid-json).
+    expect(await abiUnderLimit.handleJson("{".repeat(exactBytes + 10))).toMatchObject({
+      ok: false,
+      diagnostics: [{ code: "abi/limit-exceeded", severity: "error" }],
+    });
+
+    // Counts UTF-8 bytes rather than JS UTF-16 code units.
+    const multiByte = JSON.stringify({ op: "parse", source: "🚀" }); // "🚀" is 4 UTF-8 bytes, 2 UTF-16 code units
+    const utf8Abi = new JsonAbi(new TsLanguageHost(), { maxRequestBytes: multiByte.length });
+    expect(await utf8Abi.handleJson(multiByte)).toMatchObject({
+      ok: false,
+      diagnostics: [{ code: "abi/limit-exceeded", severity: "error" }],
+    });
+  });
+
+  it("returns abi/unsupported for semantic ops on adapters without semantic methods and validates boundaries", async () => {
+    const abi = new JsonAbi();
+    const { sessionId } = (await request(abi, { op: "openSession" })).value as { sessionId: string };
+    const left: SemanticRevisionHandle = {
+      id: "rev-base",
+      graphDigest: `graph:v1:${"1".repeat(64)}`,
+      profileDigest: `profile:v1:${"a".repeat(64)}`,
+    };
+    const right: SemanticRevisionHandle = {
+      id: "rev-cand",
+      graphDigest: `graph:v1:${"2".repeat(64)}`,
+      profileDigest: `profile:v1:${"a".repeat(64)}`,
+    };
+
+    // Unknown session fails closed before dispatch.
+    expect(await request(abi, { op: "semantic_pin", sessionId: "missing", entryModuleId: "main.lisp" })).toMatchObject({
+      ok: false,
+      diagnostics: [{ code: "abi/unknown-session" }],
+    });
+
+    // Default TsLanguageHost does not implement optional semantic methods -> clean abi/unsupported.
+    for (const req of [
+      { op: "semantic_pin", sessionId, entryModuleId: "main.lisp" },
+      { op: "semantic_inspect", sessionId, revision: left },
+      { op: "semantic_try", sessionId, base: left, edits: [{ kind: "replace-source", moduleId: "main.lisp", source: "(define x 1)" }] },
+      {
+        op: "semantic_compare",
+        sessionId,
+        left,
+        right,
+        observation: { moduleId: "main.lisp", exportName: "observe" },
+        cases: [{ id: "c1", args: [{ kind: "int", value: 10000 }] }],
+      },
+      { op: "semantic_discard", sessionId, revision: left },
+    ]) {
+      expect(await request(abi, req)).toMatchObject({
+        ok: false,
+        diagnostics: [{ code: "abi/unsupported", severity: "error" }],
+      });
+    }
+
+    // Invalid handles and excess properties fail with abi/invalid-request.
+    for (const bad of [
+      { op: "semantic_discard", sessionId, revision: { id: " ", graphDigest: left.graphDigest, profileDigest: left.profileDigest } },
+      { op: "semantic_discard", sessionId, revision: { id: "rev-1", graphDigest: "bad-digest", profileDigest: left.profileDigest } },
+      { op: "semantic_discard", sessionId, revision: { ...left, extra: 1 } },
+      { op: "semantic_inspect", sessionId, revision: left, extraField: true },
+      { op: "semantic_try", sessionId, base: left, edits: [] },
+      {
+        op: "semantic_compare",
+        sessionId,
+        left,
+        right,
+        observation: { moduleId: "main.lisp", exportName: "observe" },
+        cases: [{ id: "c1", args: [{ kind: "function" }] }],
+      },
+    ]) {
+      expect(await request(abi, bad)).toMatchObject({
+        ok: false,
+        diagnostics: [{ code: "abi/invalid-request" }],
+      });
+    }
+
+    // Semantic contract limit & corpus checks fire cleanly at the ABI boundary.
+    expect(await request(abi, {
+      op: "semantic_compare",
+      sessionId,
+      left,
+      right,
+      observation: { moduleId: "main.lisp", exportName: "observe" },
+      cases: [],
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/empty-corpus" }] });
+
+    expect(await request(abi, {
+      op: "semantic_compare",
+      sessionId,
+      left,
+      right,
+      observation: { moduleId: "main.lisp", exportName: "observe" },
+      cases: [
+        { id: "dup", args: [{ kind: "int", value: 1 }] },
+        { id: "dup", args: [{ kind: "int", value: 2 }] },
+      ],
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/duplicate-case-id" }] });
+
+    expect(await request(abi, {
+      op: "semantic_compare",
+      sessionId,
+      left,
+      right,
+      observation: { moduleId: "main.lisp", exportName: "observe" },
+      cases: [{ id: "c1", args: [{ kind: "int", value: 1 }] }],
+      limits: { maxCases: SEMANTIC_MAX_LIMITS.maxCases + 1 },
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/limit-exceeded" }] });
+
+    expect(await request(abi, {
+      op: "semantic_compare",
+      sessionId,
+      left,
+      right,
+      observation: { moduleId: "main.lisp", exportName: "observe" },
+      cases: [{ id: "c1", args: [{ kind: "int", value: 1 }] }],
+      limits: { maxCases: 0 },
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/invalid-limits" }] });
+
+    expect(await request(abi, {
+      op: "semantic_compare",
+      sessionId,
+      left,
+      right,
+      observation: { moduleId: "main.lisp", exportName: "observe" },
+      cases: [
+        { id: "c1", args: [{ kind: "int", value: 1 }] },
+        { id: "c2", args: [{ kind: "int", value: 2 }] },
+      ],
+      limits: { maxCases: 1 },
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/limit-exceeded" }] });
+
+    expect(await request(abi, {
+      op: "semantic_compare",
+      sessionId,
+      left,
+      right,
+      observation: { moduleId: "main.lisp", exportName: "observe" },
+      cases: [{
+        id: "dup-rec",
+        args: [{ kind: "record", entries: [{ key: "a", value: { kind: "int", value: 1 } }, { key: "a", value: { kind: "int", value: 2 } }] }],
+      }],
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/invalid-value" }] });
+
+    let deepVal: SemanticTypedValue = { kind: "nil" };
+    for (let i = 0; i <= SEMANTIC_MAX_VALUE_DEPTH + 1; i++) deepVal = { kind: "some", value: deepVal };
+    expect(await request(abi, {
+      op: "semantic_compare",
+      sessionId,
+      left,
+      right,
+      observation: { moduleId: "main.lisp", exportName: "observe" },
+      cases: [{ id: "deep", args: [deepVal] }],
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/limit-exceeded" }] });
+
+    expect(await request(abi, {
+      op: "semantic_pin",
+      sessionId,
+      entryModuleId: "main.lisp",
+      modules: [
+        { sourceId: "a.lisp", source: "1" },
+        { sourceId: "b.lisp", source: "2" },
+      ],
+      limits: { maxModulesPerGraph: 1 },
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/limit-exceeded" }] });
+
+    expect(await request(abi, {
+      op: "semantic_pin",
+      sessionId,
+      entryModuleId: "main.lisp",
+      modules: [{ sourceId: "a.lisp", source: "12345" }],
+      limits: { maxModuleBytes: 4 },
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/limit-exceeded" }] });
+
+    expect(await request(abi, {
+      op: "semantic_try",
+      sessionId,
+      base: left,
+      edits: [{ kind: "replace-source", moduleId: "main.lisp", source: "12345" }],
+      limits: { maxModuleBytes: 4 },
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/limit-exceeded" }] });
+
+    expect(await request(abi, {
+      op: "semantic_inspect",
+      sessionId,
+      revision: left,
+      maxBytes: 0,
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/invalid-limits" }] });
+
+    expect(await request(abi, {
+      op: "semantic_inspect",
+      sessionId,
+      revision: left,
+      maxBytes: SEMANTIC_MAX_LIMITS.maxResultBytes + 1,
+    })).toMatchObject({ ok: false, diagnostics: [{ code: "semantic/limit-exceeded" }] });
+  });
+
+  it("round-trips all 5 semantic operations when the host adapter implements them", async () => {
+    const baseHandle: SemanticRevisionHandle = {
+      id: "rev-1",
+      graphDigest: `graph:v1:${"1".repeat(64)}`,
+      profileDigest: `profile:v1:${"a".repeat(64)}`,
+    };
+    const candHandle: SemanticRevisionHandle = {
+      id: "rev-2",
+      graphDigest: `graph:v1:${"2".repeat(64)}`,
+      profileDigest: `profile:v1:${"a".repeat(64)}`,
+    };
+    const active = new Set<string>();
+    const semanticMethods: Required<Pick<LanguageHost, "semanticPin" | "semanticInspect" | "semanticTry" | "semanticCompare" | "semanticDiscard">> = {
+      semanticPin: async (req) => {
+        active.add(baseHandle.id);
+        return {
+          ok: true as const,
+          revision: baseHandle,
+          entryModuleId: req.entryModuleId,
+          moduleIds: [req.entryModuleId],
+          preludeIds: [],
+          diagnostics: [],
+        };
+      },
+      semanticInspect: async (req) => {
+        if (!active.has(req.revision.id)) {
+          return { ok: false as const, code: "semantic/unknown-revision" as const, message: `Unknown revision ${req.revision.id}`, diagnostics: [] };
+        }
+        return {
+          ok: true as const,
+          revision: req.revision,
+          definitions: [
+            {
+              name: "required-approvals",
+              qualifiedName: "policy/required-approvals",
+              moduleId: "policy.lisp",
+              kind: "define",
+              signature: "(-> Expense (List String))",
+              directDependents: ["policy/approvable?"],
+              evidence: { status: "unavailable" as const },
+            },
+          ],
+          truncated: false,
+          diagnostics: [],
+        };
+      },
+      semanticTry: async (req) => {
+        active.add(candHandle.id);
+        return {
+          ok: true as const,
+          revision: candHandle,
+          base: req.base,
+          modifiedModuleIds: req.edits.map(e => e.moduleId),
+          diagnostics: [],
+        };
+      },
+      semanticCompare: async (req) => ({
+        ok: true as const,
+        report: {
+          version: SEMANTIC_REPORT_VERSION,
+          comparisonDigest: `cmp:v1:${"f".repeat(64)}`,
+          left: req.left,
+          right: req.right,
+          observation: req.observation,
+          scope: req.scope ?? "supplied",
+          status: "complete" as const,
+          total: req.cases.length,
+          equal: 0,
+          changed: req.cases.length,
+          unavailable: 0,
+          witnesses: req.cases.map(c => ({
+            caseId: c.id,
+            left: { kind: "value" as const, value: { kind: "vector" as const, items: [{ kind: "string" as const, value: "manager" }] } },
+            right: { kind: "value" as const, value: { kind: "vector" as const, items: [] } },
+          })),
+          truncated: false,
+          effectiveLimits: { ...SEMANTIC_DEFAULT_LIMITS, ...req.limits },
+          runnerVersion: SEMANTIC_RUNNER_VERSION,
+          coverageNote: "Agreement or differences apply only to the 1 supplied case.",
+        },
+        diagnostics: [],
+      }),
+      semanticDiscard: async (req) => {
+        const existed = active.delete(req.revision.id);
+        return { ok: true as const, revisionId: req.revision.id, discarded: existed, diagnostics: [] };
+      },
+    };
+    const semanticHost = Object.assign(new TsLanguageHost(), semanticMethods);
+
+    const abi = new JsonAbi(semanticHost);
+    const version = await request(abi, { op: "version" });
+    expect(version).toMatchObject({ ok: true });
+    const caps = (version.value as { capabilities: string[] }).capabilities;
+    expect(caps).toContain(SEMANTIC_CAPABILITY);
+    for (const cap of SEMANTIC_CAPABILITIES) expect(caps).toContain(cap);
+
+    const { sessionId } = (await request(abi, { op: "openSession" })).value as { sessionId: string };
+    expect(await request(abi, { op: "semantic_pin", sessionId, entryModuleId: "policy.lisp" })).toMatchObject({
+      ok: true,
+      value: { ok: true, revision: baseHandle, entryModuleId: "policy.lisp" },
+    });
+    expect(await request(abi, { op: "semantic_inspect", sessionId, revision: baseHandle, target: "required-approvals" })).toMatchObject({
+      ok: true,
+      value: { ok: true, definitions: [{ name: "required-approvals", evidence: { status: "unavailable" } }] },
+    });
+    expect(await request(abi, {
+      op: "semantic_try",
+      sessionId,
+      base: baseHandle,
+      edits: [{ kind: "replace-source", moduleId: "policy.lisp", source: "(define x 10000)" }],
+    })).toMatchObject({
+      ok: true,
+      value: { ok: true, revision: candHandle, base: baseHandle, modifiedModuleIds: ["policy.lisp"] },
+    });
+    expect(await request(abi, {
+      op: "semantic_compare",
+      sessionId,
+      left: baseHandle,
+      right: candHandle,
+      observation: { moduleId: "observe.lisp", exportName: "observe-alice-sample" },
+      cases: [{
+        id: "meals:10000",
+        args: [
+          { kind: "int", value: 10000 },
+          { kind: "record", entries: [{ key: "b", value: { kind: "keyword", value: "meals" } }, { key: "a", value: { kind: "float", value: -0 } }] },
+        ],
+      }],
+    })).toMatchObject({
+      ok: true,
+      value: {
+        ok: true,
+        report: {
+          version: 1,
+          status: "complete",
+          total: 1,
+          changed: 1,
+          witnesses: [{ caseId: "meals:10000" }],
+        },
+      },
+    });
+    expect(await request(abi, { op: "semantic_discard", sessionId, revision: baseHandle })).toMatchObject({
+      ok: true,
+      value: { ok: true, revisionId: baseHandle.id, discarded: true },
+    });
+    // Inspecting a discarded revision surfaces ok: false with semantic/unknown-revision diagnostic.
+    expect(await request(abi, { op: "semantic_inspect", sessionId, revision: baseHandle })).toMatchObject({
+      ok: false,
+      value: { ok: false, code: "semantic/unknown-revision" },
+      diagnostics: [{ code: "semantic/unknown-revision", severity: "error" }],
+    });
+  });
 });

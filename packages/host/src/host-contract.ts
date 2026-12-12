@@ -1,9 +1,21 @@
 /** Shared, versioned contract for the TypeScript host and JSON process boundary. */
 import { Schema } from "effect";
 import * as Engine from "@forma-language/core/engine";
-import type { TypeSchemeExpr, ValueProjection, OutlineItem } from "./types.js";
+import type { LanguageHost, TypeSchemeExpr, ValueProjection, OutlineItem, SemanticTypedValue } from "./types.js";
 import type { JournalRequest, JournalValue } from "./journal.js";
 import type { TsLanguageHost } from "./ts-host.js";
+import {
+  SEMANTIC_ERROR_CODES,
+  SEMANTIC_MAX_LIMITS,
+  SEMANTIC_REPORT_VERSION,
+  validateCompareRequest,
+  validateSemanticLimits,
+} from "./semantic/contract.js";
+import {
+  decodeSemanticRevisionHandle,
+  semanticValidationDiagnostics,
+  utf8ByteLength,
+} from "./abi-projections.js";
 
 export const HOST_ABI_VERSION = "0.2.0";
 // SemVer 2.0: numeric prerelease identifiers cannot have leading zeroes.
@@ -531,7 +543,14 @@ const stateResponse = (result: Awaited<ReturnType<TsLanguageHost["evaluateInSess
 
 /** The only operation registry: schemas, dispatch/projection, and session scope. */
 export const HOST_OPERATIONS = [
-  operation("version", {}, async ({host}) => envelope(await host.version())),
+  operation("version", {}, async ({host}) => {
+    const result = await host.version();
+    const semanticCaps = semanticCapabilitiesFor(host);
+    if (semanticCaps.length === 0) return envelope(result);
+    const existing = new Set(result.capabilities);
+    const capabilities = [...result.capabilities, ...semanticCaps.filter(c => !existing.has(c))];
+    return envelope({ ...result, capabilities });
+  }),
   operation("openSession", { defaultStepLimit: stepLimit, astKeywordContract: Schema.optionalKey(Schema.Literal("keyword")) }, async ({host, sessions}, request) => {
     const result = await host.openSession(request); sessions.add(result.sessionId); return envelope(result);
   }),
@@ -726,6 +745,547 @@ export const HOST_OPERATIONS = [
 export const HOST_CAPABILITIES = HOST_OPERATIONS.map(operation => operation.name);
 export const JsonRequest = Schema.Union(HOST_OPERATIONS.map(operation => operation.request));
 export type JsonRequest = typeof JsonRequest.Type;
+
+// ---------------------------------------------------------------------------
+// Optional semantic REPL & behavioral comparison ABI capability (RFC 0031)
+// ---------------------------------------------------------------------------
+
+export const SEMANTIC_CAPABILITY = "semantic" as const;
+
+const nonEmptyTrimmedId = Schema.String.check(Schema.isMinLength(1), Schema.isPattern(/\S/u));
+const graphDigestSchema = Schema.String.check(Schema.isPattern(/^graph:v1:[0-9a-f]{64}$/u));
+const profileDigestSchema = Schema.String.check(Schema.isPattern(/^profile:v1:[0-9a-f]{64}$/u));
+const comparisonDigestSchema = Schema.String.check(Schema.isPattern(/^cmp:v1:[0-9a-f]{64}$/u));
+
+export const JsonSemanticErrorCode = Schema.Literals([...SEMANTIC_ERROR_CODES]).annotate({ identifier: "SemanticErrorCode" });
+
+export const JsonSemanticTypedValue: Schema.Codec<SemanticTypedValue> = Schema.suspend(() => Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("nil") }),
+  Schema.Struct({ kind: Schema.Literal("bool"), value: Schema.Boolean }),
+  Schema.Struct({ kind: Schema.Literal("int"), value: Schema.Int }),
+  Schema.Struct({ kind: Schema.Literal("float"), value: Schema.Finite }),
+  Schema.Struct({ kind: Schema.Literal("string"), value: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("keyword"), value: id }),
+  Schema.Struct({ kind: Schema.Literal("symbol"), value: id }),
+  Schema.Struct({ kind: Schema.Literal("list"), items: Schema.Array(JsonSemanticTypedValue) }),
+  Schema.Struct({ kind: Schema.Literal("vector"), items: Schema.Array(JsonSemanticTypedValue) }),
+  Schema.Struct({ kind: Schema.Literal("record"), entries: Schema.Array(Schema.Struct({ key: id, value: JsonSemanticTypedValue })) }),
+  Schema.Struct({ kind: Schema.Literal("map"), entries: Schema.Array(Schema.Struct({ key: JsonSemanticTypedValue, value: JsonSemanticTypedValue })) }),
+  Schema.Struct({ kind: Schema.Literal("none") }),
+  Schema.Struct({ kind: Schema.Literal("some"), value: JsonSemanticTypedValue }),
+  Schema.Struct({ kind: Schema.Literal("variant"), tag: id, payload: Schema.optionalKey(JsonSemanticTypedValue) }),
+])).annotate({ identifier: "SemanticTypedValue" });
+
+export const JsonSemanticRevisionHandle = Schema.Struct({
+  id: nonEmptyTrimmedId,
+  graphDigest: graphDigestSchema,
+  profileDigest: profileDigestSchema,
+}).annotate({ identifier: "SemanticRevisionHandle" });
+
+export const JsonSemanticObservation = Schema.Struct({
+  moduleId: nonEmptyTrimmedId,
+  exportName: nonEmptyTrimmedId,
+}).annotate({ identifier: "SemanticObservation" });
+
+export const JsonSemanticCase = Schema.Struct({
+  id: nonEmptyTrimmedId,
+  args: Schema.Array(JsonSemanticTypedValue),
+}).annotate({ identifier: "SemanticCase" });
+
+const boundedLimit = (max: number) =>
+  Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(max));
+
+export const JsonSemanticLimits = Schema.Struct({
+  maxCases: boundedLimit(SEMANTIC_MAX_LIMITS.maxCases),
+  steps: boundedLimit(SEMANTIC_MAX_LIMITS.steps),
+  timeoutMs: boundedLimit(SEMANTIC_MAX_LIMITS.timeoutMs),
+  maxExpansionSteps: boundedLimit(SEMANTIC_MAX_LIMITS.maxExpansionSteps),
+  maxResultBytes: boundedLimit(SEMANTIC_MAX_LIMITS.maxResultBytes),
+  maxWitnesses: boundedLimit(SEMANTIC_MAX_LIMITS.maxWitnesses),
+  maxRevisionsPerSession: boundedLimit(SEMANTIC_MAX_LIMITS.maxRevisionsPerSession),
+  maxModulesPerGraph: boundedLimit(SEMANTIC_MAX_LIMITS.maxModulesPerGraph),
+  maxModuleBytes: boundedLimit(SEMANTIC_MAX_LIMITS.maxModuleBytes),
+}).annotate({ identifier: "SemanticLimits" });
+
+// Request limits accept any integer per known key so `validateSemanticLimits`
+// can report precise `semantic/invalid-limits` vs `semantic/limit-exceeded` diagnostics.
+export const JsonPartialSemanticLimits = Schema.Struct({
+  maxCases: Schema.optionalKey(Schema.Int),
+  steps: Schema.optionalKey(Schema.Int),
+  timeoutMs: Schema.optionalKey(Schema.Int),
+  maxExpansionSteps: Schema.optionalKey(Schema.Int),
+  maxResultBytes: Schema.optionalKey(Schema.Int),
+  maxWitnesses: Schema.optionalKey(Schema.Int),
+  maxRevisionsPerSession: Schema.optionalKey(Schema.Int),
+  maxModulesPerGraph: Schema.optionalKey(Schema.Int),
+  maxModuleBytes: Schema.optionalKey(Schema.Int),
+}).annotate({ identifier: "PartialSemanticLimits" });
+
+const JsonSemanticGenerationOptions = Schema.Struct({
+  strategy: nonEmptyTrimmedId,
+  seed: Schema.optionalKey(Schema.Int),
+  maxGeneratedCases: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  shrink: Schema.optionalKey(Schema.Boolean),
+}).annotate({ identifier: "SemanticGenerationOptions" });
+
+const JsonSemanticOutcome = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("value"), value: JsonSemanticTypedValue }),
+  Schema.Struct({ kind: Schema.Literal("domain-error"), error: JsonSemanticTypedValue }),
+  Schema.Struct({
+    kind: Schema.Literal("unavailable"),
+    reason: Schema.String,
+    code: Schema.optionalKey(JsonSemanticErrorCode),
+    diagnostics,
+  }),
+]).annotate({ identifier: "SemanticOutcome" });
+
+const JsonSemanticRow = Schema.Struct({
+  caseId: nonEmptyTrimmedId,
+  left: JsonSemanticOutcome,
+  right: JsonSemanticOutcome,
+}).annotate({ identifier: "SemanticRow" });
+
+export const JsonSemanticCompareReport = Schema.Struct({
+  version: Schema.Literal(SEMANTIC_REPORT_VERSION),
+  comparisonDigest: comparisonDigestSchema,
+  left: JsonSemanticRevisionHandle,
+  right: JsonSemanticRevisionHandle,
+  observation: JsonSemanticObservation,
+  scope: Schema.Literals(["supplied", "generated"]),
+  status: Schema.Literals(["complete", "inconclusive"]),
+  total: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  equal: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  changed: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  unavailable: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  witnesses: Schema.Array(JsonSemanticRow),
+  truncated: Schema.Boolean,
+  effectiveLimits: JsonSemanticLimits,
+  runnerVersion: Schema.String,
+  coverageNote: Schema.String,
+  generationOptions: Schema.optionalKey(JsonSemanticGenerationOptions),
+}).annotate({ identifier: "SemanticCompareReport" });
+
+const semanticEditOpSchema = Schema.Union([
+  Schema.Struct({ op: Schema.Literal("replace"), target: id, text: Schema.String }),
+  Schema.Struct({ op: Schema.Literal("insert"), at: editPlace, text: Schema.String }),
+  Schema.Struct({ op: Schema.Literal("delete"), target: id }),
+  Schema.Struct({ op: Schema.Literal("wrap"), targets: Schema.Array(id), head: id }),
+  Schema.Struct({ op: Schema.Literal("splice"), target: id }),
+  Schema.Struct({ op: Schema.Literal("unwrap"), target: id }),
+  Schema.Struct({ op: Schema.Literal("raise"), target: id }),
+  Schema.Struct({ op: Schema.Literal("move"), target: id, to: editPlace }),
+  Schema.Struct({ op: Schema.Literal("rename"), target: id, to: id }),
+  Schema.Struct({ op: Schema.Literal("extract"), target: id, name: id }),
+]).annotate({ identifier: "SemanticEditOp" });
+
+const semanticEditScriptSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  description: optionalString,
+  ops: Schema.Array(semanticEditOpSchema),
+}).annotate({ identifier: "SemanticEditScript" });
+
+const semanticModuleEditSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("replace-source"),
+    moduleId: nonEmptyTrimmedId,
+    expectedSourceDigest: Schema.optionalKey(nonEmptyTrimmedId),
+    source: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("edit-script"),
+    moduleId: nonEmptyTrimmedId,
+    expectedSourceDigest: Schema.optionalKey(nonEmptyTrimmedId),
+    identity: optionalIdentity,
+    script: semanticEditScriptSchema,
+  }),
+]).annotate({ identifier: "SemanticModuleEdit" });
+
+const semanticErrorResult = Schema.Struct({
+  ok: Schema.Literal(false),
+  code: JsonSemanticErrorCode,
+  message: Schema.String,
+  diagnostics,
+});
+
+const semanticPinResult = Schema.Union([
+  Schema.Struct({
+    ok: Schema.Literal(true),
+    revision: JsonSemanticRevisionHandle,
+    entryModuleId: nonEmptyTrimmedId,
+    moduleIds: Schema.Array(Schema.String),
+    preludeIds: Schema.Array(Schema.String),
+    diagnostics,
+  }),
+  semanticErrorResult,
+]);
+
+const semanticInspectDefinitionSchema = Schema.Struct({
+  name: Schema.String,
+  qualifiedName: Schema.String,
+  moduleId: Schema.String,
+  kind: Schema.String,
+  signature: optionalString,
+  directDependents: Schema.Array(Schema.String),
+  span: Schema.optionalKey(span),
+  evidence: Schema.Struct({
+    status: Schema.Literals(["available", "unavailable", "none"]),
+    kinds: Schema.optionalKey(Schema.Array(Schema.String)),
+    summary: optionalString,
+  }),
+}).annotate({ identifier: "SemanticInspectDefinition" });
+
+const semanticInspectResult = Schema.Union([
+  Schema.Struct({
+    ok: Schema.Literal(true),
+    revision: JsonSemanticRevisionHandle,
+    definitions: Schema.Array(semanticInspectDefinitionSchema),
+    ambiguous: Schema.optionalKey(Schema.Array(Schema.String)),
+    truncated: Schema.Boolean,
+    diagnostics,
+  }),
+  semanticErrorResult,
+]);
+
+const semanticTryResult = Schema.Union([
+  Schema.Struct({
+    ok: Schema.Literal(true),
+    revision: JsonSemanticRevisionHandle,
+    base: JsonSemanticRevisionHandle,
+    modifiedModuleIds: Schema.Array(Schema.String),
+    diagnostics,
+  }),
+  semanticErrorResult,
+]);
+
+const semanticCompareResult = Schema.Union([
+  Schema.Struct({
+    ok: Schema.Literal(true),
+    report: JsonSemanticCompareReport,
+    diagnostics,
+  }),
+  semanticErrorResult,
+]);
+
+const semanticDiscardResult = Schema.Union([
+  Schema.Struct({
+    ok: Schema.Literal(true),
+    revisionId: nonEmptyTrimmedId,
+    discarded: Schema.Boolean,
+    diagnostics,
+  }),
+  semanticErrorResult,
+]);
+
+const unsupportedSemantic = (host: LanguageHost, opName: string): JsonResponse => ({
+  ok: false,
+  diagnostics: [
+    {
+      code: "abi/unsupported",
+      severity: "error",
+      message: `Host "${host.name}" does not support semantic operation "${opName}".`,
+    },
+  ],
+});
+
+const semanticEnvelope = <
+  R extends {
+    readonly ok: boolean;
+    readonly diagnostics: readonly Engine.Diagnostic[];
+    readonly code?: string;
+    readonly message?: string;
+  },
+>(
+  result: R,
+): JsonResponse => {
+  if (result.ok) {
+    return envelope(result, result.diagnostics);
+  }
+  const diags = result.diagnostics.some(d => d.severity === "error")
+    ? result.diagnostics
+    : [
+        ...result.diagnostics,
+        {
+          code: result.code ?? "semantic/internal-error",
+          severity: "error" as const,
+          message: result.message ?? "Semantic operation failed.",
+        },
+      ];
+  return { ok: false, value: result, diagnostics: diags };
+};
+
+export const SEMANTIC_OPERATIONS = [
+  operation(
+    "semantic_pin",
+    {
+      ...session,
+      entryModuleId: nonEmptyTrimmedId,
+      modules: Schema.optionalKey(Schema.Array(document)),
+      preludes: Schema.optionalKey(Schema.Array(document)),
+      label: optionalString,
+      limits: Schema.optionalKey(JsonPartialSemanticLimits),
+    },
+    async ({ host }, request) => {
+      const limitsRes = validateSemanticLimits(request.limits, "limits");
+      if (!limitsRes.ok) {
+        return { ok: false, diagnostics: semanticValidationDiagnostics(limitsRes.issues) };
+      }
+      if (request.modules) {
+        if (request.modules.length > limitsRes.value.maxModulesPerGraph) {
+          return {
+            ok: false,
+            diagnostics: semanticValidationDiagnostics([
+              {
+                code: "semantic/limit-exceeded",
+                path: "modules",
+                message: `Module count (${request.modules.length}) exceeds maxModulesPerGraph (${limitsRes.value.maxModulesPerGraph})`,
+              },
+            ]),
+          };
+        }
+        for (let i = 0; i < request.modules.length; i++) {
+          const mod = request.modules[i]!;
+          const bytes = utf8ByteLength(mod.source);
+          if (bytes > limitsRes.value.maxModuleBytes) {
+            return {
+              ok: false,
+              diagnostics: semanticValidationDiagnostics([
+                {
+                  code: "semantic/limit-exceeded",
+                  path: `modules[${i}].source`,
+                  message: `Module "${mod.sourceId}" (${bytes} bytes) exceeds maxModuleBytes (${limitsRes.value.maxModuleBytes})`,
+                },
+              ]),
+            };
+          }
+        }
+      }
+      const semanticHost: LanguageHost = host;
+      if (typeof semanticHost.semanticPin !== "function") {
+        return unsupportedSemantic(semanticHost, "semantic_pin");
+      }
+      const result = await semanticHost.semanticPin({
+        ...request,
+        limits: limitsRes.value,
+      });
+      return semanticEnvelope(result);
+    },
+    semanticPinResult,
+  ),
+  operation(
+    "semantic_inspect",
+    {
+      ...session,
+      revision: JsonSemanticRevisionHandle,
+      target: optionalString,
+      moduleId: optionalString,
+      maxBytes: Schema.optionalKey(Schema.Int),
+    },
+    async ({ host }, request) => {
+      const revRes = decodeSemanticRevisionHandle(request.revision, "revision");
+      if (!revRes.ok) {
+        return { ok: false, diagnostics: semanticValidationDiagnostics(revRes.issues) };
+      }
+      if (request.maxBytes !== undefined) {
+        if (request.maxBytes < 1) {
+          return {
+            ok: false,
+            diagnostics: semanticValidationDiagnostics([
+              {
+                code: "semantic/invalid-limits",
+                path: "maxBytes",
+                message: "maxBytes must be a positive safe integer",
+              },
+            ]),
+          };
+        }
+        if (request.maxBytes > SEMANTIC_MAX_LIMITS.maxResultBytes) {
+          return {
+            ok: false,
+            diagnostics: semanticValidationDiagnostics([
+              {
+                code: "semantic/limit-exceeded",
+                path: "maxBytes",
+                message: `maxBytes (${request.maxBytes}) exceeds maximum (${SEMANTIC_MAX_LIMITS.maxResultBytes})`,
+              },
+            ]),
+          };
+        }
+      }
+      const semanticHost: LanguageHost = host;
+      if (typeof semanticHost.semanticInspect !== "function") {
+        return unsupportedSemantic(semanticHost, "semantic_inspect");
+      }
+      const result = await semanticHost.semanticInspect({
+        ...request,
+        revision: revRes.value,
+      });
+      return semanticEnvelope(result);
+    },
+    semanticInspectResult,
+  ),
+  operation(
+    "semantic_try",
+    {
+      ...session,
+      base: JsonSemanticRevisionHandle,
+      edits: Schema.Array(semanticModuleEditSchema).check(Schema.isMinLength(1)),
+      label: optionalString,
+      limits: Schema.optionalKey(JsonPartialSemanticLimits),
+    },
+    async ({ host }, request) => {
+      const baseRes = decodeSemanticRevisionHandle(request.base, "base");
+      if (!baseRes.ok) {
+        return { ok: false, diagnostics: semanticValidationDiagnostics(baseRes.issues) };
+      }
+      const limitsRes = validateSemanticLimits(request.limits, "limits");
+      if (!limitsRes.ok) {
+        return { ok: false, diagnostics: semanticValidationDiagnostics(limitsRes.issues) };
+      }
+      for (let i = 0; i < request.edits.length; i++) {
+        const edit = request.edits[i]!;
+        if (edit.kind === "replace-source") {
+          const bytes = utf8ByteLength(edit.source);
+          if (bytes > limitsRes.value.maxModuleBytes) {
+            return {
+              ok: false,
+              diagnostics: semanticValidationDiagnostics([
+                {
+                  code: "semantic/limit-exceeded",
+                  path: `edits[${i}].source`,
+                  message: `Edit source for "${edit.moduleId}" (${bytes} bytes) exceeds maxModuleBytes (${limitsRes.value.maxModuleBytes})`,
+                },
+              ]),
+            };
+          }
+        }
+      }
+      const semanticHost: LanguageHost = host;
+      if (typeof semanticHost.semanticTry !== "function") {
+        return unsupportedSemantic(semanticHost, "semantic_try");
+      }
+      const result = await semanticHost.semanticTry({
+        ...request,
+        base: baseRes.value,
+        limits: limitsRes.value,
+      });
+      return semanticEnvelope(result);
+    },
+    semanticTryResult,
+  ),
+  operation(
+    "semantic_compare",
+    {
+      ...session,
+      left: JsonSemanticRevisionHandle,
+      right: JsonSemanticRevisionHandle,
+      observation: JsonSemanticObservation,
+      cases: Schema.Array(JsonSemanticCase),
+      limits: Schema.optionalKey(JsonPartialSemanticLimits),
+      scope: Schema.optionalKey(Schema.Literals(["supplied", "generated"])),
+      generationOptions: Schema.optionalKey(JsonSemanticGenerationOptions),
+    },
+    async ({ host }, request) => {
+      const validated = validateCompareRequest(request);
+      if (!validated.ok) {
+        return { ok: false, diagnostics: semanticValidationDiagnostics(validated.issues) };
+      }
+      const leftRes = decodeSemanticRevisionHandle(validated.value.left, "left");
+      const rightRes = decodeSemanticRevisionHandle(validated.value.right, "right");
+      const handleIssues = [
+        ...(leftRes.ok ? [] : leftRes.issues),
+        ...(rightRes.ok ? [] : rightRes.issues),
+      ];
+      if (handleIssues.length > 0) {
+        return { ok: false, diagnostics: semanticValidationDiagnostics(handleIssues) };
+      }
+      const semanticHost: LanguageHost = host;
+      if (typeof semanticHost.semanticCompare !== "function") {
+        return unsupportedSemantic(semanticHost, "semantic_compare");
+      }
+      const result = await semanticHost.semanticCompare({
+        sessionId: request.sessionId,
+        left: validated.value.left,
+        right: validated.value.right,
+        observation: validated.value.observation,
+        cases: validated.value.cases,
+        limits: validated.value.limits,
+        scope: validated.value.scope,
+        ...(validated.value.generationOptions !== undefined
+          ? { generationOptions: validated.value.generationOptions }
+          : {}),
+      });
+      return semanticEnvelope(result);
+    },
+    semanticCompareResult,
+  ),
+  operation(
+    "semantic_discard",
+    {
+      ...session,
+      revision: JsonSemanticRevisionHandle,
+    },
+    async ({ host }, request) => {
+      const revRes = decodeSemanticRevisionHandle(request.revision, "revision");
+      if (!revRes.ok) {
+        return { ok: false, diagnostics: semanticValidationDiagnostics(revRes.issues) };
+      }
+      const semanticHost: LanguageHost = host;
+      if (typeof semanticHost.semanticDiscard !== "function") {
+        return unsupportedSemantic(semanticHost, "semantic_discard");
+      }
+      const result = await semanticHost.semanticDiscard({
+        sessionId: request.sessionId,
+        revision: revRes.value,
+      });
+      return semanticEnvelope(result);
+    },
+    semanticDiscardResult,
+  ),
+] as const;
+
+export const SEMANTIC_CAPABILITIES = SEMANTIC_OPERATIONS.map(operation => operation.name);
+export const ALL_HOST_OPERATIONS = [...HOST_OPERATIONS, ...SEMANTIC_OPERATIONS] as const;
+export const ALL_HOST_CAPABILITIES = ALL_HOST_OPERATIONS.map(operation => operation.name);
+export const SemanticJsonRequest = Schema.Union(SEMANTIC_OPERATIONS.map(operation => operation.request));
+export type SemanticJsonRequest = typeof SemanticJsonRequest.Type;
+export const AllJsonRequest = Schema.Union(ALL_HOST_OPERATIONS.map(operation => operation.request));
+export type AllJsonRequest = typeof AllJsonRequest.Type;
+
+const SEMANTIC_METHOD_MAP = [
+  ["semantic_pin", "semanticPin"],
+  ["semantic_inspect", "semanticInspect"],
+  ["semantic_try", "semanticTry"],
+  ["semantic_compare", "semanticCompare"],
+  ["semantic_discard", "semanticDiscard"],
+] as const;
+
+/**
+ * Inspect an adapter to discover which optional semantic capabilities it implements.
+ * Returns per-operation capability names plus `"semantic"` when all 5 are supported.
+ */
+export function semanticCapabilitiesFor(host: LanguageHost): readonly string[] {
+  const supported: string[] = [];
+  for (const [opName, methodName] of SEMANTIC_METHOD_MAP) {
+    if (typeof host[methodName] === "function") {
+      supported.push(opName);
+    }
+  }
+  if (supported.length === SEMANTIC_METHOD_MAP.length) {
+    return [SEMANTIC_CAPABILITY, ...supported];
+  }
+  return supported;
+}
+
+/** JSON Schema document for the optional semantic REPL & comparison capability. */
+export function semanticAbiSchema() {
+  return {
+    abiVersion: HOST_ABI_VERSION,
+    capability: SEMANTIC_CAPABILITY,
+    requests: Schema.toJsonSchemaDocument(SemanticJsonRequest, { onExcessProperty: "error" }),
+    responses: Object.fromEntries(SEMANTIC_OPERATIONS.map(operation => [operation.name, Schema.toJsonSchemaDocument(operation.response)])),
+    operations: SEMANTIC_OPERATIONS.map(({name, sessionScope}) => ({ name, sessionScope })),
+  };
+}
 
 /** JSON Schema documents use the same strict excess-property policy as the decoder.
  * Payloads retain the host's JSON projections; debug trees are intentionally open.

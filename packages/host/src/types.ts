@@ -4,6 +4,36 @@ export type { Diagnostic, Span } from "@forma-language/core/diagnostic";
 import type { DefinitionDetails, DefHash } from "@forma-language/core/store-queries";
 export type { DefinitionDetails, DefHash } from "@forma-language/core/store-queries";
 import type { HostCallJournal, JournalRequest, OnJournalEntryCallback } from "./journal.js";
+import type {
+  CapturedGraph,
+  SemanticCase,
+  SemanticCompareReport,
+  SemanticComparisonScope,
+  SemanticComparisonStatus,
+  SemanticErrorCode,
+  SemanticGenerationOptions,
+  SemanticLimits,
+  SemanticObservation,
+  SemanticOutcome,
+  SemanticRevisionHandle,
+  SemanticRow,
+  SemanticTypedValue,
+} from "./semantic/contract.js";
+export type {
+  CapturedGraph,
+  SemanticCase,
+  SemanticCompareReport,
+  SemanticComparisonScope,
+  SemanticComparisonStatus,
+  SemanticErrorCode,
+  SemanticGenerationOptions,
+  SemanticLimits,
+  SemanticObservation,
+  SemanticOutcome,
+  SemanticRevisionHandle,
+  SemanticRow,
+  SemanticTypedValue,
+} from "./semantic/contract.js";
 
 export type AstNode =
   | { readonly kind: "nil"; readonly span?: Span | undefined }
@@ -987,6 +1017,11 @@ export interface LanguageHost {
   listBranches?(request?: ListBranchesRequest): Promise<ListBranchesResult>;
   getSnapshot?(request?: GetSnapshotRequest): Promise<GetSnapshotResult>;
   diffSnapshots?(request: DiffSnapshotsRequest): Promise<DiffSnapshotsResult>;
+  semanticPin?(request: SemanticPinRequest): Promise<SemanticPinResult>;
+  semanticInspect?(request: SemanticInspectRequest): Promise<SemanticInspectResult>;
+  semanticTry?(request: SemanticTryRequest): Promise<SemanticTryResult>;
+  semanticCompare?(request: SemanticCompareOpRequest): Promise<SemanticCompareOpResult>;
+  semanticDiscard?(request: SemanticDiscardRequest): Promise<SemanticDiscardResult>;
 }
 
 /** Shared source/session targeting for read-only semantic definition queries (RFC 0029). */
@@ -1117,3 +1152,163 @@ export interface EmitRequest {
   readonly sourceIds?: readonly string[];
   readonly backend?: string;
 }
+
+// =============================================================================
+// Semantic REPL & behavioral comparison host operations (RFC 0031).
+// =============================================================================
+
+export interface SemanticPinRequest {
+  readonly sessionId: string;
+  /** Logical entry module ID to pin from the session (or explicit `modules`). */
+  readonly entryModuleId: string;
+  /** Optional explicit module documents to capture in place of or overlaying session sources. */
+  readonly modules?: readonly SourceDocument[] | undefined;
+  /** Optional explicit preludes in exact load order. */
+  readonly preludes?: readonly SourceDocument[] | undefined;
+  readonly label?: string | undefined;
+  readonly limits?: Partial<SemanticLimits> | undefined;
+}
+
+export type SemanticPinResult =
+  | {
+      readonly ok: true;
+      readonly revision: SemanticRevisionHandle;
+      readonly entryModuleId: string;
+      readonly moduleIds: readonly string[];
+      readonly preludeIds: readonly string[];
+      readonly diagnostics: readonly Diagnostic[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: SemanticErrorCode;
+      readonly message: string;
+      readonly diagnostics: readonly Diagnostic[];
+    };
+
+export interface SemanticInspectRequest {
+  readonly sessionId: string;
+  readonly revision: SemanticRevisionHandle;
+  /** Optional definition name, qualified name, or module filter. */
+  readonly target?: string | undefined;
+  /** Optional module ID to disambiguate or scope reflection. */
+  readonly moduleId?: string | undefined;
+  /** Optional byte budget for bounded reflection output. */
+  readonly maxBytes?: number | undefined;
+}
+
+export interface SemanticInspectEvidence {
+  /** Distinguishes available evidence from unavailable (unmeasured/missing) and explicitly empty. */
+  readonly status: "available" | "unavailable" | "none";
+  readonly kinds?: readonly string[] | undefined;
+  readonly summary?: string | undefined;
+}
+
+export interface SemanticInspectDefinition {
+  readonly name: string;
+  readonly qualifiedName: string;
+  readonly moduleId: string;
+  readonly kind: string;
+  readonly signature?: string | undefined;
+  readonly directDependents: readonly string[];
+  readonly span?: Span | undefined;
+  readonly evidence: SemanticInspectEvidence;
+}
+
+export type SemanticInspectResult =
+  | {
+      readonly ok: true;
+      readonly revision: SemanticRevisionHandle;
+      readonly definitions: readonly SemanticInspectDefinition[];
+      /** Present when `target` matched multiple definitions across modules. */
+      readonly ambiguous?: readonly string[] | undefined;
+      readonly truncated: boolean;
+      readonly diagnostics: readonly Diagnostic[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: SemanticErrorCode;
+      readonly message: string;
+      readonly diagnostics: readonly Diagnostic[];
+    };
+
+export type SemanticModuleEdit =
+  | {
+      readonly kind: "replace-source";
+      readonly moduleId: string;
+      /** Optional expected digest of the base module source; fails closed with `semantic/stale-revision` on mismatch. */
+      readonly expectedSourceDigest?: string | undefined;
+      readonly source: string;
+    }
+  | {
+      readonly kind: "edit-script";
+      readonly moduleId: string;
+      readonly expectedSourceDigest?: string | undefined;
+      readonly identity?: SyntaxIdentity | undefined;
+      readonly script: EditScript;
+    };
+
+export interface SemanticTryRequest {
+  readonly sessionId: string;
+  readonly base: SemanticRevisionHandle;
+  readonly edits: readonly SemanticModuleEdit[];
+  readonly label?: string | undefined;
+  readonly limits?: Partial<SemanticLimits> | undefined;
+}
+
+export type SemanticTryResult =
+  | {
+      readonly ok: true;
+      readonly revision: SemanticRevisionHandle;
+      readonly base: SemanticRevisionHandle;
+      readonly modifiedModuleIds: readonly string[];
+      readonly diagnostics: readonly Diagnostic[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: SemanticErrorCode;
+      readonly message: string;
+      readonly diagnostics: readonly Diagnostic[];
+    };
+
+export interface SemanticCompareOpRequest {
+  readonly sessionId: string;
+  readonly left: SemanticRevisionHandle;
+  readonly right: SemanticRevisionHandle;
+  readonly observation: SemanticObservation;
+  readonly cases: readonly SemanticCase[];
+  readonly limits?: Partial<SemanticLimits> | undefined;
+  readonly scope?: SemanticComparisonScope | undefined;
+  readonly generationOptions?: SemanticGenerationOptions | undefined;
+}
+
+export type SemanticCompareOpResult =
+  | {
+      readonly ok: true;
+      readonly report: SemanticCompareReport;
+      readonly diagnostics: readonly Diagnostic[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: SemanticErrorCode;
+      readonly message: string;
+      readonly diagnostics: readonly Diagnostic[];
+    };
+
+export interface SemanticDiscardRequest {
+  readonly sessionId: string;
+  readonly revision: SemanticRevisionHandle;
+}
+
+export type SemanticDiscardResult =
+  | {
+      readonly ok: true;
+      readonly revisionId: string;
+      readonly discarded: boolean;
+      readonly diagnostics: readonly Diagnostic[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: SemanticErrorCode;
+      readonly message: string;
+      readonly diagnostics: readonly Diagnostic[];
+    };
