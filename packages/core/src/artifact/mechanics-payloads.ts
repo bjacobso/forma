@@ -1,119 +1,172 @@
+import { Result, Schema, SchemaIssue } from "effect";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
-import type { PackageableDeclaration, JsonValue } from "./artifact.js";
+import type { JsonValue, PackageableDeclaration } from "./artifact.js";
 import type { ValidatorInput } from "./validator-registry.js";
 
 /** Existing recursive mechanics contracts, registered outside packaging. */
 export function validateMechanicsPayload(input: ValidatorInput): readonly Diagnostic[] {
-  return [...validatePayloadContract(input.declaration, input.index), ...validateMechanicsPayloadShape(input.declaration, input.index)];
+  return [
+    ...validatePayloadContract(input.declaration, input.index),
+    ...validateMechanicsPayloadShape(input.declaration, input.index),
+  ];
 }
+
 type PayloadFieldKind = "array" | "object" | "string";
 
-interface PayloadFieldConstraint {
-  readonly field: string;
-  readonly kind?: PayloadFieldKind | undefined;
-  readonly literal?: string | undefined;
-}
+const str = Schema.String;
+const strArray = Schema.Array(str);
+const any = Schema.Unknown;
+const obj = Schema.Record(str, any);
+const tagged = <K extends string, F extends Schema.Struct.Fields>(kind: K, fields: F) =>
+  Schema.Struct({ kind: Schema.Literal(kind), ...fields });
+
+const schemaRef: Schema.Codec<unknown> = Schema.suspend(() => schemaNode);
+const typeRef: Schema.Codec<unknown> = Schema.suspend(() => typeNode);
+const valueRef: Schema.Codec<unknown> = Schema.suspend(() => valueNode);
+const bodyRef: Schema.Codec<unknown> = Schema.suspend(() => bodyNode);
+const combinatorArgRef: Schema.Codec<unknown> = Schema.suspend(() => combinatorArg);
+const layerExprRef: Schema.Codec<unknown> = Schema.suspend(() => layerExpr);
+
+const schemaVariants = [
+  tagged("Primitive", { name: str }),
+  tagged("Ref", { name: str }),
+  tagged("Struct", { fields: Schema.Array(Schema.Struct({ name: str, schema: schemaRef })) }),
+  tagged("Array", { item: schemaRef }),
+  tagged("Optional", { item: schemaRef }),
+  tagged("Map", { value: schemaRef }),
+  tagged("Brand", { name: str, schema: schemaRef }),
+  tagged("Literal", { values: Schema.Array(any) }),
+  tagged("Tuple", { items: Schema.Array(schemaRef) }),
+  tagged("Union", { variants: Schema.Array(schemaRef) }),
+  tagged("TaggedUnion", {
+    discriminator: str,
+    variants: Schema.Array(Schema.Struct({ tag: str, schema: schemaRef })),
+  }),
+  tagged("Option", { item: typeRef }),
+  tagged("RefCell", { item: typeRef }),
+  tagged("Result", { success: typeRef, failure: typeRef }),
+  tagged("Fiber", { success: typeRef, errors: strArray }),
+  tagged("Stream", { item: typeRef, errors: strArray, requirements: strArray }),
+  tagged("Function", { params: Schema.Array(typeRef), result: typeRef }),
+  tagged("Annotated", { schema: schemaRef, metadata: obj }),
+] as const;
+
+const schemaNode = Schema.Union(schemaVariants);
+
+const effectVar = tagged("Var", { name: str });
+const effectTypeNode = tagged("Effect", {
+  success: typeRef,
+  errors: strArray,
+  requirements: strArray,
+  errorVariables: Schema.optional(Schema.Array(effectVar)),
+  requirementVariables: Schema.optional(Schema.Array(effectVar)),
+});
+
+const typeNode = Schema.Union([
+  effectTypeNode,
+  tagged("Match", { param: str, arms: Schema.Array(Schema.Struct({ type: typeRef })) }),
+  ...schemaVariants,
+]);
+
+const valueVariants = [
+  tagged("Var", { name: str }),
+  tagged("Literal", {}),
+  tagged("List", { items: Schema.Array(valueRef) }),
+  tagged("Vector", { items: Schema.Array(valueRef) }),
+  tagged("Record", { entries: Schema.Array(Schema.Struct({ key: valueRef, value: valueRef })) }),
+  tagged("Error", { errorType: str, payload: valueRef }),
+  tagged("Expr", { source: obj }),
+] as const;
+
+const valueNode = Schema.Union(valueVariants);
+
+const bindingNode = Schema.Struct({ name: str, value: bodyRef });
+const body = <K extends string, F extends Schema.Struct.Fields>(kind: K, fields: F) =>
+  Schema.Struct({ kind: Schema.Literal(kind), effect: Schema.optional(effectTypeNode), ...fields });
+
+const bodyVariants = [
+  body("Pure", { value: valueRef }),
+  body("Succeed", { value: valueRef }),
+  body("Fail", { error: Schema.Union([str, valueRef]) }),
+  body("Catch", { body: bodyRef, errorType: str, binding: str, handler: bodyRef }),
+  body("ServiceCall", { service: str, method: str, args: Schema.Array(valueRef) }),
+  body("OperationCall", { operation: str, args: Schema.Array(valueRef) }),
+  body("Bind", { value: bodyRef, body: Schema.optional(bodyRef) }),
+  body("Do", {
+    bindings: Schema.optional(Schema.Array(bindingNode)),
+    body: Schema.optional(bodyRef),
+    forms: Schema.optional(Schema.Array(bodyRef)),
+  }),
+  body("Let", { bindings: Schema.Array(bindingNode), body: bodyRef }),
+  body("If", { condition: valueRef, then: bodyRef, else: bodyRef }),
+  body("When", { condition: valueRef, body: bodyRef }),
+  body("Unless", { condition: valueRef, body: bodyRef }),
+  body("Cond", { clauses: Schema.Array(Schema.Struct({ condition: valueRef, body: bodyRef })) }),
+  body("Match", {
+    value: valueRef,
+    arms: Schema.Array(Schema.Struct({ pattern: valueRef, body: bodyRef })),
+  }),
+  body("CatchTags", {
+    body: bodyRef,
+    handlers: Schema.Array(Schema.Struct({ errorType: str, binding: str, handler: bodyRef })),
+  }),
+  body("CatchAll", { body: bodyRef, binding: str, handler: bodyRef }),
+  body("Combinator", {
+    name: str,
+    args: Schema.Array(combinatorArgRef),
+    options: Schema.optional(Schema.Array(Schema.Struct({ key: str, value: valueRef }))),
+  }),
+] as const;
+
+const bodyNode = Schema.Union(bodyVariants);
+
+const combinatorArg = Schema.Union([
+  ...valueVariants,
+  tagged("Lambda", { params: strArray, body: bodyRef }),
+  tagged("EffectVector", { items: Schema.Array(bodyRef) }),
+  tagged("EffectRecord", { entries: Schema.Array(Schema.Struct({ key: str, value: bodyRef })) }),
+  tagged("TypeArg", { type: typeRef }),
+  ...bodyVariants,
+]);
+
+const layerExpr = Schema.Union([
+  tagged("LayerRef", { name: str }),
+  tagged("LayerMerge", { layers: Schema.Array(layerExprRef) }),
+  tagged("LayerProvide", { layer: layerExprRef, dependencies: Schema.Array(layerExprRef) }),
+  tagged("LayerProvideMerge", { layer: layerExprRef, dependencies: Schema.Array(layerExprRef) }),
+]);
+
+const layerImplementation = Schema.Union([
+  tagged("Compose", { layer: layerExpr }),
+  tagged("Service", {
+    service: str,
+    setup: Schema.Array(bindingNode),
+    methods: Schema.Array(Schema.Struct({ name: str, params: strArray, body: bodyRef })),
+  }),
+]);
+
+const paramNode = Schema.Struct({ name: str, type: typeNode });
+const methodNode = Schema.Struct({ name: str, params: Schema.Array(paramNode), effect: effectTypeNode });
+const schemaDefNested = Schema.Struct({ schema: schemaNode });
 
 interface PayloadContract {
-  readonly requiredFields: readonly string[];
-  readonly fieldConstraints: readonly PayloadFieldConstraint[];
+  readonly kind: string;
+  readonly fields: Readonly<Record<string, PayloadFieldKind>>;
+  readonly nested: Schema.Codec<unknown>;
 }
 
 const payloadContracts: ReadonlyMap<string, PayloadContract> = new Map([
-  [
-    "mechanics/schema-def/v0",
-    {
-      requiredFields: ["kind", "name", "schema"],
-      fieldConstraints: [
-        { field: "kind", kind: "string", literal: "SchemaDef" },
-        { field: "name", kind: "string" },
-        { field: "schema", kind: "object" },
-      ],
-    },
-  ],
-  [
-    "mechanics/error-def/v0",
-    {
-      requiredFields: ["kind", "name", "schema"],
-      fieldConstraints: [
-        { field: "kind", kind: "string", literal: "ErrorDef" },
-        { field: "name", kind: "string" },
-        { field: "schema", kind: "object" },
-      ],
-    },
-  ],
-  [
-    "mechanics/service-def/v0",
-    {
-      requiredFields: ["kind", "name", "methods"],
-      fieldConstraints: [
-        { field: "kind", kind: "string", literal: "ServiceDef" },
-        { field: "name", kind: "string" },
-        { field: "methods", kind: "array" },
-      ],
-    },
-  ],
-  [
-    "mechanics/class-def/v0",
-    {
-      requiredFields: ["kind", "name", "schema"],
-      fieldConstraints: [
-        { field: "kind", kind: "string", literal: "ClassDef" },
-        { field: "name", kind: "string" },
-        { field: "schema", kind: "object" },
-      ],
-    },
-  ],
-  [
-    "mechanics/function-def/v0",
-    {
-      requiredFields: ["kind", "name", "params", "returns", "body"],
-      fieldConstraints: [
-        { field: "kind", kind: "string", literal: "FunctionDef" },
-        { field: "name", kind: "string" },
-        { field: "params", kind: "array" },
-        { field: "returns", kind: "object" },
-        { field: "body", kind: "object" },
-      ],
-    },
-  ],
-  [
-    "mechanics/value-def/v0",
-    {
-      requiredFields: ["kind", "name", "type", "value"],
-      fieldConstraints: [
-        { field: "kind", kind: "string", literal: "ValueDef" },
-        { field: "name", kind: "string" },
-        { field: "type", kind: "object" },
-        { field: "value", kind: "object" },
-      ],
-    },
-  ],
-  [
-    "mechanics/layer-def/v0",
-    {
-      requiredFields: ["kind", "name", "implementation"],
-      fieldConstraints: [
-        { field: "kind", kind: "string", literal: "LayerDef" },
-        { field: "name", kind: "string" },
-        { field: "implementation", kind: "object" },
-      ],
-    },
-  ],
-  [
-    "mechanics/effect-def/v0",
-    {
-      requiredFields: ["kind", "name", "params", "effect", "body"],
-      fieldConstraints: [
-        { field: "kind", kind: "string", literal: "EffectDef" },
-        { field: "name", kind: "string" },
-        { field: "params", kind: "array" },
-        { field: "effect", kind: "object" },
-        { field: "body", kind: "object" },
-      ],
-    },
-  ],
+  ["mechanics/schema-def/v0", { kind: "SchemaDef", fields: { kind: "string", name: "string", schema: "object" }, nested: schemaDefNested }],
+  ["mechanics/error-def/v0", { kind: "ErrorDef", fields: { kind: "string", name: "string", schema: "object" }, nested: schemaDefNested }],
+  ["mechanics/class-def/v0", { kind: "ClassDef", fields: { kind: "string", name: "string", schema: "object" }, nested: schemaDefNested }],
+  ["mechanics/service-def/v0", { kind: "ServiceDef", fields: { kind: "string", name: "string", methods: "array" }, nested: Schema.Struct({ methods: Schema.Array(methodNode) }) }],
+  ["mechanics/function-def/v0", { kind: "FunctionDef", fields: { kind: "string", name: "string", params: "array", returns: "object", body: "object" }, nested: Schema.Struct({ params: Schema.Array(paramNode), returns: typeNode, body: valueNode }) }],
+  ["mechanics/value-def/v0", { kind: "ValueDef", fields: { kind: "string", name: "string", type: "object", value: "object" }, nested: Schema.Struct({ type: typeNode, value: valueNode }) }],
+  ["mechanics/layer-def/v0", { kind: "LayerDef", fields: { kind: "string", name: "string", implementation: "object" }, nested: Schema.Struct({ signature: Schema.optional(Schema.Struct({ provides: strArray, errors: strArray, requirements: strArray })), implementation: layerImplementation }) }],
+  ["mechanics/effect-def/v0", { kind: "EffectDef", fields: { kind: "string", name: "string", params: "array", effect: "object", body: "object" }, nested: Schema.Struct({ params: Schema.Array(paramNode), effect: effectTypeNode, body: bodyNode }) }],
 ]);
+
+const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
 
 function validatePayloadContract(
   declaration: PackageableDeclaration,
@@ -121,1294 +174,48 @@ function validatePayloadContract(
 ): readonly Diagnostic[] {
   const contractName = declaration.payloadContract;
   if (!contractName) return [];
-
   const contract = payloadContracts.get(contractName);
   if (!contract) return [];
 
   const payload = jsonRecord(declaration.payload);
-  if (!payload) {
-    return [declarationDiagnostic("artifact/payload-not-object", index, declaration)];
-  }
+  if (!payload) return [declarationDiagnostic("artifact/payload-not-object", index, declaration)];
 
   const diagnostics: Diagnostic[] = [];
-  for (const field of contract.requiredFields) {
+  for (const [field, expected] of Object.entries(contract.fields)) {
     if (!(field in payload)) {
-      diagnostics.push(
-        declarationDiagnostic("artifact/payload-contract-missing-field", index, declaration, {
-          contract: contractName,
-          field,
-        }),
-      );
+      diagnostics.push(declarationDiagnostic("artifact/payload-contract-missing-field", index, declaration, { contract: contractName, field }));
+      continue;
     }
-  }
-
-  for (const constraint of contract.fieldConstraints) {
-    const value = payload[constraint.field];
+    const value = payload[field];
     if (value === undefined) continue;
+    const got = jsonKind(value);
+    if (got !== expected) {
+      diagnostics.push(declarationDiagnostic("artifact/payload-contract-field-kind", index, declaration, { contract: contractName, field, expected, got }));
+    }
+    if (field === "kind" && value !== contract.kind) {
+      diagnostics.push(declarationDiagnostic("artifact/payload-contract-field-literal", index, declaration, { contract: contractName, field, expected: contract.kind, got: value }));
+    }
+  }
 
-    if (constraint.kind && jsonKind(value) !== constraint.kind) {
+  const result = Schema.decodeUnknownResult(contract.nested)(payload, { errors: "all" });
+  if (Result.isFailure(result)) {
+    for (const issue of formatIssues(result.failure.issue).issues) {
+      const segments = issue.path ?? [];
+      const path = "$.payload" + segments.map((seg) =>
+        typeof seg === "number" ? `[${seg}]` : `.${typeof seg === "object" ? String(seg.key) : String(seg)}`,
+      ).join("");
       diagnostics.push(
-        declarationDiagnostic("artifact/payload-contract-field-kind", index, declaration, {
+        declarationDiagnostic("artifact/payload-contract-nested-field", index, declaration, {
           contract: contractName,
-          field: constraint.field,
-          expected: constraint.kind,
-          got: jsonKind(value),
+          path,
+          expected: issue.message,
+          got: jsonKind(valueAtPath(payload, segments)),
         }),
       );
     }
-
-    if (constraint.literal !== undefined && value !== constraint.literal) {
-      diagnostics.push(
-        declarationDiagnostic("artifact/payload-contract-field-literal", index, declaration, {
-          contract: contractName,
-          field: constraint.field,
-          expected: constraint.literal,
-          got: value,
-        }),
-      );
-    }
   }
-
-  diagnostics.push(...validateMechanicsContractPayload(contractName, payload, declaration, index));
 
   return diagnostics;
-}
-
-function validateMechanicsContractPayload(
-  contractName: string,
-  payload: Record<string, JsonValue>,
-  declaration: PackageableDeclaration,
-  index: number,
-): readonly Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
-  switch (contractName) {
-    case "mechanics/schema-def/v0":
-      validateSchemaNode(
-        payload["schema"],
-        "$.payload.schema",
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "mechanics/error-def/v0":
-    case "mechanics/class-def/v0":
-      validateSchemaNode(
-        payload["schema"],
-        "$.payload.schema",
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "mechanics/function-def/v0":
-      validateParamArray(payload["params"], "$.payload.params", contractName, declaration, index, diagnostics);
-      validateTypeNode(payload["returns"], "$.payload.returns", contractName, declaration, index, diagnostics);
-      validateValueNode(payload["body"], "$.payload.body", contractName, declaration, index, diagnostics);
-      break;
-    case "mechanics/value-def/v0":
-      validateTypeNode(payload["type"], "$.payload.type", contractName, declaration, index, diagnostics);
-      validateValueNode(payload["value"], "$.payload.value", contractName, declaration, index, diagnostics);
-      break;
-    case "mechanics/layer-def/v0":
-      validateLayerPayload(payload, contractName, declaration, index, diagnostics);
-      break;
-    case "mechanics/service-def/v0":
-      validateMethodArray(
-        payload["methods"],
-        "$.payload.methods",
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "mechanics/effect-def/v0":
-      validateParamArray(
-        payload["params"],
-        "$.payload.params",
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      validateEffectTypeNode(
-        payload["effect"],
-        "$.payload.effect",
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      validateBodyNode(
-        payload["body"],
-        "$.payload.body",
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    default:
-      break;
-  }
-  return diagnostics;
-}
-
-function validateSchemaNode(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const node = expectRecord(value, path, contractName, declaration, index, diagnostics);
-  if (!node) return;
-
-  const kind = expectString(
-    node["kind"],
-    `${path}.kind`,
-    contractName,
-    declaration,
-    index,
-    diagnostics,
-  );
-  if (!kind) return;
-
-  switch (kind) {
-    case "Primitive":
-    case "Ref":
-      expectString(node["name"], `${path}.name`, contractName, declaration, index, diagnostics);
-      break;
-    case "Struct":
-      validateFieldArray(
-        node["fields"],
-        `${path}.fields`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Array":
-    case "Optional":
-      validateSchemaNode(
-        node["item"],
-        `${path}.item`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Map":
-      validateSchemaNode(
-        node["value"],
-        `${path}.value`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Brand":
-      expectString(node["name"], `${path}.name`, contractName, declaration, index, diagnostics);
-      validateSchemaNode(
-        node["schema"],
-        `${path}.schema`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Literal":
-      expectArray(node["values"], `${path}.values`, contractName, declaration, index, diagnostics);
-      break;
-    case "Tuple":
-      validateSchemaArray(
-        node["items"],
-        `${path}.items`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Union":
-      validateSchemaArray(
-        node["variants"],
-        `${path}.variants`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "TaggedUnion":
-      expectString(
-        node["discriminator"],
-        `${path}.discriminator`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      validateTaggedUnionVariantArray(
-        node["variants"],
-        `${path}.variants`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Option":
-    case "RefCell":
-      validateTypeNode(node["item"], `${path}.item`, contractName, declaration, index, diagnostics);
-      break;
-    case "Result":
-      validateTypeNode(node["success"], `${path}.success`, contractName, declaration, index, diagnostics);
-      validateTypeNode(node["failure"], `${path}.failure`, contractName, declaration, index, diagnostics);
-      break;
-    case "Fiber":
-      validateTypeNode(node["success"], `${path}.success`, contractName, declaration, index, diagnostics);
-      validateStringArray(node["errors"], `${path}.errors`, contractName, declaration, index, diagnostics);
-      break;
-    case "Stream":
-      validateTypeNode(node["item"], `${path}.item`, contractName, declaration, index, diagnostics);
-      validateStringArray(node["errors"], `${path}.errors`, contractName, declaration, index, diagnostics);
-      validateStringArray(node["requirements"], `${path}.requirements`, contractName, declaration, index, diagnostics);
-      break;
-    case "Function": {
-      const params = expectArray(node["params"], `${path}.params`, contractName, declaration, index, diagnostics);
-      params?.forEach((param, paramIndex) =>
-        validateTypeNode(param, `${path}.params[${paramIndex}]`, contractName, declaration, index, diagnostics),
-      );
-      validateTypeNode(node["result"], `${path}.result`, contractName, declaration, index, diagnostics);
-      break;
-    }
-    case "Annotated":
-      validateSchemaNode(
-        node["schema"],
-        `${path}.schema`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      expectRecord(
-        node["metadata"],
-        `${path}.metadata`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    default:
-      diagnostics.push(
-        contractDiagnostic(contractName, path, "known schema kind", kind, index, declaration),
-      );
-      break;
-  }
-}
-
-function validateTypeNode(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const node = jsonRecord(value);
-  if (node?.["kind"] === "Effect") {
-    validateEffectTypeNode(value, path, contractName, declaration, index, diagnostics);
-    return;
-  }
-  if (node?.["kind"] === "Match") {
-    expectString(node["param"], `${path}.param`, contractName, declaration, index, diagnostics);
-    const arms = expectArray(node["arms"], `${path}.arms`, contractName, declaration, index, diagnostics);
-    arms?.forEach((arm, armIndex) => {
-      const armRec = expectRecord(arm, `${path}.arms[${armIndex}]`, contractName, declaration, index, diagnostics);
-      if (armRec) {
-        validateTypeNode(armRec["type"], `${path}.arms[${armIndex}].type`, contractName, declaration, index, diagnostics);
-      }
-    });
-    return;
-  }
-  validateSchemaNode(value, path, contractName, declaration, index, diagnostics);
-}
-
-function validateEffectTypeNode(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const node = expectRecord(value, path, contractName, declaration, index, diagnostics);
-  if (!node) return;
-
-  const kind = expectString(
-    node["kind"],
-    `${path}.kind`,
-    contractName,
-    declaration,
-    index,
-    diagnostics,
-  );
-  if (kind && kind !== "Effect") {
-    diagnostics.push(
-      contractDiagnostic(contractName, `${path}.kind`, "Effect", kind, index, declaration),
-    );
-  }
-  validateTypeNode(
-    node["success"],
-    `${path}.success`,
-    contractName,
-    declaration,
-    index,
-    diagnostics,
-  );
-  validateStringArray(
-    node["errors"],
-    `${path}.errors`,
-    contractName,
-    declaration,
-    index,
-    diagnostics,
-  );
-  validateStringArray(
-    node["requirements"],
-    `${path}.requirements`,
-    contractName,
-    declaration,
-    index,
-    diagnostics,
-  );
-  for (const key of ["errorVariables", "requirementVariables"] as const) {
-    if (node[key] === undefined) continue;
-    const variables = expectArray(node[key], `${path}.${key}`, contractName, declaration, index, diagnostics);
-    variables?.forEach((variable, variableIndex) => {
-      const variablePath = `${path}.${key}[${variableIndex}]`;
-      const record = expectRecord(variable, variablePath, contractName, declaration, index, diagnostics);
-      if (!record) return;
-      if (record["kind"] !== "Var") {
-        diagnostics.push(contractDiagnostic(contractName, `${variablePath}.kind`, "Var", record["kind"], index, declaration));
-      }
-      expectString(record["name"], `${variablePath}.name`, contractName, declaration, index, diagnostics);
-    });
-  }
-}
-
-function validateBodyNode(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const node = expectRecord(value, path, contractName, declaration, index, diagnostics);
-  if (!node) return;
-
-  const kind = expectString(
-    node["kind"],
-    `${path}.kind`,
-    contractName,
-    declaration,
-    index,
-    diagnostics,
-  );
-  if (!kind) return;
-
-  if (node["effect"] !== undefined) {
-    validateEffectTypeNode(
-      node["effect"],
-      `${path}.effect`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-  }
-
-  switch (kind) {
-    case "Pure":
-      validateValueNode(
-        node["value"],
-        `${path}.value`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Succeed":
-      validateValueNode(
-        node["value"],
-        `${path}.value`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Fail":
-      if (typeof node["error"] !== "string") {
-        validateValueNode(
-          node["error"],
-          `${path}.error`,
-          contractName,
-          declaration,
-          index,
-          diagnostics,
-        );
-      }
-      break;
-    case "Catch":
-      validateBodyNode(node["body"], `${path}.body`, contractName, declaration, index, diagnostics);
-      expectString(
-        node["errorType"],
-        `${path}.errorType`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      expectString(
-        node["binding"],
-        `${path}.binding`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      validateBodyNode(
-        node["handler"],
-        `${path}.handler`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "ServiceCall":
-      expectString(
-        node["service"],
-        `${path}.service`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      expectString(node["method"], `${path}.method`, contractName, declaration, index, diagnostics);
-      validateValueArray(
-        node["args"],
-        `${path}.args`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "OperationCall":
-      expectString(
-        node["operation"],
-        `${path}.operation`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      validateValueArray(
-        node["args"],
-        `${path}.args`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Bind":
-      validateBodyNode(
-        node["value"],
-        `${path}.value`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      if (node["body"] !== undefined) {
-        validateBodyNode(
-          node["body"],
-          `${path}.body`,
-          contractName,
-          declaration,
-          index,
-          diagnostics,
-        );
-      }
-      break;
-    case "Do":
-      if (node["bindings"] !== undefined) {
-        validateBindingArray(
-          node["bindings"],
-          `${path}.bindings`,
-          contractName,
-          declaration,
-          index,
-          diagnostics,
-        );
-      }
-      if (node["body"] !== undefined) {
-        validateBodyNode(
-          node["body"],
-          `${path}.body`,
-          contractName,
-          declaration,
-          index,
-          diagnostics,
-        );
-      }
-      if (node["forms"] !== undefined) {
-        validateBodyArray(
-          node["forms"],
-          `${path}.forms`,
-          contractName,
-          declaration,
-          index,
-          diagnostics,
-        );
-      }
-      break;
-    case "Let":
-      validateBindingArray(
-        node["bindings"],
-        `${path}.bindings`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      validateBodyNode(node["body"], `${path}.body`, contractName, declaration, index, diagnostics);
-      break;
-    case "If":
-      validateValueNode(
-        node["condition"],
-        `${path}.condition`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      validateBodyNode(node["then"], `${path}.then`, contractName, declaration, index, diagnostics);
-      validateBodyNode(node["else"], `${path}.else`, contractName, declaration, index, diagnostics);
-      break;
-    case "When":
-    case "Unless":
-      validateValueNode(
-        node["condition"],
-        `${path}.condition`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      validateBodyNode(node["body"], `${path}.body`, contractName, declaration, index, diagnostics);
-      break;
-    case "Cond":
-      validateCondClauseArray(
-        node["clauses"],
-        `${path}.clauses`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Match":
-      validateValueNode(
-        node["value"],
-        `${path}.value`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      validateMatchArmArray(
-        node["arms"],
-        `${path}.arms`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "CatchTags": {
-      validateBodyNode(node["body"], `${path}.body`, contractName, declaration, index, diagnostics);
-      const handlers = expectArray(node["handlers"], `${path}.handlers`, contractName, declaration, index, diagnostics);
-      handlers?.forEach((handler, handlerIndex) => {
-        const handlerPath = `${path}.handlers[${handlerIndex}]`;
-        const record = expectRecord(handler, handlerPath, contractName, declaration, index, diagnostics);
-        if (!record) return;
-        expectString(record["errorType"], `${handlerPath}.errorType`, contractName, declaration, index, diagnostics);
-        expectString(record["binding"], `${handlerPath}.binding`, contractName, declaration, index, diagnostics);
-        validateBodyNode(record["handler"], `${handlerPath}.handler`, contractName, declaration, index, diagnostics);
-      });
-      break;
-    }
-    case "CatchAll":
-      validateBodyNode(node["body"], `${path}.body`, contractName, declaration, index, diagnostics);
-      expectString(node["binding"], `${path}.binding`, contractName, declaration, index, diagnostics);
-      validateBodyNode(node["handler"], `${path}.handler`, contractName, declaration, index, diagnostics);
-      break;
-    case "Combinator": {
-      expectString(node["name"], `${path}.name`, contractName, declaration, index, diagnostics);
-      const args = expectArray(node["args"], `${path}.args`, contractName, declaration, index, diagnostics);
-      args?.forEach((arg, argIndex) =>
-        validateCombinatorArg(arg, `${path}.args[${argIndex}]`, contractName, declaration, index, diagnostics),
-      );
-      if (node["options"] !== undefined) {
-        const options = expectArray(node["options"], `${path}.options`, contractName, declaration, index, diagnostics);
-        options?.forEach((option, optionIndex) => {
-          const optionPath = `${path}.options[${optionIndex}]`;
-          const record = expectRecord(option, optionPath, contractName, declaration, index, diagnostics);
-          if (!record) return;
-          expectString(record["key"], `${optionPath}.key`, contractName, declaration, index, diagnostics);
-          validateValueNode(record["value"], `${optionPath}.value`, contractName, declaration, index, diagnostics);
-        });
-      }
-      break;
-    }
-    default:
-      diagnostics.push(
-        contractDiagnostic(contractName, path, "known body kind", kind, index, declaration),
-      );
-      break;
-  }
-}
-
-const valueNodeKinds = new Set(["Var", "Literal", "List", "Vector", "Record", "Error", "Expr"]);
-
-/** A combinator argument is an effect body, a value, or an effect lambda/collection/type. */
-function validateCombinatorArg(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const node = expectRecord(value, path, contractName, declaration, index, diagnostics);
-  if (!node) return;
-  const kind = node["kind"];
-  if (typeof kind === "string" && valueNodeKinds.has(kind)) {
-    validateValueNode(value, path, contractName, declaration, index, diagnostics);
-    return;
-  }
-  switch (kind) {
-    case "Lambda":
-      validateStringArray(node["params"], `${path}.params`, contractName, declaration, index, diagnostics);
-      validateBodyNode(node["body"], `${path}.body`, contractName, declaration, index, diagnostics);
-      return;
-    case "EffectVector":
-      validateBodyArray(node["items"], `${path}.items`, contractName, declaration, index, diagnostics);
-      return;
-    case "EffectRecord": {
-      const entries = expectArray(node["entries"], `${path}.entries`, contractName, declaration, index, diagnostics);
-      entries?.forEach((entry, entryIndex) => {
-        const entryPath = `${path}.entries[${entryIndex}]`;
-        const record = expectRecord(entry, entryPath, contractName, declaration, index, diagnostics);
-        if (!record) return;
-        expectString(record["key"], `${entryPath}.key`, contractName, declaration, index, diagnostics);
-        validateBodyNode(record["value"], `${entryPath}.value`, contractName, declaration, index, diagnostics);
-      });
-      return;
-    }
-    case "TypeArg":
-      validateTypeNode(node["type"], `${path}.type`, contractName, declaration, index, diagnostics);
-      return;
-    default:
-      validateBodyNode(value, path, contractName, declaration, index, diagnostics);
-  }
-}
-
-function validateLayerPayload(
-  payload: Record<string, JsonValue>,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const signature = payload["signature"];
-  if (signature !== undefined) {
-    const record = expectRecord(signature, "$.payload.signature", contractName, declaration, index, diagnostics);
-    if (record) {
-      for (const field of ["provides", "errors", "requirements"]) {
-        validateStringArray(record[field], `$.payload.signature.${field}`, contractName, declaration, index, diagnostics);
-      }
-    }
-  }
-  const implementation = expectRecord(payload["implementation"], "$.payload.implementation", contractName, declaration, index, diagnostics);
-  if (!implementation) return;
-  const path = "$.payload.implementation";
-  if (implementation["kind"] === "Compose") {
-    validateLayerExpression(implementation["layer"], `${path}.layer`, contractName, declaration, index, diagnostics);
-    return;
-  }
-  if (implementation["kind"] !== "Service") {
-    diagnostics.push(contractDiagnostic(contractName, `${path}.kind`, "Service or Compose", String(implementation["kind"]), index, declaration));
-    return;
-  }
-  expectString(implementation["service"], `${path}.service`, contractName, declaration, index, diagnostics);
-  validateBindingArray(implementation["setup"], `${path}.setup`, contractName, declaration, index, diagnostics);
-  const methods = expectArray(implementation["methods"], `${path}.methods`, contractName, declaration, index, diagnostics);
-  methods?.forEach((method, methodIndex) => {
-    const methodPath = `${path}.methods[${methodIndex}]`;
-    const record = expectRecord(method, methodPath, contractName, declaration, index, diagnostics);
-    if (!record) return;
-    expectString(record["name"], `${methodPath}.name`, contractName, declaration, index, diagnostics);
-    validateStringArray(record["params"], `${methodPath}.params`, contractName, declaration, index, diagnostics);
-    validateBodyNode(record["body"], `${methodPath}.body`, contractName, declaration, index, diagnostics);
-  });
-}
-
-function validateLayerExpression(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const node = expectRecord(value, path, contractName, declaration, index, diagnostics);
-  if (!node) return;
-  switch (node["kind"]) {
-    case "LayerRef":
-      expectString(node["name"], `${path}.name`, contractName, declaration, index, diagnostics);
-      return;
-    case "LayerMerge": {
-      const layers = expectArray(node["layers"], `${path}.layers`, contractName, declaration, index, diagnostics);
-      layers?.forEach((layer, layerIndex) =>
-        validateLayerExpression(layer, `${path}.layers[${layerIndex}]`, contractName, declaration, index, diagnostics),
-      );
-      return;
-    }
-    case "LayerProvide":
-    case "LayerProvideMerge": {
-      validateLayerExpression(node["layer"], `${path}.layer`, contractName, declaration, index, diagnostics);
-      const dependencies = expectArray(node["dependencies"], `${path}.dependencies`, contractName, declaration, index, diagnostics);
-      dependencies?.forEach((layer, layerIndex) =>
-        validateLayerExpression(layer, `${path}.dependencies[${layerIndex}]`, contractName, declaration, index, diagnostics),
-      );
-      return;
-    }
-    default:
-      diagnostics.push(contractDiagnostic(contractName, path, "known layer expression kind", String(node["kind"]), index, declaration));
-  }
-}
-
-function validateFieldArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const fields = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!fields) return;
-  fields.forEach((field, fieldIndex) => {
-    const fieldPath = `${path}[${fieldIndex}]`;
-    const record = expectRecord(field, fieldPath, contractName, declaration, index, diagnostics);
-    if (!record) return;
-    expectString(
-      record["name"],
-      `${fieldPath}.name`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    validateSchemaNode(
-      record["schema"],
-      `${fieldPath}.schema`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-  });
-}
-
-function validateSchemaArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const schemas = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!schemas) return;
-  schemas.forEach((schema, schemaIndex) =>
-    validateSchemaNode(
-      schema,
-      `${path}[${schemaIndex}]`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    ),
-  );
-}
-
-function validateTaggedUnionVariantArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const variants = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!variants) return;
-  variants.forEach((variant, variantIndex) => {
-    const variantPath = `${path}[${variantIndex}]`;
-    const record = expectRecord(
-      variant,
-      variantPath,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    if (!record) return;
-    expectString(
-      record["tag"],
-      `${variantPath}.tag`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    validateSchemaNode(
-      record["schema"],
-      `${variantPath}.schema`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-  });
-}
-
-function validateMethodArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const methods = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!methods) return;
-  methods.forEach((method, methodIndex) => {
-    const methodPath = `${path}[${methodIndex}]`;
-    const record = expectRecord(method, methodPath, contractName, declaration, index, diagnostics);
-    if (!record) return;
-    expectString(
-      record["name"],
-      `${methodPath}.name`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    validateParamArray(
-      record["params"],
-      `${methodPath}.params`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    validateEffectTypeNode(
-      record["effect"],
-      `${methodPath}.effect`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-  });
-}
-
-function validateParamArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const params = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!params) return;
-  params.forEach((param, paramIndex) => {
-    const paramPath = `${path}[${paramIndex}]`;
-    const record = expectRecord(param, paramPath, contractName, declaration, index, diagnostics);
-    if (!record) return;
-    expectString(
-      record["name"],
-      `${paramPath}.name`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    validateTypeNode(
-      record["type"],
-      `${paramPath}.type`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-  });
-}
-
-function validateBindingArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const bindings = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!bindings) return;
-  bindings.forEach((binding, bindingIndex) => {
-    const bindingPath = `${path}[${bindingIndex}]`;
-    const record = expectRecord(
-      binding,
-      bindingPath,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    if (!record) return;
-    expectString(
-      record["name"],
-      `${bindingPath}.name`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    validateBodyNode(
-      record["value"],
-      `${bindingPath}.value`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-  });
-}
-
-function validateBodyArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const bodies = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!bodies) return;
-  bodies.forEach((body, bodyIndex) =>
-    validateBodyNode(body, `${path}[${bodyIndex}]`, contractName, declaration, index, diagnostics),
-  );
-}
-
-function validateMatchArmArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const arms = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!arms) return;
-  arms.forEach((arm, armIndex) => {
-    const armPath = `${path}[${armIndex}]`;
-    const record = expectRecord(arm, armPath, contractName, declaration, index, diagnostics);
-    if (!record) return;
-    validateValueNode(
-      record["pattern"],
-      `${armPath}.pattern`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    validateBodyNode(
-      record["body"],
-      `${armPath}.body`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-  });
-}
-
-function validateCondClauseArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const clauses = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!clauses) return;
-  clauses.forEach((clause, clauseIndex) => {
-    const clausePath = `${path}[${clauseIndex}]`;
-    const record = expectRecord(clause, clausePath, contractName, declaration, index, diagnostics);
-    if (!record) return;
-    validateValueNode(
-      record["condition"],
-      `${clausePath}.condition`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    validateBodyNode(
-      record["body"],
-      `${clausePath}.body`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-  });
-}
-
-function validateValueArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const values = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!values) return;
-  values.forEach((item, itemIndex) =>
-    validateValueNode(item, `${path}[${itemIndex}]`, contractName, declaration, index, diagnostics),
-  );
-}
-
-function validateValueNode(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const node = expectRecord(value, path, contractName, declaration, index, diagnostics);
-  if (!node) return;
-  const kind = expectString(
-    node["kind"],
-    `${path}.kind`,
-    contractName,
-    declaration,
-    index,
-    diagnostics,
-  );
-  if (!kind) return;
-
-  switch (kind) {
-    case "Var":
-      expectString(node["name"], `${path}.name`, contractName, declaration, index, diagnostics);
-      break;
-    case "Literal":
-      break;
-    case "List":
-    case "Vector":
-      validateValueArray(
-        node["items"],
-        `${path}.items`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Record":
-      validateRecordEntryArray(
-        node["entries"],
-        `${path}.entries`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Error":
-      expectString(
-        node["errorType"],
-        `${path}.errorType`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      validateValueNode(
-        node["payload"],
-        `${path}.payload`,
-        contractName,
-        declaration,
-        index,
-        diagnostics,
-      );
-      break;
-    case "Expr":
-      expectRecord(node["source"], `${path}.source`, contractName, declaration, index, diagnostics);
-      break;
-    default:
-      diagnostics.push(
-        contractDiagnostic(contractName, path, "known value kind", kind, index, declaration),
-      );
-      break;
-  }
-}
-
-function validateRecordEntryArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const entries = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!entries) return;
-  entries.forEach((entry, entryIndex) => {
-    const entryPath = `${path}[${entryIndex}]`;
-    const record = expectRecord(entry, entryPath, contractName, declaration, index, diagnostics);
-    if (!record) return;
-    validateValueNode(
-      record["key"],
-      `${entryPath}.key`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-    validateValueNode(
-      record["value"],
-      `${entryPath}.value`,
-      contractName,
-      declaration,
-      index,
-      diagnostics,
-    );
-  });
-}
-
-function validateStringArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): void {
-  const values = expectArray(value, path, contractName, declaration, index, diagnostics);
-  if (!values) return;
-  values.forEach((item, itemIndex) =>
-    expectString(item, `${path}[${itemIndex}]`, contractName, declaration, index, diagnostics),
-  );
-}
-
-function expectRecord(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): Record<string, JsonValue> | undefined {
-  const record = jsonRecord(value);
-  if (!record) {
-    diagnostics.push(
-      contractDiagnostic(contractName, path, "object", jsonKind(value), index, declaration),
-    );
-  }
-  return record;
-}
-
-function expectArray(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): readonly JsonValue[] | undefined {
-  if (!Array.isArray(value)) {
-    diagnostics.push(
-      contractDiagnostic(contractName, path, "array", jsonKind(value), index, declaration),
-    );
-    return undefined;
-  }
-  return value;
-}
-
-function expectString(
-  value: JsonValue | undefined,
-  path: string,
-  contractName: string,
-  declaration: PackageableDeclaration,
-  index: number,
-  diagnostics: Diagnostic[],
-): string | undefined {
-  if (typeof value !== "string") {
-    diagnostics.push(
-      contractDiagnostic(contractName, path, "string", jsonKind(value), index, declaration),
-    );
-    return undefined;
-  }
-  return value;
-}
-
-function contractDiagnostic(
-  contractName: string,
-  path: string,
-  expected: string,
-  got: unknown,
-  index: number,
-  declaration: PackageableDeclaration,
-): Diagnostic {
-  return declarationDiagnostic("artifact/payload-contract-nested-field", index, declaration, {
-    contract: contractName,
-    path,
-    expected,
-    got,
-  });
 }
 
 function validateMechanicsPayloadShape(
@@ -1416,70 +223,26 @@ function validateMechanicsPayloadShape(
   index: number,
 ): readonly Diagnostic[] {
   if (declaration.payloadContract?.startsWith("mechanics/")) return [];
-
   const payload = jsonRecord(declaration.payload);
   if (!payload) return [];
 
   switch (payload["kind"]) {
     case "SchemaDef":
-      return jsonRecord(payload["schema"])
-        ? []
-        : [
-            declarationDiagnostic("artifact/schema-payload-invalid", index, declaration, {
-              field: "schema",
-            }),
-          ];
+      return jsonRecord(payload["schema"]) ? [] : [declarationDiagnostic("artifact/schema-payload-invalid", index, declaration, { field: "schema" })];
     case "ErrorDef":
-      return jsonRecord(payload["schema"])
-        ? []
-        : [
-            declarationDiagnostic("artifact/error-payload-invalid", index, declaration, {
-              field: "schema",
-            }),
-          ];
+      return jsonRecord(payload["schema"]) ? [] : [declarationDiagnostic("artifact/error-payload-invalid", index, declaration, { field: "schema" })];
     case "ServiceDef":
-      return Array.isArray(payload["methods"])
-        ? []
-        : [
-            declarationDiagnostic("artifact/service-payload-invalid", index, declaration, {
-              field: "methods",
-            }),
-          ];
-    case "EffectDef":
-      return validateEffectPayloadShape(payload, declaration, index);
+      return Array.isArray(payload["methods"]) ? [] : [declarationDiagnostic("artifact/service-payload-invalid", index, declaration, { field: "methods" })];
+    case "EffectDef": {
+      const diagnostics: Diagnostic[] = [];
+      if (!Array.isArray(payload["params"])) diagnostics.push(declarationDiagnostic("artifact/effect-payload-invalid", index, declaration, { field: "params" }));
+      if (!jsonRecord(payload["effect"])) diagnostics.push(declarationDiagnostic("artifact/effect-payload-invalid", index, declaration, { field: "effect" }));
+      if (!jsonRecord(payload["body"])) diagnostics.push(declarationDiagnostic("artifact/effect-payload-invalid", index, declaration, { field: "body" }));
+      return diagnostics;
+    }
     default:
       return [];
   }
-}
-
-function validateEffectPayloadShape(
-  payload: Record<string, JsonValue>,
-  declaration: PackageableDeclaration,
-  index: number,
-): readonly Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
-  if (!Array.isArray(payload["params"])) {
-    diagnostics.push(
-      declarationDiagnostic("artifact/effect-payload-invalid", index, declaration, {
-        field: "params",
-      }),
-    );
-  }
-  if (!jsonRecord(payload["effect"])) {
-    diagnostics.push(
-      declarationDiagnostic("artifact/effect-payload-invalid", index, declaration, {
-        field: "effect",
-      }),
-    );
-  }
-  if (!jsonRecord(payload["body"])) {
-    diagnostics.push(
-      declarationDiagnostic("artifact/effect-payload-invalid", index, declaration, {
-        field: "body",
-      }),
-    );
-  }
-  return diagnostics;
 }
 
 function declarationDiagnostic(
@@ -1498,11 +261,20 @@ function declarationDiagnostic(
   };
 }
 
-function jsonRecord(value: JsonValue | undefined): Record<string, JsonValue> | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return undefined;
+function valueAtPath(root: unknown, segments: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>): JsonValue | undefined {
+  let current: unknown = root;
+  for (const segment of segments) {
+    if (current == null || typeof current !== "object") return undefined;
+    const key = typeof segment === "object" ? segment.key : segment;
+    current = (current as Record<PropertyKey, unknown>)[key];
   }
-  return value as Record<string, JsonValue>;
+  return current as JsonValue | undefined;
+}
+
+function jsonRecord(value: JsonValue | undefined): Record<string, JsonValue> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, JsonValue>)
+    : undefined;
 }
 
 function jsonKind(
