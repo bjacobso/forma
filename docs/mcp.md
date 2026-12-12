@@ -77,6 +77,11 @@ optional `sourceDigest`, `edits`, and optional `obligations`).
 | `describe` | `{ path }` | `{ ok, forms, functions, types, diagnostics }`: the vocabulary a file module graph provides, with typed slots, signatures, docs and checked examples |
 | `describe_nodes` | `{ source }` | `{ ok, nodes, diagnostics }`; each node includes its id, text, kind and context |
 | `edit` | `{ source, script }` | New `source`, identity, change preview, and diagnostics; edit errors if rejected |
+| `semantic_pin` | `{ path, preludePaths?, session?, label?, limits? }` or `{ entryModuleId, modules, preludes?, session?, label?, limits? }` | `{ ok, revision, modules, diagnostics }`: immutable session-local revision handle (`id`, `graphDigest`, `profileDigest`) |
+| `semantic_inspect` | `{ revision, target?, moduleId?, maxBytes?, session? }` | `{ ok, revision, definitions, truncated, diagnostics }`: qualified names, signatures, direct dependents, author spans, and evidence status |
+| `semantic_try` | `{ base, edits, label?, limits?, session? }` | `{ ok, revision, parent, modules, diagnostics }`: isolated in-memory candidate revision from atomic source replacements or edit scripts |
+| `semantic_compare` | `{ left, right, observation, cases, limits?, scope?, maxOutputBytes?, session? }` | `{ ok, report, truncated, diagnostics }`: lossless `SemanticCompareReport` with `status`, `equal`/`changed`/`unavailable` counts, deterministic `comparisonDigest`, and witnesses |
+| `semantic_discard` | `{ revision, session? }` | `{ ok, discarded, revision, diagnostics }`: releases a session-local revision handle |
 | `repl` | `{ input, session? }` | A code-mode session; see [REPL](#repl). The text content is the readable result |
 
 `run` checks first and refuses programs with errors. `value` is the host's JSON
@@ -115,6 +120,47 @@ source again before preparing the next script.
 5. If a check fails, pass a diagnostic's `code` to `explain`, or pass one of its
    `repairs` plans to `apply_repair` (which verifies `sourceDigest`, applies the
    edits, and rechecks the updated source).
+
+## Semantic comparison
+
+The five `semantic_*` tools let an agent inspect a pure module graph, fork
+isolated candidate edits in memory, and compare their behavior on typed inputs
+without modifying disk files, branches, or live REPL state.
+
+- **Distinction from `diff_snapshots`:** The store tool `diff_snapshots`
+  computes a **structural** diff between two content-addressed store snapshots
+  (added, removed, updated, or renamed definitions and interface changes).
+  `semantic_compare` performs **behavioral** comparison: it validates both
+  pinned revisions, evaluates one pure exported observation (`{ moduleId,
+  exportName }`) over typed `SemanticTypedValue` cases in isolated ephemeral
+  sessions with zero host capabilities (`grants: []`, `hostCalls: 0`), and
+  reports lossless value differences (`SemanticCompareReport`).
+- **Root confinement:** When `semantic_pin` loads from `path` (and optional
+  `preludePaths`), the entry file, every transitively imported relative module,
+  manifests, and prelude files must stay inside the MCP server's working
+  directory (`cwd`) after both lexical `resolve` and post-symlink
+  `realpathSync`. Escapes fail closed with `semantic/path-escape`, and logical
+  module IDs and diagnostics are normalized so host-private absolute paths do
+  not leak into `graphDigest` or responses.
+- **Per-connection session isolation & cleanup:** Each MCP connection owns its
+  own isolated `TsLanguageHost` session(s) for semantic tools (selected by the
+  optional `session` key, defaulting to the connection's default session).
+  Revision handles (`{ id, graphDigest, profileDigest }`) are server-resolved
+  and strictly session-local: handles from another connection or session,
+  evicted handles, or discarded handles fail closed with
+  `semantic/unknown-revision`, and stale base digests fail closed with
+  `semantic/stale-revision`. Call `semantic_discard` to release a revision early;
+  all remaining revisions are released automatically when the MCP connection
+  closes.
+- **Bounded output and unknown outcomes:** `semantic_inspect` bounds response
+  size with `maxBytes` (default `32_768`, max `131_072`), and `semantic_compare`
+  bounds output with `maxOutputBytes` (default `65_536`, max `262_144`) plus
+  `limits.maxWitnesses` (default `16`, max `128`). Witness preview truncation
+  sets `truncated: true` without lowering `changed`. If either side times out or
+  hits a step/result-size limit on a case, that case counts as `unavailable` and
+  `report.status` becomes `"inconclusive"`—never masquerading as agreement. A
+  `status: "complete"` run with `changed: 0` means agreement only on the
+  supplied cases (`coverageNote`).
 
 ## REPL
 
@@ -195,6 +241,28 @@ diagnostic code, and names related entries when nothing has that name.
 `:modules` lists bundled modules and preludes, and `:examples [filter]` with
 `:example <name>` shows the Effect TypeScript conformance programs, including
 the diagnostics each rejected program expects.
+
+### Semantic comparison commands
+
+The REPL also exposes the same pure behavioral comparison workflow as
+`:commands` backed by the host's semantic operations:
+
+- `:pin [--json] [--as <alias>] [entryModuleId] [source | JSON]` — pins an
+  immutable revision and binds a short session-local alias (`r1`, `base`, ...).
+- `:inspect [--json] [--module <moduleId>] [--max-bytes <n>] <rev> [symbol]` —
+  shows qualified names, type signatures, direct dependents, author spans, and
+  available evidence status without mutating the live session.
+- `:try [--json] [--as <alias>] <baseRev> <moduleId> <source | JSON>` — creates
+  an isolated candidate revision in memory (supports multiline source or JSON
+  edit batches); invalid drafts fail closed without altering the base.
+- `:compare [--json] [--max-witnesses <n>] [--steps <n>] [--timeout-ms <n>] <leftRev> <rightRev> <moduleId#exportName> <casesJson>` —
+  compares two pinned revisions over typed cases using checked pure evaluation
+  with zero host capabilities (`--json` emits canonical payloads matching the
+  SDK and MCP tools). `:compare` never invokes the generated Effect runner.
+- `:discard [--json] <rev>` — releases a pinned revision and removes its alias.
+
+All session-local revision handles and aliases are cleared automatically on
+`:reset` or prelude rebuild.
 
 ### What running can touch
 

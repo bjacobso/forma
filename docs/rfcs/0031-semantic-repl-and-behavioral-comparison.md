@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed; G0 contract frozen (`packages/host/src/semantic/contract.ts`), Waves 1–4 pending |
+| Status | Implemented through Wave 4a on `feat/semantic-repl-comparison` (`b8dd5217`); Waves 0–4a verified (G0–G4a); Section 10 research backlog remains open |
 | Created | 2026-12-12 |
 | Related | [RFC 0002](./0002-modules-and-packages.md), [RFC 0010](./0010-live-sessions.md), [RFC 0012](./0012-checked-evaluation.md), [RFC 0015](./0015-tests-in-forma.md), [RFC 0028](./0028-bounded-verification.md), [RFC 0029](./0029-content-addressed-codebase-store.md) |
 | Scope | Immutable session-local module graph pinning, pure checked evaluation, lossless structural behavioral comparison, bounded witness discovery, and read-only review proposals across Host ABI, MCP, REPL, and SDK |
@@ -303,3 +303,100 @@ A second domain with zero expense-specific logic in the engine:
 - **Candidate `rules.lisp`:** `(>= subtotal-cents 7500)` for `"standard"` tier; `quote.lisp` is byte-for-byte untouched.
 - **Corpus (10 cases):** 2 tiers (`standard`, `express`) × 5 subtotals (`4999`, `5000`, `7499`, `7500`, `7501`).
 - **Result:** `changed: 2` (`standard:5000` and `standard:7499`, flipping `:free-shipping true -> false`, `:shipping-cents 0 -> 500`, `:total-cents +500`), proving transitive dependency changes are captured in `graphDigest` and observed through an untouched entry module.
+
+---
+
+## Implementation status and observed gate verification
+
+Implemented on branch `feat/semantic-repl-comparison` (base `328bc295` → `b8dd5217`):
+
+### Implemented (Waves 0–4a)
+
+- **G0 — Frozen contract & independent fixtures (`b4b06647`, `7792ada4`):**
+  Browser-safe `packages/host/src/semantic/contract.ts` (zero `node:*` imports)
+  and hand-reviewed fixtures in `packages/host/test/semantic-fixtures/` (expense
+  approval rules and shipping-quote second domain).
+- **G1 — Pure checked runner & comparator (`6788f2dd`, `9bac3874`, `ff5d26e9`, `7c8f0e34`):**
+  `packages/host/src/semantic/{inputs,runner,equality,compare,index}.ts` and
+  `compareCapturedGraphs`, executing observations through `TsLanguageHost.checkedRun`
+  with `grants: []`, `hostCalls: 0`, and paired `steps` + `timeoutMs` limits.
+  Verified the exact 32-case expense matrix (`Base → A: 3`, `Base → B: 2`,
+  `A → B: 1`, `Base → Base: 0`), witness truncation preserving `changed`,
+  honest narrower-coverage reporting when `10000` is omitted, deterministic
+  `comparisonDigest`, and zero disk or default-store mutation.
+- **G2 — Session-local revisions, candidate lifecycle, reflection & Host ABI (`fc9dba01`, `02889a35`, `56f4a6d4`, `d8099d4e`):**
+  `packages/host/src/semantic/{revisions,candidates,inspect}.ts`, optional
+  `LanguageHost` methods and JSON ABI operations (`semantic_pin`,
+  `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_discard`),
+  wired into `TsLanguageHost` with fixed `resetSession` / `closeSession`
+  teardown of `#sessionTxStores` and per-session revision registries.
+- **G3 — MCP, REPL, public SDK example & cross-transport parity (`d2228c07`, `438a8cfd`, `3ee04817`, `7ccd2257`):**
+  - MCP (`packages/host/src/cli/mcp-semantic.ts`): `semantic_pin`,
+    `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_discard`
+    with `resolve` + `realpathSync` root confinement (`semantic/path-escape`),
+    per-connection isolated sessions, and disconnect cleanup, keeping
+    `diff_snapshots` structural.
+  - REPL (`packages/host/src/semantic/repl-commands.ts`, `repl.ts`, `repl-docs.ts`):
+    `:pin`, `:inspect`, `:try`, `:compare`, `:discard` with session-local
+    aliases and `--json` canonical payload parity; never invokes the generated
+    Effect runner.
+  - Public SDK consumer (`examples/semantic-repl/`): imports only from
+    `@forma-language/forma` and `@forma-language/forma/host` and demonstrates
+    both the 32-case expense experiment and the 10-case shipping-quote domain.
+  - Cross-transport parity (`packages/host/test/semantic-g3-parity.test.ts`):
+    asserts identical canonical payloads across SDK, MCP (in-memory and
+    disk-path), and REPL `--json` on the 32-case expense experiment.
+- **G4a — Bounded witness search, read-only review bundle & benchmark task (`376f2aa9`, `ab15b4bb`, `a1e08962`, `b8dd5217`):**
+  - `distinguishRevisions` (`packages/host/src/semantic/{generate,distinguish}.ts`):
+    extracts safe integer boundary literals, generates deterministic cases over
+    explicit `argDomains`, discovers the withheld `meals:10000` witness, and
+    shrinks only while replay confirms the difference persists.
+  - `buildReviewProposal` / `validateReviewProposal` (`packages/host/src/semantic/review.ts`):
+    read-only (`exportOnly: true`) review bundle bound to base, candidate,
+    observation, corpus, evidence, runner, policy, and transitive dependency
+    digests; fails closed on `semantic/stale-proposal`,
+    `semantic/mismatched-evidence`, `semantic/altered-dependency`, and
+    `semantic/requirement-rewrite-rejected`.
+  - Cold-agent benchmark task registered in `bench/agent/tasks/meal-threshold/`.
+
+### Real observed commands and outputs (verified at `b8dd5217`)
+
+```sh
+pnpm turbo build --filter=@forma-language/forma
+pnpm --filter @forma-language/host exec vitest run semantic
+# Test Files  14 passed (14)
+#      Tests  141 passed (141)
+# Covers G1 (semantic-integration: 9/9, 3/2/1/0 matrix & isolation),
+# G2 (semantic-g2-gate: 4/4, semantic-revisions, semantic-inspect),
+# G3 (mcp-semantic: 8/8, repl-semantic: 7/7, semantic-g3-parity: 2/2),
+# G4a (semantic-distinguish: 11/11, semantic-review: 6/6).
+
+node --test examples/semantic-repl/verify.mjs
+# ✔ expense-demo.mjs imports only from node:*, @forma-language/forma, and @forma-language/forma/host
+# ✔ in-repo fixture parity: expense/policy.lisp matches trials/expense-rules/src/policy.lisp
+# ✔ Section 1 expense-rules experiment: pin -> inspect -> try -> compare (3/2/1/0) -> discard -> teardown
+# ✔ Shipping second-domain experiment: changed imported rules.lisp -> 2 / 10 changed while quote.lisp is untouched
+# tests 4, pass 4, fail 0
+
+pnpm bench:validate
+# PASS reference meal-threshold (and all registered reference benchmark tasks)
+```
+
+### Remaining open / Section 10 research backlog (not implemented)
+
+- **Cross-process revision persistence & atomic store-level proposal apply:**
+  Revisions remain strictly session-local and in-memory; `buildReviewProposal`
+  emits an export-only bundle without adding a write shortcut to the transaction
+  store.
+- **Typed semantic reflection inside Forma:** Exposing read-only definition and
+  comparison values as typed Forma values via explicit host capabilities.
+- **DSL authoring from examples:** Generating an approval vocabulary from
+  examples and near misses using existing forms, descriptors, and printing.
+- **Vendor risk calendar & clock replay:** Distinguishing calendar semantics
+  (e.g., six months vs. 182 days) against explicit clocks.
+- **Restricted symbolic reasoning:** Translating a supported predicate subset to
+  the symbolic prelude and replaying solver witnesses in the real evaluator.
+- **Portable batch execution:** Closed-decision Python batch execution agreeing
+  with TypeScript on shared positive, malformed, and overflow vectors.
+- **Comparative cross-language benchmark:** Paired cold-agent trials across
+  Forma, Clojure with Malli, and TypeScript with Effect.

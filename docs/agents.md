@@ -28,10 +28,15 @@ multi-shot continuations remain planned.
 The host layer ships `checkedRun`, `CapabilityManifest` pre-execution inspection,
 typed `createLanguage` capabilities with `onHostCall` author-span hooks,
 cooperative resource budgets, `forma-journal/v1` host-call record and
-deterministic replay, and portable `PreludeBundle` / `PortablePreludeSnapshot`
+deterministic replay, portable `PreludeBundle` / `PortablePreludeSnapshot`
 hydration (`forma bundle-prelude`, `createLanguage({ preludeBundle })`,
 `extractLiterateForma`, and batch `checkMany`/`emitMany` over mixed `.lisp` and
-literate `.md` sources). The language server resolves multi-file local imports,
+literate `.md` sources), and browser-safe pure semantic comparison
+(`TsLanguageHost.semanticPin`/`Inspect`/`Try`/`Compare`/`Discard`,
+`distinguishRevisions`, `buildReviewProposal`/`validateReviewProposal`, MCP
+`semantic_*` tools, and REPL `:pin`/`:inspect`/`:try`/`:compare`/`:discard`;
+cross-process revision persistence, typed Forma-level reflection, and atomic
+store-level proposal application remain planned). The language server resolves multi-file local imports,
 `forma:*` libraries, and `forma.json` / `package.json#forma` packages; workspace analysis memoizes
 closed HM SCCs per document. An independent trusted kernel remains unfinished.
 A fresh clone uses
@@ -40,7 +45,7 @@ A fresh clone uses
 ## Getting started
 
 - [Core cheat sheet](https://raw.githubusercontent.com/bjacobso/forma/main/docs/cheatsheet.md): Checked syntax, types, modules, forms, effects, builtin signatures, and fixes for common diagnostics.
-- [Embedding](https://forma-lang.com/embedding): Experimental promise-based host facade for checking, running, capabilities, form discovery, and canonical IR emission without Effect imports.
+- [Embedding](https://forma-lang.com/embedding): Experimental promise-based host facade for checking, running, capabilities, form discovery, canonical IR emission, and `@forma-language/forma/host` pure semantic comparison, bounded witness discovery, and read-only review proposals without Effect imports.
 - [Authoring](https://raw.githubusercontent.com/bjacobso/forma/main/docs/authoring.md): Install from source before publication, check and run a first file, then use file modules, typed forms, diagnostics, formatting, and the REPL. Links to runnable project and Node embedding examples.
 - [Quick start](https://raw.githubusercontent.com/bjacobso/forma/main/README.md): Setup, examples, package layout, and current project status.
 - [TypeScript engine](https://raw.githubusercontent.com/bjacobso/forma/main/packages/core/README.md): Embedding the reader, evaluator, typechecker, VM, and elaborator.
@@ -52,7 +57,8 @@ A fresh clone uses
 
 ## For agents
 
-- [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, and node-addressed editing tools, plus a code-mode REPL that checks, expands, generates and runs Effect programs and can evolve the language through session preludes. The REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
+- [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, node-addressed editing, and isolated pure semantic comparison (`semantic_pin`, `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_discard`) tools, plus a code-mode REPL (`:pin`/`:inspect`/`:try`/`:compare`/`:discard`, checking, expansion, Effect generation/running, and session preludes). The REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
+- [Semantic REPL SDK example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/semantic-repl/README.md): Standalone public-SDK example demonstrating `pin` → `inspect` → `try` → `compare` → `discard` over expense-rules and shipping-quote modules using only `@forma-language/forma` and `@forma-language/forma/host`.
 - [Flagship host example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/flagship/README.md): End-to-end incident-response policy host demonstrating `describe()`, `CapabilityManifest` inspection, ungranted capability rejection, `node:worker_threads` budgets with `onHostCall` span approval, and `forma-journal/v1` deterministic replay.
 
 - [Writing a form](https://raw.githubusercontent.com/bjacobso/forma/main/docs/writing-a-form.md): Define domain vocabulary with typed forms, form-local constant extensions, checked documentation examples, elaboration hooks, `:emit` hooks with declarative manifest `"imports"`, `:print` / `emitFormLisp` reverse-printing with auto-inversion, `generateTypeSchemas`, and `generateFormBuilders` (`mode: "ir"`, `allowCheckedForms`) via `@forma-language/forma/descriptor-codegen`.
@@ -81,4 +87,5 @@ A fresh clone uses
 - [Roadmap](https://raw.githubusercontent.com/bjacobso/forma/main/docs/roadmap.md): Current foundation and planned work; planned features are not compatibility promises.
 - [Direct-style algebraic effects & `handle` (RFC 0003)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0003-direct-style-effects.md): Implemented Stage 1 direct-style effect bodies and unified tail-resumptive `handle` on Effect 4 TypeScript, plus planned evidence-passing JS and Perceus-FBIP native/Wasm backends.
 - [Open polymorphic variants (RFC 0030)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0030-open-polymorphic-variants.md): Structural open and closed `(Variant ...)` types and `(variant :Tag val)` values complementing open records (`{:name String & r}`).
+- [Semantic REPL and behavioral comparison (RFC 0031)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0031-semantic-repl-and-behavioral-comparison.md): Session-local pure module graph pinning, lossless structural behavioral comparison, bounded witness search, and read-only review proposals across Host ABI, MCP, REPL, and SDK.
 - [Record row rollout](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0005-row-operations.md): Implemented closed-record operations and links to proposed generic constraints, normalization, typed reflection, and bounded row mapping.
