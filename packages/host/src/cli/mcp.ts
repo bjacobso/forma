@@ -16,6 +16,7 @@ import type { EvaluationState } from "../types.js";
 import { withFileSession } from "./file.js";
 import { replTool } from "../repl.js";
 import { createNodeRepl } from "./mcp-repl.js";
+import { createSemanticMcpHandler, semanticMcpTools } from "./mcp-semantic.js";
 
 const failed = (code: string, message: string) => ({ ok: false, diagnostics: [{ code, severity: "error" as const, message }] });
 const hasErrors = (diagnostics: readonly { severity: string }[]) => diagnostics.some(d => d.severity === "error");
@@ -61,8 +62,21 @@ function input(properties: Record<string, object>, required: string[] = [], extr
   return { type: "object", properties, required, additionalProperties: false, ...extra };
 }
 
-export async function mcp(abi = new JsonAbi()): Promise<void> {
-  const root = realpathSync(process.cwd());
+export interface McpServerOptions {
+  readonly root?: string | undefined;
+}
+
+export interface McpServerHandle {
+  readonly server: Server;
+  readonly close: () => Promise<void>;
+  readonly semanticSessionIds: () => readonly string[];
+}
+
+export async function createMcpServer(
+  abi = new JsonAbi(),
+  options: McpServerOptions = {},
+): Promise<McpServerHandle> {
+  const root = realpathSync(options.root ?? process.cwd());
   function confined(path: string): string {
     const absolute = resolve(root, path);
     const inside = (candidate: string) => {
@@ -399,7 +413,9 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
         ["branch", "baseSnapshot", "operationClass", "operations"],
       ),
     },
+    ...semanticMcpTools(scriptDocument),
   );
+  const semantic = createSemanticMcpHandler({ abi, root, packagesFor, confined });
   const validator = new AjvJsonSchemaValidator();
   const validators = new Map(tools.map(tool => [tool.name, validator.getValidator<Record<string, any>>(tool.inputSchema as JsonSchemaType)]));
   const version = await abi.host.version();
@@ -460,6 +476,8 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
           } else if (params.name === "submit_transaction") {
             const res = await abi.host.submitTransaction(args as Parameters<typeof abi.host.submitTransaction>[0]);
             result = { ...res };
+          } else if (semantic.isSemanticTool(params.name)) {
+            ({ result, text } = await semantic.call(params.name, args));
           } else {
             const edited = await abi.host.applyEditScript({ source: args.source, script: args.script });
             result = edited.ok ? { ...edited, ...await checked({ source: edited.source }) } : { ...edited, diagnostics: edited.errors.map(error => ({ code: error.code, severity: "error", message: error.message })) };
@@ -476,5 +494,22 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
       ...(result.ok === false ? { isError: true } : {}),
     };
   });
-  await server.connect(new StdioServerTransport());
+  const close = async () => {
+    await semantic.close();
+  };
+  server.onclose = () => {
+    void close();
+  };
+  return { server, close, semanticSessionIds: () => semantic.sessionIds() };
+}
+
+export async function mcp(abi = new JsonAbi()): Promise<void> {
+  const { server, close } = await createMcpServer(abi);
+  const transport = new StdioServerTransport();
+  const previousOnClose = transport.onclose;
+  transport.onclose = () => {
+    void close();
+    previousOnClose?.();
+  };
+  await server.connect(transport);
 }
