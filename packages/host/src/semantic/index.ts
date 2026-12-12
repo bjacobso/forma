@@ -25,6 +25,9 @@ export * from "./equality.js";
 export * from "./compare.js";
 export * from "./inputs.js";
 export * from "./runner.js";
+export * from "./revisions.js";
+export * from "./candidates.js";
+export * from "./inspect.js";
 
 export interface CapturedRevisionInput {
   readonly handle: SemanticRevisionHandle;

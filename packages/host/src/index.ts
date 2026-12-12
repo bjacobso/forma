@@ -57,6 +57,19 @@ export type {
   ParseRequest,
   ParseResult,
   ResumeHostCallRequest,
+  SemanticCompareOpRequest,
+  SemanticCompareOpResult,
+  SemanticDiscardRequest,
+  SemanticDiscardResult,
+  SemanticInspectDefinition,
+  SemanticInspectEvidence,
+  SemanticInspectRequest,
+  SemanticInspectResult,
+  SemanticModuleEdit,
+  SemanticPinRequest,
+  SemanticPinResult,
+  SemanticTryRequest,
+  SemanticTryResult,
   SessionVariable,
   SlotInsertion,
   SourceToOutlineRequest,
@@ -108,7 +121,16 @@ export type {
   JournalValue,
   OnJournalEntryCallback,
 } from "./journal.js";
-export { HOST_ABI_VERSION, HOST_CAPABILITIES, hostAbiSchema } from "./host-contract.js";
+export {
+  HOST_ABI_VERSION,
+  HOST_CAPABILITIES,
+  SEMANTIC_CAPABILITIES,
+  SEMANTIC_CAPABILITY,
+  hostAbiSchema,
+  semanticAbiSchema,
+  semanticCapabilitiesFor,
+} from "./host-contract.js";
+export * from "./semantic/index.js";
 export { createLanguage, LanguageInitializationError } from "./language.js";
 export type {
   CapabilityResult,

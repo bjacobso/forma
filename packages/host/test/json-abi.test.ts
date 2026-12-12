@@ -243,7 +243,23 @@ describe("JSON process ABI", () => {
   });
 
   it("returns abi/unsupported for semantic ops on adapters without semantic methods and validates boundaries", async () => {
-    const abi = new JsonAbi();
+    const baseHost = new TsLanguageHost();
+    const minimalHost = new Proxy(baseHost, {
+      get(target, prop, receiver) {
+        if (
+          prop === "semanticPin" ||
+          prop === "semanticInspect" ||
+          prop === "semanticTry" ||
+          prop === "semanticCompare" ||
+          prop === "semanticDiscard"
+        ) {
+          return undefined;
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const abi = new JsonAbi(minimalHost);
     const { sessionId } = (await request(abi, { op: "openSession" })).value as { sessionId: string };
     const left: SemanticRevisionHandle = {
       id: "rev-base",
@@ -262,7 +278,7 @@ describe("JSON process ABI", () => {
       diagnostics: [{ code: "abi/unknown-session" }],
     });
 
-    // Default TsLanguageHost does not implement optional semantic methods -> clean abi/unsupported.
+    // Adapter without optional semantic methods -> clean abi/unsupported.
     for (const req of [
       { op: "semantic_pin", sessionId, entryModuleId: "main.lisp" },
       { op: "semantic_inspect", sessionId, revision: left },

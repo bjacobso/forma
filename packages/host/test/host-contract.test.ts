@@ -234,28 +234,28 @@ describe("shared host contract", () => {
       expectEquivalent(schema.responses[operation.name]!, Schema.toJsonSchemaDocument(operation.response, inline));
     }
 
-    // Default TsLanguageHost does not implement optional semantic methods yet.
-    const defaultHost = new TsLanguageHost();
-    expect(semanticCapabilitiesFor(defaultHost)).toEqual([]);
-    const defaultVersion = (await send(new JsonAbi(defaultHost), { op: "version" })).value as { capabilities: string[] };
-    expect(defaultVersion.capabilities).not.toContain(SEMANTIC_CAPABILITY);
+    // Adapter without optional semantic methods advertises no semantic capabilities.
+    const minimalHost: LanguageHost = Object.assign(Object.create(new TsLanguageHost()), {
+      semanticPin: undefined,
+      semanticInspect: undefined,
+      semanticTry: undefined,
+      semanticCompare: undefined,
+      semanticDiscard: undefined,
+    });
+    expect(semanticCapabilitiesFor(minimalHost)).toEqual([]);
+    const minimalVersion = (await send(new JsonAbi(minimalHost as TsLanguageHost), { op: "version" })).value as { capabilities: string[] };
+    expect(minimalVersion.capabilities).not.toContain(SEMANTIC_CAPABILITY);
 
     // Partial adapter advertises only the operations it implements, not the full "semantic" flag.
-    const partialHost = Object.assign(new TsLanguageHost(), {
+    const partialHost: LanguageHost = Object.assign(Object.create(minimalHost), {
       semanticPin: async () => ({ ok: false as const, code: "semantic/internal-error" as const, message: "stub", diagnostics: [] }),
     });
     expect(semanticCapabilitiesFor(partialHost)).toEqual(["semantic_pin"]);
 
-    // Full adapter advertises "semantic" plus all 5 operation capabilities.
-    const fullHost: LanguageHost = Object.assign(new TsLanguageHost(), {
-      semanticPin: async () => ({ ok: false as const, code: "semantic/internal-error" as const, message: "stub", diagnostics: [] }),
-      semanticInspect: async () => ({ ok: false as const, code: "semantic/internal-error" as const, message: "stub", diagnostics: [] }),
-      semanticTry: async () => ({ ok: false as const, code: "semantic/internal-error" as const, message: "stub", diagnostics: [] }),
-      semanticCompare: async () => ({ ok: false as const, code: "semantic/internal-error" as const, message: "stub", diagnostics: [] }),
-      semanticDiscard: async () => ({ ok: false as const, code: "semantic/internal-error" as const, message: "stub", diagnostics: [] }),
-    });
-    expect(semanticCapabilitiesFor(fullHost)).toEqual([SEMANTIC_CAPABILITY, ...SEMANTIC_CAPABILITIES]);
-    const fullVersion = (await send(new JsonAbi(fullHost as TsLanguageHost), { op: "version" })).value as { capabilities: string[] };
+    // Default TsLanguageHost implements all 5 optional semantic methods and advertises "semantic" plus all 5 capabilities.
+    const defaultHost = new TsLanguageHost();
+    expect(semanticCapabilitiesFor(defaultHost)).toEqual([SEMANTIC_CAPABILITY, ...SEMANTIC_CAPABILITIES]);
+    const fullVersion = (await send(new JsonAbi(defaultHost), { op: "version" })).value as { capabilities: string[] };
     expect(fullVersion.capabilities).toContain(SEMANTIC_CAPABILITY);
     for (const cap of SEMANTIC_CAPABILITIES) {
       expect(fullVersion.capabilities).toContain(cap);
