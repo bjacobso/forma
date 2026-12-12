@@ -1,14 +1,17 @@
 /**
- * MCP semantic REPL & behavioral comparison tools (RFC 0031, Wave 3 Card 3A).
+ * MCP semantic REPL & behavioral comparison tools (RFC 0031, Wave 3 Card 3A & Wave 4a).
  *
- * Exposes the 5 G2 host semantic operations (`semantic_pin`, `semantic_inspect`,
- * `semantic_try`, `semantic_compare`, `semantic_discard`) over MCP while:
+ * Exposes the 7 host semantic operations (`semantic_pin`, `semantic_inspect`,
+ * `semantic_try`, `semantic_compare`, `semantic_discard`,
+ * `semantic_distinguish`, `semantic_propose`) over MCP while:
  * - binding each MCP server/client connection to its own isolated
  *   `TsLanguageHost` session(s) and releasing them on close/disconnect,
  * - enforcing strict MCP root confinement (`resolve` + `realpathSync`) on
  *   entry paths, transitive relative imports, manifests, and prelude paths,
  * - normalizing logical module IDs so host absolute paths never leak into
- *   `graphDigest` or diagnostics, and
+ *   `graphDigest` or diagnostics,
+ * - keeping `semantic_propose` strictly export-only with zero disk or branch
+ *   writes, and
  * - bounding structured output sizes with explicit `truncated` markers.
  */
 import { readFileSync, realpathSync } from "node:fs";
@@ -20,15 +23,20 @@ import { nodeModuleResolver, type NodePackages } from "@forma-language/core/node
 import type { JsonAbi } from "../json-abi.js";
 import type {
   SemanticCompareReport,
-  SemanticErrorCode,
   SemanticRevisionHandle,
 } from "../semantic/contract.js";
 import type {
   EditScript,
   SemanticCompareOpRequest,
+  SemanticDistinguishOpRequest,
+  SemanticDistinguishReport,
   SemanticInspectRequest,
   SemanticModuleEdit,
   SemanticPinRequest,
+  SemanticProposeErrorCode,
+  SemanticProposeOpRequest,
+  SemanticReviewProposal,
+  SemanticReviewValidationResult,
   SemanticTryRequest,
   SourceDocument,
   SyntaxIdentity,
@@ -40,6 +48,8 @@ export const SEMANTIC_MCP_TOOL_NAMES = [
   "semantic_try",
   "semantic_compare",
   "semantic_discard",
+  "semantic_distinguish",
+  "semantic_propose",
 ] as const;
 
 export type SemanticMcpToolName = (typeof SEMANTIC_MCP_TOOL_NAMES)[number];
@@ -88,6 +98,162 @@ export interface SemanticMcpHandler {
 
 const nonEmptyString = { type: "string", minLength: 1 };
 const positiveInt = { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+const nonNegativeInt = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+const safeInt = {
+  type: "integer",
+  minimum: Number.MIN_SAFE_INTEGER,
+  maximum: Number.MAX_SAFE_INTEGER,
+};
+
+const observationSchema = {
+  type: "object",
+  properties: {
+    moduleId: nonEmptyString,
+    exportName: nonEmptyString,
+  },
+  required: ["moduleId", "exportName"],
+  additionalProperties: false,
+};
+
+const semanticValueDomainDefs = {
+  SemanticValueDomain: {
+    oneOf: [
+      {
+        type: "object",
+        properties: {
+          kind: { const: "int" },
+          min: safeInt,
+          max: safeInt,
+          seeds: { type: "array", items: safeInt },
+          useExtractedBoundaries: { type: "boolean" },
+        },
+        required: ["kind"],
+        additionalProperties: false,
+      },
+      {
+        type: "object",
+        properties: {
+          kind: { const: "finite" },
+          values: { type: "array", minItems: 1, items: { $ref: "#/$defs/SemanticTypedValue" } },
+        },
+        required: ["kind", "values"],
+        additionalProperties: false,
+      },
+      {
+        type: "object",
+        properties: {
+          kind: { const: "const" },
+          value: { $ref: "#/$defs/SemanticTypedValue" },
+        },
+        required: ["kind", "value"],
+        additionalProperties: false,
+      },
+      {
+        type: "object",
+        properties: {
+          kind: { const: "record" },
+          fields: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                key: nonEmptyString,
+                domain: { $ref: "#/$defs/SemanticValueDomain" },
+              },
+              required: ["key", "domain"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["kind", "fields"],
+        additionalProperties: false,
+      },
+      {
+        type: "object",
+        properties: {
+          kind: { type: "string", enum: ["list", "vector"] },
+          elements: { type: "array", items: { $ref: "#/$defs/SemanticValueDomain" } },
+        },
+        required: ["kind", "elements"],
+        additionalProperties: false,
+      },
+      {
+        type: "object",
+        properties: {
+          kind: { const: "option" },
+          inner: { $ref: "#/$defs/SemanticValueDomain" },
+          includeNone: { type: "boolean" },
+        },
+        required: ["kind", "inner"],
+        additionalProperties: false,
+      },
+      {
+        type: "object",
+        properties: {
+          kind: { const: "variant" },
+          tag: nonEmptyString,
+          payload: { $ref: "#/$defs/SemanticValueDomain" },
+        },
+        required: ["kind", "tag"],
+        additionalProperties: false,
+      },
+    ],
+  },
+};
+
+const affectedRequirementSchema = {
+  type: "object",
+  properties: {
+    requirementId: nonEmptyString,
+    moduleId: nonEmptyString,
+    name: nonEmptyString,
+    status: { type: "string", enum: ["failed", "affected", "unresolved"] },
+    reason: nonEmptyString,
+    caseId: nonEmptyString,
+    expectedSummary: { type: "string" },
+    actualSummary: { type: "string" },
+  },
+  required: ["requirementId", "moduleId", "name", "status", "reason"],
+  additionalProperties: false,
+};
+
+const proposedRequirementEditSchema = {
+  type: "object",
+  properties: {
+    moduleId: nonEmptyString,
+    requirementId: nonEmptyString,
+    baseSourceDigest: nonEmptyString,
+    proposedSource: { type: "string" },
+    rationale: nonEmptyString,
+  },
+  required: ["moduleId", "proposedSource", "rationale"],
+  additionalProperties: false,
+};
+
+const capabilityChangeSchema = {
+  type: "object",
+  properties: {
+    moduleId: nonEmptyString,
+    capability: nonEmptyString,
+    change: { type: "string", enum: ["added", "removed", "unchanged"] },
+    detail: { type: "string" },
+  },
+  required: ["moduleId", "capability", "change"],
+  additionalProperties: false,
+};
+
+const ownerAnswerSchema = {
+  type: "object",
+  properties: {
+    answer: nonEmptyString,
+    chosenCandidateLabel: nonEmptyString,
+    decidedBy: nonEmptyString,
+    scripted: { type: "boolean" },
+    rationale: { type: "string" },
+  },
+  required: ["answer"],
+  additionalProperties: false,
+};
 
 const revisionHandleSchema = {
   type: "object",
@@ -265,15 +431,7 @@ export function semanticMcpTools(scriptDocument: {
           session: nonEmptyString,
           left: revisionHandleSchema,
           right: revisionHandleSchema,
-          observation: {
-            type: "object",
-            properties: {
-              moduleId: nonEmptyString,
-              exportName: nonEmptyString,
-            },
-            required: ["moduleId", "exportName"],
-            additionalProperties: false,
-          },
+          observation: observationSchema,
           cases: {
             type: "array",
             items: semanticCaseSchema,
@@ -295,6 +453,79 @@ export function semanticMcpTools(scriptDocument: {
           revision: revisionHandleSchema,
         },
         ["revision"],
+      ),
+    },
+    {
+      name: "semantic_distinguish",
+      description:
+        "Search for a bounded distinguishing witness between two pinned revisions using AST boundary extraction and replay-verified shrinking over typed argument domains, with zero host capabilities.",
+      inputSchema: toolInput(
+        {
+          session: nonEmptyString,
+          left: revisionHandleSchema,
+          right: revisionHandleSchema,
+          observation: observationSchema,
+          argDomains: {
+            type: "array",
+            minItems: 1,
+            items: { $ref: "#/$defs/SemanticValueDomain" },
+          },
+          seedCases: {
+            type: "array",
+            items: semanticCaseSchema,
+          },
+          limits: semanticLimitsSchema,
+          maxGeneratedCases: positiveInt,
+          shrink: { type: "boolean" },
+          maxShrinkSteps: nonNegativeInt,
+          maxOutputBytes: positiveInt,
+        },
+        ["left", "right", "observation", "argDomains"],
+        {
+          $defs: {
+            SemanticTypedValue: semanticTypedValueSchema,
+            ...semanticValueDomainDefs,
+          },
+        },
+      ),
+    },
+    {
+      name: "semantic_propose",
+      description:
+        "Export or revalidate a strictly read-only (exportOnly: true, zero disk or branch writes) semantic review proposal tying base/candidate revisions, comparison evidence, and digests together.",
+      inputSchema: toolInput(
+        {
+          session: nonEmptyString,
+          base: revisionHandleSchema,
+          candidate: revisionHandleSchema,
+          observation: observationSchema,
+          comparison: { type: "object", additionalProperties: true },
+          cases: {
+            type: "array",
+            items: semanticCaseSchema,
+          },
+          distinguishingCaseId: nonEmptyString,
+          affectedRequirements: { type: "array", items: affectedRequirementSchema },
+          proposedRequirementEdits: { type: "array", items: proposedRequirementEditSchema },
+          requirementModuleIds: { type: "array", items: nonEmptyString },
+          capabilityChanges: { type: "array", items: capabilityChangeSchema },
+          ownerQuestion: { type: "string" },
+          ownerAnswer: ownerAnswerSchema,
+          validateProposal: { type: "object", additionalProperties: true },
+          maxOutputBytes: positiveInt,
+        },
+        ["base", "candidate"],
+        {
+          oneOf: [
+            {
+              required: ["validateProposal"],
+            },
+            {
+              required: ["observation", "comparison", "cases"],
+              not: { required: ["validateProposal"] },
+            },
+          ],
+        },
       ),
     },
   ];
@@ -394,10 +625,11 @@ function boundText(text: string): string {
 
 function semanticFailure(
   toolName: SemanticMcpToolName,
-  code: SemanticErrorCode | "abi/unsupported-op",
+  code: SemanticProposeErrorCode | "abi/unsupported-op",
   message: string,
   diagnostics: readonly Diagnostic[] = [],
   root?: string,
+  extra?: Record<string, unknown>,
 ): SemanticMcpCallResult {
   const cleanMessage = root ? sanitizePathText(message, root) : message;
   const boundedDiags = root ? boundDiagnostics(diagnostics, root) : diagnostics.slice(0, MAX_DIAGNOSTICS);
@@ -410,6 +642,7 @@ function semanticFailure(
       ok: false,
       code,
       message: cleanMessage,
+      ...(extra ?? {}),
       diagnostics: finalDiagnostics,
     },
     text: boundText(`${toolName}: failed (${code}): ${cleanMessage}`),
@@ -435,6 +668,127 @@ function truncateCompareReport(
     current = { ...report, witnesses: [...witnesses], truncated: true };
   }
   return current;
+}
+
+function truncateDistinguishReport(
+  report: SemanticDistinguishReport,
+  maxOutputBytes: number,
+): { readonly report: SemanticDistinguishReport; readonly truncated: boolean } {
+  if (Buffer.byteLength(JSON.stringify(report), "utf8") <= maxOutputBytes) {
+    return { report, truncated: report.report.truncated };
+  }
+  const generatedCases = [...report.generatedCases];
+  const witnesses = [...report.report.witnesses];
+  const extractedBoundaries = [...report.extractedBoundaries];
+  const parseErrors = [...report.parseErrors];
+
+  let innerTruncated = report.report.truncated;
+  const build = (): SemanticDistinguishReport => ({
+    ...report,
+    generatedCases: [...generatedCases],
+    extractedBoundaries: [...extractedBoundaries],
+    parseErrors: [...parseErrors],
+    report: {
+      ...report.report,
+      witnesses: [...witnesses],
+      truncated: innerTruncated,
+    },
+  });
+
+  let current = build();
+  while (generatedCases.length > 0 && Buffer.byteLength(JSON.stringify(current), "utf8") > maxOutputBytes) {
+    generatedCases.pop();
+    current = build();
+  }
+  while (witnesses.length > 0 && Buffer.byteLength(JSON.stringify(current), "utf8") > maxOutputBytes) {
+    witnesses.pop();
+    innerTruncated = true;
+    current = build();
+  }
+  while (extractedBoundaries.length > 0 && Buffer.byteLength(JSON.stringify(current), "utf8") > maxOutputBytes) {
+    extractedBoundaries.pop();
+    current = build();
+  }
+  while (parseErrors.length > 0 && Buffer.byteLength(JSON.stringify(current), "utf8") > maxOutputBytes) {
+    parseErrors.pop();
+    current = build();
+  }
+  return { report: current, truncated: true };
+}
+
+function truncateProposeOutput(
+  proposal: SemanticReviewProposal | undefined,
+  validation: SemanticReviewValidationResult,
+  maxOutputBytes: number,
+): {
+  readonly proposal?: SemanticReviewProposal | undefined;
+  readonly validation: SemanticReviewValidationResult;
+  readonly truncated: boolean;
+} {
+  const payload = proposal !== undefined ? { proposal, validation } : { validation };
+  if (Buffer.byteLength(JSON.stringify(payload), "utf8") <= maxOutputBytes) {
+    return { ...(proposal !== undefined ? { proposal } : {}), validation, truncated: false };
+  }
+
+  let currentValidation = validation;
+  if (proposal === undefined) {
+    if (!validation.ok) {
+      const issues = [...validation.issues];
+      currentValidation = { ...validation, issues };
+      while (issues.length > 0 && Buffer.byteLength(JSON.stringify({ validation: currentValidation }), "utf8") > maxOutputBytes) {
+        issues.pop();
+        currentValidation = { ...validation, issues: [...issues] };
+      }
+    }
+    return { validation: currentValidation, truncated: true };
+  }
+
+  const implEdits = proposal.proposedImplementationEdits.map((e) => ({ ...e }));
+  const reqEdits = proposal.proposedRequirementEdits.map((e) => ({ ...e }));
+  const affectedRequirements = [...proposal.affectedRequirements];
+  const dependencyDigests = [...proposal.dependencyDigests];
+
+  const build = (): SemanticReviewProposal => ({
+    ...proposal,
+    proposedImplementationEdits: implEdits,
+    proposedRequirementEdits: reqEdits,
+    affectedRequirements: [...affectedRequirements],
+    dependencyDigests: [...dependencyDigests],
+  });
+
+  let currentProposal = build();
+  const size = () => Buffer.byteLength(JSON.stringify({ proposal: currentProposal, validation: currentValidation }), "utf8");
+
+  // First truncate large inline proposedSource fields while keeping digests intact.
+  for (let i = 0; i < implEdits.length && size() > maxOutputBytes; i++) {
+    if (implEdits[i]!.proposedSource.length > 128) {
+      implEdits[i] = { ...implEdits[i]!, proposedSource: `${implEdits[i]!.proposedSource.slice(0, 128)}… (truncated)` };
+      currentProposal = build();
+    }
+  }
+  for (let i = 0; i < reqEdits.length && size() > maxOutputBytes; i++) {
+    if (reqEdits[i]!.proposedSource.length > 128) {
+      reqEdits[i] = { ...reqEdits[i]!, proposedSource: `${reqEdits[i]!.proposedSource.slice(0, 128)}… (truncated)` };
+      currentProposal = build();
+    }
+  }
+  while (dependencyDigests.length > 0 && size() > maxOutputBytes) {
+    dependencyDigests.pop();
+    currentProposal = build();
+  }
+  while (affectedRequirements.length > 0 && size() > maxOutputBytes) {
+    affectedRequirements.pop();
+    currentProposal = build();
+  }
+  while (reqEdits.length > 0 && size() > maxOutputBytes) {
+    reqEdits.pop();
+    currentProposal = build();
+  }
+  while (implEdits.length > 0 && size() > maxOutputBytes) {
+    implEdits.pop();
+    currentProposal = build();
+  }
+  return { proposal: currentProposal, validation: currentValidation, truncated: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -844,6 +1198,170 @@ export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): Se
     };
   }
 
+  async function handleDistinguish(args: Record<string, any>): Promise<SemanticMcpCallResult> {
+    if (!abi.host.semanticDistinguish) {
+      return semanticFailure(
+        "semantic_distinguish",
+        "abi/unsupported-op",
+        "Host does not support semanticDistinguish.",
+      );
+    }
+    const resolved = resolveExistingSession("semantic_distinguish", args.session);
+    if (!resolved.ok) return resolved.failure;
+
+    try {
+      assertSafeLogicalModuleId(args.observation.moduleId);
+    } catch (error) {
+      if (isPathEscapeError(error)) {
+        return semanticFailure(
+          "semantic_distinguish",
+          "semantic/path-escape",
+          error instanceof Error ? error.message : "Invalid observation moduleId.",
+        );
+      }
+      throw error;
+    }
+
+    const request: SemanticDistinguishOpRequest = {
+      sessionId: resolved.sessionId,
+      left: args.left as SemanticRevisionHandle,
+      right: args.right as SemanticRevisionHandle,
+      observation: args.observation,
+      argDomains: args.argDomains,
+      ...(args.seedCases !== undefined ? { seedCases: args.seedCases } : {}),
+      ...(args.limits !== undefined ? { limits: args.limits } : {}),
+      ...(args.maxGeneratedCases !== undefined ? { maxGeneratedCases: args.maxGeneratedCases } : {}),
+      ...(args.shrink !== undefined ? { shrink: args.shrink } : {}),
+      ...(args.maxShrinkSteps !== undefined ? { maxShrinkSteps: args.maxShrinkSteps } : {}),
+    };
+
+    const res = await abi.host.semanticDistinguish(request);
+    if (!res.ok) {
+      return semanticFailure("semantic_distinguish", res.code, res.message, res.diagnostics, root);
+    }
+
+    const maxOutputBytes = Math.min(
+      args.maxOutputBytes ?? DEFAULT_COMPARE_MAX_OUTPUT_BYTES,
+      MAX_COMPARE_MAX_OUTPUT_BYTES,
+    );
+    const { report, truncated } = truncateDistinguishReport(res.report, maxOutputBytes);
+    const diagnostics = boundDiagnostics(res.diagnostics, root);
+    const witnessSummary = report.smallestObservedWitness
+      ? `witness=${report.smallestObservedWitness.caseId}`
+      : "witness=none";
+
+    return {
+      result: {
+        ok: true,
+        report,
+        truncated,
+        diagnostics,
+      },
+      text: boundText(
+        `semantic_distinguish: ${report.status} (${witnessSummary}, generated=${report.generatedCases.length}, changed=${report.report.changed}${report.budgetExhausted ? ", budgetExhausted" : ""}${truncated ? ", truncated" : ""}).`,
+      ),
+    };
+  }
+
+  async function handlePropose(args: Record<string, any>): Promise<SemanticMcpCallResult> {
+    if (!abi.host.semanticPropose) {
+      return semanticFailure(
+        "semantic_propose",
+        "abi/unsupported-op",
+        "Host does not support semanticPropose.",
+      );
+    }
+    const resolved = resolveExistingSession("semantic_propose", args.session);
+    if (!resolved.ok) return resolved.failure;
+
+    try {
+      if (args.observation?.moduleId !== undefined) {
+        assertSafeLogicalModuleId(args.observation.moduleId);
+      }
+      if (Array.isArray(args.requirementModuleIds)) {
+        for (const id of args.requirementModuleIds as readonly string[]) {
+          assertSafeLogicalModuleId(id);
+        }
+      }
+      if (Array.isArray(args.proposedRequirementEdits)) {
+        for (const edit of args.proposedRequirementEdits as readonly { moduleId: string }[]) {
+          assertSafeLogicalModuleId(edit.moduleId);
+        }
+      }
+      if (Array.isArray(args.affectedRequirements)) {
+        for (const req of args.affectedRequirements as readonly { moduleId: string }[]) {
+          assertSafeLogicalModuleId(req.moduleId);
+        }
+      }
+      if (Array.isArray(args.capabilityChanges)) {
+        for (const ch of args.capabilityChanges as readonly { moduleId: string }[]) {
+          assertSafeLogicalModuleId(ch.moduleId);
+        }
+      }
+    } catch (error) {
+      if (isPathEscapeError(error)) {
+        return semanticFailure(
+          "semantic_propose",
+          "semantic/path-escape",
+          error instanceof Error ? error.message : "Invalid moduleId.",
+        );
+      }
+      throw error;
+    }
+
+    const request: SemanticProposeOpRequest = {
+      sessionId: resolved.sessionId,
+      base: args.base as SemanticRevisionHandle,
+      candidate: args.candidate as SemanticRevisionHandle,
+      ...(args.observation !== undefined ? { observation: args.observation } : {}),
+      ...(args.comparison !== undefined ? { comparison: args.comparison } : {}),
+      ...(args.cases !== undefined ? { cases: args.cases } : {}),
+      ...(args.distinguishingCaseId !== undefined ? { distinguishingCaseId: args.distinguishingCaseId } : {}),
+      ...(args.affectedRequirements !== undefined ? { affectedRequirements: args.affectedRequirements } : {}),
+      ...(args.proposedRequirementEdits !== undefined ? { proposedRequirementEdits: args.proposedRequirementEdits } : {}),
+      ...(args.requirementModuleIds !== undefined ? { requirementModuleIds: args.requirementModuleIds } : {}),
+      ...(args.capabilityChanges !== undefined ? { capabilityChanges: args.capabilityChanges } : {}),
+      ...(args.ownerQuestion !== undefined ? { ownerQuestion: args.ownerQuestion } : {}),
+      ...(args.ownerAnswer !== undefined ? { ownerAnswer: args.ownerAnswer } : {}),
+      ...(args.validateProposal !== undefined ? { validateProposal: args.validateProposal } : {}),
+    };
+
+    const res = await abi.host.semanticPropose(request);
+    if (!res.ok) {
+      return semanticFailure(
+        "semantic_propose",
+        res.code,
+        res.message,
+        res.diagnostics,
+        root,
+        res.validation !== undefined ? { validation: res.validation } : undefined,
+      );
+    }
+
+    const maxOutputBytes = Math.min(
+      args.maxOutputBytes ?? DEFAULT_COMPARE_MAX_OUTPUT_BYTES,
+      MAX_COMPARE_MAX_OUTPUT_BYTES,
+    );
+    const bounded = truncateProposeOutput(res.proposal, res.validation, maxOutputBytes);
+    const diagnostics = boundDiagnostics(res.diagnostics, root);
+    const modeLabel = bounded.proposal !== undefined
+      ? `exportOnly=${bounded.proposal.exportOnly}, proposalDigest=${bounded.proposal.proposalDigest}`
+      : "validated=true";
+
+    return {
+      result: {
+        ok: true,
+        ...(bounded.proposal !== undefined ? { proposal: bounded.proposal } : {}),
+        validation: bounded.validation,
+        truncated: bounded.truncated,
+        diagnostics,
+      },
+      text: boundText(
+        `semantic_propose: ok (${modeLabel}${bounded.truncated ? ", truncated" : ""}).`,
+      ),
+    };
+  }
+
   return {
     isSemanticTool(name: string): name is SemanticMcpToolName {
       return SEMANTIC_TOOL_NAME_SET.has(name);
@@ -860,6 +1378,10 @@ export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): Se
           return handleCompare(args);
         case "semantic_discard":
           return handleDiscard(args);
+        case "semantic_distinguish":
+          return handleDistinguish(args);
+        case "semantic_propose":
+          return handlePropose(args);
       }
     },
     async close(): Promise<void> {
