@@ -17,7 +17,7 @@ import { Effect, Layer, Ref } from "effect";
 import { parseManyToSExpr, type ParseError } from "../reader/index.js";
 import type { Type } from "./types.js";
 import { showType, tNil } from "./types.js";
-import { inferProgram, inferProgramAll } from "./infer.js";
+import { inferProgramAll } from "./infer.js";
 import { hasHoles } from "./holes.js";
 import { InferContext, makeOwnedInferContext, type NodeTypeMap } from "./context.js";
 import type { BuiltinSchemeProvider } from "./builtin-schemes.js";
@@ -286,82 +286,6 @@ export interface InferResult {
   readonly diagnostics: import("./context.js").DiagnosticList;
 }
 
-/**
- * Parse source, lower to CoreExpr, and run type inference.
- * Returns the inferred type of the last expression + the NodeTypeMap.
- *
- * @param source The Lisp source code to infer types for
- * @param options Optional configuration including DSL type provider
- */
-export function inferSource(
-  source: string,
-  options?: InferOptions,
-): Effect.Effect<InferResult, InferenceError | ParseError> {
-  return Effect.gen(function* () {
-    const exprs = yield* parseManyToSExpr(source);
-    const dslProvider = yield* Effect.try({
-      try: () => unifiedFormProvider(source, exprs, options?.dslProvider),
-      catch: e => e instanceof InferenceError ? e : new InferenceError({message:String(e)}),
-    });
-    if (exprs.length === 0) {
-      return { type: tNil, nodeTypes: new Map(), diagnostics: [] };
-    }
-
-    resetNodeIds();
-    const coreExprs = yield* Effect.try({
-      try: () => lowerProgram(exprs, dslProvider, options?.macroEnv ? {macroEnv:options.macroEnv} : {}),
-      catch: (e) => {
-        if (e instanceof InferenceError) return e;
-        if (e instanceof Error && "loc" in e) {
-          const loc = e.loc as {start:number; end:number};
-          return new InferenceError({...(e as Error & Pick<import("../diagnostic/diagnostic.js").Diagnostic,"fix" | "repairs" | "related" | "help">),message:e.message, origin:{nodeId:`surface:${loc.start}`, kind:"surface", span:loc}, details:{code:"surface/invalid-form"}});
-        }
-        throw e;
-      },
-    });
-
-    const ctxService = yield* makeOwnedInferContext({
-      ...(options?.sourceId ? { sourceId: options.sourceId } : {}),
-      sourceText: source,
-      ...(options?.builtinScheme ? { builtinScheme: options.builtinScheme } : {}),
-      ...(options?.unboundSymbolType ? { unboundSymbolType: options.unboundSymbolType } : {}),
-    });
-    const layer = Layer.succeed(InferContext, ctxService);
-
-    const errors: InferenceError[] = [];
-    const result = yield* Effect.provide(
-      inferProgram(coreExprs, undefined, dslProvider, exprs, undefined, hasHoles(coreExprs) ? {
-        onFormError: error => Effect.sync(() => void errors.push(error)),
-      } : {}),
-      layer,
-    );
-    const nodeTypes = yield* Ref.get(ctxService.nodeTypes);
-    const diagnostics = yield* Ref.get(ctxService.diagnostics);
-    if (errors.length && !diagnostics.some(d => d.code === "typecheck/hole")) return yield* Effect.fail(errors[0]!);
-    for (const error of errors) diagnostics.push({
-      code: typeof error.details.code === "string" ? error.details.code : "typecheck/type-mismatch",
-      message: error.message, severity: "error", source: "hm", details: error.details,
-      ...(error.origin?.span ? {span: error.origin.span} : {}),
-      ...(error.fix ? {fix: error.fix} : {}),
-      ...(error.repairs ? {repairs: error.repairs} : {}),
-      ...(error.related ? {related: error.related} : {}),
-    });
-
-    // Publish a stable snapshot rather than the operation's mutable builder.
-    return { type: result, nodeTypes: new Map(nodeTypes), diagnostics };
-  });
-}
-
-/**
- * Parse source and return the inferred type as a display string.
- */
-export function inferSourceStr(
-  source: string,
-  options?: InferOptions,
-): Effect.Effect<string, InferenceError | ParseError> {
-  return Effect.map(inferSource(source, options), (r) => showType(r.type));
-}
-
 export interface InferAllResult {
   readonly types: readonly Type[];
   readonly nodeTypes: NodeTypeMap;
@@ -369,13 +293,9 @@ export interface InferAllResult {
 }
 
 /**
- * Parse source, lower to CoreExpr, and run type inference for all expressions.
- * Returns an array of types, one per top-level expression.
- *
- * @param source The Lisp source code to infer types for
- * @param options Optional configuration including DSL type provider
+ * Single source-to-types driver backing both `inferSource` and `inferSourceAll`.
  */
-export function inferSourceAll(
+function inferSourceCore(
   source: string,
   options?: InferOptions,
 ): Effect.Effect<InferAllResult, InferenceError | ParseError> {
@@ -410,13 +330,68 @@ export function inferSourceAll(
     });
     const layer = Layer.succeed(InferContext, ctxService);
 
+    const errors: InferenceError[] = [];
     const types = yield* Effect.provide(
-      inferProgramAll(coreExprs, undefined, dslProvider, exprs),
+      inferProgramAll(coreExprs, undefined, dslProvider, exprs, undefined, hasHoles(coreExprs) ? {
+        onFormError: error => Effect.sync(() => void errors.push(error)),
+      } : {}),
       layer,
     );
     const nodeTypes = yield* Ref.get(ctxService.nodeTypes);
-    const diagnostics = yield* Ref.get(ctxService.diagnostics);
+    const diagnostics = [...(yield* Ref.get(ctxService.diagnostics))];
+    if (errors.length && !diagnostics.some(d => d.code === "typecheck/hole")) return yield* Effect.fail(errors[0]!);
+    for (const error of errors) diagnostics.push({
+      code: typeof error.details.code === "string" ? error.details.code : "typecheck/type-mismatch",
+      message: error.message, severity: "error", source: "hm", details: error.details,
+      ...(error.origin?.span ? {span: error.origin.span} : {}),
+      ...(error.fix ? {fix: error.fix} : {}),
+      ...(error.repairs ? {repairs: error.repairs} : {}),
+      ...(error.related ? {related: error.related} : {}),
+    });
 
+    // Publish a stable snapshot rather than the operation's mutable builder.
     return { types, nodeTypes: new Map(nodeTypes), diagnostics };
   });
+}
+
+/**
+ * Parse source, lower to CoreExpr, and run type inference.
+ * Returns the inferred type of the last expression + the NodeTypeMap.
+ *
+ * @param source The Lisp source code to infer types for
+ * @param options Optional configuration including DSL type provider
+ */
+export function inferSource(
+  source: string,
+  options?: InferOptions,
+): Effect.Effect<InferResult, InferenceError | ParseError> {
+  return Effect.map(inferSourceCore(source, options), ({ types, nodeTypes, diagnostics }) => ({
+    type: types.at(-1) ?? tNil,
+    nodeTypes,
+    diagnostics,
+  }));
+}
+
+/**
+ * Parse source and return the inferred type as a display string.
+ */
+export function inferSourceStr(
+  source: string,
+  options?: InferOptions,
+): Effect.Effect<string, InferenceError | ParseError> {
+  return Effect.map(inferSource(source, options), (r) => showType(r.type));
+}
+
+/**
+ * Parse source, lower to CoreExpr, and run type inference for all expressions.
+ * Returns an array of types, one per top-level expression.
+ *
+ * @param source The Lisp source code to infer types for
+ * @param options Optional configuration including DSL type provider
+ */
+export function inferSourceAll(
+  source: string,
+  options?: InferOptions,
+): Effect.Effect<InferAllResult, InferenceError | ParseError> {
+  return inferSourceCore(source, options);
 }
