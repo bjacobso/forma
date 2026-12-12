@@ -7,7 +7,7 @@ import { parse, toSExprMany } from "../src/Reader.js";
 import { defaultBuiltins as builtins } from "../src/Builtins.js";
 import { openSession } from "../src/Session.js";
 import { ModuleRuntime, resolveModuleGraph, sourceModuleResolver } from "../src/Modules.js";
-import { elaborateEffectProgram, makeMechanicsRuntime } from "../src/Mechanics.js";
+import { elaborateEffectProgram, runElaboratedEffectProgram } from "../src/Mechanics.js";
 
 const fixtures = JSON.parse(readFileSync(new URL("../../../conformance/runtime-parity/harnesses.json", import.meta.url), "utf8"));
 const vmEvaluate = evaluator.evaluateExprs;
@@ -34,18 +34,30 @@ for (const vm of [false, true]) describe(vm ? "VM harnesses" : "tree harnesses",
     const result = await new ModuleRuntime().evaluate(graph);
     expect(printKValue(result.result.value)).toBe(fixtures.moduleExpected);
   });
-  test("service callbacks use the hosted adapter and preserve trace order", async () => {
-    const projected = elaborateEffectProgram(fixtures.service.source);
+  test("service callbacks use the Effect runner and preserve trace order", async () => {
+    const entryDefs = fixtures.service.calls
+      .map((msg: string, i: number) => `(: call-${i} (Effect Unit [] [Console.print])) (define call-${i} (log ${JSON.stringify(msg)}))`)
+      .join("\n");
+    const projected = elaborateEffectProgram(`${fixtures.service.source}\n${entryDefs}`);
     expect(projected.diagnostics).toEqual([]);
     const calls: unknown[] = [];
-    const runtime = makeMechanicsRuntime({ declarations: projected.declarations, services: {
-      Console: { print: message => { calls.push(message); return null; } },
-    } });
-    const log = () => Effect.tryPromise({ try: () => runtime.invoke("log", [fixtures.service.calls[calls.length]]).then(() => null), catch: error => { throw error; } });
+    const services = { Console: { print: (message: unknown) => { calls.push(message); return null; } } };
+    const log = () => Effect.tryPromise({
+      try: async () => {
+        const exit = await runElaboratedEffectProgram(projected, { entry: `call-${calls.length}`, services });
+        expect(exit).toEqual({ exit: "success", value: null, logs: [] });
+        return null;
+      },
+      catch: error => { throw error; },
+    });
     const exprs = toSExprMany(parse("(map (fn [x] (log)) [1 2])").redTree);
     const result = await Effect.runPromise(evaluate(exprs, { builtins: { ...builtins, log }, stepLimit: 10_000 }));
     expect(printKValue(result.value)).toBe("[nil nil]");
     expect(calls).toEqual(fixtures.service.calls);
-    await expect(makeMechanicsRuntime({ declarations: projected.declarations, services: {} }).invoke("log", ["missing"])).rejects.toMatchObject({ code: "mechanics/missing-capability" });
+    const missing = await runElaboratedEffectProgram(projected, { entry: "call-0" });
+    expect(missing.exit).toBe("crash");
+    if (missing.exit === "crash") {
+      expect(missing.defects[0]).toContain("Unprovided service requirement(s): Console");
+    }
   });
 });
