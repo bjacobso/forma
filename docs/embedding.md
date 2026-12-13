@@ -376,3 +376,54 @@ Bind edit offsets to the returned source hash and invalidate results on edit.
 Use a worker with a wall-clock limit for untrusted or interactive workloads.
 This API evaluates code. It provides no universal proof or guarantee that
 all relevant cases have been explored.
+
+## Bounded decision synthesis
+
+[Open the semantic laboratory](https://forma-lang.com/playground/read?example=lab).
+Start with the same kind of decision and laws as coverage. Mark one missing
+comparison in the function body with `(?decision parameter)`. This marker
+belongs to the search API. Only the completed source is a Forma program.
+
+```ts
+import { synthesizeDecision } from "@forma-language/forma/verification";
+
+const sketch = `
+(define heavy? [weight] (?decision weight))
+(prove lightweight
+  :vars {:weight Int}
+  :when (<= weight 5)
+  :holds (not (heavy? weight)))`;
+const limits = [5, 10];
+const first = await synthesizeDecision(sketch, limits);
+console.log(first.question?.input); // { weight: 6 }
+
+// Suppose the policy owner confirms that a weight of 6 is heavy.
+const yes = first.question?.choices.find(choice => choice.answer);
+if (yes) {
+  const next = await synthesizeDecision(sketch + "\n" + yes.law, limits);
+  console.log(next.candidates.filter(c => c.status === "survived"));
+}
+```
+
+The search substitutes both `>` and `>=` for each distinct limit. Supply one
+to four safe integer limits and an Int parameter. The same grid of up to 128
+inputs is used for every candidate. Inspect each candidate's completed
+`source`, law applicability and first violation. The search rejects the
+request if a candidate cannot be checked or evaluated.
+
+| Status | Evidence |
+| --- | --- |
+| `inconsistent` | Every comparison tried failed a law on a sampled input. |
+| `unique` | Exactly one survived this search. |
+| `indistinguishable` | Multiple survivors agreed on every sample. |
+| `ambiguous` | A sampled input separates the survivors. |
+
+For an ambiguous result the search maximizes the size of the smaller group
+of survivors, taking the first such input in grid order. Each answer proposes
+a law about that input alone. Review it before appending it to the sketch.
+Keep the sketch, limits and accepted laws together to reproduce the search.
+The eight-law and source size limits also apply after adding an answer.
+
+A surviving comparison may still fail elsewhere. To check its translated laws
+with external backends, pass its completed source to `verifyWithBackends`.
+The browser uses local samples and runs no external prover.

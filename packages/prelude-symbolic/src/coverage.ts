@@ -62,11 +62,7 @@ function comparisons(expr: SExpr, numbers: Set<number>, edits?: CoverageEdit[], 
 }
 
 /** Evaluate the same bounded inputs for every revision. Reject unsupported shapes instead of guessing. */
-export async function analyzeCoverage(
-  source: string,
-  options: { readonly thresholds?: readonly number[] } = {},
-): Promise<CoverageReport> {
-  const thresholds = options.thresholds ?? [];
+export function prepareSamples(source: string, thresholds: readonly number[], synthesize = false) {
   if (source.length > 8192 || thresholds.length > 4 || !thresholds.every(Number.isSafeInteger)) {
     throw new Error("Use at most 8,192 source characters and four safe integer thresholds.");
   }
@@ -100,9 +96,9 @@ export async function analyzeCoverage(
     throw new Error("Declare each distinct function parameter in at least one law's :vars.");
   }
 
-  const numbers = new Set([0]);
+  const numbers = new Set(synthesize ? [0, ...thresholds] : [0]);
   const edits: CoverageEdit[] = [];
-  comparisons(definition.items[3]!, numbers, edits, thresholds);
+  comparisons(definition.items[3]!, numbers, synthesize ? undefined : edits, thresholds);
   if (edits.length > 32) throw new Error("Reduce the decision to at most 32 mutations.");
   for (const law of laws) {
     if (law.rawWhen) comparisons(law.rawWhen, numbers);
@@ -155,7 +151,24 @@ export async function analyzeCoverage(
     return { decisions, laws: counts };
   }
 
-  const baseline = await sample(text(definition));
+  function caseLaw(input: Input, original: boolean) {
+    const call = "(" + entry + " " + params.join(" ") + ")";
+    const vars = params.map(p => ":" + p + " " + sorts.get(p)).join(" ");
+    const conditions = params.map(p => "(= " + p + " " + input[p] + ")").join(" ");
+    let id = laws.length + 1;
+    while (laws.some(l => l.name === "keep-case-" + id)) id++;
+    return "(prove keep-case-" + id + "\n  :vars {" + vars + "}\n  :when (and " +
+      conditions + ")\n  :holds " + (original ? call : "(not " + call + ")") + ")";
+  }
+  return { entry, definition, edits, inputs, sample, caseLaw, sorts, body: text(definition) };
+}
+
+export async function analyzeCoverage(
+  source: string,
+  options: { readonly thresholds?: readonly number[] } = {},
+): Promise<CoverageReport> {
+  const { entry, definition, edits, inputs, sample, caseLaw, body } = prepareSamples(source, options.thresholds ?? []);
+  const baseline = await sample(body);
   const mutations: CoverageMutation[] = [];
   if (!baseline.laws.some(law => law.violation)) for (const candidate of edits) {
     const edit = { ...candidate, before: source.slice(candidate.start, candidate.end) };
@@ -171,13 +184,7 @@ export async function analyzeCoverage(
       }
       const input = inputs[index]!;
       const original = baseline.decisions[index]!;
-      const call = "(" + entry + " " + params.join(" ") + ")";
-      const vars = params.map(p => ":" + p + " " + sorts.get(p)).join(" ");
-      const conditions = params.map(p => "(= " + p + " " + input[p] + ")").join(" ");
-      let id = laws.length + 1;
-      while (laws.some(l => l.name === "keep-case-" + id)) id++;
-      const suggestedLaw = "(prove keep-case-" + id + "\n  :vars {" + vars + "}\n  :when (and " +
-        conditions + ")\n  :holds " + (original ? call : "(not " + call + ")") + ")";
+      const suggestedLaw = caseLaw(input, original);
       mutations.push({ edit, status, laws: changed.laws, difference: {
         input, original, changed: changed.decisions[index]!, suggestedLaw,
       } });

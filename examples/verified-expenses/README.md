@@ -63,3 +63,29 @@ at both thresholds. Adding the third law makes the higher limit fail. Z3 can
 return any witness from 7,501 through 10,000 cents. Forma replays the result.
 Restoring the original limit keeps the added law and satisfies all three.
 Other questions, including some non-meal behavior, remain open.
+
+## Can the laws recover a missing comparison?
+
+Open [Laboratory](https://forma-lang.com/playground/read?example=lab) and
+choose **Find candidates**. The sketch omits the meal comparison. The
+thresholds are supplied by the experimenter in cents. The existing laws
+exclude approval at exactly $75 but leave three possibilities.
+
+1. At $75.01, choose **Yes**, review the single-case law and accept it.
+   Only `(> cents 7500)` survives. Inspect its coverage to look for other gaps.
+2. Return to the search and undo the answer. Choose **No** and accept it.
+   Two candidates remain. They disagree at exactly $100.
+3. Try both answers to the second question. The inclusive comparison
+   requires approval at $100 and the strict comparison does not.
+
+To run both branches of the first question with Lean and Z3 on your PATH,
+run from the repository root after the frozen install.
+
+```sh
+pnpm turbo build --filter=@forma-language/forma
+node packages/forma/scripts/verify-lab.mjs
+```
+
+The script checks all three surviving implementations against their two
+original laws and the reviewed case for their branch. Both answers can be
+consistent with the original specification. The owner supplies the intent.
