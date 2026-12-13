@@ -341,4 +341,43 @@ describe("createRepl DX and session behavior", () => {
       expect.objectContaining({ kind: "form", source: "custom", name: "note" }),
     ]);
   });
+
+  test(":prelude <name> <src> returns a single-line summary without echoing source in text or structured result", async () => {
+    const repl = createRepl(new JsonAbi(), {
+      runProgram: async () => ({ exit: "success", value: null, logs: [] }),
+    });
+    const uniqueMarker = "UNIQUE_PRELUDE_SENTINEL_COMMENT_9f8e7d";
+    const src = `; ${uniqueMarker}
+(type TagIR {:kind "Tag" :name Symbol})
+(form (tag name)
+  "A simple tag."
+  :examples [[(tag alpha)]]
+  :types {:name (Declares Tag)}
+  :ir TagIR
+  {:kind "Tag" :name name})`;
+
+    const added = await repl.call({ input: `:prelude tags\n${src}` });
+    expect(added.result.ok).toBe(true);
+    expect(added.result.kind).toBe("prelude");
+    expect(added.result.changed).toBe("added");
+    expect(added.result).not.toHaveProperty("source");
+    expect(added.text.includes("\n")).toBe(false);
+    expect(added.text).not.toContain(uniqueMarker);
+    expect(JSON.stringify(added.result)).not.toContain(uniqueMarker);
+
+    const replaced = await repl.call({ input: `:prelude tags ${src}` });
+    expect(replaced.result.ok).toBe(true);
+    expect(replaced.result.changed).toBe("replaced");
+    expect(replaced.result).not.toHaveProperty("source");
+    expect(replaced.text.includes("\n")).toBe(false);
+    expect(replaced.text).not.toContain(uniqueMarker);
+    expect(JSON.stringify(replaced.result)).not.toContain(uniqueMarker);
+
+    // :prelude <name> (without source) still shows the source on demand.
+    const shown = await repl.call({ input: ":prelude tags" });
+    expect(shown.result.ok).toBe(true);
+    expect(shown.result.kind).toBe("source");
+    expect(shown.result.source).toBe(src);
+    expect(shown.text).toContain(uniqueMarker);
+  });
 });

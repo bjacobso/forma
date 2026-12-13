@@ -52,7 +52,7 @@ A fresh clone uses
 
 ## For agents
 
-- [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, and node-addressed editing tools, plus a code-mode REPL that checks, expands, generates and runs Effect programs and can evolve the language through session preludes. The REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
+- [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, and node-addressed editing tools, plus a code-mode REPL that checks, expands, generates and runs Effect programs and can evolve the language through session preludes. Local `forma mcp` requires `@modelcontextprotocol/sdk` alongside `@forma-language/forma` (`npm install @forma-language/forma effect @modelcontextprotocol/sdk`). The REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
 - [Flagship host example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/flagship/README.md): End-to-end incident-response policy host demonstrating `describe()`, `CapabilityManifest` inspection, ungranted capability rejection, `node:worker_threads` budgets with `onHostCall` span approval, and `forma-journal/v1` deterministic replay.
 
 - [Writing a form](https://raw.githubusercontent.com/bjacobso/forma/main/docs/writing-a-form.md): Define domain vocabulary with typed forms, form-local constant extensions, checked documentation examples, elaboration hooks, `:emit` hooks with declarative manifest `"imports"`, `:print` / `emitFormLisp` reverse-printing with auto-inversion, `generateTypeSchemas`, and `generateFormBuilders` (`mode: "ir"`, `allowCheckedForms`) via `@forma-language/forma/descriptor-codegen`.

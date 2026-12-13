@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { discoverPreludeDiagnostics, type PreludeDiagnosticEntry } from "@forma-language/core/preludes";
 import type { JsonAbi } from "../json-abi.js";
 import { descriptionMarkdown } from "../description.js";
 import { report } from "./output.js";
@@ -19,6 +20,8 @@ export async function describe(abi: JsonAbi, args: readonly string[]): Promise<b
     if (arg === "--format") {
       format = args[++i] ?? "";
       if (format !== "md" && format !== "json") return false;
+    } else if (arg === "--json") {
+      format = "json";
     } else if (arg === "--prelude") {
       const path = args[++i];
       if (!path || path.startsWith("-")) return false;
@@ -29,6 +32,7 @@ export async function describe(abi: JsonAbi, args: readonly string[]): Promise<b
   if ((!entry && !preludes.length) || (entry && preludes.length)) return false;
   const { sessionId } = await abi.host.openSession();
   const markdownPrograms = new Map<string, ExtractedMarkdownProgram>();
+  const loadedPreludes: { readonly sourceId: string; readonly source: string }[] = [];
   try {
     if (entry) {
       const resolved = readCliModuleGraph(entry);
@@ -48,6 +52,7 @@ export async function describe(abi: JsonAbi, args: readonly string[]): Promise<b
           markdownPrograms.set(path, prog);
           source = prog.code;
         }
+        loadedPreludes.push({ sourceId: path, source });
         const loaded = await abi.host.loadSource({ sessionId, sourceId: path, source, kind: "prelude" });
         if (loaded.diagnostics.some(d => d.severity === "error")) {
           report({ ok: false, diagnostics: remapDiagnosticsForMarkdown(loaded.diagnostics, markdownPrograms) }, format === "json");
@@ -56,8 +61,33 @@ export async function describe(abi: JsonAbi, args: readonly string[]): Promise<b
       }
     }
     const result = await abi.host.describe({ sessionId });
-    if (result.diagnostics.some(d => d.severity === "error")) report({ ok: false, diagnostics: remapDiagnosticsForMarkdown(result.diagnostics, markdownPrograms) }, format === "json");
-    else process.stdout.write(format === "json" ? `${JSON.stringify(result, null, 2)}\n` : descriptionMarkdown(result));
+    if (result.diagnostics.some(d => d.severity === "error")) {
+      report({ ok: false, diagnostics: remapDiagnosticsForMarkdown(result.diagnostics, markdownPrograms) }, format === "json");
+    } else {
+      let described = result;
+      if (loadedPreludes.length > 0) {
+        const discovered = discoverPreludeDiagnostics(loadedPreludes);
+        const mergedByCode = new Map<string, PreludeDiagnosticEntry>();
+        for (const existing of result.diagnosticCatalog ?? []) {
+          mergedByCode.set(existing.code, existing);
+        }
+        for (const item of discovered) {
+          const existing = mergedByCode.get(item.code);
+          if (existing) {
+            if (!("forms" in existing) && item.forms.length > 0) {
+              mergedByCode.set(item.code, { ...existing, forms: item.forms });
+            }
+          } else {
+            mergedByCode.set(item.code, item);
+          }
+        }
+        const mergedCatalog = [...mergedByCode.values()].sort((a, b) => a.code.localeCompare(b.code));
+        if (mergedCatalog.length > 0) {
+          described = { ...result, diagnosticCatalog: mergedCatalog };
+        }
+      }
+      process.stdout.write(format === "json" ? `${JSON.stringify(described, null, 2)}\n` : descriptionMarkdown(described));
+    }
     return true;
   } finally { await abi.host.closeSession({ sessionId }); }
 }
