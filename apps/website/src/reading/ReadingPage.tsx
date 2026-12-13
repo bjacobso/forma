@@ -1,3 +1,4 @@
+import { CoverageExplorer } from "./CoverageExplorer";
 import { ProofExplorer } from "./ProofExplorer";
 import { Link, useSearchParams } from "react-router-dom";
 import { useDocumentMeta } from "../lib/documentMeta";
@@ -11,6 +12,7 @@ export function ReadingPage() {
   const [search, setSearch] = useSearchParams();
   // ?source= opens a shared or embedded snippet; ?example= one of the examples.
   const shared = search.get("source") ? decodeSource(search.get("source")!) : undefined;
+  const coverage = shared === undefined && search.get("example") === "coverage";
   const verification = shared === undefined && search.get("example") === "verification";
   const preludes = search.get("preludes");
   const exampleId = readingExamples.some(example => example.id === search.get("example")) ? search.get("example")! : readingExamples[0]!.id;
@@ -22,14 +24,15 @@ export function ReadingPage() {
     <header className="rd-top">
       <div className="rd-title">
         <span className="rd-eyebrow">Prototype · reading editor</span>
-        <h1>Read Forma with its types</h1>
-        <p>{verification ? "Explore two policy revisions with Lean and Z3." : example.blurb} <Link className="rd-link" to="/read/snippets">Inline snippets and embeds →</Link></p>
+        <h1>{coverage ? "What did the laws miss?" : "Read Forma with its types"}</h1>
+        <p>{coverage ? "Find behavior changes that your current laws allow." : verification ? "Explore two policy revisions with Lean and Z3." : example.blurb} <Link className="rd-link" to="/read/snippets">Inline snippets and embeds →</Link></p>
       </div>
       <nav aria-label="Examples" className="rd-examples">
-        {readingExamples.map(candidate => <button aria-pressed={!verification && candidate.id === example.id} className={!verification && candidate.id === example.id ? "active" : ""} key={candidate.id} onClick={() => setSearch({ example: candidate.id })} type="button">{candidate.label}</button>)}
+        {readingExamples.map(candidate => <button aria-pressed={!coverage && !verification && candidate.id === example.id} className={!coverage && !verification && candidate.id === example.id ? "active" : ""} key={candidate.id} onClick={() => setSearch({ example: candidate.id })} type="button">{candidate.label}</button>)}
         <button type="button" aria-pressed={verification} className={verification ? "active" : ""} onClick={() => setSearch({ example: "verification" })}>Verification</button>
+        <button type="button" aria-pressed={coverage} className={coverage ? "active" : ""} onClick={() => setSearch({ example: "coverage" })}>Coverage</button>
       </nav>
     </header>
-    {verification ? <ProofExplorer /> : <FormaReader files={example.files} focus={example.focus} preludes={shared !== undefined && isPreludeStack(preludes) ? preludes : undefined} key={shared !== undefined ? `shared:${search.get("source")}` : example.id} />}
+    {coverage ? <CoverageExplorer /> : verification ? <ProofExplorer /> : <FormaReader files={example.files} focus={example.focus} preludes={shared !== undefined && isPreludeStack(preludes) ? preludes : undefined} key={shared !== undefined ? `shared:${search.get("source")}` : example.id} />}
   </main>;
 }
