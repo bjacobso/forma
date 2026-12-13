@@ -702,28 +702,56 @@ export function createMetaBuiltins(
     // diag/* — diagnostic constructors
     // =========================================================================
 
-    "diag/error": (args) =>
-      Effect.succeed(
-        (() => {
-          const diag = new Map<string, KValue>();
-          diag.set("severity", "error");
-          for (let i = 0; i + 1 < args.length; i += 2) {
-            const key = `:${metaText(args[i]) ?? ""}`;
-            const val = args[i + 1] as KValue;
-            if (key === ":code") {
-              diag.set("code", val !== undefined && isKKeyword(val) ? val.name.replace(/^:/, "") : val);
-            }
-            if (key === ":message") diag.set("message", val);
-            if (key === ":slot") diag.set("slot", val);
-            if (key === ":form") diag.set("form", val);
-            if (key === ":at") diag.set("at", val);
-            if (key === ":fix") diag.set("fix", val);
-            if (key === ":help") diag.set("help", val);
-            if (key === ":details") diag.set("details", val);
-          }
-          return diag as unknown as KValue;
-        })(),
-      ),
+    "diag/error": (args) => {
+      const knownKeys = new Set([
+        ":code",
+        ":message",
+        ":slot",
+        ":index",
+        ":form",
+        ":at",
+        ":fix",
+        ":repair",
+        ":repairs",
+        ":help",
+        ":details",
+        ":severity",
+      ]);
+      if (args.length % 2 !== 0) {
+        return Effect.fail(
+          new KernelTypeError({
+            message: "diag/error: expected an even number of keyword/value arguments",
+            expected: "even number of key/value arguments",
+            got: String(args.length),
+          }),
+        );
+      }
+      const diag = new Map<string, KValue>();
+      diag.set("severity", "error");
+      for (let i = 0; i < args.length; i += 2) {
+        const rawKey = args[i];
+        const keyName = metaText(rawKey);
+        const key = keyName !== undefined ? `:${keyName}` : String(rawKey);
+        if (keyName === undefined || !knownKeys.has(key)) {
+          return Effect.fail(
+            new KernelTypeError({
+              message: `diag/error: unknown key ${key}`,
+              expected: "known diag/error key",
+              got: key,
+            }),
+          );
+        }
+        const val = args[i + 1] as KValue;
+        if (key === ":code") {
+          diag.set("code", val !== undefined && isKKeyword(val) ? val.name.replace(/^:/, "") : val);
+        } else if (key === ":severity") {
+          diag.set("severity", val !== undefined && isKKeyword(val) ? val.name.replace(/^:/, "") : val);
+        } else {
+          diag.set(keyName, val);
+        }
+      }
+      return Effect.succeed(diag as unknown as KValue);
+    },
 
     "diag/concat": (args) =>
       Effect.succeed(
