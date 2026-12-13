@@ -48,6 +48,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/check-distribution.mjs",
+        "$TURBO_ROOT$/examples/verified-expenses/**",
         "$TURBO_ROOT$/scripts/optional-dependencies.test.mjs"
       ]
     },
@@ -127,6 +128,7 @@
         "@forma-language/prelude-http-api#build",
         "@forma-language/prelude-ontology#build",
         "@forma-language/prelude-rpc#build",
+        "@forma-language/prelude-symbolic#build",
         "@forma-language/prelude-workflow-laws#build"
       ],
       "outputs": ["dist/**"]

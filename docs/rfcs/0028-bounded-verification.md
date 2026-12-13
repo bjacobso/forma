@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Experimental (Stage 1 implemented in `@formalang/prelude-workflow-laws`; Stage 2 restricted solver profile implemented in `@formalang/prelude-symbolic` + `packages/host/src/verification/z3-cli.ts`) |
+| Status | Experimental (Stage 1 implemented in `@forma-language/prelude-workflow-laws`; Stage 2 restricted solver profile implemented in `@forma-language/prelude-symbolic` + `packages/host/src/verification/z3-cli.ts`) |
 | Created | 2026-11-11 |
 | Related | [RFC 0022: programmable type system](./0022-programmable-type-system.md), [RFC 0015](./0015-tests-in-forma.md), [RFC 0012](./0012-checked-evaluation.md) |
 | Scope | Finite workflow/evidence safety laws, counterexamples and a later restricted solver profile |
@@ -10,8 +10,8 @@
 ## Motivation and existing limits
 
 Literal refinements, schema validation and match exhaustiveness are not general
-theorem proving. Main has no solver profile, proof holes or independent trusted
-core checker. The proposed `forma/refined` profile in RFC 0022 is not implemented.
+theorem proving. The experimental symbolic prelude now supports a restricted solver fragment.
+Proof holes and an independent trusted core checker remain future work. The proposed `forma/refined` profile in RFC 0022 is not implemented.
 The [research recommendation](https://ampcode.com/threads/T-01a1c7ed-621e-7456-b6a5-baebae21aa73)
 is to validate domain laws with finite exploration before investing in SMT,
 Lean export, general affine typing or dependent types.
@@ -61,7 +61,7 @@ idempotency and retry semantics, as specified at runtime boundaries in RFCs
 ## Later stage: restricted solver profile
 
 > **Status note:** Stage 2 is implemented experimentally in
-> [`@formalang/prelude-symbolic`](../../packages/prelude-symbolic/) (elaborating
+> [`@forma-language/prelude-symbolic`](../../packages/prelude-symbolic/) (elaborating
 > `prove` / `solve` obligations over pure boolean, integer, finite-enum, and
 > closed-record fragments to SMT-LIB 2 with runtime counterexample revalidation)
 > together with the Node Z3 CLI adapter in
@@ -80,8 +80,9 @@ Translate counterexamples back to authored values and revalidate them in the
 source semantics. Treat timeout or `unknown` as inconclusive, never success.
 Choose explicitly between trusting a pinned solver/translation and checking
 certificates in an independent verifier. An `unsat` response is not a kernel
-proof without that trust account. Lean export is a separate possible backend,
-not an automatic guarantee about the executing program.
+proof without that trust account. The experimental [Lean and Z3 example](../../examples/verified-expenses/README.md)
+checks a shared policy translation and replays a counterexample. It assumes
+translation correctness.
 
 ## Non-goals and ordering
 

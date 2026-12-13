@@ -1,0 +1,217 @@
+[
+  {
+    "source": "; Pure manager-approval slice of trials/expense-rules. Amounts are cents.\n(define needs-manager? [cents meal?]\n  (or (> cents 250000)\n      (and meal? (> cents 7500))))\n\n(prove within-meal-limit\n  :description \"A meal at or below 75 dollars needs no manager.\"\n  :vars {:cents Int}\n  :when (and (>= cents 0) (<= cents 7500))\n  :holds (not (needs-manager? cents true)))\n\n(prove large-expense\n  :description \"Every expense above 2,500 dollars needs a manager.\"\n  :vars {:cents Int :meal? Bool}\n  :when (> cents 250000)\n  :holds (needs-manager? cents meal?))\n",
+    "sourceHash": "symbolic-source:v1:e9d0431ed800ca562eef2e9ba7a0fc550e25e5b763b1e95034d00e9b2d891ba5",
+    "semanticsVersion": "symbolic-semantics/v2",
+    "diagnostics": [],
+    "evidence": [
+      {
+        "backend": "z3-cli",
+        "translator": "forma-smtlib/v1",
+        "assumptions": [
+          "Trusted solver and SMT translation. Integers use mathematical arithmetic."
+        ],
+        "name": "within-meal-limit",
+        "kind": "prove",
+        "description": "A meal at or below 75 dollars needs no manager.",
+        "span": {
+          "sourceId": "policy.lisp",
+          "startOffset": 170,
+          "endOffset": 367,
+          "startLine": 6,
+          "startColumn": 1
+        },
+        "obligationHash": "7db28fa3c43bdb2578dd8ba3609c01c3c2a3f75f6e0c0a421a7dca91c3d259c3",
+        "answer": {
+          "artifact": "; Forma symbolic prove: within-meal-limit\n(declare-const cents Int)\n(assert (not (=> (and (>= cents 0) (<= cents 7500)) (not (let ((cents__1 cents)) (let ((meal_q__2 true)) (or (> cents__1 250000) (and meal_q__2 (> cents__1 7500)))))))))\n(check-sat)\n(get-model)\n",
+          "version": "Z3 version 5.5.0 - 64 bit - build hashcode a73b5d76aeb833b3e5a7cc4be0d5d4a300994b6c",
+          "status": "unsat"
+        }
+      },
+      {
+        "backend": "lean",
+        "translator": "forma-lean/v1",
+        "assumptions": [
+          "Trusted Forma-to-Lean translation and Lean kernel. Int denotes mathematical integers."
+        ],
+        "name": "within-meal-limit",
+        "kind": "prove",
+        "description": "A meal at or below 75 dollars needs no manager.",
+        "span": {
+          "sourceId": "policy.lisp",
+          "startOffset": 170,
+          "endOffset": 367,
+          "startLine": 6,
+          "startColumn": 1
+        },
+        "obligationHash": "7db28fa3c43bdb2578dd8ba3609c01c3c2a3f75f6e0c0a421a7dca91c3d259c3",
+        "answer": {
+          "status": "checked",
+          "version": "Lean (version 4.19.0, arm64-apple-darwin23.6.0, commit 6caaee842e94, Release)",
+          "artifact": "theorem formaLaw (v0 : Int) :\n    ((decide (v0 ≥ (0 : Int))) && (decide (v0 ≤ (7500 : Int)))) = true → (!(let v1 := v0; let v2 := true; ((decide (v1 > (250000 : Int))) || (v2 && (decide (v1 > (7500 : Int))))))) = true := by\n  try simp_all\n  all_goals omega\n#print axioms formaLaw\n",
+          "axioms": [
+            "propext",
+            "Quot.sound"
+          ]
+        }
+      },
+      {
+        "backend": "z3-cli",
+        "translator": "forma-smtlib/v1",
+        "assumptions": [
+          "Trusted solver and SMT translation. Integers use mathematical arithmetic."
+        ],
+        "name": "large-expense",
+        "kind": "prove",
+        "description": "Every expense above 2,500 dollars needs a manager.",
+        "span": {
+          "sourceId": "policy.lisp",
+          "startOffset": 369,
+          "endOffset": 554,
+          "startLine": 12,
+          "startColumn": 1
+        },
+        "obligationHash": "071ae01cd3ce11bbdecf9339ab8d3880e33b37712441e9723a2f6d6c2c41e021",
+        "answer": {
+          "artifact": "; Forma symbolic prove: large-expense\n(declare-const cents Int)\n(declare-const meal_q Bool)\n(assert (not (=> (> cents 250000) (let ((cents__1 cents)) (let ((meal_q__2 meal_q)) (or (> cents__1 250000) (and meal_q__2 (> cents__1 7500))))))))\n(check-sat)\n(get-model)\n",
+          "version": "Z3 version 5.5.0 - 64 bit - build hashcode a73b5d76aeb833b3e5a7cc4be0d5d4a300994b6c",
+          "status": "unsat"
+        }
+      },
+      {
+        "backend": "lean",
+        "translator": "forma-lean/v1",
+        "assumptions": [
+          "Trusted Forma-to-Lean translation and Lean kernel. Int denotes mathematical integers."
+        ],
+        "name": "large-expense",
+        "kind": "prove",
+        "description": "Every expense above 2,500 dollars needs a manager.",
+        "span": {
+          "sourceId": "policy.lisp",
+          "startOffset": 369,
+          "endOffset": 554,
+          "startLine": 12,
+          "startColumn": 1
+        },
+        "obligationHash": "071ae01cd3ce11bbdecf9339ab8d3880e33b37712441e9723a2f6d6c2c41e021",
+        "answer": {
+          "status": "checked",
+          "version": "Lean (version 4.19.0, arm64-apple-darwin23.6.0, commit 6caaee842e94, Release)",
+          "artifact": "theorem formaLaw (v0 : Int) (v1 : Bool) :\n    (decide (v0 > (250000 : Int))) = true → (let v2 := v0; let v3 := v1; ((decide (v2 > (250000 : Int))) || (v3 && (decide (v2 > (7500 : Int)))))) = true := by\n  try simp_all\n  all_goals omega\n#print axioms formaLaw\n",
+          "axioms": [
+            "propext"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "source": "; Pure manager-approval slice of trials/expense-rules. Amounts are cents.\n(define needs-manager? [cents meal?]\n  (or (> cents 250000)\n      (and meal? (>= cents 7500))))\n\n(prove within-meal-limit\n  :description \"A meal at or below 75 dollars needs no manager.\"\n  :vars {:cents Int}\n  :when (and (>= cents 0) (<= cents 7500))\n  :holds (not (needs-manager? cents true)))\n\n(prove large-expense\n  :description \"Every expense above 2,500 dollars needs a manager.\"\n  :vars {:cents Int :meal? Bool}\n  :when (> cents 250000)\n  :holds (needs-manager? cents meal?))\n",
+    "sourceHash": "symbolic-source:v1:7dd07db5a02ab2bff791e94b09121df81e7816c1ad173a253386e69fe42d5148",
+    "semanticsVersion": "symbolic-semantics/v2",
+    "diagnostics": [],
+    "evidence": [
+      {
+        "backend": "z3-cli",
+        "translator": "forma-smtlib/v1",
+        "assumptions": [
+          "Trusted solver and SMT translation. Integers use mathematical arithmetic."
+        ],
+        "name": "within-meal-limit",
+        "kind": "prove",
+        "description": "A meal at or below 75 dollars needs no manager.",
+        "span": {
+          "sourceId": "policy.lisp",
+          "startOffset": 171,
+          "endOffset": 368,
+          "startLine": 6,
+          "startColumn": 1
+        },
+        "obligationHash": "ee296efa6e964f62c51f26de2d42c948150109e861e4d0272a8544bde0f048b8",
+        "answer": {
+          "artifact": "; Forma symbolic prove: within-meal-limit\n(declare-const cents Int)\n(assert (not (=> (and (>= cents 0) (<= cents 7500)) (not (let ((cents__1 cents)) (let ((meal_q__2 true)) (or (> cents__1 250000) (and meal_q__2 (>= cents__1 7500)))))))))\n(check-sat)\n(get-model)\n",
+          "version": "Z3 version 5.5.0 - 64 bit - build hashcode a73b5d76aeb833b3e5a7cc4be0d5d4a300994b6c",
+          "status": "counterexample",
+          "model": {
+            "cents": 7500
+          },
+          "revalidated": true
+        }
+      },
+      {
+        "backend": "lean",
+        "translator": "forma-lean/v1",
+        "assumptions": [
+          "Trusted Forma-to-Lean translation and Lean kernel. Int denotes mathematical integers."
+        ],
+        "name": "within-meal-limit",
+        "kind": "prove",
+        "description": "A meal at or below 75 dollars needs no manager.",
+        "span": {
+          "sourceId": "policy.lisp",
+          "startOffset": 171,
+          "endOffset": 368,
+          "startLine": 6,
+          "startColumn": 1
+        },
+        "obligationHash": "ee296efa6e964f62c51f26de2d42c948150109e861e4d0272a8544bde0f048b8",
+        "answer": {
+          "status": "unknown",
+          "version": "Lean (version 4.19.0, arm64-apple-darwin23.6.0, commit 6caaee842e94, Release)",
+          "artifact": "theorem formaLaw (v0 : Int) :\n    ((decide (v0 ≥ (0 : Int))) && (decide (v0 ≤ (7500 : Int)))) = true → (!(let v1 := v0; let v2 := true; ((decide (v1 > (250000 : Int))) || (v2 && (decide (v1 ≥ (7500 : Int))))))) = true := by\n  try simp_all\n  all_goals omega\n#print axioms formaLaw\n",
+          "reason": "<stdin>:4:12: error: omega could not prove the goal:\nNo usable constraints found. You may need to unfold definitions so `omega` can see linear arithmetic facts about `Nat` and `Int`, which may also involve multiplication, division, and modular remainder by constants.\n'formaLaw' depends on axioms: [propext, sorryAx]"
+        }
+      },
+      {
+        "backend": "z3-cli",
+        "translator": "forma-smtlib/v1",
+        "assumptions": [
+          "Trusted solver and SMT translation. Integers use mathematical arithmetic."
+        ],
+        "name": "large-expense",
+        "kind": "prove",
+        "description": "Every expense above 2,500 dollars needs a manager.",
+        "span": {
+          "sourceId": "policy.lisp",
+          "startOffset": 370,
+          "endOffset": 555,
+          "startLine": 12,
+          "startColumn": 1
+        },
+        "obligationHash": "204365c6155ad9d5648852965de38a3295d695994c9086e6ca3b0d2ed901921b",
+        "answer": {
+          "artifact": "; Forma symbolic prove: large-expense\n(declare-const cents Int)\n(declare-const meal_q Bool)\n(assert (not (=> (> cents 250000) (let ((cents__1 cents)) (let ((meal_q__2 meal_q)) (or (> cents__1 250000) (and meal_q__2 (>= cents__1 7500))))))))\n(check-sat)\n(get-model)\n",
+          "version": "Z3 version 5.5.0 - 64 bit - build hashcode a73b5d76aeb833b3e5a7cc4be0d5d4a300994b6c",
+          "status": "unsat"
+        }
+      },
+      {
+        "backend": "lean",
+        "translator": "forma-lean/v1",
+        "assumptions": [
+          "Trusted Forma-to-Lean translation and Lean kernel. Int denotes mathematical integers."
+        ],
+        "name": "large-expense",
+        "kind": "prove",
+        "description": "Every expense above 2,500 dollars needs a manager.",
+        "span": {
+          "sourceId": "policy.lisp",
+          "startOffset": 370,
+          "endOffset": 555,
+          "startLine": 12,
+          "startColumn": 1
+        },
+        "obligationHash": "204365c6155ad9d5648852965de38a3295d695994c9086e6ca3b0d2ed901921b",
+        "answer": {
+          "status": "checked",
+          "version": "Lean (version 4.19.0, arm64-apple-darwin23.6.0, commit 6caaee842e94, Release)",
+          "artifact": "theorem formaLaw (v0 : Int) (v1 : Bool) :\n    (decide (v0 > (250000 : Int))) = true → (let v2 := v0; let v3 := v1; ((decide (v2 > (250000 : Int))) || (v3 && (decide (v2 ≥ (7500 : Int)))))) = true := by\n  try simp_all\n  all_goals omega\n#print axioms formaLaw\n",
+          "axioms": [
+            "propext"
+          ]
+        }
+      }
+    ]
+  }
+]

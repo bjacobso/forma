@@ -25,6 +25,10 @@ retired. Effect 4 TypeScript (`Effect.gen`, `yield*`, `Effect.provideService`,
 `runEffectProgram` execution); future zero-overhead evidence-passing JS and
 Perceus-FBIP native/Wasm backends, `without` row subtraction, and general
 multi-shot continuations remain planned.
+The experimental verification SDK accepts pure symbolic laws and returns
+separate evidence from trusted backends. Lean and Z3 require external binaries.
+Treat failed proof attempts as inconclusive. Effect signature policies inspect
+checked requirements and errors. See [verification backends](https://forma-lang.com/embedding#verification-backends).
 The host layer ships `checkedRun`, `CapabilityManifest` pre-execution inspection,
 typed `createLanguage` capabilities with `onHostCall` author-span hooks,
 cooperative resource budgets, `forma-journal/v1` host-call record and

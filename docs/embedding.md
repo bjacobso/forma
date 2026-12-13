@@ -235,3 +235,90 @@ budgets cannot; keep `timeoutMs` below the platform CPU limit so a run fails wit
 facade (`createLanguage`, `createDefaultLanguageHost`), but this repository does
 not yet ship a tested Cloudflare runner, so verify limits against your own plan
 before relying on it.
+
+## Verification backends
+
+Try the <a href="/playground/read?example=verification" target="_self">expense explorer</a>. The Reader
+displays recorded solver and proof evidence. **Replay** runs only the selected
+bundled policy in the browser. The [reproduction instructions](https://github.com/bjacobso/forma/tree/main/examples/verified-expenses)
+use locally installed Lean 4 and Z3.
+
+The experimental `@forma-language/forma/verification` API accepts pure symbolic
+programs with `prove` and `solve` forms. It elaborates a program once and sends
+each obligation to the requested backends. Application code chooses the plugins
+and binaries. Source programs cannot register or launch tools.
+
+```ts
+import { verifyWithBackends, smtBackend } from "@forma-language/forma/verification";
+import { createLeanBackend, createZ3CliAdapter } from "@forma-language/forma/node";
+
+const source = "(prove positive :vars {:x Int} :when (> x 2) :holds (> x 0))";
+const report = await verifyWithBackends(source, [
+  smtBackend(createZ3CliAdapter()), createLeanBackend(),
+], { sourceId: "positive.lisp", timeoutMs: 5000 });
+
+for (const row of report.evidence) {
+  console.log(row.name, row.backend, row.answer.status, row.assumptions);
+}
+```
+
+Inspect diagnostics first. A malformed program produces no evidence.
+Require a result for each expected obligation and backend. An empty report
+provides no guarantee. Hashes bind the report to the source and symbolic
+semantics version. They do not authenticate the producer.
+
+| Answer | Interpretation |
+| --- | --- |
+| `checked` | The backend reports a checked proof of the translated law. The Lean adapter requires successful elaboration and a recognized axiom report. It permits only `propext`, `Quot.sound` and `Classical.choice`. |
+| `unsat` | The solver reports no model for the query. For `prove` the query searches for a violation. For `solve` it searches for a witness. An impossible premise can make a law vacuously true. |
+| `counterexample`, `witness` | Forma replayed a backend model against the authored expressions. |
+| `unknown`, `unsupported` | No conclusion. Check the reason for failed replay, missing tools, timeouts, failed tactics or an unsupported fragment. |
+
+Use `smtBackend(adapter)` for SMT-LIB solvers. The browser-safe
+`createFiniteDomainSolverAdapter()` handles finite domains and returns unknown
+for unbounded integers. To add another prover, implement `VerificationBackend`.
+Supply a name, translator version, explicit assumptions and
+`verify(obligation, timeoutMs)`. Return a model for central replay, a checked
+artifact with its axioms, an unsatisfiability result, or an explanation of
+why the backend cannot decide. Plugins are trusted host code and must enforce
+their own budgets. Use trusted executables and isolate untrusted workloads.
+
+The Lean exporter handles a restricted Boolean and linear integer fragment,
+including flattened record fields, conditionals and sequential bindings.
+It generates a fixed theorem and tactics from symbolic terms. It declines
+`solve`, enums and unsupported operations. Both external tools reason about
+mathematical integers. Forma checks the safe integer range at runtime.
+These reports assume correct translation and do not certify overflow safety,
+the compiler, generated targets or host effects.
+
+## Effect signature analyses
+
+An application can run independent policies over the same successful HM check.
+
+```ts
+import { checkEffectProgram } from "@forma-language/forma/type";
+import { analyzeEffects, allowEffects } from "@forma-language/forma/effect-system";
+
+const checked = checkEffectProgram("(: answer (Effect Int)) (define answer (succeed 42))");
+if (checked.ok) {
+  const findings = analyzeEffects(checked, ["answer"], [
+    allowEffects({ requirements: [], errors: [] }),
+    {
+      name: "single-service",
+      analyze: ({ requirements }) => ({
+        status: requirements.some(key => key.startsWith("$")) ? "unknown"
+          : new Set(requirements.map(key => key.split(".")[0])).size <= 1 ? "pass" : "violation",
+      }),
+    },
+  ]);
+  console.log(findings);
+}
+```
+
+An omitted allowlist dimension is unrestricted. An empty list forbids every
+concrete member. A service name covers its methods. An unresolved effect
+variable in a constrained dimension yields `unknown` unless a known violation
+already decides the result. Require the expected findings and explicit passes.
+The analyses inspect operational signatures. They cannot infer call counts,
+execution order or information flow from those sets. HM still owns inference
+and the host enforces capabilities.

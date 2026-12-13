@@ -133,3 +133,6 @@ export const symbolicPrelude = {
   readonly verifySymbolicProgram: typeof verifySymbolicProgram;
   readonly createFiniteDomainSolverAdapter: typeof createFiniteDomainSolverAdapter;
 };
+
+export * from "./verification.js";
+export { emitLean } from "./lean.js";

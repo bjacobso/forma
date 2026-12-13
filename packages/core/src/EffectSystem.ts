@@ -28,3 +28,7 @@ export function generateEffectSystem(source: string | ModuleGraph, options: Effe
     sourceId: options.sourceId ?? "system.lisp", namespace: "effect-system",
   });
 }
+
+export {
+  analyzeEffects, allowEffects, type EffectAnalysis, type EffectDecision, type EffectSummary, type EffectFinding,
+} from "./type/effect-analysis.js";
