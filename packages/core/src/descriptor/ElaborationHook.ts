@@ -125,6 +125,7 @@ export interface BindingMap {
 export interface Diagnostic {
   readonly severity: "error" | "warning" | "info";
   readonly code?: string;
+  readonly fromCheck?: boolean;
   readonly message: string;
   readonly slot?: string;
   readonly loc?: Loc;

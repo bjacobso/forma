@@ -521,7 +521,7 @@ function analyzeDocument(
       return diagnostic.fix?.length === 1 && typeof name === "string" &&
         !bindings.hasBinding(name) && !scope.macroEnv?.has(name);
     }
-    return diagnostic.code !== "elaborate/hole-type" || !diagnostics.some(existing =>
+    return !["elaborate/hole-type", "elaborate/check-failed"].includes(diagnostic.code) || !diagnostics.some(existing =>
       existing.span && diagnostic.span && existing.span.startOffset >= diagnostic.span.startOffset &&
       existing.span.endOffset <= diagnostic.span.endOffset &&
       ["elaborate/form-check", "typecheck/type-mismatch", "typecheck/unbound-symbol"].includes(existing.code));

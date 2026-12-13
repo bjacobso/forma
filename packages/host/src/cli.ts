@@ -6,6 +6,7 @@ import { JsonAbi, hostAbiSchema, type JsonResponse } from "./json-abi.js";
 import { human } from "./cli/human.js";
 import { machine } from "./cli/machine.js";
 import { bundlePreludeCommand } from "./cli/bundle-prelude.js";
+import { explainCommand } from "./cli/explain.js";
 import { usage } from "./cli/help.js";
 import { located, printJson, report } from "./cli/output.js";
 
@@ -18,6 +19,12 @@ try {
   if (["help", "--help", "-h"].includes(command) || (args.length === 1 && ["--help", "-h"].includes(args[0]!))) process.stdout.write(usage);
   else if (command === "bundle-prelude") {
     if (!bundlePreludeCommand(args)) {
+      process.stderr.write(usage);
+      process.exitCode = 64;
+    }
+  }
+  else if (command === "explain") {
+    if (!explainCommand(args)) {
       process.stderr.write(usage);
       process.exitCode = 64;
     }

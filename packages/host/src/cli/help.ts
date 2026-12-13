@@ -11,7 +11,8 @@ Human commands:
                                       :quit, :type <expr>, :reset
   describe <entry.lisp|entry.md | --prelude path> [--format md|json]
                                       Describe forms, functions, and types.
-  explain <code> [--json]             Explain a diagnostic offline.
+  explain <code> [--diagnostics <path>] [--prelude <path>] [--json]
+                                      Explain a built-in or prelude diagnostic offline.
   store <init|status|branches|query|diff|export|import> ...
                                       Manage the content-addressed transactional store (.forma/store/).
                                       export supports --format lisp|md.

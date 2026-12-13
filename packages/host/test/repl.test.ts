@@ -169,4 +169,176 @@ describe("createRepl DX and session behavior", () => {
     expect(runProgram).toHaveBeenCalledTimes(1);
     expect(runProgram.mock.calls[0]![1]).toBe("__repl");
   });
+
+  test(":prelude checks :examples and rejects preludes with failing examples", async () => {
+    const repl = createRepl(new JsonAbi());
+    await repl.call({ input: "(define keep-me 42)" });
+
+    const dosePrelude = (example: string) => `(type DrillIR {:kind "Drill" :name Symbol :difficulty Int})
+(: clamp-hint (-> Int String))
+(define clamp-hint [n] (if (> n 5) "too-hard" "ok"))
+(form (drill name {:keys [difficulty]})
+  "A practice drill."
+  :examples [[${example}]]
+  :types {:name (Declares Drill) :difficulty Int}
+  :ir DrillIR
+  :check (fn [{:keys [difficulty]}]
+    (if (or (< difficulty 1) (> difficulty 5))
+      [{:code "dose/bad-difficulty" :message "difficulty must be between 1 and 5"}]
+      []))
+  {:kind "Drill" :name name :difficulty difficulty})`;
+
+    // Broken example (difficulty 9) is caught and rejects the prelude load.
+    const broken = await repl.call({ input: `:prelude dose ${dosePrelude("(drill bad :difficulty 9)")}` });
+    expect(broken.result.ok).toBe(false);
+    expect(broken.result.changed).toBe("rejected");
+    expect(broken.result.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "dose/bad-difficulty",
+          span: expect.objectContaining({ sourceId: "dose#drill-example-1", startLine: 1 }),
+        }),
+      ]),
+    );
+    expect(broken.text).toContain("Prelude dose rejected; the session is unchanged.");
+    expect(broken.text).toContain("dose#drill-example-1");
+    expect(broken.text).toContain("difficulty must be between 1 and 5");
+
+    // Session remained clean and rolled back.
+    const listed = await repl.call({ input: ":prelude" });
+    expect(listed.result.preludes).toEqual([]);
+    expect((await repl.call({ input: "keep-me" })).result.printed).toBe("42");
+
+    // Fixed example succeeds and returns a concise summary without echoing full prelude source.
+    const validSrc = dosePrelude("(drill good :difficulty 3)");
+    const added = await repl.call({ input: `:prelude dose ${validSrc}` });
+    expect(added.result.ok).toBe(true);
+    expect(added.result.changed).toBe("added");
+    expect(added.result.counts).toEqual({ forms: 1, functions: 1, types: 1, examples: 1 });
+    expect(added.result).not.toHaveProperty("source");
+    expect(added.text).toContain("Prelude dose added (1 form, 1 function, 1 type, 1 example checked)");
+    expect(added.text).toContain("Use :prelude dose to view source or :describe to list forms.");
+    expect(added.text).not.toContain("(define clamp-hint");
+    expect(added.text).not.toContain("difficulty must be between 1 and 5");
+
+    // :prelude <name> without source still returns the full prelude source on demand.
+    const viewed = await repl.call({ input: ":prelude dose" });
+    expect(viewed.result.ok).toBe(true);
+    expect(viewed.result.kind).toBe("source");
+    expect(viewed.result.source).toBe(validSrc);
+    expect(viewed.text).toContain("(define clamp-hint");
+
+    // Replacing a valid prelude with one that has a broken example keeps the old valid prelude.
+    const badReplace = await repl.call({ input: `:prelude dose ${dosePrelude("(drill nope :difficulty 99)")}` });
+    expect(badReplace.result.ok).toBe(false);
+    expect(badReplace.result.changed).toBe("rejected");
+    const stillValid = await repl.call({ input: ":prelude dose" });
+    expect(stillValid.result.source).toBe(validSrc);
+  });
+
+  test(":prelude validates :rejects and rejects broken rejection expectations", async () => {
+    const repl = createRepl(new JsonAbi());
+    await repl.call({ input: "(define keep-me 7)" });
+
+    const makePrelude = (rejectsBlock: string) => `(type DrillIR {:kind "Drill" :name Symbol :difficulty Int})
+(form (drill name {:keys [difficulty]})
+  "A practice drill."
+  :examples [[(drill good :difficulty 3)]]
+  :rejects ${rejectsBlock}
+  :types {:name (Declares Drill) :difficulty Int}
+  :ir DrillIR
+  :check (fn [{:keys [difficulty]}]
+    (if (or (< difficulty 1) (> difficulty 5))
+      [{:code "dose/bad-difficulty" :message "difficulty must be between 1 and 5"}]
+      []))
+  {:kind "Drill" :name name :difficulty difficulty})`;
+
+    // Unexpected pass in :rejects rejects the prelude with prelude/reject-unexpected-pass.
+    const unexpectedPass = await repl.call({
+      input: `:prelude dose ${makePrelude('[["(drill fine :difficulty 3)" :dose/bad-difficulty]]')}`,
+    });
+    expect(unexpectedPass.result.ok).toBe(false);
+    expect(unexpectedPass.result.changed).toBe("rejected");
+    expect(unexpectedPass.result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "prelude/reject-unexpected-pass", severity: "error" }),
+    );
+    expect((await repl.call({ input: "keep-me" })).result.printed).toBe("7");
+
+    // Wrong diagnostic code in :rejects rejects the prelude with prelude/reject-wrong-code.
+    const wrongCode = await repl.call({
+      input: `:prelude dose ${makePrelude('[["(drill bad :difficulty 9)" :dose/other-code]]')}`,
+    });
+    expect(wrongCode.result.ok).toBe(false);
+    expect(wrongCode.result.changed).toBe("rejected");
+    expect(wrongCode.result.diagnostics).toContainEqual(
+      expect.objectContaining({ code: "prelude/reject-wrong-code", severity: "error" }),
+    );
+
+    // Valid :rejects succeeds and includes rejects count in counts and concise summary.
+    const valid = await repl.call({
+      input: `:prelude dose ${makePrelude('[["(drill too-hard :difficulty 6)" :dose/bad-difficulty] [(drill too-easy :difficulty 0) "dose/bad-difficulty"]]')}`,
+    });
+    expect(valid.result.ok).toBe(true);
+    expect(valid.result.changed).toBe("added");
+    expect(valid.result.counts).toEqual({ forms: 1, functions: 0, types: 1, examples: 1, rejects: 2 });
+    expect(valid.text).toContain("1 form, 0 functions, 1 type, 1 example, 2 rejects checked");
+  });
+
+  test(":doc prioritizes core special forms over bundled domain preludes and supports prelude/name", async () => {
+    const repl = createRepl(new JsonAbi());
+
+    // :doc form resolves to the core descriptor `form` special form, not ui.lisp's UI form.
+    const formDoc = await repl.call({ input: ":doc form" });
+    expect(formDoc.result.ok).toBe(true);
+    expect(formDoc.result.docs).toEqual([
+      expect.objectContaining({ kind: "syntax", name: "form" }),
+    ]);
+    expect(formDoc.result.also).toEqual(
+      expect.arrayContaining([expect.objectContaining({ source: "ui.lisp", name: "form" })]),
+    );
+    expect(formDoc.text).toContain("form — Forma syntax");
+    expect(formDoc.text).toContain("Defines a domain form descriptor");
+    expect(formDoc.text).toContain("Also in bundled prelude ui.lisp: form");
+
+    // Explicit prelude/name still resolves to ui.lisp's form.
+    const uiForm = await repl.call({ input: ":doc ui.lisp/form" });
+    expect(uiForm.result.ok).toBe(true);
+    expect(uiForm.result.docs).toEqual([
+      expect.objectContaining({ kind: "form", source: "ui.lisp", name: "form" }),
+    ]);
+    const uiFormShort = await repl.call({ input: ":doc ui/form" });
+    expect(uiFormShort.result.ok).toBe(true);
+    expect(uiFormShort.result.docs).toEqual([
+      expect.objectContaining({ kind: "form", source: "ui.lisp", name: "form" }),
+    ]);
+
+    // Other core special forms resolve cleanly.
+    for (const coreName of ["define", "type", "macro", "fn", "let", "match"]) {
+      const d = await repl.call({ input: `:doc ${coreName}` });
+      expect(d.result.ok, `:doc ${coreName}`).toBe(true);
+      expect((d.result.docs as unknown[])[0], `:doc ${coreName}`).toMatchObject({ kind: "syntax", name: coreName });
+    }
+
+    // Session-loaded prelude docs work both by name and via prelude/name.
+    const loaded = await repl.call({
+      input: `:prelude custom (type NoteIR {:kind "Note" :name Symbol})
+(form (note name)
+  "A custom note."
+  :examples [[(note n1)]]
+  :types {:name (Declares Note)}
+  :ir NoteIR
+  {:kind "Note" :name name})`,
+    });
+    expect(loaded.result.ok).toBe(true);
+    const customDoc = await repl.call({ input: ":doc note" });
+    expect(customDoc.result.ok).toBe(true);
+    expect(customDoc.result.docs).toEqual([
+      expect.objectContaining({ kind: "form", source: "custom", name: "note" }),
+    ]);
+    const qualifiedCustom = await repl.call({ input: ":doc custom/note" });
+    expect(qualifiedCustom.result.ok).toBe(true);
+    expect(qualifiedCustom.result.docs).toEqual([
+      expect.objectContaining({ kind: "form", source: "custom", name: "note" }),
+    ]);
+  });
 });

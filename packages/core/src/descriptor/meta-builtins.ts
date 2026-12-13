@@ -707,13 +707,19 @@ export function createMetaBuiltins(
         (() => {
           const diag = new Map<string, KValue>();
           diag.set("severity", "error");
-          for (let i = 0; i < args.length; i += 2) {
+          for (let i = 0; i + 1 < args.length; i += 2) {
             const key = `:${metaText(args[i]) ?? ""}`;
             const val = args[i + 1] as KValue;
-            if (key === ":code") diag.set("code", val);
+            if (key === ":code") {
+              diag.set("code", val !== undefined && isKKeyword(val) ? val.name.replace(/^:/, "") : val);
+            }
             if (key === ":message") diag.set("message", val);
             if (key === ":slot") diag.set("slot", val);
             if (key === ":form") diag.set("form", val);
+            if (key === ":at") diag.set("at", val);
+            if (key === ":fix") diag.set("fix", val);
+            if (key === ":help") diag.set("help", val);
+            if (key === ":details") diag.set("details", val);
           }
           return diag as unknown as KValue;
         })(),
