@@ -7,16 +7,20 @@ import {
   readFormaManifest,
 } from "@forma-language/core/node";
 import {
+  discoverPreludeDiagnostics,
   isPreludeBundle,
   normalizePreludeDiagnostics,
+  type DiscoveredPreludeDiagnostic,
   type PreludeBundle,
   type PreludeDiagnosticEntry,
 } from "@forma-language/core/preludes";
+import { extractMarkdownProgram, isMarkdownPath } from "./markdown.js";
 import { printJson, report } from "./output.js";
 
 export interface ExplainOptions {
   readonly diagnosticsPath?: string;
   readonly preludePath?: string;
+  readonly preludePaths?: readonly string[];
   readonly cwd?: string;
 }
 
@@ -157,6 +161,50 @@ function loadDiagnosticsFromPreludePath(absPath: string): readonly PreludeDiagno
   return loadDiagnosticsFromDirectory(absPath, true);
 }
 
+function discoverDiagnosticsFromPreludePath(absPath: string): readonly DiscoveredPreludeDiagnostic[] {
+  let isDir = false;
+  try {
+    isDir = statSync(absPath).isDirectory();
+  } catch {
+    return [];
+  }
+  if (!isDir) {
+    let rawText: string;
+    try {
+      rawText = readFileSync(absPath, "utf8");
+    } catch {
+      return [];
+    }
+    try {
+      const parsed = JSON.parse(rawText);
+      if (isPreludeBundle(parsed)) {
+        return discoverPreludeDiagnostics(parsed.preludes.map((p) => ({ sourceId: p.id, source: p.source })));
+      }
+    } catch {
+      // Not JSON; treat as Forma or literate Markdown prelude source.
+    }
+    const source = isMarkdownPath(absPath) ? extractMarkdownProgram(rawText, absPath).code : rawText;
+    return discoverPreludeDiagnostics([{ sourceId: absPath, source }]);
+  }
+  try {
+    const loaded = loadPreludeFromPackage(absPath);
+    const sources = "preludeBundle" in loaded ? loaded.preludeBundle.preludes : loaded.preludes;
+    return discoverPreludeDiagnostics(sources.map((p) => ({ sourceId: p.id, source: p.source })));
+  } catch {
+    return [];
+  }
+}
+
+function enrichWithDiscoveredForms(
+  entry: PreludeDiagnosticEntry,
+  discovered: DiscoveredPreludeDiagnostic | undefined,
+): PreludeDiagnosticEntry {
+  if (!discovered || discovered.forms.length === 0 || "forms" in entry) {
+    return entry;
+  }
+  return { ...entry, forms: discovered.forms };
+}
+
 function findEntryByCode(
   entries: readonly PreludeDiagnosticEntry[],
   normalizedCode: string,
@@ -184,6 +232,19 @@ export function explain(code: string, json: boolean, options: ExplainOptions = {
   }
 
   const cwd = resolve(options.cwd ?? process.cwd());
+  const preludePaths = [
+    ...(options.preludePath !== undefined ? [options.preludePath] : []),
+    ...(options.preludePaths ?? []),
+  ].map((p) => resolve(cwd, p));
+
+  const discoveredFromPreludes = (): DiscoveredPreludeDiagnostic | undefined => {
+    for (const absPath of preludePaths) {
+      const discovered = discoverDiagnosticsFromPreludePath(absPath);
+      const hit = discovered.find((entry) => normalizeCode(entry.code) === normalized);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
 
   if (options.diagnosticsPath !== undefined) {
     const absPath = resolve(cwd, options.diagnosticsPath);
@@ -227,17 +288,25 @@ export function explain(code: string, json: boolean, options: ExplainOptions = {
     }
     const match = findEntryByCode(extractDiagnosticEntries(parsed), normalized);
     if (match) {
-      renderDomainEntry(match, json);
+      renderDomainEntry(enrichWithDiscoveredForms(match, discoveredFromPreludes()), json);
       return;
     }
-  } else if (options.preludePath !== undefined) {
-    const absPath = resolve(cwd, options.preludePath);
-    const match = findEntryByCode(loadDiagnosticsFromPreludePath(absPath), normalized);
-    if (match) {
-      renderDomainEntry(match, json);
+  }
+
+  if (preludePaths.length > 0) {
+    const discovered = discoveredFromPreludes();
+    for (const absPath of preludePaths) {
+      const richMatch = findEntryByCode(loadDiagnosticsFromPreludePath(absPath), normalized);
+      if (richMatch) {
+        renderDomainEntry(enrichWithDiscoveredForms(richMatch, discovered), json);
+        return;
+      }
+    }
+    if (discovered) {
+      renderDomainEntry(discovered, json);
       return;
     }
-  } else {
+  } else if (options.diagnosticsPath === undefined) {
     const match = findEntryByCode(loadDiagnosticsFromDirectory(cwd), normalized);
     if (match) {
       renderDomainEntry(match, json);
@@ -257,7 +326,7 @@ export function explain(code: string, json: boolean, options: ExplainOptions = {
 export function explainCommand(args: readonly string[]): boolean {
   let json = false;
   let diagnosticsPath: string | undefined;
-  let preludePath: string | undefined;
+  const preludePaths: string[] = [];
   const codes: string[] = [];
 
   for (let i = 0; i < args.length; i++) {
@@ -270,7 +339,7 @@ export function explainCommand(args: readonly string[]): boolean {
       const next = args[++i];
       if (!next || next.startsWith("-")) return false;
       if (arg === "--diagnostics") diagnosticsPath = next;
-      else preludePath = next;
+      else preludePaths.push(next);
       continue;
     }
     if (arg.startsWith("-")) return false;
@@ -280,7 +349,11 @@ export function explainCommand(args: readonly string[]): boolean {
   if (codes.length !== 1) return false;
   explain(codes[0]!, json, {
     ...(diagnosticsPath !== undefined ? { diagnosticsPath } : {}),
-    ...(preludePath !== undefined ? { preludePath } : {}),
+    ...(preludePaths.length === 1
+      ? { preludePath: preludePaths[0]! }
+      : preludePaths.length > 1
+        ? { preludePaths }
+        : {}),
   });
   return true;
 }

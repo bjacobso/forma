@@ -19,6 +19,11 @@ import { preludeSources } from "./preludes/sources.generated.js";
 export { preludeSources };
 export { checkPrelude, type CheckPreludeOptions, type CheckPreludeResult } from "./preludes/check.js";
 export {
+  discoverPreludeDiagnostics,
+  type DiscoveredPreludeDiagnostic,
+  type PreludeDiagnosticSource,
+} from "./preludes/discover-codes.js";
+export {
   PORTABLE_PRELUDE_SNAPSHOT_FORMAT,
   encodePreludeSnapshot,
   decodePreludeSnapshot,

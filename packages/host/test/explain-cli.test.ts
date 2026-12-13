@@ -23,6 +23,46 @@ function runExplain(args: readonly string[], cwd: string) {
   });
 }
 
+function runDescribe(args: readonly string[], cwd: string) {
+  return spawnSync(process.execPath, [CLI_PATH, "describe", ...args], {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, NO_COLOR: "1" },
+  });
+}
+
+const DOSE_PRELUDE = `(type RungIR {:kind "Rung" :level Int :reps Int})
+(type rung RungIR)
+(form (rung {:keys [level reps]})
+  "A single rung in a progression ladder."
+  :examples [[(rung :level 1 :reps 5)]]
+  :rejects [[(rung :level 0 :reps 5) :dose/min-level]
+            [(rung :level "high" :reps 5) :typecheck/type-mismatch]]
+  :types {:level Int :reps Int}
+  :ir RungIR
+  :check (fn [{:keys [level reps]}]
+    (if (< level 1)
+      [(diag/error :code :dose/min-level :message "Rung level must be at least 1.")]
+      (if (< reps 1)
+        [(diag/error :code "dose/min-reps" :message "Rung reps must be positive.")]
+        [])))
+  {:kind "Rung" :level level :reps reps})
+
+(type LadderIR {:kind "Ladder" :name Symbol :rungs (List RungIR)})
+(form (ladder name rungs ...)
+  "A progression ladder."
+  :examples [[(ladder climb (rung :level 1 :reps 5) (rung :level 2 :reps 5))]]
+  :rejects [[(ladder bad (rung :level 2 :reps 5) (rung :level 1 :reps 5)) :dose/ladder-order]
+            [(ladder empty) :dose/empty-ladder]]
+  :types {:name (Declares Ladder) :rungs (List rung)}
+  :ir LadderIR
+  :check (fn [{:keys [rungs]}]
+    (if (and (>= (count rungs) 2) (> (get (nth rungs 0) :level) (get (nth rungs 1) :level)))
+      [(diag/error :code :dose/ladder-order :message "Ladder rungs must be in ascending order.")]
+      []))
+  {:kind "Ladder" :name name :rungs rungs})
+`;
+
 afterEach(() => {
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
@@ -223,6 +263,130 @@ describe("forma explain CLI", () => {
         },
       ],
     });
+  });
+
+  test("discovers prelude-owned codes statically via --prelude <file.lisp> and merges with --diagnostics", () => {
+    const dir = makeTempDir();
+    const preludePath = join(dir, "dose.lisp");
+    writeFileSync(preludePath, DOSE_PRELUDE, "utf8");
+
+    // Code emitted by (diag/error :code :dose/ladder-order :message ...)
+    const human = runExplain(["dose/ladder-order", "--prelude", preludePath], dir);
+    expect(human.status, human.stderr).toBe(0);
+    expect(human.stderr).toBe("");
+    expect(human.stdout).toContain("dose/ladder-order: Ladder rungs must be in ascending order.");
+    expect(human.stdout).toContain("ladder");
+
+    const json = runExplain(["dose/ladder-order", "--prelude", preludePath, "--json"], dir);
+    expect(json.status, json.stderr).toBe(0);
+    expect(JSON.parse(json.stdout)).toEqual({
+      ok: true,
+      value: {
+        code: "dose/ladder-order",
+        forms: ["ladder"],
+        messages: ["Ladder rungs must be in ascending order."],
+        summary: "Ladder rungs must be in ascending order.",
+        explanation: "Emitted by form: ladder.\nMessage: Ladder rungs must be in ascending order.",
+        stability: "unstable",
+      },
+      diagnostics: [],
+    });
+
+    // Code declared only in :rejects (no diag/error message literal) still resolves cleanly.
+    const rejectsOnly = runExplain(["dose/empty-ladder", "--prelude", preludePath, "--json"], dir);
+    expect(rejectsOnly.status, rejectsOnly.stderr).toBe(0);
+    expect(JSON.parse(rejectsOnly.stdout)).toMatchObject({
+      ok: true,
+      value: {
+        code: "dose/empty-ladder",
+        forms: ["ladder"],
+        messages: [],
+        summary: "Diagnostic dose/empty-ladder emitted by ladder.",
+        stability: "unstable",
+      },
+      diagnostics: [],
+    });
+
+    // When both --diagnostics and --prelude are given, prefer the rich catalog entry and enrich with forms.
+    const diagPath = join(dir, "diagnostics.json");
+    writeFileSync(
+      diagPath,
+      JSON.stringify([
+        {
+          code: "dose/ladder-order",
+          summary: "Curated ladder ordering rule",
+          explanation: "Rungs must ascend strictly from level 1 upward.",
+          stability: "stable",
+        },
+      ]),
+      "utf8",
+    );
+    const merged = runExplain(
+      ["dose/ladder-order", "--diagnostics", diagPath, "--prelude", preludePath, "--json"],
+      dir,
+    );
+    expect(merged.status, merged.stderr).toBe(0);
+    expect(JSON.parse(merged.stdout)).toEqual({
+      ok: true,
+      value: {
+        code: "dose/ladder-order",
+        summary: "Curated ladder ordering rule",
+        explanation: "Rungs must ascend strictly from level 1 upward.",
+        stability: "stable",
+        forms: ["ladder"],
+      },
+      diagnostics: [],
+    });
+
+    // Code missing from --diagnostics falls back to --prelude static discovery.
+    const fallback = runExplain(
+      ["dose/min-reps", "--diagnostics", diagPath, "--prelude", preludePath, "--json"],
+      dir,
+    );
+    expect(fallback.status, fallback.stderr).toBe(0);
+    expect(JSON.parse(fallback.stdout)).toMatchObject({
+      ok: true,
+      value: {
+        code: "dose/min-reps",
+        forms: ["rung"],
+        messages: ["Rung reps must be positive."],
+      },
+      diagnostics: [],
+    });
+  });
+
+  test("forma describe --prelude <file.lisp> --json surfaces discovered prelude codes in diagnosticCatalog", () => {
+    const dir = makeTempDir();
+    const preludePath = join(dir, "dose.lisp");
+    writeFileSync(preludePath, DOSE_PRELUDE, "utf8");
+
+    const json = runDescribe(["--prelude", preludePath, "--json"], dir);
+    expect(json.status, json.stderr).toBe(0);
+    expect(json.stderr).toBe("");
+    const parsed = JSON.parse(json.stdout) as {
+      diagnostics: unknown[];
+      diagnosticCatalog: { code: string; forms: string[]; messages: string[]; summary: string; stability: string }[];
+    };
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.diagnosticCatalog.map((d) => d.code)).toEqual([
+      "dose/empty-ladder",
+      "dose/ladder-order",
+      "dose/min-level",
+      "dose/min-reps",
+    ]);
+    expect(parsed.diagnosticCatalog.find((d) => d.code === "dose/ladder-order")).toMatchObject({
+      code: "dose/ladder-order",
+      forms: ["ladder"],
+      messages: ["Ladder rungs must be in ascending order."],
+      summary: "Ladder rungs must be in ascending order.",
+      stability: "unstable",
+    });
+
+    // Markdown output also renders the discovered diagnostic catalog.
+    const md = runDescribe(["--prelude", preludePath], dir);
+    expect(md.status, md.stderr).toBe(0);
+    expect(md.stdout).toContain("## Diagnostics");
+    expect(md.stdout).toContain("### dose/ladder-order");
   });
 
   test("returns exit code 64 on invalid explain CLI usage", () => {
