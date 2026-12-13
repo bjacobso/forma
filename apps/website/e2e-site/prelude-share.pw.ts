@@ -1,8 +1,26 @@
+import stories from "../../../docs/snippets/home/hero-stories.json" with { type: "json" };
 import { expect, test, type Page } from "@playwright/test";
 import { defaultPreludeDemo, encodePreludeDemo } from "../src/lib/preludeShare";
 
 const source = (page: Page) => page.getByRole("textbox", { name: "Forma source", exact: true });
 const openFile = (page: Page, file: string) => page.getByRole("tablist", { name: "Files" }).locator(".rd-file", { hasText: file }).getByRole("button").first().click();
+
+test("the homepage experiment changes the language while the release plan stays fixed", async ({ page }) => {
+  const release = stories.find(story => story.id === "release")!;
+  await page.goto("/");
+  await page.getByRole("link", { name: "Open the release experiment" }).click();
+  await expect(page.locator(".rd-check")).toContainText("Types check");
+  await openFile(page, "prelude.lisp");
+  await source(page).fill(release.prelude.replace("human.approve", "human.review"));
+  await openFile(page, "example.lisp");
+  await expect(page.locator(".rd-check")).toContainText("1 error");
+  await expect(source(page)).toContainText("human.approve");
+  await expect(page.locator(".cm-lintRange-error")).toBeVisible();
+  await openFile(page, "prelude.lisp");
+  await source(page).fill(release.prelude);
+  await openFile(page, "example.lisp");
+  await expect(page.locator(".rd-check")).toContainText("Types check");
+});
 
 test("a cold shared link loads a custom prelude and editable example", async ({ page }) => {
   const prelude = defaultPreludeDemo.prelude.replaceAll('"Step"', '"Task"')

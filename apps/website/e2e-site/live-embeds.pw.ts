@@ -87,7 +87,7 @@ test("homepage domain stories show checked repairs and honest consumer boundarie
   await page.clock.install();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Define your domain.Check its programs.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Can a language describe its own rules?");
   const hero = page.getByRole("region", { name: "Domain language stories" });
   await expect(hero).toContainText("Scripted stories, real recorded compiler results. Not live evaluation.");
   for (const [label, diagnostic, repaired, output, boundary] of [
