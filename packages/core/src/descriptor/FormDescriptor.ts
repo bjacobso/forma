@@ -22,6 +22,8 @@ import type { UnifiedForm } from "../surface/form.js";
 export interface FormReject {
   readonly source: string;
   readonly expectedCode: string;
+  readonly repair?: string;
+  readonly becomes?: string;
 }
 
 export interface FormDescriptor {
