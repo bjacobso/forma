@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import rawHomepageMarkdown from "./homepage.forma.md?raw";
+import heroStories from "../../snippets/home/hero-stories.json";
+
+const releaseExperimentHref = heroStories.find(story => story.id === "release")?.href ?? "/playground/custom";
 
 interface LiterateBlockInfo {
   readonly blockIndex: number;
@@ -641,6 +644,9 @@ onMounted(async () => {
               <button type="button" class="lh-btn lh-btn--subtle" @click="resetCh3">
                 Reset
               </button>
+              <a class="lh-btn lh-btn--subtle" :href="releaseExperimentHref" target="_self">
+                Open the release experiment
+              </a>
             </div>
 
             <div class="lh-stack">
