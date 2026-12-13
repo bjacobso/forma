@@ -89,23 +89,29 @@ export function parseFormDescriptors(
   });
 }
 
+function parseRejectSourceExpr(sourceExpr: SExpr): string | undefined {
+  if (sourceExpr._tag === "Str") {
+    return sourceExpr.value.trim();
+  }
+  if (sourceExpr._tag === "Vector" && sourceExpr.items.length > 0) {
+    return formatSExprMany(sourceExpr.items).trimEnd();
+  }
+  if (sourceExpr._tag === "List" && sourceExpr.items.length > 0) {
+    return formatSExpr(sourceExpr).trimEnd();
+  }
+  return undefined;
+}
+
 export function parseRejectEntry(expr: SExpr, formName: string): FormReject {
-  if (expr._tag !== "Vector" || expr.items.length !== 2) {
+  if (expr._tag !== "Vector" || expr.items.length < 2) {
     throw new FormDescriptorSyntaxError(
       formName,
       ":rejects",
-      `Form '${formName}' :rejects entry must be a [source expected-code] pair`,
+      `Form '${formName}' :rejects entry must be a [source expected-code ...] vector`,
     );
   }
-  const [sourceExpr, codeExpr] = expr.items as [SExpr, SExpr];
-  let source: string | undefined;
-  if (sourceExpr._tag === "Str") {
-    source = sourceExpr.value.trim();
-  } else if (sourceExpr._tag === "Vector" && sourceExpr.items.length > 0) {
-    source = formatSExprMany(sourceExpr.items).trimEnd();
-  } else if (sourceExpr._tag === "List" && sourceExpr.items.length > 0) {
-    source = formatSExpr(sourceExpr).trimEnd();
-  }
+  const [sourceExpr, codeExpr, ...rest] = expr.items as [SExpr, SExpr, ...SExpr[]];
+  const source = parseRejectSourceExpr(sourceExpr);
   if (!source) {
     throw new FormDescriptorSyntaxError(
       formName,
@@ -126,7 +132,66 @@ export function parseRejectEntry(expr: SExpr, formName: string): FormReject {
       `Form '${formName}' :rejects expected-code must be a nonempty string or keyword`,
     );
   }
-  return { source, expectedCode };
+  if (rest.length % 2 !== 0) {
+    throw new FormDescriptorSyntaxError(
+      formName,
+      ":rejects",
+      `Form '${formName}' :rejects options must be keyword/value pairs`,
+    );
+  }
+  let repair: string | undefined;
+  let becomes: string | undefined;
+  for (let i = 0; i < rest.length; i += 2) {
+    const keyExpr = rest[i]!;
+    const valExpr = rest[i + 1]!;
+    const key = keyExpr._tag === "Sym" && keyExpr.name.startsWith(":") ? keyExpr.name : undefined;
+    if (!key) {
+      throw new FormDescriptorSyntaxError(
+        formName,
+        ":rejects",
+        `Form '${formName}' :rejects option key must be a keyword (:repair or :becomes)`,
+      );
+    }
+    if (key === ":repair") {
+      if (valExpr._tag !== "Str" || !valExpr.value.trim()) {
+        throw new FormDescriptorSyntaxError(
+          formName,
+          ":rejects",
+          `Form '${formName}' :rejects :repair expects a nonempty string title or id`,
+        );
+      }
+      repair = valExpr.value;
+    } else if (key === ":becomes") {
+      const parsedBecomes = parseRejectSourceExpr(valExpr);
+      if (!parsedBecomes) {
+        throw new FormDescriptorSyntaxError(
+          formName,
+          ":rejects",
+          `Form '${formName}' :rejects :becomes must be a nonempty string, S-expression form, or vector of forms`,
+        );
+      }
+      becomes = parsedBecomes;
+    } else {
+      throw new FormDescriptorSyntaxError(
+        formName,
+        ":rejects",
+        `Form '${formName}' :rejects has unknown option '${key}' (supported: :repair, :becomes)`,
+      );
+    }
+  }
+  if (becomes !== undefined && repair === undefined) {
+    throw new FormDescriptorSyntaxError(
+      formName,
+      ":rejects",
+      `Form '${formName}' :rejects :becomes requires :repair`,
+    );
+  }
+  return {
+    source,
+    expectedCode,
+    ...(repair !== undefined ? { repair } : {}),
+    ...(becomes !== undefined ? { becomes } : {}),
+  };
 }
 
 export function parseFormRejects(value: SExpr | undefined, formName: string): readonly FormReject[] | undefined {
@@ -227,7 +292,7 @@ export function parseFormDescriptor(expr: SExpr): FormDescriptor | undefined {
         if (childTail.length === 1 && childTail[0]?._tag === "Vector") {
           const vec = childTail[0];
           const isSinglePair =
-            vec.items.length === 2 &&
+            vec.items.length >= 2 &&
             (vec.items[1]?._tag === "Str" ||
               (vec.items[1]?._tag === "Sym" && vec.items[1].name.startsWith(":")));
           if (isSinglePair) {
