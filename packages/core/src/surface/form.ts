@@ -15,7 +15,7 @@ import type { Loc, SExpr } from "../reader/types.js";
 import { parse } from "../reader/parser.js";
 import { authorNames, failureLocation, type DiagnosticTextEdit } from "../diagnostic/diagnostic.js";
 import { closestName } from "../diagnostic/closest-name.js";
-import type { FormDescriptor, IdentifierSpec, SlotSpec, DescriptorExtensionValue } from "../descriptor/FormDescriptor.js";
+import type { FormDescriptor, FormReject, IdentifierSpec, SlotSpec, DescriptorExtensionValue } from "../descriptor/FormDescriptor.js";
 import { ElaborationError, type ElaborationHook, type HookInput, type SemanticEnvironment } from "../descriptor/ElaborationHook.js";
 import { SimpleNormalizedSlots, type SlotValue } from "../descriptor/NormalizedSlots.js";
 import { Env } from "../Env.js";
@@ -65,25 +65,60 @@ function formExamples(value: SExpr | undefined, formName: string): readonly stri
   });
 }
 
-function formRejects(value: SExpr | undefined, formName: string): readonly { readonly source: string; readonly expectedCode: string }[] | undefined {
+function rejectSourceText(rawSource: SExpr): string | undefined {
+  if (rawSource._tag === "Str" && rawSource.value.trim()) return rawSource.value.trim();
+  if (rawSource._tag === "Vector" && rawSource.items.length) return formatSExprMany(rawSource.items).trimEnd();
+  if (rawSource._tag === "List" && rawSource.items.length) return formatSExpr(rawSource).trimEnd();
+  return undefined;
+}
+
+function formRejects(value: SExpr | undefined, formName: string): readonly FormReject[] | undefined {
   if (!value) return undefined;
-  const invalid = (at: SExpr): never => {
-    throw surfaceError(`form ${formName}: :rejects expects a vector of [source expected-code] pairs`, at, "elaborate/form-definition");
+  const invalid = (at: SExpr, detail = ":rejects expects a vector of [source expected-code ...] entries"): never => {
+    throw surfaceError(`form ${formName}: ${detail}`, at, "elaborate/form-definition");
   };
   if (value._tag !== "Vector") return invalid(value);
   return value.items.map(entry => {
-    if (entry._tag !== "Vector" || entry.items.length !== 2) return invalid(entry);
-    const [rawSource, rawCode] = entry.items as [SExpr, SExpr];
-    let source: string;
-    if (rawSource._tag === "Str" && rawSource.value.trim()) source = rawSource.value.trim();
-    else if (rawSource._tag === "Vector" && rawSource.items.length) source = formatSExprMany(rawSource.items).trimEnd();
-    else if (rawSource._tag === "List") source = formatSExpr(rawSource).trimEnd();
-    else return invalid(rawSource);
+    if (entry._tag !== "Vector" || entry.items.length < 2) return invalid(entry);
+    const [rawSource, rawCode, ...rest] = entry.items as [SExpr, SExpr, ...SExpr[]];
+    const source = rejectSourceText(rawSource);
+    if (!source) return invalid(rawSource);
     let expectedCode: string;
     if (rawCode._tag === "Str" && rawCode.value.trim()) expectedCode = rawCode.value.trim().replace(/^:/, "");
     else if (rawCode._tag === "Sym" && rawCode.name.startsWith(":") && rawCode.name.length > 1) expectedCode = rawCode.name.slice(1);
     else return invalid(rawCode);
-    return { source, expectedCode };
+    if (rest.length % 2 !== 0) return invalid(entry, ":rejects options must be keyword/value pairs");
+    let repair: string | undefined;
+    let becomes: string | undefined;
+    for (let i = 0; i < rest.length; i += 2) {
+      const keyExpr = rest[i]!;
+      const valExpr = rest[i + 1]!;
+      const key = keyExpr._tag === "Sym" && keyExpr.name.startsWith(":") ? keyExpr.name : undefined;
+      if (!key) return invalid(keyExpr, ":rejects option key must be a keyword (:repair or :becomes)");
+      if (key === ":repair") {
+        if (valExpr._tag !== "Str" || !valExpr.value.trim()) {
+          return invalid(valExpr, ":rejects :repair expects a nonempty string title or id");
+        }
+        repair = valExpr.value;
+      } else if (key === ":becomes") {
+        const parsedBecomes = rejectSourceText(valExpr);
+        if (!parsedBecomes) {
+          return invalid(valExpr, ":rejects :becomes must be a nonempty string, S-expression form, or vector of forms");
+        }
+        becomes = parsedBecomes;
+      } else {
+        return invalid(keyExpr, `:rejects has unknown option '${key}' (supported: :repair, :becomes)`);
+      }
+    }
+    if (becomes !== undefined && repair === undefined) {
+      return invalid(entry, ":rejects :becomes requires :repair");
+    }
+    return {
+      source,
+      expectedCode,
+      ...(repair !== undefined ? { repair } : {}),
+      ...(becomes !== undefined ? { becomes } : {}),
+    };
   });
 }
 
