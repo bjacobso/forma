@@ -1,6 +1,6 @@
 import { sha256 } from "@forma-language/core/artifact";
 import { evaluate } from "@forma-language/core/engine";
-import type { SExpr } from "@forma-language/core/reader";
+import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
 import { elaborateSymbolicProgram } from "./symbolic-elaborate.js";
 import { SYMBOLIC_SOURCE_HASH_VERSION } from "./symbolic-types.js";
 
@@ -61,6 +61,36 @@ function comparisons(expr: SExpr, numbers: Set<number>, edits?: CoverageEdit[], 
   for (const item of expr.items) comparisons(item, numbers, edits, targets);
 }
 
+/** Locate the single `(?decision parameter)` marker inside the decision body. */
+export function locateDecisionHole(source: string): {
+  readonly start: number;
+  readonly end: number;
+  readonly name: string;
+  readonly defStart: number;
+  readonly defEnd: number;
+} {
+  const parsed = parse(source);
+  if (parsed.errors.length) throw new Error(parsed.errors[0]!.message);
+  const forms = toSExprMany(parsed.redTree, "sketch.lisp");
+  const holes: { start: number; end: number; name: string; defStart: number; defEnd: number }[] = [];
+  function visit(node: SExpr, defLoc: { start: number; end: number }) {
+    if (node._tag !== "List" && node._tag !== "Vector") return;
+    const [head, arg] = node.items;
+    if (node._tag === "List" && head?._tag === "Sym" && head.name === "?decision" &&
+        node.items.length === 2 && arg?._tag === "Sym") {
+      holes.push({ start: node.loc.start, end: node.loc.end, name: arg.name, defStart: defLoc.start, defEnd: defLoc.end });
+    }
+    for (const item of node.items) visit(item, defLoc);
+  }
+  for (const form of forms) {
+    if (form._tag === "List" && form.items[0]?._tag === "Sym" && form.items[0].name === "define" && form.items[3]) {
+      visit(form.items[3], form.loc);
+    }
+  }
+  if (holes.length !== 1) throw new Error("Use exactly one (?decision parameter) in the decision body.");
+  return holes[0]!;
+}
+
 /** Evaluate the same bounded inputs for every revision. Reject unsupported shapes instead of guessing. */
 export function prepareSamples(source: string, thresholds: readonly number[], synthesize = false) {
   if (source.length > 8192 || thresholds.length > 4 || !thresholds.every(Number.isSafeInteger)) {
@@ -114,23 +144,34 @@ export function prepareSamples(source: string, thresholds: readonly number[], sy
   }
 
   const text = (expr: SExpr) => source.slice(expr.loc.start, expr.loc.end);
-  const rows = inputs.map(input => {
-    const args = params.map(p => input[p]).join(" ");
-    const clauses = laws.map(law => {
-      const bindings = law.vars.map(v => v.name + " " + input[v.name]).join(" ");
-      const when = law.rawWhen ? text(law.rawWhen) : "true";
-      return "(let [" + bindings + "] (if " + when + " " + text(law.rawHolds!) + " nil))";
-    });
-    return "[(" + entry + " " + args + ") " + clauses.join(" ") + "]";
-  }).join("\n");
-  async function sample(body: string) {
+  const formatRows = (corpus: readonly Input[]) =>
+    corpus.map(input => {
+      const args = params.map(p => input[p]).join(" ");
+      const clauses = laws.map(law => {
+        const bindings = law.vars.map(v => v.name + " " + input[v.name]).join(" ");
+        const when = law.rawWhen ? text(law.rawWhen) : "true";
+        return "(let [" + bindings + "] (if " + when + " " + text(law.rawHolds!) + " nil))";
+      });
+      return "[(" + entry + " " + args + ") " + clauses.join(" ") + "]";
+    }).join("\n");
+  const defaultRows = formatRows(inputs);
+  async function sample(
+    body: string,
+    opts?: { readonly inputs?: readonly Input[]; readonly maxProgramChars?: number; readonly stepLimit?: number },
+  ) {
+    const activeInputs = opts?.inputs ?? inputs;
+    const rows = opts?.inputs ? formatRows(opts.inputs) : defaultRows;
+    const maxChars = opts?.maxProgramChars ?? 256_000;
+    const stepLimit = opts?.stepLimit ?? 100_000;
     const program = "(define implies [a b] (or (not a) b))\n" + body + "\n[" + rows + "]";
-    if (program.length > 256_000) throw new Error("Expanded coverage program exceeds the evaluation budget.");
-    const run = await evaluate({ source: program, stepLimit: 100_000 });
-    if (run.diagnostics.length || !Array.isArray(run.value) || run.value.length !== inputs.length) {
+    if (program.length > maxChars) throw new Error("Expanded coverage program exceeds the evaluation budget.");
+    const run = await evaluate({ source: program, stepLimit });
+    if (run.diagnostics.length || !Array.isArray(run.value) || run.value.length !== activeInputs.length) {
       throw new Error(run.diagnostics[0]?.message ?? "Evaluation failed.");
     }
     const counts = laws.map<LawSample>(law => ({ name: law.name, applicable: 0 }));
+    let firstViolationIndex = -1;
+    let firstViolatingLaw: LawSample | undefined;
     const decisions = run.value.map((row, index): boolean => {
       if (!Array.isArray(row) || row.length !== laws.length + 1 || typeof row[0] !== "boolean") {
         throw new Error("The decision must return Bool.");
@@ -141,14 +182,20 @@ export function prepareSamples(source: string, thresholds: readonly number[], sy
         if (typeof value !== "boolean") throw new Error("Law must return Bool.");
         // A law may bind fewer variables than the decision. Do not attribute
         // a violation to an unrelated column from the surrounding sample.
-        const violation = !value && !current.violation
-          ? Object.fromEntries(laws[i]!.vars.map(v => [v.name, inputs[index]![v.name]!]))
+        const newlyViolated = !value && !current.violation;
+        const violation = newlyViolated
+          ? Object.fromEntries(laws[i]!.vars.map(v => [v.name, activeInputs[index]![v.name]!]))
           : current.violation;
-        counts[i] = { name: current.name, applicable: current.applicable + 1, ...(violation ? { violation } : {}) };
+        const updated: LawSample = { name: current.name, applicable: current.applicable + 1, ...(violation ? { violation } : {}) };
+        counts[i] = updated;
+        if (newlyViolated && firstViolationIndex < 0) {
+          firstViolationIndex = index;
+          firstViolatingLaw = updated;
+        }
       });
       return row[0];
     });
-    return { decisions, laws: counts };
+    return { decisions, laws: counts, firstViolationIndex, firstViolatingLaw };
   }
 
   function caseLaw(input: Input, original: boolean) {
@@ -160,7 +207,7 @@ export function prepareSamples(source: string, thresholds: readonly number[], sy
     return "(prove keep-case-" + id + "\n  :vars {" + vars + "}\n  :when (and " +
       conditions + ")\n  :holds " + (original ? call : "(not " + call + ")") + ")";
   }
-  return { entry, definition, edits, inputs, sample, caseLaw, sorts, body: text(definition) };
+  return { entry, params, laws, definition, edits, inputs, sample, caseLaw, sorts, body: text(definition) };
 }
 
 export async function analyzeCoverage(
