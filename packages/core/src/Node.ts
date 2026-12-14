@@ -204,6 +204,8 @@ export {
 export {
   buildPreludeBundle,
   loadPreludeFromPackage,
+  readPreludeBundleFile,
+  renderPreludeBundleGzip,
   renderPreludeBundleModule,
   PreludeBundleError,
   type BuildPreludeBundleOptions,

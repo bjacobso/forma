@@ -243,6 +243,15 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
   const preludes = [...bundlePreludes, ...extraPreludes];
   const modules = [...(bundle?.modules ?? []), ...(options.modules ?? [])];
 
+  let resolvedCombinedSnapshot: PortablePreludeSnapshot | undefined = bundle?.combinedSnapshot;
+  if (resolvedCombinedSnapshot === undefined && bundle?.combinedSnapshotGzip !== undefined) {
+    try {
+      resolvedCombinedSnapshot = await decompressPreludeSnapshot(bundle.combinedSnapshotGzip);
+    } catch {
+      // Corrupt compressed combined snapshot: fall back gracefully to compiling preludes.
+      resolvedCombinedSnapshot = undefined;
+    }
+  }
   let resolvedSnapshot: PortablePreludeSnapshot | undefined = bundle?.snapshot;
   if (resolvedSnapshot === undefined && bundle?.snapshotGzip !== undefined) {
     try {
@@ -357,15 +366,17 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
     let preludesToLoad: readonly { readonly id: string; readonly source: string }[] = preludes;
     if (
       bundlePreludes.length > 0 &&
-      bundleMemoryCache !== undefined &&
       bundle?.snapshotKey !== undefined &&
-      resolvedSessionSnapshot !== undefined
+      (resolvedCombinedSnapshot !== undefined ||
+        (bundleMemoryCache !== undefined && resolvedSessionSnapshot !== undefined))
     ) {
       const hydrated = await host.hydratePreludeSession({
         sessionId: targetSessionId,
         preludes: bundlePreludes,
         snapshotKey: bundle.snapshotKey,
-        sessionSnapshot: resolvedSessionSnapshot,
+        ...(resolvedCombinedSnapshot !== undefined
+          ? { combinedSnapshot: resolvedCombinedSnapshot }
+          : { sessionSnapshot: resolvedSessionSnapshot! }),
       });
       if (hydrated.hydrated) {
         preludesToLoad = extraPreludes;

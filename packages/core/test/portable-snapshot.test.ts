@@ -450,6 +450,13 @@ describe("PreludeBundle contract", () => {
     expect(isPreludeBundle({ ...bundle, diagnostics: arrayDiagnostics })).toBe(true);
     expect(isPreludeBundle({ ...bundle, diagnostics: [] })).toBe(true);
     expect(isPreludeBundle({ ...bundle, snapshotGzip: "H4sIAAAAAAAA/w==", sessionSnapshotGzip: "H4sIAAAAAAAA/w==" })).toBe(true);
+    expect(isPreludeBundle({ ...bundle, combinedSnapshotGzip: "H4sIAAAAAAAA/w==" })).toBe(true);
+    expect(
+      isPreludeBundle({
+        ...bundle,
+        combinedSnapshot: { format: "forma-prelude-snapshot:v1", root: null, nodes: [] },
+      }),
+    ).toBe(true);
     expect(normalizePreludeDiagnostics(arrayDiagnostics)).toEqual(arrayDiagnostics);
     expect(
       normalizePreludeDiagnostics({
@@ -470,6 +477,10 @@ describe("PreludeBundle contract", () => {
     expect(isPreludeBundle({ ...bundle, diagnostics: [{ code: "only-code" }] })).toBe(false);
     expect(isPreludeBundle({ ...bundle, snapshotGzip: 123 })).toBe(false);
     expect(isPreludeBundle({ ...bundle, sessionSnapshotGzip: 123 })).toBe(false);
+    expect(isPreludeBundle({ ...bundle, combinedSnapshotGzip: 123 })).toBe(false);
+    expect(
+      isPreludeBundle({ ...bundle, combinedSnapshot: { format: "wrong", root: null, nodes: [] } }),
+    ).toBe(false);
     expect(
       isPreludeBundle({ ...bundle, snapshot: { format: "wrong", root: null, nodes: [] } }),
     ).toBe(false);

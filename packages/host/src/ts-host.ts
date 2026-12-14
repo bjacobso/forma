@@ -9,6 +9,7 @@ import { bootstrapFromSources } from "@forma-language/core/descriptor";
 import * as Modules from "@forma-language/core/modules";
 import {
   hashPreludeSnapshotKey,
+  hydratePreludeCombinedSnapshot,
   hydratePreludeSessionState,
   preludeSnapshotCache,
   type PortablePreludeSnapshot,
@@ -445,7 +446,8 @@ export class TsLanguageHost implements LanguageHost {
     readonly sessionId: string;
     readonly preludes: readonly { readonly id: string; readonly source: string }[];
     readonly snapshotKey: string;
-    readonly sessionSnapshot: PortablePreludeSnapshot;
+    readonly sessionSnapshot?: PortablePreludeSnapshot;
+    readonly combinedSnapshot?: PortablePreludeSnapshot;
   }): Promise<{ readonly hydrated: boolean }> {
     const session = this.#requireSession(request.sessionId);
     if (request.preludes.length === 0) return { hydrated: false };
@@ -454,25 +456,37 @@ export class TsLanguageHost implements LanguageHost {
         "descriptors",
         ["", "", ...request.preludes.map((prelude) => prelude.source)],
       ]);
-      // Only hydrate if the bundle's descriptor snapshotKey matches these
-      // exact preludes and the snapshot cache is active; avoids double-decoding.
       if (
-        !preludeSnapshotCache ||
         hashPreludeSnapshotKey(request.snapshotKey) !==
-          hashPreludeSnapshotKey(expectedDescriptorKey)
+        hashPreludeSnapshotKey(expectedDescriptorKey)
       ) {
         return { hydrated: false };
       }
-      const descriptorPrelude = bootstrapFromSources(
-        "",
-        "",
-        ...request.preludes.map((prelude) => prelude.source),
-      );
-      const hydrated = hydratePreludeSessionState(
-        request.preludes,
-        request.sessionSnapshot,
-        descriptorPrelude,
-      );
+
+      let hydrated: ReturnType<typeof hydratePreludeSessionState>;
+      if (request.combinedSnapshot !== undefined) {
+        const combined = hydratePreludeCombinedSnapshot(
+          request.preludes,
+          request.combinedSnapshot,
+        );
+        hydrated = combined?.session;
+      } else {
+        // Only hydrate if the bundle's descriptor snapshotKey matches these
+        // exact preludes and the snapshot cache is active; avoids double-decoding.
+        if (!preludeSnapshotCache || request.sessionSnapshot === undefined) {
+          return { hydrated: false };
+        }
+        const descriptorPrelude = bootstrapFromSources(
+          "",
+          "",
+          ...request.preludes.map((prelude) => prelude.source),
+        );
+        hydrated = hydratePreludeSessionState(
+          request.preludes,
+          request.sessionSnapshot,
+          descriptorPrelude,
+        );
+      }
       if (!hydrated) return { hydrated: false };
       for (let i = 0; i < request.preludes.length; i++) {
         const prelude = request.preludes[i]!;
