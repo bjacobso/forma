@@ -1,0 +1,141 @@
+/**
+ * Frozen shared contract for examples/verified-ledger (Gate G0).
+ * Coordinator-owned. Uses erasable TypeScript syntax so Node 24 can import it directly.
+ */
+
+export const DOMAIN_BOUNDS = Object.freeze({
+  minBalance: 0,
+  maxBalance: 1_000_000,
+  minAmount: -1_000_000,
+  maxAmount: 1_000_000,
+  maxSingleStepBalance: 2_000_000,
+} as const);
+
+export const GRID_SPEC = Object.freeze({
+  debitBefore: [0, 1, 2, 3, 4] as const,
+  creditBefore: [0, 1, 2, 3, 4] as const,
+  amount: [-1, 0, 1, 2, 3, 4, 5] as const,
+  sameAccount: [false, true] as const,
+  totalCases: 350,
+} as const);
+
+export const EXPECTED_ORACLE_COUNTS = Object.freeze({
+  total: 350,
+  Success: 50,
+  SameAccount: 175,
+  InvalidAmount: 50,
+  InsufficientFunds: 75,
+  baseSelfDiffs: 0,
+  M1Changed: 50,
+  M2Changed: 20,
+  M3Changed: 50,
+  M3ConservationViolations: 0,
+  restoredDiffs: 0,
+} as const);
+
+export const FIRST_CHANGED_TUPLE = Object.freeze({
+  debitBefore: 1,
+  creditBefore: 0,
+  amount: 1,
+  sameAccount: false,
+} as const);
+
+export const OUTCOME_TAGS = Object.freeze([
+  "Success",
+  "SameAccount",
+  "InvalidAmount",
+  "InsufficientFunds",
+  "BoundaryDiagnostic",
+  "HostRefusal",
+] as const);
+
+export type OutcomeTag = (typeof OUTCOME_TAGS)[number];
+
+export const REJECTION_CODE_TO_OUTCOME = Object.freeze({
+  0: "Success",
+  1: "SameAccount",
+  2: "InvalidAmount",
+  3: "InsufficientFunds",
+} as const);
+
+export const LAW_IDS = Object.freeze(["L1", "L2", "L3", "L4", "L5"] as const);
+export type LawId = (typeof LAW_IDS)[number];
+
+export const REVISION_IDS = Object.freeze(["base", "M1", "M2", "M3"] as const);
+export type RevisionId = (typeof REVISION_IDS)[number];
+
+export const GATES = Object.freeze(["G0", "G1", "G2", "G3", "G4", "G5"] as const);
+export type GateId = (typeof GATES)[number];
+
+export interface TransferInput {
+  readonly debitBefore: number;
+  readonly creditBefore: number;
+  readonly amount: number;
+  readonly sameAccount: boolean;
+}
+
+export interface HostCallObservation {
+  readonly attemptedPosts: number;
+  readonly committedPosts: number;
+  readonly deltas: readonly number[];
+}
+
+export interface TransferObservation {
+  readonly key: string;
+  readonly input: TransferInput;
+  readonly outcome: OutcomeTag;
+  readonly debitAfter: number;
+  readonly creditAfter: number;
+  readonly postings: readonly number[];
+  readonly hostCalls: HostCallObservation;
+}
+
+export function formatCaseKey(input: TransferInput): string {
+  return `(${input.debitBefore},${input.creditBefore},${input.amount},${input.sameAccount})`;
+}
+
+export function validateDomainInput(raw: unknown): {
+  readonly ok: boolean;
+  readonly reason?: string;
+  readonly input?: TransferInput;
+} {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { ok: false, reason: "Input must be an object with (debitBefore, creditBefore, amount, sameAccount)." };
+  }
+  const obj = raw as Record<string, unknown>;
+  const { debitBefore, creditBefore, amount, sameAccount } = obj;
+  if (typeof debitBefore !== "number" || !Number.isSafeInteger(debitBefore)) {
+    return { ok: false, reason: "debitBefore must be a safe integer." };
+  }
+  if (typeof creditBefore !== "number" || !Number.isSafeInteger(creditBefore)) {
+    return { ok: false, reason: "creditBefore must be a safe integer." };
+  }
+  if (typeof amount !== "number" || !Number.isSafeInteger(amount)) {
+    return { ok: false, reason: "amount must be a safe integer." };
+  }
+  if (typeof sameAccount !== "boolean") {
+    return { ok: false, reason: "sameAccount must be a boolean." };
+  }
+  if (debitBefore < DOMAIN_BOUNDS.minBalance || debitBefore > DOMAIN_BOUNDS.maxBalance) {
+    return {
+      ok: false,
+      reason: `debitBefore out of admitted domain [${DOMAIN_BOUNDS.minBalance}, ${DOMAIN_BOUNDS.maxBalance}].`,
+    };
+  }
+  if (creditBefore < DOMAIN_BOUNDS.minBalance || creditBefore > DOMAIN_BOUNDS.maxBalance) {
+    return {
+      ok: false,
+      reason: `creditBefore out of admitted domain [${DOMAIN_BOUNDS.minBalance}, ${DOMAIN_BOUNDS.maxBalance}].`,
+    };
+  }
+  if (amount < DOMAIN_BOUNDS.minAmount || amount > DOMAIN_BOUNDS.maxAmount) {
+    return {
+      ok: false,
+      reason: `amount out of admitted domain [${DOMAIN_BOUNDS.minAmount}, ${DOMAIN_BOUNDS.maxAmount}].`,
+    };
+  }
+  return {
+    ok: true,
+    input: { debitBefore, creditBefore, amount, sameAccount },
+  };
+}
