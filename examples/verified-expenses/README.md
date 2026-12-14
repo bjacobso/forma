@@ -41,3 +41,25 @@ const report = await verifyWithBackends(source, [
 ```
 
 Read the [embedding guide](../../docs/embedding.md#verification-backends) for the trust model and extension boundaries.
+
+## What can change while the two laws still pass?
+
+Try [Coverage](https://forma-lang.com/playground/read?example=coverage).
+Select **Check coverage**. Compare 7,500 and 10,000 cents, then inspect the
+$75.01 meal. **Keep this case** generates a suggestion for one receipt.
+**Require approval above $75** proposes the [authored general law](./meal-law.lisp).
+Read or edit the law before choosing **Add law and recheck**.
+
+Unlike the original comparison at equality, the higher threshold survives
+both original laws. Check that finding with both installed provers after
+building the facade as above.
+
+```sh
+node packages/forma/scripts/verify-coverage.mjs
+```
+
+The script checks four versions using the public SDK. Both original laws hold
+at both thresholds. Adding the third law makes the higher limit fail. Z3 can
+return any witness from 7,501 through 10,000 cents. Forma replays the result.
+Restoring the original limit keeps the added law and satisfies all three.
+Other questions, including some non-meal behavior, remain open.

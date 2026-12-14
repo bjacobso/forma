@@ -136,3 +136,4 @@ export const symbolicPrelude = {
 
 export * from "./verification.js";
 export { emitLean } from "./lean.js";
+export * from "./coverage.js";

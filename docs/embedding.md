@@ -322,3 +322,57 @@ already decides the result. Require the expected findings and explicit passes.
 The analyses inspect operational signatures. They cannot infer call counts,
 execution order or information flow from those sets. HM still owns inference
 and the host enforces capabilities.
+
+## Specification coverage
+
+[Open the coverage experiment](https://forma-lang.com/playground/read?example=coverage).
+The Coverage tab runs the current text in a local worker on request. A receipt
+for $75.01 changes outcome when the meal limit moves from $75 to $100. Both
+original laws still pass. Review a single example or the broader authored law,
+then rerun to see which changes it catches. Edits stay in memory.
+
+```ts
+import { analyzeCoverage } from "@forma-language/forma/verification";
+
+const source = `
+(define heavy? [weight] (> weight 5))
+(prove lightweight
+  :vars {:weight Int}
+  :when (<= weight 5)
+  :holds (not (heavy? weight)))`;
+const report = await analyzeCoverage(source, { thresholds: [10] });
+for (const mutation of report.mutations) {
+  if (mutation.status === "survived") {
+    console.log(mutation.edit, mutation.difference?.input, mutation.difference?.suggestedLaw);
+  }
+}
+```
+
+Supply one pure Boolean decision with simple parameters and one to eight
+uniquely named `prove` laws in the symbolic fragment. Use the same parameter
+names and Int or Bool types in the laws. Each parameter must appear in at
+least one variable declaration. A law may quantify over a subset. Keep the
+input within 8,192 characters and supply up to four optional integer thresholds.
+
+The scan toggles strictness on binary order comparisons inside the definition
+and moves integer limits on the right by one or to the supplied thresholds.
+It runs each edit independently against the original laws. It samples both
+Boolean values and integer neighbors around zero, literals and proposed
+limits. The grid is capped at 128 cases and 32 edits. Oversized or unsupported
+inputs and failed baseline evaluation reject the request. If a baseline law
+already fails, inspect its violation before comparing changes.
+
+| Result | Meaning within the sampled inputs |
+| --- | --- |
+| `detected` | A law failed after the edit. Each failed law identifies its own input. |
+| `survived` | The decision changed and no law failed. Review the first observed difference. |
+| `unchanged` | No decision difference or failed law was observed. Equivalent behavior outside the sample remains unknown. |
+| `unknown` | The edited program could not be evaluated within the budget. |
+
+Each law's `applicable` count measures rows where its premise held. Zero
+means the sample never exercised it. Suggestions preserve the original
+decision at one input. Confirm the intended behavior before adopting one.
+Bind edit offsets to the returned source hash and invalidate results on edit.
+Use a worker with a wall-clock limit for untrusted or interactive workloads.
+This API evaluates code. It provides no universal proof or guarantee that
+all relevant cases have been explored.

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createLeanBackend } from "@forma-language/forma/node";
-import { emitLean, emitSmtLib2, verifyWithBackends } from "@forma-language/forma/verification";
+import { analyzeCoverage, emitLean, emitSmtLib2, verifyWithBackends } from "@forma-language/forma/verification";
 import { checkEffectProgram } from "@forma-language/forma/type";
 import { analyzeEffects, allowEffects } from "@forma-language/forma/effect-system";
 
@@ -56,4 +56,17 @@ test("public effect analysis runs on the shared checker result", () => {
   const checked = checkEffectProgram("(: answer (Effect Int)) (define answer (succeed 42))");
   const [finding] = analyzeEffects(checked, ["answer"], [allowEffects({ errors: [], requirements: [] })]);
   assert.equal(finding.status, "pass");
+});
+
+test("the expense laws miss the $100 change until the reviewed law is added", async () => {
+  const proposed = readFileSync(new URL("meal-law.lisp", root), "utf8");
+  const scan = text => analyzeCoverage(text, { thresholds: [10000] });
+  const find = report => report.mutations.find(m => m.edit.before === "7500" && m.edit.after === "10000");
+  const original = await scan(policy);
+  assert.equal(find(original).status, "survived");
+  assert.deepEqual(find(original).difference.input, { cents: 7501, "meal?": true });
+  const reviewed = await scan(policy + proposed);
+  assert.equal(find(reviewed).status, "detected");
+  assert.deepEqual(find(reviewed).laws[2].violation, { cents: 7501 });
+  assert.ok(reviewed.mutations.some(m => m.status === "survived"));
 });
