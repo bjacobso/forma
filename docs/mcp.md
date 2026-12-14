@@ -238,3 +238,26 @@ After adding `NotFound` to the signature and a `UsersLive` layer,
 `:run (provide (find-user "u-1") UsersLive)` returns
 `{"id":"u-1","name":"Ada"}`, and an unknown id returns the typed failure
 `{"_tag":"NotFound","id":"u-2"}`.
+
+## Read-only lab inspection
+
+For inspecting [RFC 0032](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0032-dual-interpretation.md)
+dual-interpretation reports (such as those produced by
+[`examples/verified-ledger`](https://github.com/bjacobso/forma/tree/main/examples/verified-ledger)),
+Forma provides a read-only, zero-capability inspection surface with parity
+between MCP tools and `:lab` REPL commands:
+
+| MCP tool | `:lab` REPL command | Purpose |
+| --- | --- | --- |
+| `lab_open_report` | `:lab open <path>` | Validate an RFC 0032 report (`schemaVersion`, canonical `evidenceHash`, optional `expectedSources` and `requireLiveEvidence`) and open a bounded session handle. |
+| `lab_select_revision` | `:lab rev <handle> <rev>` | Inspect a revision (`base`, `M1`, `M2`, `M3`, `repaired`), its SHA-256 digest, changed case count, and first differing tuple. |
+| `lab_inspect_law` | `:lab law <handle> <lawId> [rev]` | Return recorded per-law evidence rows preserving exact grades, axioms, models, and inconclusive reasons. |
+| `lab_replay_case` | `:lab replay <handle> <rev> <a> <b> <n> <s>` | Evaluate a single transfer input on a revision in the pure Forma evaluator with zero host capabilities. |
+| `lab_compare_revisions` | `:lab compare <handle> <base> <target>` | Compare two revisions across the 350-case grid and report `changedCount`, `firstDiff`, and `conservationViolations`. |
+| `lab_close_session` | `:lab close <handle>` | Close and release a session handle. (`:lab help` lists available subcommands.) |
+
+### Confinement and read-only boundaries
+
+- **Workspace confinement:** `lab_open_report` / `:lab open` resolves paths and symlinks strictly inside the configured workspace root and rejects files larger than 2 MB.
+- **Zero capabilities and zero writes:** Replay and revision comparison run strictly in-memory in the pure Forma evaluator. Lab tools cannot write files, invoke arbitrary executables or solver binaries, grant host capabilities, or automatically hand off edits.
+- **Bounded sessions:** At most 16 concurrent lab sessions are held in memory with a 15-minute idle TTL; expired or closed handles return `STALE_SESSION`.

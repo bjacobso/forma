@@ -427,3 +427,22 @@ The eight-law and source size limits also apply after adding an answer.
 A surviving comparison may still fail elsewhere. To check its translated laws
 with external backends, pass its completed source to `verifyWithBackends`.
 The browser uses local samples and runs no external prover.
+
+### Solver-guided counterexample refinement
+
+For opt-in counterexample-guided search, `@forma-language/forma/verification`
+also exports `refineDecisionSearch(sketch, thresholds, options)` (browser-safe;
+external solver adapters are supplied by the caller). It starts from the same
+sampled grid, sends each surviving candidate's laws to the configured `backends`
+under finite `DEFAULT_REFINEMENT_BUDGETS` (and an optional `AbortSignal`),
+replays any refuting solver model in the Forma evaluator, adds deduplicated
+witnesses to the shared corpus, and retests remaining candidates. Results
+distinguish `supported`, `sampled`, `ambiguous`, `unresolved`, `exhausted`,
+`cancelled`, and `budget-exceeded` — a missing backend or sample-only survivor
+is never promoted to a proof.
+
+See the [verified ledger example](https://github.com/bjacobso/forma/tree/main/examples/verified-ledger)
+for a complete dual-interpretation experiment combining pure Forma laws, Z3 and
+Lean 4 backends, generated Effect 4 TypeScript, and bounded repair, and
+[RFC 0032](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0032-dual-interpretation.md)
+for its trust contract and normalized report schema.

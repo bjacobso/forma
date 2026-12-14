@@ -25,10 +25,17 @@ retired. Effect 4 TypeScript (`Effect.gen`, `yield*`, `Effect.provideService`,
 `runEffectProgram` execution); future zero-overhead evidence-passing JS and
 Perceus-FBIP native/Wasm backends, `without` row subtraction, and general
 multi-shot continuations remain planned.
-The experimental verification SDK accepts pure symbolic laws and returns
-separate evidence from trusted backends. Lean and Z3 require external binaries.
-Treat failed proof attempts as inconclusive. Effect signature policies inspect
-checked requirements and errors. See [verification backends](https://forma-lang.com/embedding#verification-backends).
+The experimental verification SDK (`@forma-language/forma/verification`) accepts
+pure symbolic laws and returns separate evidence from trusted backends
+(`verifyWithBackends`), finite-grid mutation coverage (`analyzeCoverage`),
+bounded decision synthesis (`synthesizeDecision`), and opt-in solver-guided
+counterexample refinement (`refineDecisionSearch`). Lean and Z3 require external
+binaries; treat failed proof attempts as inconclusive and sample-only survivors
+as unproved. Effect signature policies inspect checked requirements and errors.
+See [verification backends](https://forma-lang.com/embedding#verification-backends).
+The host CLI and MCP server also expose read-only, zero-capability `:lab` /
+`lab_*` tools for inspecting RFC 0032 dual-interpretation reports; see
+[MCP server](https://forma-lang.com/mcp#read-only-lab-inspection).
 The host layer ships `checkedRun`, `CapabilityManifest` pre-execution inspection,
 typed `createLanguage` capabilities with `onHostCall` author-span hooks,
 cooperative resource budgets, `forma-journal/v1` host-call record and
@@ -58,6 +65,7 @@ A fresh clone uses
 
 - [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, and node-addressed editing tools, plus a code-mode REPL that checks, expands, generates and runs Effect programs and can evolve the language through session preludes. Local `forma mcp` requires `@modelcontextprotocol/sdk` alongside `@forma-language/forma` (`npm install @forma-language/forma effect @modelcontextprotocol/sdk`). The REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
 - [Flagship host example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/flagship/README.md): End-to-end incident-response policy host demonstrating `describe()`, `CapabilityManifest` inspection, ungranted capability rejection, `node:worker_threads` budgets with `onHostCall` span approval, and `forma-journal/v1` deterministic replay.
+- [Verified ledger example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/verified-ledger/README.md): Dual-interpretation research example authoring a single-step two-account transfer once in Forma and checking it across the evaluator, generated Effect 4 TypeScript, Z3, Lean 4, bounded repair, and read-only SDK/MCP/REPL/Reader inspection (not a verified compiler or production accounting system).
 
 - [Writing a form](https://raw.githubusercontent.com/bjacobso/forma/main/docs/writing-a-form.md): Define domain vocabulary with typed forms, form-local constant extensions, checked documentation examples, elaboration hooks, `:emit` hooks with declarative manifest `"imports"`, `:print` / `emitFormLisp` reverse-printing with auto-inversion, `generateTypeSchemas`, and `generateFormBuilders` (`mode: "ir"`, `allowCheckedForms`) via `@forma-language/forma/descriptor-codegen`.
 - [Preludes](https://forma-lang.com/preludes/): Catalog of the repository preludes with maturity labels; each reference page is generated at site build from form descriptors, `(: name type)` signatures, docstrings, comments, and per-form examples checked by `pnpm check`.
@@ -86,3 +94,4 @@ A fresh clone uses
 - [Direct-style algebraic effects & `handle` (RFC 0003)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0003-direct-style-effects.md): Implemented Stage 1 direct-style effect bodies and unified tail-resumptive `handle` on Effect 4 TypeScript, plus planned evidence-passing JS and Perceus-FBIP native/Wasm backends.
 - [Open polymorphic variants (RFC 0030)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0030-open-polymorphic-variants.md): Structural open and closed `(Variant ...)` types and `(variant :Tag val)` values complementing open records (`{:name String & r}`).
 - [Record row rollout](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0005-row-operations.md): Implemented closed-record operations and links to proposed generic constraints, normalization, typed reflection, and bounded row mapping.
+- [Dual-interpretation trust contract (RFC 0032)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0032-dual-interpretation.md): Trust boundary, single-source composition rules, evidence grades, invalidation rules, and `forma.dual-interpretation.report/v1` schema for the verified-ledger experiment.
