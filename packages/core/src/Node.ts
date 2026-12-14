@@ -78,6 +78,7 @@ export const fileModuleResolver: ModuleResolver = Object.assign(
 export {
   findFormaRoot,
   hasFormaManifest,
+  manifestExtendsNames,
   manifestPreludePaths,
   readFormaLock,
   readFormaManifest,

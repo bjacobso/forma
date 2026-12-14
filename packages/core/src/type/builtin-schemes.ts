@@ -60,6 +60,12 @@ export function builtinScheme(name: string): Scheme | undefined {
       const a = TVar(aId);
       return mkScheme([aId], [], fnType([a, a], tBool));
     }
+    case "subset-match?": {
+      // forall a b. a -> b -> Bool
+      const aId = "__sub_a";
+      const bId = "__sub_b";
+      return mkScheme([aId, bId], [], fnType([TVar(aId), TVar(bId)], tBool));
+    }
     case "<":
     case "<=":
     case ">":

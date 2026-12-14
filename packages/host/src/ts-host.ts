@@ -406,6 +406,25 @@ export class TsLanguageHost implements LanguageHost {
     return { sessionId };
   }
 
+  /**
+   * Create a new isolated session sharing the source session's hydrated prelude
+   * state (`env`, `scope`, `preludes`, `parsedPreludes`) with empty user sources.
+   */
+  async forkSession(request: { readonly sessionId: string }): Promise<OpenSessionResult> {
+    const source = this.#requireSession(request.sessionId);
+    const sessionId = `ts-session-${this.#nextSessionId++}`;
+    this.#sessions.set(sessionId, {
+      sessionId,
+      language: source.language.clonePreludes(sessionId),
+      valueRefs: new Map(),
+      defaultStepLimit: source.defaultStepLimit,
+      hostBuiltins: [...source.hostBuiltins],
+      ...(source.typePolicy !== undefined ? { typePolicy: source.typePolicy } : {}),
+      evaluations: new Map(),
+    });
+    return { sessionId };
+  }
+
   async configureSession(request: ConfigureSessionRequest): Promise<ConfigureSessionResult> {
     const session = this.#requireSession(request.sessionId);
     if (request.projects) session.language.projects = request.projects;

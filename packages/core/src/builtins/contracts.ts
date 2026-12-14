@@ -32,7 +32,7 @@ function group(names: string, runtime: boolean, hm: boolean, effect: boolean, re
 }
 
 group("+ - * / min max mod abs floor ceil round < <= > >= map filter count first trim starts-with? ends-with? split", true, true, true);
-group("= != Some Option.Some Ok Result.Ok Err Result.Err str format keyword sym keyword? symbol? rest nth id fail meta meta/get type/base keyword/name", true, true, false,
+group("= != subset-match? Some Option.Some Ok Result.Ok Err Result.Err str format keyword sym keyword? symbol? rest nth id fail meta meta/get type/base keyword/name", true, true, false,
   "Kernel or hook builtin; Effect uses its own syntax/constructors or has no pure lowering yet.");
 group("reduce conj concat reverse sqrt quot", true, true, true);
 group("every? empty? keys vals dissoc", true, false, true,

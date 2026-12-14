@@ -224,6 +224,7 @@ For example, `(reduce + 0 [1 2 3])` checks as Int. In call position
 | `sqrt` | `(-> Float Float)` |
 | `starts-with?` | `String -> String -> Bool` |
 | `str` | `...Unknown -> String` |
+| `subset-match?` | `forall a0 a1. a0 -> a1 -> Bool` |
 | `sym` | `String -> Symbol` |
 | `symbol?` | `forall a0. a0 -> Bool` |
 | `trim` | `String -> String` |

@@ -15,6 +15,7 @@ export interface FormaManifest {
   readonly version?: string;
   readonly exports: Readonly<Record<string, string>>;
   readonly prelude?: string | readonly string[];
+  readonly extends?: string | readonly string[];
   readonly diagnostics?: string;
   readonly preludeBundle?: string;
   readonly dependencies?: Readonly<Record<string, string>>;
@@ -23,6 +24,10 @@ export interface FormaManifest {
 export function manifestPreludePaths(prelude: FormaManifest["prelude"]): readonly string[] {
   if (prelude === undefined) return [];
   return typeof prelude === "string" ? [prelude] : prelude;
+}
+export function manifestExtendsNames(ext: FormaManifest["extends"]): readonly string[] {
+  if (ext === undefined) return [];
+  return typeof ext === "string" ? [ext] : ext;
 }
 export interface LockedPackage {
   readonly source: string;
@@ -61,6 +66,9 @@ const validImports = (value: unknown): value is Record<string, FormaManifestImpo
 const validPrelude = (value: unknown): value is string | readonly string[] =>
   typeof value === "string" ||
   (Array.isArray(value) && value.length > 0 && value.every(v => typeof v === "string"));
+const validExtends = (value: unknown): value is string | readonly string[] =>
+  (typeof value === "string" && validPackageName(value)) ||
+  (Array.isArray(value) && value.length > 0 && value.every(v => typeof v === "string" && validPackageName(v)));
 export function validPackageName(name: string): boolean {
   const parsed = splitPackageSpecifier(name);
   return parsed?.name === name && parsed.subpath === ".";
@@ -160,17 +168,19 @@ export function readFormaManifest(directory: string): FormaManifest {
   if (!record(value) || typeof value.name !== "string" || !validPackageName(value.name) ||
       !strings(rawExports) || (value.version !== undefined && typeof value.version !== "string") ||
       (value.prelude !== undefined && !validPrelude(value.prelude)) ||
+      (value.extends !== undefined && !validExtends(value.extends)) ||
       (value.diagnostics !== undefined && typeof value.diagnostics !== "string") ||
       (value.preludeBundle !== undefined && typeof value.preludeBundle !== "string") ||
       (value.dependencies !== undefined && (!strings(value.dependencies) ||
         Object.entries(value.dependencies).some(([name, spec]) => !validPackageName(name) || !spec))) ||
       (value.imports !== undefined && !validImports(value.imports)))
-    return packageError("package-manifest", `Invalid ${location.kind} in ${directory}; expected name, exports, and optional version, prelude, diagnostics, preludeBundle, dependencies, imports.`);
+    return packageError("package-manifest", `Invalid ${location.kind} in ${directory}; expected name, exports, and optional version, prelude, extends, diagnostics, preludeBundle, dependencies, imports.`);
   const manifest: FormaManifest = {
     name: value.name,
     ...(value.version !== undefined ? { version: value.version } : {}),
     exports: rawExports,
     ...(value.prelude !== undefined ? { prelude: Array.isArray(value.prelude) ? [...value.prelude] : value.prelude } : {}),
+    ...(value.extends !== undefined ? { extends: Array.isArray(value.extends) ? [...value.extends] : value.extends } : {}),
     ...(value.diagnostics !== undefined ? { diagnostics: value.diagnostics } : {}),
     ...(value.preludeBundle !== undefined ? { preludeBundle: value.preludeBundle } : {}),
     ...(value.dependencies !== undefined ? { dependencies: value.dependencies } : {}),

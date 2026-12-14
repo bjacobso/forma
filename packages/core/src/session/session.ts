@@ -159,6 +159,25 @@ export class LanguageSession {
       .join("\n");
   }
 
+  clonePreludes(id: string): LanguageSession {
+    const cloned = new LanguageSession({
+      id,
+      env: this.env,
+      projects: this.projects,
+      packages: this.packages,
+    });
+    cloned.configurationEnv = this.configurationEnv;
+    cloned.scope = this.scope;
+    for (const [key, record] of this.preludes) {
+      cloned.preludes.set(key, record);
+    }
+    for (const [key, exprs] of this.parsedPreludes) {
+      cloned.parsedPreludes.set(key, exprs);
+    }
+    cloned.#nextSourceOrder = this.#nextSourceOrder;
+    return cloned;
+  }
+
   reset(): void {
     this.preludes.clear();
     this.sources.clear();
