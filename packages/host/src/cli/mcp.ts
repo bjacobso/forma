@@ -420,8 +420,8 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
         else {
           const args = validated.data;
           if (labHandler.isLabTool(params.name)) {
-            const labRes = await labHandler.call(params.name, args);
-            result = labRes as Record<string, unknown>;
+            const labRes = await labHandler.handle(params.name, args);
+            result = labRes;
             text = JSON.stringify(labRes);
           } else if (params.name === "repl") ({ result, text } = await repl.call(args as { input: string; session?: string }));
           else if (
