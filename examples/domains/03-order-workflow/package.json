@@ -1,0 +1,16 @@
+{
+  "name": "@forma-example/order-workflow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test.mjs"
+  },
+  "forma": {
+    "prelude": [
+      "prelude/types.lisp",
+      "prelude/workflow.lisp"
+    ],
+    "diagnostics": "diagnostics.json"
+  }
+}
