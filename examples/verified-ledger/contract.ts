@@ -67,6 +67,12 @@ export type RevisionId = (typeof REVISION_IDS)[number];
 export const GATES = Object.freeze(["G0", "G1", "G2", "G3", "G4", "G5"] as const);
 export type GateId = (typeof GATES)[number];
 
+export const FROZEN_G1_HASHES = Object.freeze({
+  corpusDigest: "sha256:899846ab2f4cfa3bb36e0ce05518c579cc44ea543d73ceda69a987c11ed58a86",
+  transitionSha256: "sha256:19d3ee065e96cc0b2467eefa26e91ed5eb2013bc7d50607d69f8db19491a3a80",
+  oracleIndexSha256: "sha256:8ccdbbb834232cd5bf23d9d73d356748032f4aa10ad4458861f934e09788a426",
+} as const);
+
 export interface TransferInput {
   readonly debitBefore: number;
   readonly creditBefore: number;

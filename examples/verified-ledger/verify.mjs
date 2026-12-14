@@ -15,9 +15,23 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GATES } from "./contract.ts";
+import { GATES, EXPECTED_ORACLE_COUNTS } from "./contract.ts";
 import { runOperationalProbe } from "./probes/operational/probe.mjs";
 import { runSymbolicProbe } from "./probes/symbolic/probe.mjs";
+import {
+  enumerateGrid,
+  evaluateOracle,
+  compareObservations,
+  NAMED_EDGE_CASES,
+  runOracleSuite,
+} from "./oracle/index.mjs";
+import {
+  loadTransitionSource,
+  checkTransitionSource,
+  evaluateTransfer,
+  evaluateTransferBatch,
+} from "./evaluator/index.mjs";
+import { runSamplingGapCheck } from "./fixtures/search/check-sampling-gap.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
@@ -101,6 +115,81 @@ async function runG0({ offline }) {
   };
 }
 
+async function runG1({ offline }) {
+  const g0 = offline ? { gate: "G0", ok: true, skippedLiveSolvers: true } : await runG0({ offline: false });
+
+  // 1. Independent oracle suite (350 grid + mutant expectations + edge cases)
+  const oracleSuite = runOracleSuite();
+  assert.equal(oracleSuite.totalCases, EXPECTED_ORACLE_COUNTS.total);
+  assert.equal(oracleSuite.counts.Success, EXPECTED_ORACLE_COUNTS.Success);
+  assert.equal(oracleSuite.counts.SameAccount, EXPECTED_ORACLE_COUNTS.SameAccount);
+  assert.equal(oracleSuite.counts.InvalidAmount, EXPECTED_ORACLE_COUNTS.InvalidAmount);
+  assert.equal(oracleSuite.counts.InsufficientFunds, EXPECTED_ORACLE_COUNTS.InsufficientFunds);
+
+  // 2. Pure transition typecheck + 350-case Forma evaluator parity vs oracle
+  const transition = loadTransitionSource();
+  const checkRes = await checkTransitionSource(transition.source);
+  assert.equal(checkRes.ok, true, `transition.lisp typecheck failed: ${JSON.stringify(checkRes.diagnostics)}`);
+
+  const grid = enumerateGrid();
+  assert.equal(grid.length, EXPECTED_ORACLE_COUNTS.total);
+  const oracleObs = grid.map((input) => evaluateOracle(input));
+  const evalBatch = await evaluateTransferBatch(transition.source, grid);
+  assert.equal(evalBatch.observations.length, EXPECTED_ORACLE_COUNTS.total);
+  const uniqueKeyCount =
+    evalBatch.byKey instanceof Map ? evalBatch.byKey.size : Object.keys(evalBatch.byKey).length;
+  assert.equal(uniqueKeyCount, EXPECTED_ORACLE_COUNTS.total, "Must have 350 unique keys");
+
+  const vsOracle = compareObservations(oracleObs, evalBatch.observations);
+  assert.equal(
+    vsOracle.changedCount,
+    0,
+    `Evaluator disagreed with oracle on ${vsOracle.changedCount} cases; first: ${JSON.stringify(vsOracle.firstDiff)}`,
+  );
+
+  // Clean self-comparison
+  const selfDiff = compareObservations(evalBatch.observations, evalBatch.observations);
+  assert.equal(selfDiff.changedCount, 0);
+
+  // Named boundary checks (excluding hostRefuses which is operational harness fault injection)
+  let namedChecked = 0;
+  for (const edge of NAMED_EDGE_CASES) {
+    if (edge.options?.hostRefuses) continue;
+    const expected = evaluateOracle(edge.input, edge.options);
+    const actual = await evaluateTransfer(transition.source, edge.input);
+    const diff = compareObservations([expected], [actual]);
+    assert.equal(
+      diff.changedCount,
+      0,
+      `Named edge case "${edge.name}" disagreed with oracle: ${JSON.stringify(diff.firstDiff)}`,
+    );
+    namedChecked++;
+  }
+
+  // 3. Sampling regression control (Card 1C)
+  const sampling = await runSamplingGapCheck();
+  assert.equal(sampling.ok, true, "Sampling gap check must pass");
+
+  // 4. Unit tests for W1
+  const oracleTest = runNodeTest("examples/verified-ledger/oracle/oracle.test.mjs");
+  const evalTest = runNodeTest("examples/verified-ledger/evaluator/evaluator.test.mjs");
+  const samplingTest = runNodeTest("examples/verified-ledger/fixtures/search/sampling-gap.test.mjs");
+
+  return {
+    gate: "G1",
+    ok: true,
+    g0,
+    corpusDigest: oracleSuite.corpusDigest,
+    transitionSha256: `sha256:${transition.sha256}`,
+    gridCount: grid.length,
+    oracleCounts: oracleSuite.counts,
+    evaluatorVsOracleDiffs: vsOracle.changedCount,
+    namedBoundaryCasesChecked: namedChecked,
+    sampling,
+    tests: [oracleTest, evalTest, samplingTest],
+  };
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const targetGate = opts.gate ?? "G3";
@@ -118,7 +207,21 @@ async function main() {
     return;
   }
 
-  throw new Error(`Gate ${targetGate} is not implemented yet. Run --gate G0 first.`);
+  if (targetGate === "G1") {
+    const result = await runG1(opts);
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log("Gate G1 PASSED");
+      console.log(`  Oracle (1A)      : 350 cases (50 Success, 175 SameAccount, 50 InvalidAmount, 75 InsufficientFunds)`);
+      console.log(`  Corpus digest    : ${result.corpusDigest}`);
+      console.log(`  Transition (1B)  : ${result.transitionSha256} (0 diffs vs oracle, ${result.namedBoundaryCasesChecked} boundary cases ok)`);
+      console.log(`  Sampling (1C)    : 11 rows, 1 sampled survivor (> x 5), fails at x = 100`);
+    }
+    return;
+  }
+
+  throw new Error(`Gate ${targetGate} is not implemented yet. Run --gate G0 or --gate G1.`);
 }
 
 main().catch((err) => {
