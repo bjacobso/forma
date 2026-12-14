@@ -1,5 +1,14 @@
 # @forma-language/forma
 
+## 0.12.0
+
+### Minor Changes
+
+- 3b47b2d: Shrink prebuilt `PreludeBundle` artifacts (~59% smaller vs. `--compress` JSON) by omitting `parsedPreludes` from serialized session snapshots (re-parsed in ~1ms on hydrate), adding unified `combinedSnapshot` / `combinedSnapshotGzip` (`--unified`), and adding the binary `.json.gz` bundle format (`forma bundle-prelude --out dist/prelude-bundle.json.gz`, `renderPreludeBundleGzip`, `readPreludeBundleFile`, and `.json.gz` support in `package.json#forma.preludeBundle` / `createLanguageFromPackage`).
+- 928ad68: Add bounded mutation coverage for pure Boolean decisions with Int and Bool inputs. Report sampled behavior changes, failed laws and reviewable single-case law suggestions through the verification SDK.
+- 58901df: Add bounded decision synthesis and distinguishing questions to the verification SDK.
+- fd42a75: Add experimental verification backends for Lean and SMT solvers, replay counterexamples in Forma, and run composable policies over checked Effect signatures.
+
 ## 0.11.0
 
 ### Minor Changes
