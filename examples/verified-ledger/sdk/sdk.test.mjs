@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { FROZEN_G1_HASHES } from "../contract.ts";
+import { computeEvidenceHash } from "../fixtures/report/schema.mjs";
 import {
   MAX_SESSIONS,
   SESSION_TTL_MS,
@@ -9,8 +10,6 @@ import {
   getDefaultRecordedReportPath,
 } from "./index.mjs";
 
-const EXPECTED_EVIDENCE_HASH =
-  "sha256:9a4eddafbabfdb1477604e3e1abee08aacc24b06a2f13a0875c07d03a8d8d296";
 const FIRST_TUPLE = Object.freeze({
   debitBefore: 1,
   creditBefore: 0,
@@ -26,12 +25,13 @@ test("session policy constants match frozen G3 contract", () => {
 test("openReport, selectRevision, inspectLaw, replayCase, and compareRevisions on recorded-run.json", async () => {
   const client = createLedgerInspectionClient();
   const reportPath = getDefaultRecordedReportPath();
+  const recordedReport = JSON.parse(readFileSync(reportPath, "utf8"));
   const opened = client.openReport(reportPath);
 
   assert.equal(opened.ok, true);
   assert.equal(typeof opened.handle, "string");
   assert.ok(opened.handle.length > 0);
-  assert.equal(opened.evidenceHash, EXPECTED_EVIDENCE_HASH);
+  assert.equal(opened.evidenceHash, computeEvidenceHash(recordedReport));
   assert.equal(opened.revisionId, "base");
   assert.equal(opened.sources.transitionHash, FROZEN_G1_HASHES.transitionSha256);
   assert.equal(opened.domain.gridCases, 350);

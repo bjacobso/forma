@@ -1137,5 +1137,47 @@ describe("Vector 16: P0 tampered money-creating repair and strict evidence bindi
     assert.equal(lawMissing.ok, false);
     assert.equal(lawMissing.errorCode, "REPAIR_UNAVAILABLE");
     sdk.closeSession(openedMissing.handle);
+
+    // 5. P0 regression: substituting base's unsat/checked rows into m1Summary.evidence
+    //    (with recomputed evidenceHash) MUST be rejected — M1 must NEVER inherit base proofs.
+    const substitutedM1 = structuredClone(baseReport);
+    substitutedM1.m1Summary.evidence = structuredClone(baseReport.lawEvidence);
+    substitutedM1.evidenceHash = computeEvidenceHash(substitutedM1);
+    const openedSub = sdk.openReport(substitutedM1);
+    assert.equal(openedSub.ok, true);
+    const lawSub = sdk.inspectLaw(openedSub.handle, "L2-conservation", { revisionId: "M1" });
+    assert.equal(lawSub.ok, false);
+    assert.equal(lawSub.errorCode, "EVIDENCE_REVISION_MISMATCH");
+    sdk.closeSession(openedSub.handle);
+
+    // 6. P0 regression: even if attacker ALSO rewrites revisionSha256 on copied base rows
+    //    to M1's digest, obligationHash does not match M1's reconstructed obligation -> rejected!
+    const forgedM1RevSha = structuredClone(baseReport);
+    forgedM1RevSha.m1Summary.evidence = baseReport.lawEvidence.map((row) => ({
+      ...structuredClone(row),
+      revisionSha256: m1Rev.sha256,
+    }));
+    forgedM1RevSha.evidenceHash = computeEvidenceHash(forgedM1RevSha);
+    const openedForgedM1 = sdk.openReport(forgedM1RevSha);
+    assert.equal(openedForgedM1.ok, true);
+    const lawForgedM1 = sdk.inspectLaw(openedForgedM1.handle, "L2-conservation", { revisionId: "M1" });
+    assert.equal(lawForgedM1.ok, false);
+    assert.equal(lawForgedM1.errorCode, "EVIDENCE_OBLIGATION_MISMATCH");
+    sdk.closeSession(openedForgedM1.handle);
+
+    // 7. P0 regression: stripping obligationHash or revisionSha256 -> EVIDENCE_IDENTITY_MISSING
+    const strippedM1 = structuredClone(baseReport);
+    strippedM1.m1Summary.evidence = baseReport.m1Summary.evidence.map((row) => {
+      const copy = structuredClone(row);
+      delete copy.obligationHash;
+      return copy;
+    });
+    strippedM1.evidenceHash = computeEvidenceHash(strippedM1);
+    const openedStripped = sdk.openReport(strippedM1);
+    assert.equal(openedStripped.ok, true);
+    const lawStripped = sdk.inspectLaw(openedStripped.handle, "L2-conservation", { revisionId: "M1" });
+    assert.equal(lawStripped.ok, false);
+    assert.equal(lawStripped.errorCode, "EVIDENCE_IDENTITY_MISSING");
+    sdk.closeSession(openedStripped.handle);
   });
 });

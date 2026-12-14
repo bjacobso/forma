@@ -24,6 +24,8 @@ const { elaborateSymbolicProgram, smtBackend, verifyWithBackends } =
     "@forma-language/forma/verification",
     "../../../packages/forma/dist/verification.mjs",
   );
+const SYMBOLIC_SEMANTICS_VERSION = "symbolic-semantics/v2";
+const SYMBOLIC_SOURCE_HASH_VERSION = "symbolic-source:v1";
 const { createLeanBackend, createZ3CliAdapter } = await loadPublicForma(
   "@forma-language/forma/node",
   "../../../packages/forma/dist/node.mjs",
@@ -302,6 +304,121 @@ export function createEvidenceStore() {
     inspectLaw,
     size,
   });
+}
+
+/**
+ * Independently reconstruct exact (lawId -> sha256 obligationHash) bindings from
+ * a revision's actual transition source and laws source, using the exact same
+ * canonical hash formula as `verifyWithBackends`.
+ */
+export function computeRevisionObligationHashes({
+  transitionSource,
+  lawsSource,
+  sourceId = "examples/verified-ledger/laws.lisp",
+}) {
+  const normalizedTransition = transitionSource.endsWith("\n")
+    ? transitionSource
+    : `${transitionSource}\n`;
+  const composedSource = `${normalizedTransition}\n${lawsSource}`;
+  const program = elaborateSymbolicProgram(composedSource, { sourceId });
+  if (!program.ok) {
+    return {
+      ok: false,
+      errorCode: "OBLIGATION_ELABORATION_FAILED",
+      message: `Symbolic elaboration failed: ${program.diagnostics.map((d) => d.message).join("; ")}`,
+    };
+  }
+  const sourceHex = createHash("sha256").update(composedSource, "utf8").digest("hex");
+  const sourceHash = `${SYMBOLIC_SOURCE_HASH_VERSION}:${sourceHex}`;
+  const hashes = new Map();
+  for (const obligation of program.obligations) {
+    const obHex = createHash("sha256")
+      .update(JSON.stringify([SYMBOLIC_SEMANTICS_VERSION, sourceHash, obligation]), "utf8")
+      .digest("hex");
+    hashes.set(obligation.name, `sha256:${obHex}`);
+  }
+  return { ok: true, hashes };
+}
+
+/**
+ * Strictly ingest externally supplied recorded evidence rows into an EvidenceStore.
+ *
+ * Refuses missing identities (NEVER stamps revisionSha256 or synthesizes
+ * obligationHash) and requires every row to match both the target revision's
+ * exact source digest and its independently reconstructed obligation hash.
+ */
+export function ingestRecordedEvidence(
+  store,
+  rows,
+  { expectedRevisionSha256, expectedObligationHashes, revisionId },
+) {
+  const normalizedExpectedRev = normalizeSha256(expectedRevisionSha256);
+  if (!SHA256_PREFIX_RE.test(normalizedExpectedRev)) {
+    return {
+      ok: false,
+      errorCode: "EVIDENCE_IDENTITY_MISSING",
+      message: `Invalid expectedRevisionSha256 for revision "${String(revisionId)}".`,
+    };
+  }
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return {
+      ok: false,
+      errorCode: "EVIDENCE_UNAVAILABLE",
+      message: `No recorded evidence rows provided for revision "${String(revisionId)}".`,
+    };
+  }
+
+  const validated = [];
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row || typeof row !== "object") {
+      return {
+        ok: false,
+        errorCode: "EVIDENCE_IDENTITY_MISSING",
+        message: `Recorded evidence row [${i}] for revision "${String(revisionId)}" is not an object.`,
+      };
+    }
+    const rowRevSha = normalizeSha256(row.revisionSha256);
+    const rowObHash = normalizeSha256(row.obligationHash);
+    if (!SHA256_PREFIX_RE.test(rowRevSha) || !SHA256_PREFIX_RE.test(rowObHash)) {
+      return {
+        ok: false,
+        errorCode: "EVIDENCE_IDENTITY_MISSING",
+        message: `Recorded evidence row [${i}] (${String(row.lawId)}) for revision "${String(revisionId)}" is missing valid revisionSha256 or obligationHash.`,
+      };
+    }
+    if (rowRevSha !== normalizedExpectedRev) {
+      return {
+        ok: false,
+        errorCode: "EVIDENCE_REVISION_MISMATCH",
+        message: `Recorded evidence row [${i}] (${row.lawId}) is bound to ${rowRevSha}, not revision "${String(revisionId)}" (${normalizedExpectedRev}).`,
+        expected: normalizedExpectedRev,
+        actual: rowRevSha,
+      };
+    }
+    const expectedObHash = expectedObligationHashes.get(row.lawId);
+    if (!expectedObHash || rowObHash !== expectedObHash) {
+      return {
+        ok: false,
+        errorCode: "EVIDENCE_OBLIGATION_MISMATCH",
+        message: `Recorded evidence row [${i}] (${row.lawId}) obligationHash ${rowObHash} does not match independently reconstructed obligation ${String(expectedObHash ?? "missing")} for revision "${String(revisionId)}".`,
+        expected: expectedObHash ?? null,
+        actual: rowObHash,
+      };
+    }
+    validated.push({
+      ...row,
+      revisionId,
+      revisionSha256: rowRevSha,
+      obligationHash: rowObHash,
+      provenance: "recorded-report",
+    });
+  }
+
+  for (const row of validated) {
+    store.recordEvidence(row);
+  }
+  return { ok: true, count: validated.length };
 }
 
 function classifyUnknownGrade(reason) {

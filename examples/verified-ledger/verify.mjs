@@ -680,11 +680,14 @@ async function runG3({ offline, writeReport, compactReport }) {
       );
       const runtimeHits = runtimeHitsByLawId.get(row.lawId);
       assert.equal(typeof runtimeHits, "number", `Missing evaluated runtimeHits for ${row.lawId}`);
+      assert.ok(
+        typeof row.obligationHash === "string" && row.obligationHash.startsWith("sha256:"),
+        `Missing real obligationHash for base law ${row.lawId}`,
+      );
       return {
         lawId: row.lawId,
-        obligationHash: row.obligationHash?.startsWith("sha256:")
-          ? row.obligationHash
-          : sha256Text(`${row.lawId}:${row.artifact ?? row.backend}`),
+        revisionSha256: FROZEN_G1_HASHES.transitionSha256,
+        obligationHash: row.obligationHash,
         span: {
           file: inv.file,
           startLine: inv.startLine,
@@ -702,14 +705,22 @@ async function runG3({ offline, writeReport, compactReport }) {
     m1Summary: {
       changedCount: g2.revisions.M1.changedCount,
       firstChangedKey: formatCaseKey(FIRST_CHANGED_TUPLE),
-      evidence: m1Proof.evidence.map((row) => ({
-        lawId: row.lawId,
-        lawGroup: row.lawGroup,
-        backend: row.backend,
-        grade: row.grade,
-        model: row.model ?? null,
-        revalidated: row.revalidated ?? null,
-      })),
+      evidence: m1Proof.evidence.map((row) => {
+        assert.ok(
+          typeof row.obligationHash === "string" && row.obligationHash.startsWith("sha256:"),
+          `Missing real obligationHash for M1 law ${row.lawId}`,
+        );
+        return {
+          lawId: row.lawId,
+          lawGroup: row.lawGroup,
+          revisionSha256: repairResult.patch.brokenSourceSha256,
+          obligationHash: row.obligationHash,
+          backend: row.backend,
+          grade: row.grade,
+          model: row.model ?? null,
+          revalidated: row.revalidated ?? null,
+        };
+      }),
     },
     effectTraces: capturedEffectTraces,
     modelReplay: [

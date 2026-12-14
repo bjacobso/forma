@@ -31,8 +31,9 @@ import {
   summarizeRevisionComparison,
 } from "../compare/index.mjs";
 import {
+  computeRevisionObligationHashes,
   createEvidenceStore,
-  sha256Digest,
+  ingestRecordedEvidence,
   verifyRepairPatch,
 } from "../evidence/engine.mjs";
 
@@ -41,6 +42,7 @@ const DEFAULT_RECORDED_REPORT_PATH = resolve(
   __dirname,
   "../fixtures/report/recorded-run.json",
 );
+const DEFAULT_LAWS_PATH = resolve(__dirname, "../laws.lisp");
 
 export const MAX_SESSIONS = 16;
 export const SESSION_TTL_MS = 15 * 60 * 1000;
@@ -94,6 +96,8 @@ export function createLedgerInspectionClient(options = {}) {
   const now = options.now ?? (() => Date.now());
   const transitionPath = options.transitionPath;
   const explicitTransitionSource = options.transitionSource;
+  const lawsPath = options.lawsPath ?? DEFAULT_LAWS_PATH;
+  const explicitLawsSource = options.lawsSource;
 
   if (!Number.isInteger(maxSessions) || maxSessions < 1) {
     throw new RangeError(`maxSessions must be a positive integer, got ${String(maxSessions)}.`);
@@ -133,6 +137,13 @@ export function createLedgerInspectionClient(options = {}) {
       return explicitTransitionSource;
     }
     return loadTransitionSource(transitionPath).source;
+  }
+
+  function getLawsSource() {
+    if (typeof explicitLawsSource === "string") {
+      return explicitLawsSource;
+    }
+    return readFileSync(lawsPath, "utf8");
   }
 
   function resolveRevision(session, revisionId) {
@@ -295,18 +306,43 @@ export function createLedgerInspectionClient(options = {}) {
     }
 
     const evidenceStore = createEvidenceStore();
-    if (Array.isArray(report.lawEvidence) && typeof report.sources?.transitionHash === "string") {
-      for (const row of report.lawEvidence) {
-        if (!row || typeof row !== "object") continue;
-        evidenceStore.recordEvidence({
-          ...row,
-          revisionId: "base",
-          revisionSha256: report.sources.transitionHash,
-          obligationHash:
-            typeof row.obligationHash === "string" && row.obligationHash.startsWith("sha256:")
-              ? row.obligationHash
-              : sha256Digest(`${report.sources.transitionHash}:${row.lawId}:${row.backend}`),
-        });
+    if (Array.isArray(report.lawEvidence) && report.lawEvidence.length > 0) {
+      let baseTransitionSource;
+      try {
+        baseTransitionSource = getBaseTransitionSource();
+      } catch (error) {
+        const message = `Failed to load base transition source: ${error?.message ?? String(error)}`;
+        return {
+          ok: false,
+          errorCode: "REVISION_BUILD_FAILED",
+          message,
+          errors: [{ code: "REVISION_BUILD_FAILED", path: "sources.transitionHash", message }],
+        };
+      }
+      const baseOb = computeRevisionObligationHashes({
+        transitionSource: baseTransitionSource,
+        lawsSource: getLawsSource(),
+      });
+      if (!baseOb.ok) {
+        return {
+          ok: false,
+          errorCode: baseOb.errorCode,
+          message: baseOb.message,
+          errors: [{ code: baseOb.errorCode, path: "lawEvidence", message: baseOb.message }],
+        };
+      }
+      const ingestedBase = ingestRecordedEvidence(evidenceStore, report.lawEvidence, {
+        expectedRevisionSha256: report.sources?.transitionHash,
+        expectedObligationHashes: baseOb.hashes,
+        revisionId: "base",
+      });
+      if (!ingestedBase.ok) {
+        return {
+          ok: false,
+          errorCode: ingestedBase.errorCode,
+          message: ingestedBase.message,
+          errors: [{ code: ingestedBase.errorCode, path: "lawEvidence", message: ingestedBase.message }],
+        };
       }
     }
 
@@ -412,23 +448,31 @@ export function createLedgerInspectionClient(options = {}) {
     const revision = revResult.revision;
     const revSha = revision.sourceSha256 ?? revision.sha256;
 
-    // Lazily index M1 evidence strictly under M1's exact sourceSha256.
+    // Lazily ingest M1 evidence ONLY if every row carries exact, matching
+    // (revisionSha256, obligationHash) matching M1's independently reconstructed obligations.
     if (
       revisionId === "M1" &&
       !session.m1EvidenceIndexed &&
       Array.isArray(session.report.m1Summary?.evidence)
     ) {
-      for (const row of session.report.m1Summary.evidence) {
-        if (!row || typeof row !== "object") continue;
-        session.evidenceStore.recordEvidence({
-          ...row,
+      const m1Ob = computeRevisionObligationHashes({
+        transitionSource: revision.source,
+        lawsSource: getLawsSource(),
+      });
+      if (!m1Ob.ok) {
+        return m1Ob;
+      }
+      const ingestedM1 = ingestRecordedEvidence(
+        session.evidenceStore,
+        session.report.m1Summary.evidence,
+        {
+          expectedRevisionSha256: revSha,
+          expectedObligationHashes: m1Ob.hashes,
           revisionId: "M1",
-          revisionSha256: revSha,
-          obligationHash:
-            typeof row.obligationHash === "string" && row.obligationHash.startsWith("sha256:")
-              ? row.obligationHash
-              : sha256Digest(`${revSha}:${row.lawId}:${row.backend}`),
-        });
+        },
+      );
+      if (!ingestedM1.ok) {
+        return ingestedM1;
       }
       session.m1EvidenceIndexed = true;
     }
@@ -446,6 +490,7 @@ export function createLedgerInspectionClient(options = {}) {
       revisionId,
       revisionSha256: revSha,
       lawId,
+      provenance: "recorded-report",
       evidence: lookup.evidence,
     };
   }
