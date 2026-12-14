@@ -65,6 +65,8 @@ import {
   createLedgerInspectionClient,
   getDefaultRecordedReportPath,
 } from "./sdk/index.mjs";
+import { runColdReproduction } from "./reproduce/reproduce.mjs";
+import { runEvidenceAudit } from "./audit/index.mjs";
 import {
   REPORT_SCHEMA_VERSION,
   computeEvidenceHash,
@@ -827,6 +829,42 @@ async function runG4({ offline, writeReport }) {
   };
 }
 
+async function runG5({ offline, writeReport }) {
+  if (offline) {
+    throw new Error("Gate G5 requires live native solvers, cold reproduction, and independent audit; cannot pass in --offline mode.");
+  }
+  const g4 = await runG4({ offline: false, writeReport });
+
+  // 1. Cold reproduction deterministic control + packed consumer check (5A)
+  const cold = await runColdReproduction();
+  assert.equal(cold.ok, true, "Cold reproduction (5A) must pass");
+  assert.equal(cold.kind, "deterministic-control");
+  assert.equal(cold.comparativeClaims, false);
+
+  // 2. Independent Z3/Lean/counts evidence audit (5B)
+  const audit = await runEvidenceAudit();
+  assert.equal(audit.ok, true, "Independent evidence audit (5B) must pass");
+  assert.equal(audit.headlineFalsified, false, "Headline must not be falsified");
+
+  // 3. W5 unit tests
+  const reproduceTest = runNodeTest("examples/verified-ledger/reproduce/reproduce.test.mjs");
+  const auditTest = runNodeTest("examples/verified-ledger/audit/audit.test.mjs");
+
+  return {
+    gate: "G5",
+    ok: true,
+    g4,
+    cold: { ok: cold.ok, kind: cold.kind, comparativeClaims: cold.comparativeClaims },
+    audit: {
+      ok: audit.ok,
+      headlineFalsified: audit.headlineFalsified,
+      claimsEstablished: audit.claimsEstablished,
+      claimsNotEstablished: audit.claimsNotEstablished,
+    },
+    tests: [reproduceTest, auditTest],
+  };
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const targetGate = opts.gate ?? "G3";
@@ -904,7 +942,21 @@ async function main() {
     return;
   }
 
-  throw new Error(`Gate ${targetGate} is not implemented yet. Run --gate G0, G1, G2, G3, or G4.`);
+  if (targetGate === "G5") {
+    const result = await runG5(opts);
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log("Gate G5 PASSED");
+      console.log(`  Evidence hash   : ${result.g4.evidenceHash}`);
+      console.log(`  Cold control    : ${result.cold.kind} (ok, comparativeClaims=${result.cold.comparativeClaims})`);
+      console.log(`  Evidence audit  : ok (headlineFalsified=${result.audit.headlineFalsified}, independent Z3+Lean+counts verified)`);
+      console.log("  Not established : " + result.audit.claimsNotEstablished.length + " documented limits");
+    }
+    return;
+  }
+
+  throw new Error(`Unknown gate ${targetGate}.`);
 }
 
 main().catch((err) => {
