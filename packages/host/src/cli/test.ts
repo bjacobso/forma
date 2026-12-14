@@ -1,26 +1,7 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, join, resolve, sep } from "node:path";
 import { ModuleError } from "@forma-language/core/modules";
-import {
-  findFormaRoot,
-  findPackageJsonRoot,
-  loadPreludeFromPackage,
-  manifestExtendsNames,
-  manifestPreludePaths,
-  readFormaManifest,
-  readPreludeBundleFile,
-  resolveNodeModulesFormaPackage,
-  type FormaManifest,
-} from "@forma-language/core/node";
-import {
-  createMemoryPreludeSnapshotCache,
-  decompressPreludeSnapshot,
-  preludeSnapshotCache,
-  setPreludeSnapshotCache,
-  type PortablePreludeSnapshot,
-  type PreludeBundle,
-  type PreludeBundleSource,
-} from "@forma-language/core/preludes";
+import { manifestPreludePaths } from "@forma-language/core/node";
 import { preludeCheck } from "../prelude-check.js";
 import { TsLanguageHost } from "../ts-host.js";
 import type { AstNode, Diagnostic, Span } from "../types.js";
@@ -31,6 +12,11 @@ import {
   remapDiagnosticsForMarkdown,
   remapMarkdownSpan,
 } from "./markdown.js";
+import {
+  groupTargetsByTestEnvironment,
+  prepareBaseSession,
+  type TestEnvironmentGroup,
+} from "./test-env.js";
 
 const STEP_LIMIT = 50_000;
 const ignored = new Set(["node_modules", ".git", ".context", "dist", "dist-ts"]);
@@ -103,231 +89,13 @@ interface FileResult {
   diagnostics: readonly Diagnostic[];
 }
 interface PreludeCheckSummary {
+  packageName?: string;
+  rootDir?: string;
   ok: boolean;
   forms: number;
   examples: number;
   rejects: number;
   diagnostics: readonly Diagnostic[];
-}
-interface ResolvedPreludeEnv {
-  preludeBundle?: PreludeBundle;
-  extraPreludes: PreludeBundleSource[];
-  ownPreludeCheck?: { readonly rootDir: string; readonly manifest: FormaManifest };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function packageJsonDependencyNames(pkgDir: string): string[] {
-  const pkgPath = join(pkgDir, "package.json");
-  if (!existsSync(pkgPath)) return [];
-  try {
-    const parsed = JSON.parse(readFileSync(pkgPath, "utf8"));
-    if (!isRecord(parsed)) return [];
-    const names = new Set<string>();
-    for (const section of [parsed.dependencies, parsed.devDependencies, parsed.optionalDependencies]) {
-      if (!isRecord(section)) continue;
-      for (const name of Object.keys(section)) names.add(name);
-    }
-    return [...names].sort();
-  } catch {
-    return [];
-  }
-}
-
-function mergeLoadedPrelude(
-  env: ResolvedPreludeEnv,
-  loaded: ReturnType<typeof loadPreludeFromPackage>,
-): void {
-  if ("preludeBundle" in loaded) {
-    if (env.preludeBundle === undefined && env.extraPreludes.length === 0) {
-      env.preludeBundle = loaded.preludeBundle;
-    } else {
-      env.extraPreludes.push(...loaded.preludeBundle.preludes);
-    }
-  } else {
-    env.extraPreludes.push(...loaded.preludes);
-  }
-}
-
-function resolveTestPreludeEnv(options: {
-  readonly cwd: string;
-  readonly paths: readonly string[];
-  readonly packageSpec?: string;
-  readonly preludePaths: readonly string[];
-  readonly preludeBundlePath?: string;
-}): ResolvedPreludeEnv {
-  const env: ResolvedPreludeEnv = { extraPreludes: [] };
-  const hasExplicit =
-    options.packageSpec !== undefined ||
-    options.preludePaths.length > 0 ||
-    options.preludeBundlePath !== undefined;
-
-  if (hasExplicit) {
-    if (options.preludeBundlePath !== undefined) {
-      env.preludeBundle = readPreludeBundleFile(resolve(options.preludeBundlePath));
-    }
-    if (options.packageSpec !== undefined) {
-      const candidatePath = resolve(options.packageSpec);
-      if (existsSync(candidatePath)) {
-        mergeLoadedPrelude(env, loadPreludeFromPackage(candidatePath));
-      } else {
-        const resolvedPkg = resolveNodeModulesFormaPackage(options.packageSpec, options.cwd);
-        if (!resolvedPkg) {
-          throw new Error(`Could not resolve Forma package "${options.packageSpec}" from ${options.cwd}.`);
-        }
-        mergeLoadedPrelude(env, loadPreludeFromPackage(resolvedPkg.directory));
-      }
-    }
-    for (const p of options.preludePaths) {
-      const abs = resolve(p);
-      env.extraPreludes.push({ id: abs, source: readFileSync(abs, "utf8") });
-    }
-    return env;
-  }
-
-  let startDir = options.cwd;
-  if (options.paths.length > 0) {
-    const first = resolve(options.paths[0]!);
-    try {
-      startDir = statSync(first).isDirectory() ? first : dirname(first);
-    } catch {
-      startDir = dirname(first);
-    }
-  }
-
-  const formaRoot = findFormaRoot(startDir);
-  if (formaRoot !== undefined) {
-    const manifest = readFormaManifest(formaRoot);
-    if (manifestPreludePaths(manifest.prelude).length > 0) {
-      mergeLoadedPrelude(env, loadPreludeFromPackage(formaRoot));
-      env.ownPreludeCheck = { rootDir: formaRoot, manifest };
-      return env;
-    }
-    const extended = manifestExtendsNames(manifest.extends);
-    if (extended.length > 0) {
-      for (const pkgName of extended) {
-        const resolvedPkg = resolveNodeModulesFormaPackage(pkgName, formaRoot);
-        if (!resolvedPkg) {
-          throw new Error(`Could not resolve extended Forma package "${pkgName}" from ${formaRoot}.`);
-        }
-        if (manifestPreludePaths(resolvedPkg.manifest.prelude).length > 0) {
-          mergeLoadedPrelude(env, loadPreludeFromPackage(resolvedPkg.directory));
-        }
-      }
-      return env;
-    }
-  }
-
-  const pkgRoot = findPackageJsonRoot(startDir);
-  if (pkgRoot !== undefined) {
-    for (const depName of packageJsonDependencyNames(pkgRoot)) {
-      const resolvedPkg = resolveNodeModulesFormaPackage(depName, pkgRoot);
-      if (resolvedPkg && manifestPreludePaths(resolvedPkg.manifest.prelude).length > 0) {
-        mergeLoadedPrelude(env, loadPreludeFromPackage(resolvedPkg.directory));
-      }
-    }
-  }
-  return env;
-}
-
-async function prepareBaseSession(
-  host: TsLanguageHost,
-  env: ResolvedPreludeEnv,
-): Promise<{
-  readonly sessionId: string;
-  readonly hydrated: boolean;
-  readonly hydrationCount: number;
-  readonly preludeCount: number;
-}> {
-  const { sessionId } = await host.openSession();
-  const bundle = env.preludeBundle;
-  const bundlePreludes = bundle?.preludes ?? [];
-  let hydrated = false;
-  let hydrationCount = 0;
-
-  let preludesToLoad: readonly PreludeBundleSource[] = [...bundlePreludes, ...env.extraPreludes];
-
-  if (bundle !== undefined && bundlePreludes.length > 0 && bundle.snapshotKey !== undefined) {
-    let resolvedCombinedSnapshot: PortablePreludeSnapshot | undefined = bundle.combinedSnapshot;
-    if (resolvedCombinedSnapshot === undefined && bundle.combinedSnapshotGzip !== undefined) {
-      try {
-        resolvedCombinedSnapshot = await decompressPreludeSnapshot(bundle.combinedSnapshotGzip);
-      } catch {
-        resolvedCombinedSnapshot = undefined;
-      }
-    }
-    let resolvedSnapshot: PortablePreludeSnapshot | undefined = bundle.snapshot;
-    if (resolvedSnapshot === undefined && bundle.snapshotGzip !== undefined) {
-      try {
-        resolvedSnapshot = await decompressPreludeSnapshot(bundle.snapshotGzip);
-      } catch {
-        resolvedSnapshot = undefined;
-      }
-    }
-    let resolvedSessionSnapshot: PortablePreludeSnapshot | undefined = bundle.sessionSnapshot;
-    if (resolvedSessionSnapshot === undefined && bundle.sessionSnapshotGzip !== undefined) {
-      try {
-        resolvedSessionSnapshot = await decompressPreludeSnapshot(bundle.sessionSnapshotGzip);
-      } catch {
-        resolvedSessionSnapshot = undefined;
-      }
-    }
-
-    const hydrateWork = async () => {
-      if (resolvedCombinedSnapshot !== undefined) {
-        return host.hydratePreludeSession({
-          sessionId,
-          preludes: bundlePreludes,
-          snapshotKey: bundle.snapshotKey!,
-          combinedSnapshot: resolvedCombinedSnapshot,
-        });
-      }
-      if (resolvedSnapshot !== undefined && resolvedSessionSnapshot !== undefined) {
-        const memoryCache = createMemoryPreludeSnapshotCache([[bundle.snapshotKey!, resolvedSnapshot]]);
-        const previousCache = preludeSnapshotCache;
-        setPreludeSnapshotCache(memoryCache);
-        try {
-          return await host.hydratePreludeSession({
-            sessionId,
-            preludes: bundlePreludes,
-            snapshotKey: bundle.snapshotKey!,
-            sessionSnapshot: resolvedSessionSnapshot,
-          });
-        } finally {
-          setPreludeSnapshotCache(previousCache);
-        }
-      }
-      return { hydrated: false };
-    };
-
-    const result = await hydrateWork();
-    if (result.hydrated) {
-      hydrated = true;
-      hydrationCount = 1;
-      preludesToLoad = env.extraPreludes;
-    }
-  }
-
-  for (const prelude of preludesToLoad) {
-    const loaded = await host.loadSource({
-      sessionId,
-      sourceId: prelude.id,
-      source: prelude.source,
-      kind: "prelude",
-    });
-    if (loaded.diagnostics.some(d => d.severity === "error")) {
-      throw new ModuleError(loaded.diagnostics[0]!, loaded.diagnostics.slice(1));
-    }
-  }
-
-  return {
-    sessionId,
-    hydrated,
-    hydrationCount,
-    preludeCount: bundlePreludes.length + env.extraPreludes.length,
-  };
 }
 
 function cases(ast: readonly AstNode[]): TestCase[] {
@@ -478,14 +246,19 @@ export async function testFiles(args: readonly string[]): Promise<boolean> {
     else paths.push(arg);
   }
 
-  let preludeEnv: ResolvedPreludeEnv;
+  let discoveredFiles: string[];
+  let groups: TestEnvironmentGroup[];
   try {
-    preludeEnv = resolveTestPreludeEnv({
+    discoveredFiles = discover(paths.length ? paths : ["."]);
+    groups = groupTargetsByTestEnvironment({
       cwd: process.cwd(),
-      paths,
-      ...(packageSpec !== undefined ? { packageSpec } : {}),
-      preludePaths,
-      ...(preludeBundlePath !== undefined ? { preludeBundlePath } : {}),
+      files: discoveredFiles,
+      explicitPaths: paths,
+      explicit: {
+        ...(packageSpec !== undefined ? { packageSpec } : {}),
+        preludePaths,
+        ...(preludeBundlePath !== undefined ? { preludeBundlePath } : {}),
+      },
     });
   } catch (error) {
     const diagnostics: Diagnostic[] =
@@ -501,298 +274,331 @@ export async function testFiles(args: readonly string[]): Promise<boolean> {
     return true;
   }
 
-  let preludeCheckSummary: PreludeCheckSummary | undefined;
-  if (preludeEnv.ownPreludeCheck && !noPreludeCheck) {
-    const { rootDir, manifest } = preludeEnv.ownPreludeCheck;
-    const pcArgs = manifestPreludePaths(manifest.prelude).map(p => resolve(rootDir, p));
-    if (manifest.diagnostics !== undefined) {
-      pcArgs.push("--catalog", resolve(rootDir, manifest.diagnostics));
-    }
-    const response = preludeCheck(pcArgs);
-    const val = (response.value ?? {}) as { forms?: number; examples?: number; rejects?: number };
-    preludeCheckSummary = {
-      ok: response.ok,
-      forms: val.forms ?? 0,
-      examples: val.examples ?? 0,
-      rejects: val.rejects ?? 0,
-      diagnostics: (response.diagnostics ?? []) as readonly Diagnostic[],
-    };
-  }
-
-  const host = new TsLanguageHost();
-  let baseSession: Awaited<ReturnType<typeof prepareBaseSession>>;
-  try {
-    baseSession = await prepareBaseSession(host, preludeEnv);
-  } catch (error) {
-    const diagnostics: Diagnostic[] =
-      error instanceof ModuleError
-        ? [...error.diagnostics]
-        : [{ severity: "error", code: "io/error", message: error instanceof Error ? error.message : String(error) }];
-    if (json) {
-      process.stdout.write(
-        JSON.stringify({
-          ok: false,
-          files: [],
-          results: [],
-          ...(preludeCheckSummary ? { preludeCheck: preludeCheckSummary } : {}),
-          diagnostics,
-        }) + "\n",
-      );
-    } else {
-      process.stderr.write(renderDiagnostics(diagnostics));
-    }
-    process.exitCode = 1;
-    return true;
-  }
-
+  const preludeChecks: PreludeCheckSummary[] = [];
+  const checkedPreludeRoots = new Set<string>();
   const results: TestResult[] = [];
   const files: FileResult[] = [];
+  const topDiagnostics: Diagnostic[] = [];
 
-  try {
-    for (const module of discover(paths.length ? paths : ["."])) {
-      try {
-        const { graph, packages, markdownPrograms } = readCliModuleGraph(module);
-        const entryProgram = markdownPrograms.get(graph.entry);
-        const source = entryProgram ? entryProgram.code : readFileSync(module, "utf8");
+  let totalPreludeCount = 0;
+  let totalHydrationCount = 0;
+  let anyHydrated = false;
+  let preludeEnvCount = 0;
 
-        const entryVirtualId = entryProgram ? `${graph.entry}.__forma_test__.lisp` : graph.entry;
-        const restoreVirtualSourceIds = (diags: readonly Diagnostic[]): readonly Diagnostic[] =>
-          entryProgram
-            ? diags.map(d =>
-                d.span?.sourceId === entryVirtualId
-                  ? { ...d, span: { ...d.span, sourceId: graph.entry } }
-                  : d,
-              )
-            : diags;
+  for (const group of groups) {
+    const { environment } = group;
 
-        async function session<T>(
-          text: string,
-          action: (h: TsLanguageHost, sessionId: string, entrySourceId: string) => Promise<T>,
-        ): Promise<T> {
-          const { sessionId } = await host.forkSession({ sessionId: baseSession.sessionId });
-          try {
-            if (packages) await host.configureSession({ sessionId, packages: packages.table });
-            const loaded = await host.loadSourceBundle({
-              sessionId,
-              sources: graph.modules.map(m => ({
-                kind: "source" as const,
-                sourceId: m.id === graph.entry ? entryVirtualId : m.id,
-                source: m.id === graph.entry ? text : m.source,
-              })),
-            });
-            if (loaded.diagnostics.some(d => d.severity === "error")) {
-              const remapped = remapDiagnosticsForMarkdown(
-                restoreVirtualSourceIds(loaded.diagnostics),
-                markdownPrograms,
-              );
-              throw new ModuleError(remapped[0]!, remapped.slice(1));
-            }
-            return await action(host, sessionId, entryVirtualId);
-          } finally {
-            await host.closeSession({ sessionId });
-          }
+    if (environment.ownPreludeCheck && !noPreludeCheck) {
+      const { rootDir, manifest } = environment.ownPreludeCheck;
+      if (!checkedPreludeRoots.has(rootDir)) {
+        checkedPreludeRoots.add(rootDir);
+        const pcArgs = manifestPreludePaths(manifest.prelude).map(p => resolve(rootDir, p));
+        if (manifest.diagnostics !== undefined) {
+          pcArgs.push("--catalog", resolve(rootDir, manifest.diagnostics));
         }
+        const response = preludeCheck(pcArgs);
+        const val = (response.value ?? {}) as { forms?: number; examples?: number; rejects?: number };
+        preludeChecks.push({
+          packageName: manifest.name,
+          rootDir,
+          ok: response.ok,
+          forms: val.forms ?? 0,
+          examples: val.examples ?? 0,
+          rejects: val.rejects ?? 0,
+          diagnostics: (response.diagnostics ?? []) as readonly Diagnostic[],
+        });
+      }
+    }
 
-        const checked = await session(source, (h, sessionId, entrySourceId) =>
-          h.typecheck({ sessionId, sourceId: entrySourceId }),
-        );
-        const checkedDiagnostics = remapDiagnosticsForMarkdown(
-          restoreVirtualSourceIds(checked.diagnostics),
-          markdownPrograms,
-        );
-        if (checkedDiagnostics.some(d => d.severity === "error")) {
-          files.push({ module, status: "failed", diagnostics: checkedDiagnostics });
-          continue;
-        }
-        const parsed = await host.parse({ sourceId: module, source });
-        const tests = cases(parsed.ast);
-        files.push({ module, status: "passed", diagnostics: checkedDiagnostics });
+    if (group.files.length === 0) continue;
 
-        for (const test of tests.filter(t => t.name.includes(filter))) {
-          const span =
-            entryProgram && isMarkdownPath(module)
-              ? remapMarkdownSpan(entryProgram, test.span)
-              : test.span;
+    const host = new TsLanguageHost();
+    let baseSession: Awaited<ReturnType<typeof prepareBaseSession>>;
+    try {
+      baseSession = await prepareBaseSession(host, environment);
+      if (baseSession.preludeCount > 0) {
+        preludeEnvCount++;
+        totalPreludeCount += baseSession.preludeCount;
+        totalHydrationCount += baseSession.hydrationCount;
+        if (baseSession.hydrated) anyHydrated = true;
+      }
+    } catch (error) {
+      const diagnostics: Diagnostic[] =
+        error instanceof ModuleError
+          ? [...error.diagnostics]
+          : [{ severity: "error", code: "io/error", message: error instanceof Error ? error.message : String(error) }];
+      topDiagnostics.push(...diagnostics);
+      for (const module of group.files) {
+        files.push({ module, status: "failed", diagnostics });
+      }
+      continue;
+    }
 
-          if (test.kind === "test") {
-            const state = await session(selectedSource(source, test), (h, sessionId, entrySourceId) =>
-              h.evaluateInSession({ sessionId, sourceId: entrySourceId, stepLimit: STEP_LIMIT }),
-            );
-            const rawDiagnostics =
-              state.status === "failed"
-                ? state.diagnostics
-                : state.status === "completed"
-                  ? state.result.diagnostics
-                  : [];
-            const diagnostics = remapDiagnosticsForMarkdown(
-              restoreVirtualSourceIds(rawDiagnostics),
-              markdownPrograms,
-            );
-            results.push({
-              module,
-              name: test.name,
-              span,
-              status:
-                state.status === "completed" && !diagnostics.some(d => d.severity === "error")
-                  ? "passed"
-                  : "failed",
-              diagnostics,
-            });
-          } else if (test.kind === "test-rejects") {
+    try {
+      for (const module of group.files) {
+        try {
+          const { graph, packages, markdownPrograms } = readCliModuleGraph(module);
+          const entryProgram = markdownPrograms.get(graph.entry);
+          const source = entryProgram ? entryProgram.code : readFileSync(module, "utf8");
+          const entryVirtualId = entryProgram ? `${graph.entry}.__forma_test__.lisp` : graph.entry;
+          const restoreVirtualSourceIds = (diags: readonly Diagnostic[]): readonly Diagnostic[] =>
+            entryProgram
+              ? diags.map(d =>
+                  d.span?.sourceId === entryVirtualId
+                    ? { ...d, span: { ...d.span, sourceId: graph.entry } }
+                    : d,
+                )
+              : diags;
+
+          async function session<T>(
+            text: string,
+            action: (h: TsLanguageHost, sessionId: string, entrySourceId: string) => Promise<T>,
+          ): Promise<T> {
             const { sessionId } = await host.forkSession({ sessionId: baseSession.sessionId });
             try {
               if (packages) await host.configureSession({ sessionId, packages: packages.table });
-              const snippetId = `${module}#test-rejects`;
-              const loaded = await host.loadSource({
+              const loaded = await host.loadSourceBundle({
                 sessionId,
-                sourceId: snippetId,
-                source: test.snippet,
+                sources: graph.modules.map(m => ({
+                  kind: "source" as const,
+                  sourceId: m.id === graph.entry ? entryVirtualId : m.id,
+                  source: m.id === graph.entry ? text : m.source,
+                })),
               });
-              let snippetErrors = loaded.diagnostics.filter(d => d.severity === "error");
-              if (snippetErrors.length === 0) {
-                const tc = await host.typecheck({ sessionId, sourceId: snippetId });
-                snippetErrors = tc.diagnostics.filter(d => d.severity === "error");
+              if (loaded.diagnostics.some(d => d.severity === "error")) {
+                const remapped = remapDiagnosticsForMarkdown(
+                  restoreVirtualSourceIds(loaded.diagnostics),
+                  markdownPrograms,
+                );
+                throw new ModuleError(remapped[0]!, remapped.slice(1));
               }
-              const failureDiagnostics: Diagnostic[] = [];
-              if (snippetErrors.length === 0) {
-                failureDiagnostics.push({
-                  code: "test/expected-rejection",
-                  severity: "error",
-                  message: `Expected snippet to be rejected${test.expectedCode ? ` with code "${test.expectedCode}"` : ""}, but it checked cleanly.`,
-                  span,
-                });
-              } else {
-                const matchingCode =
-                  test.expectedCode !== undefined
-                    ? snippetErrors.filter(d => d.code === test.expectedCode)
-                    : snippetErrors;
-                if (test.expectedCode !== undefined && matchingCode.length === 0) {
-                  const actualCodes = [...new Set(snippetErrors.map(d => d.code ?? "unknown"))];
-                  failureDiagnostics.push({
-                    code: "test/wrong-rejection-code",
-                    severity: "error",
-                    message: `Expected diagnostic code "${test.expectedCode}", got: ${actualCodes.join(", ")}`,
-                    span,
-                  });
-                } else if (
-                  test.expectedMessage !== undefined &&
-                  !matchingCode.some(d => d.message.includes(test.expectedMessage!))
-                ) {
-                  failureDiagnostics.push({
-                    code: "test/wrong-rejection-message",
-                    severity: "error",
-                    message: `Expected diagnostic message containing ${JSON.stringify(test.expectedMessage)}, got: ${matchingCode.map(d => d.message).join("; ")}`,
-                    span,
-                  });
-                }
-              }
+              return await action(host, sessionId, entryVirtualId);
+            } finally {
+              await host.closeSession({ sessionId });
+            }
+          }
+
+          const checked = await session(source, (h, sessionId, entrySourceId) =>
+            h.typecheck({ sessionId, sourceId: entrySourceId }),
+          );
+          const checkedDiagnostics = remapDiagnosticsForMarkdown(
+            restoreVirtualSourceIds(checked.diagnostics),
+            markdownPrograms,
+          );
+          if (checkedDiagnostics.some(d => d.severity === "error")) {
+            files.push({ module, status: "failed", diagnostics: checkedDiagnostics });
+            continue;
+          }
+          const parsed = await host.parse({ sourceId: module, source });
+          const tests = cases(parsed.ast);
+          files.push({ module, status: "passed", diagnostics: checkedDiagnostics });
+
+          for (const test of tests.filter(t => t.name.includes(filter))) {
+            const span =
+              entryProgram && isMarkdownPath(module)
+                ? remapMarkdownSpan(entryProgram, test.span)
+                : test.span;
+
+            if (test.kind === "test") {
+              const state = await session(selectedSource(source, test), (h, sessionId, entrySourceId) =>
+                h.evaluateInSession({ sessionId, sourceId: entrySourceId, stepLimit: STEP_LIMIT }),
+              );
+              const rawDiagnostics =
+                state.status === "failed"
+                  ? state.diagnostics
+                  : state.status === "completed"
+                    ? state.result.diagnostics
+                    : [];
+              const diagnostics = remapDiagnosticsForMarkdown(
+                restoreVirtualSourceIds(rawDiagnostics),
+                markdownPrograms,
+              );
               results.push({
                 module,
                 name: test.name,
                 span,
-                status: failureDiagnostics.length === 0 ? "passed" : "failed",
-                diagnostics: failureDiagnostics,
+                status:
+                  state.status === "completed" && !diagnostics.some(d => d.severity === "error")
+                    ? "passed"
+                    : "failed",
+                diagnostics,
               });
-            } finally {
-              await host.closeSession({ sessionId });
-            }
-          } else {
-            // test-ir
-            let emittedIrLiteral: string | undefined;
-            let emitFailureDiagnostics: Diagnostic[] = [];
-            const { sessionId: emitSessionId } = await host.forkSession({
-              sessionId: baseSession.sessionId,
-            });
-            try {
-              if (packages) await host.configureSession({ sessionId: emitSessionId, packages: packages.table });
-              const snippetId = `${module}#test-ir`;
-              const loaded = await host.loadSource({
-                sessionId: emitSessionId,
-                sourceId: snippetId,
-                source: test.snippet,
+            } else if (test.kind === "test-rejects") {
+              const { sessionId } = await host.forkSession({ sessionId: baseSession.sessionId });
+              try {
+                if (packages) await host.configureSession({ sessionId, packages: packages.table });
+                const snippetId = `${module}#test-rejects`;
+                const loaded = await host.loadSource({
+                  sessionId,
+                  sourceId: snippetId,
+                  source: test.snippet,
+                });
+                let snippetErrors = loaded.diagnostics.filter(d => d.severity === "error");
+                if (snippetErrors.length === 0) {
+                  const tc = await host.typecheck({ sessionId, sourceId: snippetId });
+                  snippetErrors = tc.diagnostics.filter(d => d.severity === "error");
+                }
+                const failureDiagnostics: Diagnostic[] = [];
+                if (snippetErrors.length === 0) {
+                  failureDiagnostics.push({
+                    code: "test/expected-rejection",
+                    severity: "error",
+                    message: `Expected snippet to be rejected${test.expectedCode ? ` with code "${test.expectedCode}"` : ""}, but it checked cleanly.`,
+                    span,
+                  });
+                } else {
+                  const matchingCode =
+                    test.expectedCode !== undefined
+                      ? snippetErrors.filter(d => d.code === test.expectedCode)
+                      : snippetErrors;
+                  if (test.expectedCode !== undefined && matchingCode.length === 0) {
+                    const actualCodes = [...new Set(snippetErrors.map(d => d.code ?? "unknown"))];
+                    failureDiagnostics.push({
+                      code: "test/wrong-rejection-code",
+                      severity: "error",
+                      message: `Expected diagnostic code "${test.expectedCode}", got: ${actualCodes.join(", ")}`,
+                      span,
+                    });
+                  } else if (
+                    test.expectedMessage !== undefined &&
+                    !matchingCode.some(d => d.message.includes(test.expectedMessage!))
+                  ) {
+                    failureDiagnostics.push({
+                      code: "test/wrong-rejection-message",
+                      severity: "error",
+                      message: `Expected diagnostic message containing ${JSON.stringify(test.expectedMessage)}, got: ${matchingCode.map(d => d.message).join("; ")}`,
+                      span,
+                    });
+                  }
+                }
+                results.push({
+                  module,
+                  name: test.name,
+                  span,
+                  status: failureDiagnostics.length === 0 ? "passed" : "failed",
+                  diagnostics: failureDiagnostics,
+                });
+              } finally {
+                await host.closeSession({ sessionId });
+              }
+            } else {
+              // test-ir
+              let emittedIrLiteral: string | undefined;
+              let emitFailureDiagnostics: Diagnostic[] = [];
+              const { sessionId: emitSessionId } = await host.forkSession({
+                sessionId: baseSession.sessionId,
               });
-              const loadErrors = loaded.diagnostics.filter(d => d.severity === "error");
-              if (loadErrors.length > 0) {
-                emitFailureDiagnostics = loadErrors.map(d => ({ ...d, span }));
-              } else {
-                const emitted = await host.emit({
+              try {
+                if (packages) await host.configureSession({ sessionId: emitSessionId, packages: packages.table });
+                const snippetId = `${module}#test-ir`;
+                const loaded = await host.loadSource({
                   sessionId: emitSessionId,
                   sourceId: snippetId,
                   source: test.snippet,
                 });
-                const emitErrors = emitted.diagnostics.filter(d => d.severity === "error");
-                if (!emitted.ok || emitErrors.length > 0) {
-                  emitFailureDiagnostics = (
-                    emitErrors.length > 0
-                      ? emitErrors
-                      : [{ code: "test/ir-emit-failed", severity: "error" as const, message: "IR emission failed for test-ir snippet." }]
-                  ).map(d => ({ ...d, span }));
+                const loadErrors = loaded.diagnostics.filter(d => d.severity === "error");
+                if (loadErrors.length > 0) {
+                  emitFailureDiagnostics = loadErrors.map(d => ({ ...d, span }));
                 } else {
-                  const declarations = emitted.artifacts.flatMap(a =>
-                    a.content.declarations.map(d => d.payload),
-                  );
-                  emittedIrLiteral = jsonToFormaLiteral(declarations);
+                  const emitted = await host.emit({
+                    sessionId: emitSessionId,
+                    sourceId: snippetId,
+                    source: test.snippet,
+                  });
+                  const emitErrors = emitted.diagnostics.filter(d => d.severity === "error");
+                  if (!emitted.ok || emitErrors.length > 0) {
+                    emitFailureDiagnostics = (
+                      emitErrors.length > 0
+                        ? emitErrors
+                        : [{ code: "test/ir-emit-failed", severity: "error" as const, message: "IR emission failed for test-ir snippet." }]
+                    ).map(d => ({ ...d, span }));
+                  } else {
+                    const declarations = emitted.artifacts.flatMap(a =>
+                      a.content.declarations.map(d => d.payload),
+                    );
+                    emittedIrLiteral = jsonToFormaLiteral(declarations);
+                  }
                 }
+              } finally {
+                await host.closeSession({ sessionId: emitSessionId });
               }
-            } finally {
-              await host.closeSession({ sessionId: emitSessionId });
-            }
 
-            if (emitFailureDiagnostics.length > 0 || emittedIrLiteral === undefined) {
+              if (emitFailureDiagnostics.length > 0 || emittedIrLiteral === undefined) {
+                results.push({
+                  module,
+                  name: test.name,
+                  span,
+                  status: "failed",
+                  diagnostics: emitFailureDiagnostics,
+                });
+                continue;
+              }
+
+              const state = await session(
+                selectedIrSource(source, test, emittedIrLiteral),
+                (h, sessionId, entrySourceId) =>
+                  h.evaluateInSession({ sessionId, sourceId: entrySourceId, stepLimit: STEP_LIMIT }),
+              );
+              const rawDiagnostics =
+                state.status === "failed"
+                  ? state.diagnostics
+                  : state.status === "completed"
+                    ? state.result.diagnostics
+                    : [];
+              const diagnostics = remapDiagnosticsForMarkdown(
+                restoreVirtualSourceIds(rawDiagnostics),
+                markdownPrograms,
+              );
               results.push({
                 module,
                 name: test.name,
                 span,
-                status: "failed",
-                diagnostics: emitFailureDiagnostics,
+                status:
+                  state.status === "completed" && !diagnostics.some(d => d.severity === "error")
+                    ? "passed"
+                    : "failed",
+                diagnostics,
               });
-              continue;
             }
-
-            const state = await session(
-              selectedIrSource(source, test, emittedIrLiteral),
-              (h, sessionId, entrySourceId) =>
-                h.evaluateInSession({ sessionId, sourceId: entrySourceId, stepLimit: STEP_LIMIT }),
-            );
-            const rawDiagnostics =
-              state.status === "failed"
-                ? state.diagnostics
-                : state.status === "completed"
-                  ? state.result.diagnostics
-                  : [];
-            const diagnostics = remapDiagnosticsForMarkdown(
-              restoreVirtualSourceIds(rawDiagnostics),
-              markdownPrograms,
-            );
-            results.push({
-              module,
-              name: test.name,
-              span,
-              status:
-                state.status === "completed" && !diagnostics.some(d => d.severity === "error")
-                  ? "passed"
-                  : "failed",
-              diagnostics,
-            });
           }
+        } catch (error) {
+          files.push({
+            module,
+            status: "failed",
+            diagnostics:
+              error instanceof ModuleError
+                ? error.diagnostics
+                : [{ severity: "error", code: "io/error", message: String(error) }],
+          });
         }
-      } catch (error) {
-        files.push({
-          module,
-          status: "failed",
-          diagnostics:
-            error instanceof ModuleError
-              ? error.diagnostics
-              : [{ severity: "error", code: "io/error", message: String(error) }],
-        });
       }
+    } finally {
+      await host.closeSession({ sessionId: baseSession.sessionId });
     }
-  } finally {
-    await host.closeSession({ sessionId: baseSession.sessionId });
   }
 
+  const aggregatedPreludeCheck: PreludeCheckSummary | undefined =
+    preludeChecks.length === 0
+      ? undefined
+      : preludeChecks.length === 1
+        ? {
+            ok: preludeChecks[0]!.ok,
+            forms: preludeChecks[0]!.forms,
+            examples: preludeChecks[0]!.examples,
+            rejects: preludeChecks[0]!.rejects,
+            diagnostics: preludeChecks[0]!.diagnostics,
+          }
+        : {
+            ok: preludeChecks.every(p => p.ok),
+            forms: preludeChecks.reduce((s, p) => s + p.forms, 0),
+            examples: preludeChecks.reduce((s, p) => s + p.examples, 0),
+            rejects: preludeChecks.reduce((s, p) => s + p.rejects, 0),
+            diagnostics: preludeChecks.flatMap(p => p.diagnostics),
+          };
+
   const ok =
-    (preludeCheckSummary?.ok ?? true) &&
+    topDiagnostics.length === 0 &&
+    preludeChecks.every(p => p.ok) &&
     files.every(f => f.status === "passed") &&
     results.every(r => r.status === "passed");
 
@@ -802,29 +608,32 @@ export async function testFiles(args: readonly string[]): Promise<boolean> {
         ok,
         files,
         results,
-        ...(preludeCheckSummary ? { preludeCheck: preludeCheckSummary } : {}),
-        ...(baseSession.preludeCount > 0
+        ...(aggregatedPreludeCheck ? { preludeCheck: aggregatedPreludeCheck } : {}),
+        ...(preludeChecks.length > 1 ? { preludeChecks } : {}),
+        ...(totalPreludeCount > 0
           ? {
               prelude: {
-                count: baseSession.preludeCount,
-                hydrated: baseSession.hydrated,
-                hydrationCount: baseSession.hydrationCount,
+                count: totalPreludeCount,
+                hydrated: anyHydrated,
+                hydrationCount: totalHydrationCount,
+                ...(preludeEnvCount > 1 ? { environments: preludeEnvCount } : {}),
               },
             }
           : {}),
       }) + "\n",
     );
   } else {
-    if (preludeCheckSummary) {
-      if (preludeCheckSummary.ok) {
+    for (const pc of preludeChecks) {
+      const label = preludeChecks.length > 1 && pc.packageName ? ` (${pc.packageName})` : "";
+      if (pc.ok) {
         process.stdout.write(
-          `PASS prelude check (${preludeCheckSummary.forms} forms, ${preludeCheckSummary.examples} examples, ${preludeCheckSummary.rejects} rejects)\n`,
+          `PASS prelude check${label} (${pc.forms} forms, ${pc.examples} examples, ${pc.rejects} rejects)\n`,
         );
       } else {
-        process.stdout.write(`FAIL prelude check\n`);
+        process.stdout.write(`FAIL prelude check${label}\n`);
       }
-      if (preludeCheckSummary.diagnostics.length) {
-        process.stderr.write(renderDiagnostics(preludeCheckSummary.diagnostics));
+      if (pc.diagnostics.length) {
+        process.stderr.write(renderDiagnostics(pc.diagnostics));
       }
     }
     for (const file of files) {
