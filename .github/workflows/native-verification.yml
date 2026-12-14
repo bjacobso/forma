@@ -1,0 +1,52 @@
+name: Native Symbolic Verification
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "examples/verified-ledger/**"
+      - "packages/prelude-symbolic/**"
+      - ".github/workflows/native-verification.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-verification-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify-native:
+    name: Z3 + Lean 4 Verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/install
+
+      - name: Install Z3
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y z3
+          z3 --version
+
+      - name: Install Lean 4 via elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain stable
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/lean" --version
+
+      - name: Build @forma-language/forma
+        run: pnpm turbo build --filter=@forma-language/forma
+
+      - name: Run two-domain generic evidence engine tests
+        run: node --test examples/verified-ledger/evidence/two-domain.test.mjs
+
+      - name: Run verified-ledger native solver acceptance gates (G0-G5)
+        run: node examples/verified-ledger/verify.mjs --gate G5

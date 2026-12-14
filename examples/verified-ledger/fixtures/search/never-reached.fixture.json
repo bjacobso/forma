@@ -1,0 +1,42 @@
+{
+  "$comment": "Pinned never-reached premise fixture (Card 1C). Demonstrates a law whose :when guard has 0 applicable rows on the sample grid (vacuously satisfied by sampling).",
+  "id": "never-reached-premise",
+  "sourceFile": "never-reached.lisp",
+  "thresholds": [5],
+  "pinnedSampleGrid": [
+    { "x": -1 },
+    { "x": 0 },
+    { "x": 1 },
+    { "x": 4 },
+    { "x": 5 },
+    { "x": 6 },
+    { "x": 9 },
+    { "x": 10 },
+    { "x": 11 }
+  ],
+  "expectedOnPinnedGrid": {
+    "samples": 9,
+    "status": "unique",
+    "survivor": "(> x 5)",
+    "candidates": [
+      {
+        "expression": "(> x 5)",
+        "status": "survived",
+        "laws": [
+          { "name": "small", "applicable": 5 },
+          { "name": "unreachable", "applicable": 0 }
+        ]
+      },
+      {
+        "expression": "(>= x 5)",
+        "status": "rejected",
+        "laws": [
+          { "name": "small", "applicable": 5, "violation": { "x": 5 } },
+          { "name": "unreachable", "applicable": 0 }
+        ]
+      }
+    ]
+  },
+  "neverReachedLaw": "unreachable",
+  "expectedApplicable": 0
+}
