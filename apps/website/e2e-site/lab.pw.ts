@@ -8,7 +8,7 @@ test("ask, review, rerun and inspect a synthesized rule", async ({ page }) => {
   await click("Yes");
   await expect(page.getByLabel("Proposed law for this case")).toHaveValue(/7501/);
   await click("Accept and rerun");
-  await expect(page.getByText("One candidate remains")).toBeVisible();
+  await expect(page.getByText("One sampled candidate")).toBeVisible();
   await click("Inspect coverage");
   await expect(page.getByLabel("Policy source")).toHaveValue(/keep-case-3/);
   await click("Check coverage");

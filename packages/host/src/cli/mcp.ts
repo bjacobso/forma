@@ -16,6 +16,7 @@ import type { EvaluationState } from "../types.js";
 import { withFileSession } from "./file.js";
 import { replTool } from "../repl.js";
 import { createNodeRepl } from "./mcp-repl.js";
+import { createLabMcpHandler, LAB_MCP_TOOLS } from "./mcp-lab.js";
 
 const failed = (code: string, message: string) => ({ ok: false, diagnostics: [{ code, severity: "error" as const, message }] });
 const hasErrors = (diagnostics: readonly { severity: string }[]) => diagnostics.some(d => d.severity === "error");
@@ -399,7 +400,9 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
         ["branch", "baseSnapshot", "operationClass", "operations"],
       ),
     },
+    ...LAB_MCP_TOOLS,
   );
+  const labHandler = createLabMcpHandler({ root });
   const validator = new AjvJsonSchemaValidator();
   const validators = new Map(tools.map(tool => [tool.name, validator.getValidator<Record<string, any>>(tool.inputSchema as JsonSchemaType)]));
   const version = await abi.host.version();
@@ -416,7 +419,11 @@ export async function mcp(abi = new JsonAbi()): Promise<void> {
         if (!validated.valid) result = failed("abi/invalid-request", validated.errorMessage);
         else {
           const args = validated.data;
-          if (params.name === "repl") ({ result, text } = await repl.call(args as { input: string; session?: string }));
+          if (labHandler.isLabTool(params.name)) {
+            const labRes = await labHandler.call(params.name, args);
+            result = labRes as Record<string, unknown>;
+            text = JSON.stringify(labRes);
+          } else if (params.name === "repl") ({ result, text } = await repl.call(args as { input: string; session?: string }));
           else if (
             params.name === "check" ||
             params.name === "run" ||

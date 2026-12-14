@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { JsonAbi } from "../json-abi.js";
 import { renderDiagnostics } from "./output.js";
+import { createLabEngine, dispatchLabReplCommand } from "./lab-commands.js";
 
 export async function repl(abi: JsonAbi, preludes: readonly string[]) {
   let sessionId = "";
@@ -24,6 +25,7 @@ export async function repl(abi: JsonAbi, preludes: readonly string[]) {
     return true;
   }
   let rl: ReturnType<typeof createInterface> | undefined;
+  const lab = createLabEngine({ root: process.cwd() });
   try {
     if (!await reset()) { process.exitCode = 1; return; }
     const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
@@ -36,6 +38,9 @@ export async function repl(abi: JsonAbi, preludes: readonly string[]) {
       if (line === ":quit") break;
       if (line === ":reset") {
         if (!await reset()) { process.exitCode = 1; break; }
+      } else if (line === ":lab" || line.startsWith(":lab ")) {
+        const labResult = await dispatchLabReplCommand(lab, line);
+        process.stdout.write(`${JSON.stringify(labResult)}\n`);
       } else if (line) {
         const query = line.startsWith(":type ");
         const source = query ? line.slice(6).trim() : input;
@@ -56,6 +61,7 @@ export async function repl(abi: JsonAbi, preludes: readonly string[]) {
       if (terminal) rl.prompt();
     }
   } finally {
+    lab.dispose();
     rl?.close();
     if (sessionId) await abi.host.closeSession({ sessionId });
   }

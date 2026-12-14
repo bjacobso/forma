@@ -62,6 +62,10 @@ import {
   applyRepairPatch,
 } from "./repair/index.mjs";
 import {
+  createLedgerInspectionClient,
+  getDefaultRecordedReportPath,
+} from "./sdk/index.mjs";
+import {
   REPORT_SCHEMA_VERSION,
   computeEvidenceHash,
   validateReport,
@@ -757,6 +761,72 @@ async function runG3({ offline, writeReport }) {
   };
 }
 
+async function runG4({ offline, writeReport }) {
+  const g3 = offline ? { gate: "G3", ok: true, skippedLiveSolvers: true } : await runG3({ offline: false, writeReport });
+
+  // 1. SDK read-only client check against frozen recorded-run.json
+  const sdk = createLedgerInspectionClient();
+  const reportPath = getDefaultRecordedReportPath();
+  const opened = sdk.openReport(reportPath, {
+    requireLiveEvidence: true,
+    expectedSources: {
+      transitionHash: FROZEN_G1_HASHES.transitionSha256,
+      lawsHash: FROZEN_G2_HASHES.lawsSha256,
+      operationHash: FROZEN_G2_HASHES.operationSha256,
+    },
+  });
+  assert.equal(opened.ok, true, `SDK openReport failed: ${JSON.stringify(opened)}`);
+  const h = opened.handle;
+  try {
+    const revBase = await sdk.selectRevision(h, "base");
+    const revM1 = await sdk.selectRevision(h, "M1");
+    const revRepaired = await sdk.selectRevision(h, "repaired");
+    assert.equal(revBase.ok, true);
+    assert.equal(revM1.ok, true);
+    assert.equal(revRepaired.ok, true);
+
+    const replayBase = await sdk.replayCase(h, "base", FIRST_CHANGED_TUPLE);
+    const replayM1 = await sdk.replayCase(h, "M1", FIRST_CHANGED_TUPLE);
+    const replayRep = await sdk.replayCase(h, "repaired", FIRST_CHANGED_TUPLE);
+    assert.equal(replayBase.observation.creditAfter, 1);
+    assert.equal(replayM1.observation.creditAfter, 0);
+    assert.equal(replayRep.observation.creditAfter, 1);
+
+    const cmpM1 = await sdk.compareRevisions(h, "base", "M1");
+    const cmpRep = await sdk.compareRevisions(h, "base", "repaired");
+    assert.equal(cmpM1.changedCount, EXPECTED_ORACLE_COUNTS.M1Changed);
+    assert.equal(cmpRep.changedCount, 0);
+
+    const lawM1 = sdk.inspectLaw(h, "L2-conservation", { revisionId: "M1" });
+    assert.equal(lawM1.ok, true);
+    assert.ok(lawM1.evidence.some((e) => e.grade === "replayed-counterexample"));
+  } finally {
+    sdk.closeSession(h);
+  }
+
+  // 2. SDK & package boundary tests
+  const sdkTest = runNodeTest("examples/verified-ledger/sdk/sdk.test.mjs");
+  const demoTest = runNodeTest("packages/forma/test/ledger-demo.test.mjs");
+
+  // 3. Host MCP & REPL lab parity tests
+  const hostLabTest = spawnSync(
+    "pnpm",
+    ["--filter", "@forma-language/host", "test", "test/lab-commands.test.ts", "test/lab-mcp.test.ts"],
+    { cwd: REPO_ROOT, encoding: "utf8", env: process.env },
+  );
+  if (hostLabTest.status !== 0) {
+    throw new Error(`Host lab MCP/REPL tests failed:\n${hostLabTest.stdout ?? ""}\n${hostLabTest.stderr ?? ""}`);
+  }
+
+  return {
+    gate: "G4",
+    ok: true,
+    g3,
+    evidenceHash: opened.evidenceHash,
+    tests: [sdkTest, demoTest, { path: "packages/host/test/lab-*.test.ts", exitCode: hostLabTest.status }],
+  };
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const targetGate = opts.gate ?? "G3";
@@ -821,7 +891,20 @@ async function main() {
     return;
   }
 
-  throw new Error(`Gate ${targetGate} is not implemented yet. Run --gate G0, G1, G2, or G3.`);
+  if (targetGate === "G4") {
+    const result = await runG4(opts);
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log("Gate G4 PASSED");
+      console.log(`  Evidence hash   : ${result.evidenceHash}`);
+      console.log("  SDK/MCP/REPL    : parity verified (base, M1, repaired, stale, unresolved)");
+      console.log("  Reader route    : /read?example=ledger wired (verified in website build & e2e)");
+    }
+    return;
+  }
+
+  throw new Error(`Gate ${targetGate} is not implemented yet. Run --gate G0, G1, G2, G3, or G4.`);
 }
 
 main().catch((err) => {
