@@ -1,0 +1,765 @@
+/* Verified ledger transfer explorer: headline first, clear live vs recorded separation. */
+
+.rd-page:has(.ledger) {
+  height: auto;
+  min-height: calc(100vh - 72px);
+}
+
+.ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--rd-ink);
+  min-width: 0;
+}
+
+.ledger * {
+  box-sizing: border-box;
+}
+
+.ledger h2,
+.ledger h3,
+.ledger h4,
+.ledger h5,
+.ledger p,
+.ledger dl,
+.ledger dd,
+.ledger ul {
+  margin: 0;
+}
+
+.ledger code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.ledger button {
+  cursor: pointer;
+  font: inherit;
+}
+
+.ledger button:focus-visible,
+.ledger input:focus-visible,
+.ledger textarea:focus-visible,
+.ledger a:focus-visible,
+.ledger summary:focus-visible {
+  outline: 2px solid var(--rd-accent);
+  outline-offset: 2px;
+}
+
+/* 1. Headline banner */
+.ledger-headline {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-panel);
+}
+
+.ledger-headline-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ledger-headline h2 {
+  font-size: clamp(20px, 2vw, 26px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.ledger-lede {
+  color: var(--rd-muted);
+  overflow-wrap: anywhere;
+}
+
+.ledger-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ledger-badge,
+.ledger-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 620;
+  letter-spacing: 0.01em;
+}
+
+.ledger-badge-defect {
+  background: var(--rd-error-soft);
+  color: var(--rd-error);
+}
+
+.ledger-badge-recorded,
+.ledger-pill-recorded {
+  background: var(--rd-accent-soft);
+  color: var(--rd-accent);
+}
+
+.ledger-pill-live {
+  background: var(--rd-req-soft);
+  color: var(--rd-req);
+}
+
+.ledger-badge-stale,
+.ledger-pill-stale {
+  background: color-mix(in srgb, var(--rd-kw) 15%, transparent);
+  color: var(--rd-kw);
+}
+
+.ledger-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.ledger-kpi {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-bg);
+  min-width: 0;
+}
+
+.ledger-kpi dt {
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rd-muted);
+  margin-bottom: 4px;
+}
+
+.ledger-kpi dd {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ledger-ok {
+  color: var(--rd-lit);
+  font-weight: 650;
+}
+
+.ledger-bad {
+  color: var(--rd-error);
+  font-weight: 650;
+}
+
+.ledger-vs {
+  color: var(--rd-muted);
+  font-weight: 450;
+}
+
+.ledger-muted {
+  color: var(--rd-muted);
+}
+
+/* Stale invalidation banner */
+.ledger-stale-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  border: 1px solid var(--rd-kw);
+  background: color-mix(in srgb, var(--rd-kw) 11%, var(--rd-panel));
+  color: var(--rd-ink);
+}
+
+.ledger-stale-banner strong {
+  display: block;
+  color: var(--rd-kw);
+  margin-bottom: 2px;
+}
+
+.ledger-stale-banner p {
+  font-size: 13px;
+  color: var(--rd-muted);
+  overflow-wrap: anywhere;
+}
+
+.ledger-btn-reset {
+  padding: 8px 13px;
+  border-radius: 7px;
+  border: 1px solid var(--rd-kw);
+  background: var(--rd-panel);
+  color: var(--rd-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ledger-btn-reset:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--rd-kw) 14%, var(--rd-panel));
+}
+
+.ledger-btn-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 2. Split: Live browser replay vs Recorded native results */
+.ledger-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.ledger-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-panel);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ledger-card-live {
+  border-top: 3px solid var(--rd-req);
+}
+
+.ledger-card-recorded {
+  border-top: 3px solid var(--rd-accent);
+}
+
+.ledger-card-recorded.is-stale {
+  border-top-color: var(--rd-kw);
+  opacity: 0.88;
+}
+
+.ledger-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ledger-card-head h3 {
+  font-size: 17px;
+  font-weight: 640;
+  margin-top: 6px;
+  letter-spacing: -0.02em;
+}
+
+.ledger-meta {
+  font-size: 12px;
+  color: var(--rd-muted);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+.ledger-note {
+  font-size: 13.5px;
+  color: var(--rd-muted);
+}
+
+.ledger-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ledger-preset {
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-bg);
+  color: var(--rd-ink);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.ledger-preset:hover {
+  border-color: var(--rd-accent);
+  color: var(--rd-accent);
+}
+
+.ledger-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.ledger-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--rd-muted);
+  min-width: 0;
+}
+
+.ledger-form input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-bg);
+  color: var(--rd-ink);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13px;
+}
+
+.ledger-form .ledger-checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 4px;
+  color: var(--rd-ink);
+}
+
+.ledger-rev-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ledger-rev-bar button {
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-bg);
+  color: var(--rd-muted);
+  font-size: 12.5px;
+  font-weight: 570;
+}
+
+.ledger-rev-bar button.active {
+  border-color: var(--rd-accent);
+  background: var(--rd-accent-soft);
+  color: var(--rd-accent);
+}
+
+.ledger-cancel-btn {
+  margin-left: auto;
+  color: var(--rd-kw) !important;
+}
+
+.ledger-live-result {
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-bg);
+}
+
+.ledger-result-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.ledger-result-grid dt {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rd-muted);
+  margin-bottom: 2px;
+}
+
+.ledger-outcome {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.ledger-outcome-success {
+  background: var(--rd-req-soft);
+  color: var(--rd-req);
+}
+
+.ledger-outcome-sameaccount,
+.ledger-outcome-invalidamount,
+.ledger-outcome-insufficientfunds {
+  background: var(--rd-error-soft);
+  color: var(--rd-error);
+}
+
+.ledger-boundary-box {
+  padding: 10px 12px;
+  border-left: 3px solid var(--rd-error);
+  border-radius: 6px;
+  background: var(--rd-error-soft);
+}
+
+.ledger-boundary-box strong {
+  color: var(--rd-error);
+}
+
+.ledger-unknown-box {
+  padding: 10px 12px;
+  border-left: 3px solid var(--rd-kw);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--rd-kw) 10%, transparent);
+}
+
+.ledger-unknown-box strong {
+  color: var(--rd-kw);
+}
+
+/* Recorded digests */
+.ledger-digest-list {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-bg);
+}
+
+.ledger-digest-list dt {
+  font-size: 11px;
+  font-weight: 620;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--rd-muted);
+}
+
+.ledger-digest-list dd {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.ledger-summary-box h4 {
+  font-size: 12.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--rd-muted);
+  margin-bottom: 6px;
+}
+
+.ledger-summary-box ul {
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+}
+
+.ledger-recorded-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ledger-recorded-actions button:not(.ledger-btn-reset) {
+  padding: 8px 13px;
+  border-radius: 7px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-accent-soft);
+  color: var(--rd-accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ledger-footnote {
+  display: block;
+  font-size: 12px;
+  color: var(--rd-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Tables */
+.ledger-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.ledger-table th,
+.ledger-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--rd-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ledger-table th {
+  font-size: 11.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--rd-muted);
+  background: var(--rd-bg);
+}
+
+.ledger-table tr.selected td {
+  background: var(--rd-accent-soft);
+}
+
+/* 3. Inspection tabs */
+.ledger-inspector {
+  border-radius: 12px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-panel);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.ledger-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--rd-line);
+  background: var(--rd-bg);
+}
+
+.ledger-tablist [role="tab"] {
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--rd-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ledger-tablist [role="tab"]:hover {
+  color: var(--rd-ink);
+}
+
+.ledger-tablist [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--rd-accent);
+  color: var(--rd-accent);
+}
+
+.ledger-panel {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ledger-panel[hidden] {
+  display: none;
+}
+
+.ledger-panel h4 {
+  font-size: 15.5px;
+  font-weight: 640;
+}
+
+.ledger-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ledger-grade {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.ledger-grade-z3-unsat,
+.ledger-grade-lean-checked {
+  background: var(--rd-req-soft);
+  color: var(--rd-req);
+}
+
+.ledger-grade-replayed-counterexample {
+  background: var(--rd-error-soft);
+  color: var(--rd-error);
+}
+
+.ledger-grade-unknown {
+  background: color-mix(in srgb, var(--rd-kw) 15%, transparent);
+  color: var(--rd-kw);
+}
+
+.ledger-scratchpad {
+  width: 100%;
+  min-height: 260px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-bg);
+  color: var(--rd-ink);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.ledger-diff-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.ledger-diff-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 9px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-bg);
+}
+
+.ledger-diff-box h5 {
+  font-size: 13.5px;
+  font-weight: 640;
+}
+
+.ledger-diff,
+.ledger-code {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: var(--rd-panel);
+  border: 1px solid var(--rd-line);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ledger-diff span {
+  display: block;
+}
+
+.ledger-diff-del {
+  color: var(--rd-error);
+  background: var(--rd-error-soft);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.ledger-diff-add {
+  color: var(--rd-lit);
+  background: color-mix(in srgb, var(--rd-lit) 12%, transparent);
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-top: 4px;
+}
+
+.ledger-laws-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--rd-accent);
+  padding: 6px 0;
+}
+
+.ledger-assumptions {
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+
+/* 4. Independent second experiment */
+.ledger-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--rd-line);
+  background: var(--rd-panel);
+}
+
+.ledger-secondary h3 {
+  font-size: 17px;
+  font-weight: 640;
+  margin: 4px 0 6px;
+}
+
+.ledger-secondary p {
+  max-width: 68ch;
+  color: var(--rd-muted);
+  font-size: 13.5px;
+}
+
+.ledger-secondary-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--rd-accent-soft);
+  color: var(--rd-accent);
+  font-weight: 620;
+  font-size: 13.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ledger-secondary-link:hover {
+  text-decoration: underline;
+}
+
+/* Mobile responsiveness (tested at 375px with zero horizontal overflow) */
+@media (max-width: 900px) {
+  .ledger-headline,
+  .ledger-split {
+    grid-template-columns: 1fr;
+  }
+
+  .ledger-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .ledger-headline,
+  .ledger-card,
+  .ledger-panel,
+  .ledger-secondary {
+    padding: 14px;
+  }
+
+  .ledger-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .ledger-form {
+    grid-template-columns: 1fr;
+  }
+
+  .ledger-cancel-btn {
+    margin-left: 0;
+  }
+
+  .ledger-secondary-link {
+    white-space: normal;
+  }
+}

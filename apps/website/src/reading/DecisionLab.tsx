@@ -7,7 +7,7 @@ import "./coverage.css";
 const sketch = policy.replace("(> cents 7500)", "(?decision cents)");
 const outcomes = {
   ambiguous: "The candidates disagree",
-  unique: "One candidate remains",
+  unique: "One sampled candidate",
   inconsistent: "Every candidate failed a law",
   indistinguishable: "No difference on these inputs",
 };
