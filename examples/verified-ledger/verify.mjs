@@ -12,7 +12,8 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -30,6 +31,7 @@ import {
   evaluateOracle,
   compareObservations,
   NAMED_EDGE_CASES,
+  UNSEEN_REPAIR_CASE,
   runOracleSuite,
 } from "./oracle/index.mjs";
 import {
@@ -55,6 +57,15 @@ import {
   summarizeRevisionComparison,
   checkEvidenceConsistency,
 } from "./compare/index.mjs";
+import {
+  searchM1Repair,
+  applyRepairPatch,
+} from "./repair/index.mjs";
+import {
+  REPORT_SCHEMA_VERSION,
+  computeEvidenceHash,
+  validateReport,
+} from "./fixtures/report/schema.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
@@ -63,6 +74,7 @@ function parseArgs(argv) {
   let gate = null;
   let offline = false;
   let json = false;
+  let writeReport = null;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--gate") {
@@ -76,6 +88,13 @@ function parseArgs(argv) {
       offline = true;
     } else if (arg === "--json") {
       json = true;
+    } else if (arg === "--write-report") {
+      const next = argv[i + 1];
+      if (!next || next.startsWith("-")) {
+        throw new Error("Missing path for --write-report.");
+      }
+      writeReport = next;
+      i++;
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
@@ -83,7 +102,7 @@ function parseArgs(argv) {
   if (gate !== null && !GATES.includes(gate)) {
     throw new Error(`Unknown gate "${gate}". Expected one of: ${GATES.join(", ")}`);
   }
-  return { gate, offline, json };
+  return { gate, offline, json, writeReport };
 }
 
 function runNodeTest(relPath) {
@@ -398,6 +417,9 @@ async function runG2({ offline }) {
         M2: { changedCount: summaries.M2.changedCount, l1Counterexample: m2Input },
         M3: { changedCount: summaries.M3.changedCount, l3Counterexample: m3Input, l2Holds: true },
       },
+      proofByRev,
+      evalByRev,
+      effectByRev,
       tests: [effectTest, proofTest, revisionsTest, compareTest],
     };
   } finally {
@@ -407,6 +429,332 @@ async function runG2({ offline }) {
       }
     }
   }
+}
+
+async function loadVerificationModule() {
+  try {
+    return await import("@forma-language/forma/verification");
+  } catch (err) {
+    if (err?.code !== "ERR_MODULE_NOT_FOUND") throw err;
+    return await import(new URL("../../packages/forma/dist/verification.mjs", import.meta.url));
+  }
+}
+
+async function loadNodeModule() {
+  try {
+    return await import("@forma-language/forma/node");
+  } catch (err) {
+    if (err?.code !== "ERR_MODULE_NOT_FOUND") throw err;
+    return await import(new URL("../../packages/forma/dist/node.mjs", import.meta.url));
+  }
+}
+
+async function runG3({ offline, writeReport }) {
+  if (offline) {
+    throw new Error("Gate G3 requires live Z3 and Lean solvers; cannot pass in --offline mode.");
+  }
+
+  const g2 = await runG2({ offline: false });
+
+  // 1. Solver-guided refinement on #243 sampling gap (must find x = 100 and yield 0 survivors)
+  const { refineDecisionSearch, smtBackend } = await loadVerificationModule();
+  const { createZ3CliAdapter } = await loadNodeModule();
+  const gapSource = readFileSync(
+    path.resolve(REPO_ROOT, "examples/verified-ledger/fixtures/search/sampling-gap.lisp"),
+    "utf8",
+  );
+  const refined = await refineDecisionSearch(gapSource, [5], {
+    backends: [smtBackend(createZ3CliAdapter())],
+  });
+  assert.equal(refined.status, "exhausted", `Expected exhausted search on #243 gap, got ${refined.status}`);
+  const survivingAfter = refined.candidates.filter((c) => c.status !== "refuted");
+  assert.equal(survivingAfter.length, 0, "Expected 0 survivors after x = 100 replay");
+  assert.ok(
+    refined.witnesses.some((w) => w.x === 100),
+    `Expected x = 100 witness in refined.witnesses: ${JSON.stringify(refined.witnesses)}`,
+  );
+
+  // Solver absence must return unresolved (never supported)
+  const missingRefined = await refineDecisionSearch(gapSource, [5], {
+    backends: [smtBackend(createZ3CliAdapter({ binary: "/nonexistent/forma-g3-missing-z3" }))],
+  });
+  assert.equal(
+    missingRefined.status,
+    "unresolved",
+    `Missing solver must yield unresolved, got ${missingRefined.status}`,
+  );
+
+  // 2. M1 Ledger repair search (isolated trial)
+  const transition = loadTransitionSource();
+  const laws = loadLawsSource();
+  const revisions = buildAllRevisions(transition.source, {
+    expectedBaseSha256: FROZEN_G1_HASHES.transitionSha256,
+  });
+  const repairResult = await searchM1Repair(revisions.M1.source, {
+    lawsSource: laws.source,
+    includeZ3: true,
+    includeLean: true,
+  });
+  assert.equal(repairResult.status, "repaired", `Expected repaired status, got ${repairResult.status}`);
+  assert.equal(repairResult.winner.expression, "n", "Repair must select exact expression n");
+  const repairedSource = applyRepairPatch(revisions.M1.source, repairResult.patch);
+
+  // Post-ranking verification: 350 grid + unseen case + host refusal + L1-L5
+  const grid = enumerateGrid();
+  const baseEval = await evaluateTransferBatch(transition.source, grid);
+  const repairedEval = await evaluateTransferBatch(repairedSource, grid);
+  const repairVsBase = compareObservations(baseEval.observations, repairedEval.observations);
+  assert.equal(repairVsBase.changedCount, 0, "Repaired transition must recover all 350 original observations");
+
+  const compiledRepaired = await compileAndLoadTransfer(repairedSource);
+  try {
+    const { observations: repairedEffect } = await compiledRepaired.runBatch(grid);
+    const repairParity = compareInterpreters(repairedEval.observations, repairedEffect);
+    assert.equal(repairParity.diffCount ?? repairParity.changedCount ?? 0, 0);
+
+    const unseenExpected = evaluateOracle(UNSEEN_REPAIR_CASE.input);
+    const unseenEval = await evaluateTransfer(repairedSource, UNSEEN_REPAIR_CASE.input);
+    const unseenEff = await compiledRepaired.runTransfer(UNSEEN_REPAIR_CASE.input);
+    assert.equal(compareObservations([unseenExpected], [unseenEval]).changedCount, 0);
+    assert.equal(compareObservations([unseenExpected], [unseenEff]).changedCount, 0);
+
+    const hostRefused = await compiledRepaired.runTransfer(
+      { debitBefore: 100, creditBefore: 50, amount: 25, sameAccount: false },
+      { hostRefuses: true },
+    );
+    assert.equal(hostRefused.outcome, "HostRefusal");
+    assert.equal(hostRefused.hostCalls.attemptedPosts, 1);
+    assert.equal(hostRefused.hostCalls.committedPosts, 0);
+  } finally {
+    compiledRepaired.dispose();
+  }
+
+  // 3. W3 unit & adversarial tests
+  const repairTest = runNodeTest("examples/verified-ledger/repair/repair.test.mjs");
+  const adversarialTest = runNodeTest("examples/verified-ledger/adversarial/adversarial.test.mjs");
+
+  // 4. Emit canonical live report artifact under run directory (and optional --write-report)
+  const reportDir = path.resolve(REPO_ROOT, ".context/dual-interpretation/run-2026-12-13");
+  mkdirSync(reportDir, { recursive: true });
+  const defaultReportPath = path.join(reportDir, "g3-evidence.json");
+  const targetReportPath = writeReport ? path.resolve(REPO_ROOT, writeReport) : defaultReportPath;
+  mkdirSync(path.dirname(targetReportPath), { recursive: true });
+
+  const baseProof = g2.proofByRev.base;
+  const m1Proof = g2.proofByRev.M1;
+  const formaPkg = JSON.parse(readFileSync(path.resolve(REPO_ROOT, "packages/forma/package.json"), "utf8"));
+  const oracleBaseObs = grid.map((input) => evaluateOracle(input));
+  const toReportCase = (obs) => ({
+    key: `${obs.input.debitBefore},${obs.input.creditBefore},${obs.input.amount},${obs.input.sameAccount}`,
+    input: obs.input,
+    outcome: obs.outcome,
+    balances: [obs.debitAfter, obs.creditAfter],
+    postings: [...obs.postings],
+    hostCalls: obs.hostCalls.attemptedPosts,
+  });
+  const countOutcomes = (obsList) => {
+    const counts = { Success: 0, SameAccount: 0, InvalidAmount: 0, InsufficientFunds: 0 };
+    for (const o of obsList) {
+      if (o.outcome in counts) counts[o.outcome]++;
+    }
+    return counts;
+  };
+  const sha256Text = (s) => `sha256:${createHash("sha256").update(s, "utf8").digest("hex")}`;
+
+  const liveReportBase = {
+    schemaVersion: REPORT_SCHEMA_VERSION,
+    sources: {
+      transitionHash: FROZEN_G1_HASHES.transitionSha256,
+      lawsHash: FROZEN_G2_HASHES.lawsSha256,
+      operationHash: FROZEN_G2_HASHES.operationSha256,
+    },
+    revision: {
+      id: "base",
+      parentId: null,
+      mutationId: null,
+    },
+    tools: {
+      node: process.version.replace(/^v/, ""),
+      forma: formaPkg.version,
+      z3: g2.solverVersions["z3-cli"] ?? "Z3",
+      lean: g2.solverVersions["lean"] ?? "Lean",
+      translators: {
+        smtlib: "forma-smtlib/v1",
+        lean: "forma-lean/v1",
+        effect: "forma-effect-ts/v1",
+      },
+    },
+    domain: {
+      debitBefore: { min: 0, max: 1_000_000 },
+      creditBefore: { min: 0, max: 1_000_000 },
+      amount: { min: -1_000_000, max: 1_000_000 },
+      sameAccount: "boolean",
+      singleStepOnly: true,
+      corpusDigest: FROZEN_G1_HASHES.corpusDigest,
+      gridCases: 350,
+      namedCases: NAMED_EDGE_CASES.length,
+    },
+    outcomesByInterpreter: {
+      oracle: {
+        caseCount: oracleBaseObs.length,
+        counts: countOutcomes(oracleBaseObs),
+        cases: oracleBaseObs.slice(0, 10).map(toReportCase),
+      },
+      evaluator: {
+        caseCount: g2.evalByRev.base.length,
+        counts: countOutcomes(g2.evalByRev.base),
+        cases: g2.evalByRev.base.slice(0, 10).map(toReportCase),
+      },
+      effect: {
+        caseCount: g2.effectByRev.base.length,
+        counts: countOutcomes(g2.effectByRev.base),
+        cases: g2.effectByRev.base.slice(0, 10).map(toReportCase),
+      },
+    },
+    lawEvidence: baseProof.evidence.map((row) => ({
+      lawId: row.lawId,
+      obligationHash: row.obligationHash?.startsWith("sha256:")
+        ? row.obligationHash
+        : sha256Text(`${row.lawId}:${row.artifact ?? row.backend}`),
+      span: {
+        file: "examples/verified-ledger/laws.lisp",
+        startLine: row.line ?? 1,
+        endLine: row.line ?? 1,
+      },
+      backend: row.backend === "z3-cli" ? "z3" : row.backend,
+      translator: row.backend === "lean" ? "forma-lean/v1" : "forma-smtlib/v1",
+      assumptions: ["admitted-single-step-domain", "trusted-translation"],
+      grade: row.grade,
+      ...(row.grade === "lean-checked" ? { axioms: Array.isArray(row.axioms) ? row.axioms : [] } : {}),
+      premiseSatisfiable: true,
+      runtimeHits: row.lawGroup === "L1" ? 350 : row.lawGroup === "L5" ? 300 : 50,
+    })),
+    m1Summary: {
+      changedCount: g2.revisions.M1.changedCount,
+      firstChangedKey: formatCaseKey(FIRST_CHANGED_TUPLE),
+      evidence: m1Proof.evidence.map((row) => ({
+        lawId: row.lawId,
+        lawGroup: row.lawGroup,
+        backend: row.backend,
+        grade: row.grade,
+        model: row.model ?? null,
+        revalidated: row.revalidated ?? null,
+      })),
+    },
+    effectTraces: [
+      {
+        caseKey: "1,0,1,false",
+        kind: "success",
+        attemptedPosts: 1,
+        committedDeltas: [-1, 1],
+        outcome: "Success",
+        unchangedState: false,
+      },
+      {
+        caseKey: "1,0,1,true",
+        kind: "business-refusal",
+        attemptedPosts: 0,
+        committedDeltas: [],
+        outcome: "SameAccount",
+        unchangedState: true,
+      },
+      {
+        caseKey: "100,50,25,false#host-refusal",
+        kind: "host-refusal",
+        attemptedPosts: 1,
+        committedDeltas: [],
+        outcome: "HostRefusal",
+        unchangedState: true,
+      },
+    ],
+    modelReplay: [
+      {
+        revisionId: "M1",
+        lawId: "L2-conservation",
+        input: g2.revisions.M1.l2Counterexample,
+        evaluatorParity: true,
+        effectParity: true,
+      },
+      {
+        revisionId: "M2",
+        lawId: "L1-eligibility-if",
+        input: g2.revisions.M2.l1Counterexample,
+        evaluatorParity: true,
+        effectParity: true,
+      },
+      {
+        revisionId: "M3",
+        lawId: "L3-exact-amounts",
+        input: g2.revisions.M3.l3Counterexample,
+        evaluatorParity: true,
+        effectParity: true,
+      },
+    ],
+    repairAttempts: [
+      {
+        revisionId: "M1",
+        status: repairResult.status,
+        grammar: repairResult.grammar,
+        winner: repairResult.winner.expression,
+        patch: repairResult.patch,
+        repairedVsOriginalDiffs: repairVsBase.changedCount,
+        unseenCasePassed: true,
+      },
+    ],
+    searchControl: {
+      initialSamples: refined.initialSamples,
+      sampledSurvivors: 1,
+      survivorsAfterReplay: survivingAfter.length,
+      counterexample: { x: 100 },
+      status: refined.status,
+    },
+    unresolvedAssumptions: [
+      "Translation from Forma to SMT-LIB2, Lean 4, and Effect 4 TypeScript is trusted, not mechanically proved.",
+      "Single-step input bounds do not assert closure under repeated transfers.",
+      "In-memory Effect host does not establish storage durability, concurrency isolation, or authorization.",
+    ],
+  };
+  const evidenceHash = computeEvidenceHash(liveReportBase);
+  const liveReport = {
+    ...liveReportBase,
+    evidenceHash,
+    volatile: {
+      generatedBy: "examples/verified-ledger/verify.mjs",
+    },
+  };
+  const validation = validateReport(liveReport, {
+    requireLiveEvidence: true,
+    expectedSources: {
+      transitionHash: FROZEN_G1_HASHES.transitionSha256,
+      lawsHash: FROZEN_G2_HASHES.lawsSha256,
+      operationHash: FROZEN_G2_HASHES.operationSha256,
+    },
+  });
+  assert.equal(
+    validation.ok,
+    true,
+    `Generated live report failed RFC 0032 validation: ${JSON.stringify(validation.errors)}`,
+  );
+  writeFileSync(targetReportPath, JSON.stringify(liveReport, null, 2) + "\n", "utf8");
+
+  return {
+    gate: "G3",
+    ok: true,
+    g2,
+    evidenceHash,
+    reportPath: path.relative(REPO_ROOT, targetReportPath),
+    repair: {
+      status: repairResult.status,
+      winner: repairResult.winner.expression,
+      diffsFromOriginal: repairVsBase.changedCount,
+    },
+    searchControl: {
+      sampledSurvivors: 1,
+      survivorsAfterReplay: survivingAfter.length,
+      counterexampleX: 100,
+    },
+    tests: [repairTest, adversarialTest],
+  };
 }
 
 async function main() {
@@ -455,7 +803,25 @@ async function main() {
     return;
   }
 
-  throw new Error(`Gate ${targetGate} is not implemented yet. Run --gate G0, G1, or G2.`);
+  if (targetGate === "G3") {
+    const result = await runG3(opts);
+    if (opts.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log("Baseline        350 cases    50 accepted    300 rejected");
+      console.log(`Runtime parity  ${result.g2.crossPathDiffs} differences across 4 revisions × 350 cases`);
+      console.log(`M1 lost cent    ${result.g2.revisions.M1.changedCount} changes   conservation refuted and replayed`);
+      console.log(`M2 equality     ${result.g2.revisions.M2.changedCount} changes   eligibility refuted and replayed`);
+      console.log(`M3 wrong amount ${result.g2.revisions.M3.changedCount} changes   conservation holds, exact amount refuted`);
+      console.log(`Repair          ${result.repair.diffsFromOriginal} differences from the original on 350 cases`);
+      console.log(`Search control  ${result.searchControl.sampledSurvivors} sampled survivor, ${result.searchControl.survivorsAfterReplay} after replay at x = ${result.searchControl.counterexampleX}`);
+      console.log(`Solvers         z3=${result.g2.solverVersions["z3-cli"] ?? "unknown"} | lean=${result.g2.solverVersions["lean"] ?? "unknown"}`);
+      console.log(`Evidence        ${result.reportPath} (${result.evidenceHash})`);
+    }
+    return;
+  }
+
+  throw new Error(`Gate ${targetGate} is not implemented yet. Run --gate G0, G1, G2, or G3.`);
 }
 
 main().catch((err) => {

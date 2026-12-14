@@ -1,0 +1,1166 @@
+{
+  "schemaVersion": "forma.dual-interpretation.report/v1",
+  "sources": {
+    "transitionHash": "sha256:19d3ee065e96cc0b2467eefa26e91ed5eb2013bc7d50607d69f8db19491a3a80",
+    "lawsHash": "sha256:dc4d59a07ec6f7841cbc0dbb5fb2d1a53a2a2abad9ad9a175874b51c054029af",
+    "operationHash": "sha256:b65e98b14763d2d44c867e8adb2ed386ef88858f7319f436fe027be22d7d4a60"
+  },
+  "revision": {
+    "id": "base",
+    "parentId": null,
+    "mutationId": null
+  },
+  "tools": {
+    "node": "24.14.1",
+    "forma": "0.11.0",
+    "z3": "Z3 version 5.5.0 - 64 bit",
+    "lean": "Lean (version 4.36.0, arm64-apple-darwin24.6.0, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+    "translators": {
+      "smtlib": "forma-smtlib/v1",
+      "lean": "forma-lean/v1",
+      "effect": "forma-effect-ts/v1"
+    }
+  },
+  "domain": {
+    "debitBefore": {
+      "min": 0,
+      "max": 1000000
+    },
+    "creditBefore": {
+      "min": 0,
+      "max": 1000000
+    },
+    "amount": {
+      "min": -1000000,
+      "max": 1000000
+    },
+    "sameAccount": "boolean",
+    "singleStepOnly": true,
+    "corpusDigest": "sha256:899846ab2f4cfa3bb36e0ce05518c579cc44ea543d73ceda69a987c11ed58a86",
+    "gridCases": 350,
+    "namedCases": 9
+  },
+  "outcomesByInterpreter": {
+    "oracle": {
+      "caseCount": 350,
+      "counts": {
+        "Success": 50,
+        "SameAccount": 175,
+        "InvalidAmount": 50,
+        "InsufficientFunds": 75
+      },
+      "cases": [
+        {
+          "key": "0,0,-1,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": -1,
+            "sameAccount": false
+          },
+          "outcome": "InvalidAmount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,-1,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": -1,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,0,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 0,
+            "sameAccount": false
+          },
+          "outcome": "InvalidAmount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,0,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 0,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,1,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 1,
+            "sameAccount": false
+          },
+          "outcome": "InsufficientFunds",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,1,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 1,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,2,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 2,
+            "sameAccount": false
+          },
+          "outcome": "InsufficientFunds",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,2,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 2,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,3,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 3,
+            "sameAccount": false
+          },
+          "outcome": "InsufficientFunds",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,3,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 3,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        }
+      ]
+    },
+    "evaluator": {
+      "caseCount": 350,
+      "counts": {
+        "Success": 50,
+        "SameAccount": 175,
+        "InvalidAmount": 50,
+        "InsufficientFunds": 75
+      },
+      "cases": [
+        {
+          "key": "0,0,-1,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": -1,
+            "sameAccount": false
+          },
+          "outcome": "InvalidAmount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,-1,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": -1,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,0,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 0,
+            "sameAccount": false
+          },
+          "outcome": "InvalidAmount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,0,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 0,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,1,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 1,
+            "sameAccount": false
+          },
+          "outcome": "InsufficientFunds",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,1,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 1,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,2,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 2,
+            "sameAccount": false
+          },
+          "outcome": "InsufficientFunds",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,2,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 2,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,3,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 3,
+            "sameAccount": false
+          },
+          "outcome": "InsufficientFunds",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,3,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 3,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        }
+      ]
+    },
+    "effect": {
+      "caseCount": 350,
+      "counts": {
+        "Success": 50,
+        "SameAccount": 175,
+        "InvalidAmount": 50,
+        "InsufficientFunds": 75
+      },
+      "cases": [
+        {
+          "key": "0,0,-1,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": -1,
+            "sameAccount": false
+          },
+          "outcome": "InvalidAmount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,-1,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": -1,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,0,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 0,
+            "sameAccount": false
+          },
+          "outcome": "InvalidAmount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,0,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 0,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,1,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 1,
+            "sameAccount": false
+          },
+          "outcome": "InsufficientFunds",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,1,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 1,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,2,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 2,
+            "sameAccount": false
+          },
+          "outcome": "InsufficientFunds",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,2,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 2,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,3,false",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 3,
+            "sameAccount": false
+          },
+          "outcome": "InsufficientFunds",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        },
+        {
+          "key": "0,0,3,true",
+          "input": {
+            "debitBefore": 0,
+            "creditBefore": 0,
+            "amount": 3,
+            "sameAccount": true
+          },
+          "outcome": "SameAccount",
+          "balances": [
+            0,
+            0
+          ],
+          "postings": [],
+          "hostCalls": 0
+        }
+      ]
+    }
+  },
+  "lawEvidence": [
+    {
+      "lawId": "L1-eligibility-if",
+      "obligationHash": "sha256:def21371ffe5843b2219aac315938fb6d590747ade1518a380215d49176a033c",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "z3",
+      "translator": "forma-smtlib/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "z3-unsat",
+      "premiseSatisfiable": true,
+      "runtimeHits": 350
+    },
+    {
+      "lawId": "L1-eligibility-if",
+      "obligationHash": "sha256:def21371ffe5843b2219aac315938fb6d590747ade1518a380215d49176a033c",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "lean",
+      "translator": "forma-lean/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "lean-checked",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "premiseSatisfiable": true,
+      "runtimeHits": 350
+    },
+    {
+      "lawId": "L1-reject-same-account",
+      "obligationHash": "sha256:15bb20da150be24c62b20cdcb83555aca51de62c182d85fff8ddcfffb76f49f8",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "z3",
+      "translator": "forma-smtlib/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "z3-unsat",
+      "premiseSatisfiable": true,
+      "runtimeHits": 350
+    },
+    {
+      "lawId": "L1-reject-same-account",
+      "obligationHash": "sha256:15bb20da150be24c62b20cdcb83555aca51de62c182d85fff8ddcfffb76f49f8",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "lean",
+      "translator": "forma-lean/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "lean-checked",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "premiseSatisfiable": true,
+      "runtimeHits": 350
+    },
+    {
+      "lawId": "L1-reject-nonpositive",
+      "obligationHash": "sha256:88a2e3f1f0be6061ab6de1d328fca02b7f35fa8d853f08ff016afef8365430db",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "z3",
+      "translator": "forma-smtlib/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "z3-unsat",
+      "premiseSatisfiable": true,
+      "runtimeHits": 350
+    },
+    {
+      "lawId": "L1-reject-nonpositive",
+      "obligationHash": "sha256:88a2e3f1f0be6061ab6de1d328fca02b7f35fa8d853f08ff016afef8365430db",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "lean",
+      "translator": "forma-lean/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "lean-checked",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "premiseSatisfiable": true,
+      "runtimeHits": 350
+    },
+    {
+      "lawId": "L1-reject-insufficient-funds",
+      "obligationHash": "sha256:580cc081e80f4cda99f0d2008c05b63bab47b53ad132908dc4d8e159f52da053",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "z3",
+      "translator": "forma-smtlib/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "z3-unsat",
+      "premiseSatisfiable": true,
+      "runtimeHits": 350
+    },
+    {
+      "lawId": "L1-reject-insufficient-funds",
+      "obligationHash": "sha256:580cc081e80f4cda99f0d2008c05b63bab47b53ad132908dc4d8e159f52da053",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "lean",
+      "translator": "forma-lean/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "lean-checked",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "premiseSatisfiable": true,
+      "runtimeHits": 350
+    },
+    {
+      "lawId": "L2-conservation",
+      "obligationHash": "sha256:598b76aa78376e3fde7240498481f9c3d0cdb97c072334408caefc98ee32d74c",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "z3",
+      "translator": "forma-smtlib/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "z3-unsat",
+      "premiseSatisfiable": true,
+      "runtimeHits": 50
+    },
+    {
+      "lawId": "L2-conservation",
+      "obligationHash": "sha256:598b76aa78376e3fde7240498481f9c3d0cdb97c072334408caefc98ee32d74c",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "lean",
+      "translator": "forma-lean/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "lean-checked",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "premiseSatisfiable": true,
+      "runtimeHits": 50
+    },
+    {
+      "lawId": "L3-exact-amounts",
+      "obligationHash": "sha256:c19e737621198730fd7de27887b7ecb3c0df79da05bd06e9377eef3f7d77f5ef",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "z3",
+      "translator": "forma-smtlib/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "z3-unsat",
+      "premiseSatisfiable": true,
+      "runtimeHits": 50
+    },
+    {
+      "lawId": "L3-exact-amounts",
+      "obligationHash": "sha256:c19e737621198730fd7de27887b7ecb3c0df79da05bd06e9377eef3f7d77f5ef",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "lean",
+      "translator": "forma-lean/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "lean-checked",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "premiseSatisfiable": true,
+      "runtimeHits": 50
+    },
+    {
+      "lawId": "L4-bounds",
+      "obligationHash": "sha256:9ff43a787962d4cfa42edac70b7be52c224b048578898583cfb503504f7a3004",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "z3",
+      "translator": "forma-smtlib/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "z3-unsat",
+      "premiseSatisfiable": true,
+      "runtimeHits": 50
+    },
+    {
+      "lawId": "L4-bounds",
+      "obligationHash": "sha256:9ff43a787962d4cfa42edac70b7be52c224b048578898583cfb503504f7a3004",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "lean",
+      "translator": "forma-lean/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "lean-checked",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "premiseSatisfiable": true,
+      "runtimeHits": 50
+    },
+    {
+      "lawId": "L5-rejection-preserves",
+      "obligationHash": "sha256:694c25b05a6ae26b35492b8b7beef710868db903fbf95a3170db5d374c802598",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "z3",
+      "translator": "forma-smtlib/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "z3-unsat",
+      "premiseSatisfiable": true,
+      "runtimeHits": 300
+    },
+    {
+      "lawId": "L5-rejection-preserves",
+      "obligationHash": "sha256:694c25b05a6ae26b35492b8b7beef710868db903fbf95a3170db5d374c802598",
+      "span": {
+        "file": "examples/verified-ledger/laws.lisp",
+        "startLine": 1,
+        "endLine": 1
+      },
+      "backend": "lean",
+      "translator": "forma-lean/v1",
+      "assumptions": [
+        "admitted-single-step-domain",
+        "trusted-translation"
+      ],
+      "grade": "lean-checked",
+      "axioms": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "premiseSatisfiable": true,
+      "runtimeHits": 300
+    }
+  ],
+  "m1Summary": {
+    "changedCount": 50,
+    "firstChangedKey": "(1,0,1,false)",
+    "evidence": [
+      {
+        "lawId": "L1-eligibility-if",
+        "lawGroup": "L1",
+        "backend": "z3-cli",
+        "grade": "z3-unsat",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L1-eligibility-if",
+        "lawGroup": "L1",
+        "backend": "lean",
+        "grade": "lean-checked",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L1-reject-same-account",
+        "lawGroup": "L1",
+        "backend": "z3-cli",
+        "grade": "z3-unsat",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L1-reject-same-account",
+        "lawGroup": "L1",
+        "backend": "lean",
+        "grade": "lean-checked",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L1-reject-nonpositive",
+        "lawGroup": "L1",
+        "backend": "z3-cli",
+        "grade": "z3-unsat",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L1-reject-nonpositive",
+        "lawGroup": "L1",
+        "backend": "lean",
+        "grade": "lean-checked",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L1-reject-insufficient-funds",
+        "lawGroup": "L1",
+        "backend": "z3-cli",
+        "grade": "z3-unsat",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L1-reject-insufficient-funds",
+        "lawGroup": "L1",
+        "backend": "lean",
+        "grade": "lean-checked",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L2-conservation",
+        "lawGroup": "L2",
+        "backend": "z3-cli",
+        "grade": "replayed-counterexample",
+        "model": {
+          "a": 1,
+          "b": 0,
+          "n": 1,
+          "s": false
+        },
+        "revalidated": true
+      },
+      {
+        "lawId": "L2-conservation",
+        "lawGroup": "L2",
+        "backend": "lean",
+        "grade": "unknown",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L3-exact-amounts",
+        "lawGroup": "L3",
+        "backend": "z3-cli",
+        "grade": "replayed-counterexample",
+        "model": {
+          "a": 1,
+          "b": 0,
+          "n": 1,
+          "s": false
+        },
+        "revalidated": true
+      },
+      {
+        "lawId": "L3-exact-amounts",
+        "lawGroup": "L3",
+        "backend": "lean",
+        "grade": "unknown",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L4-bounds",
+        "lawGroup": "L4",
+        "backend": "z3-cli",
+        "grade": "z3-unsat",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L4-bounds",
+        "lawGroup": "L4",
+        "backend": "lean",
+        "grade": "lean-checked",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L5-rejection-preserves",
+        "lawGroup": "L5",
+        "backend": "z3-cli",
+        "grade": "z3-unsat",
+        "model": null,
+        "revalidated": false
+      },
+      {
+        "lawId": "L5-rejection-preserves",
+        "lawGroup": "L5",
+        "backend": "lean",
+        "grade": "lean-checked",
+        "model": null,
+        "revalidated": false
+      }
+    ]
+  },
+  "effectTraces": [
+    {
+      "caseKey": "1,0,1,false",
+      "kind": "success",
+      "attemptedPosts": 1,
+      "committedDeltas": [
+        -1,
+        1
+      ],
+      "outcome": "Success",
+      "unchangedState": false
+    },
+    {
+      "caseKey": "1,0,1,true",
+      "kind": "business-refusal",
+      "attemptedPosts": 0,
+      "committedDeltas": [],
+      "outcome": "SameAccount",
+      "unchangedState": true
+    },
+    {
+      "caseKey": "100,50,25,false#host-refusal",
+      "kind": "host-refusal",
+      "attemptedPosts": 1,
+      "committedDeltas": [],
+      "outcome": "HostRefusal",
+      "unchangedState": true
+    }
+  ],
+  "modelReplay": [
+    {
+      "revisionId": "M1",
+      "lawId": "L2-conservation",
+      "input": {
+        "debitBefore": 1,
+        "creditBefore": 0,
+        "amount": 1,
+        "sameAccount": false
+      },
+      "evaluatorParity": true,
+      "effectParity": true
+    },
+    {
+      "revisionId": "M2",
+      "lawId": "L1-eligibility-if",
+      "input": {
+        "debitBefore": 1,
+        "creditBefore": 0,
+        "amount": 1,
+        "sameAccount": false
+      },
+      "evaluatorParity": true,
+      "effectParity": true
+    },
+    {
+      "revisionId": "M3",
+      "lawId": "L3-exact-amounts",
+      "input": {
+        "debitBefore": 1,
+        "creditBefore": 0,
+        "amount": 1,
+        "sameAccount": false
+      },
+      "evaluatorParity": true,
+      "effectParity": true
+    }
+  ],
+  "repairAttempts": [
+    {
+      "revisionId": "M1",
+      "status": "repaired",
+      "grammar": {
+        "name": "m1-credit-delta-neighbors/v1",
+        "targetForm": "credit-delta",
+        "candidates": [
+          "(- n 1)",
+          "n",
+          "(+ n 1)"
+        ]
+      },
+      "winner": "n",
+      "patch": {
+        "brokenSourceSha256": "sha256:d8cfec5545db4895bfa8e063b4f7dade29abccc29a80827f75f28c2b41dd257a",
+        "lawsSha256": "sha256:dc4d59a07ec6f7841cbc0dbb5fb2d1a53a2a2abad9ad9a175874b51c054029af",
+        "grammar": {
+          "name": "m1-credit-delta-neighbors/v1",
+          "targetForm": "credit-delta",
+          "candidates": [
+            "(- n 1)",
+            "n",
+            "(+ n 1)"
+          ]
+        },
+        "limits": {
+          "maxCandidates": 3,
+          "timeoutMs": 15000,
+          "includeZ3": true,
+          "includeLean": true,
+          "runEffectCheck": true
+        },
+        "targetForm": "credit-delta",
+        "span": {
+          "sourceId": "m1-broken.lisp",
+          "startOffset": 896,
+          "endOffset": 903,
+          "startLine": 32,
+          "startColumn": 33
+        },
+        "beforeText": "(- n 1)",
+        "afterText": "n",
+        "repairedSourceSha256": "sha256:19d3ee065e96cc0b2467eefa26e91ed5eb2013bc7d50607d69f8db19491a3a80"
+      },
+      "repairedVsOriginalDiffs": 0,
+      "unseenCasePassed": true
+    }
+  ],
+  "searchControl": {
+    "initialSamples": 11,
+    "sampledSurvivors": 1,
+    "survivorsAfterReplay": 0,
+    "counterexample": {
+      "x": 100
+    },
+    "status": "exhausted"
+  },
+  "unresolvedAssumptions": [
+    "Translation from Forma to SMT-LIB2, Lean 4, and Effect 4 TypeScript is trusted, not mechanically proved.",
+    "Single-step input bounds do not assert closure under repeated transfers.",
+    "In-memory Effect host does not establish storage durability, concurrency isolation, or authorization."
+  ],
+  "evidenceHash": "sha256:b96103b34bbd7b7e54874721d814568d191e772bba5cb1ce0c006b8848186a4b",
+  "volatile": {
+    "generatedBy": "examples/verified-ledger/verify.mjs"
+  }
+}
