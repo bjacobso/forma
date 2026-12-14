@@ -4,8 +4,9 @@ Human commands:
   check <entry.lisp|entry.md> [--json] Typecheck a module graph (.lisp or literate .md).
   run <entry.lisp|entry.md> [--unchecked] [--record <file>] [--replay <file>] [--allow-program-mismatch] [--json]
                                       Check, then print the evaluated value.
-  test [paths...] [--json] [--filter <substring>]
-                                      Check and run independent Forma tests.
+  test [paths...] [--json] [--filter <substring>] [--package <name-or-dir>]
+       [--prelude <path>]... [--prelude-bundle <path>] [--no-prelude-check]
+                                      Check and run independent Forma tests (auto-loads package preludes).
   fmt <files...> [--check] [--json]    Format in place (.lisp or fenced blocks in .md).
   repl [--prelude <file>]...          Start a typed, stateful REPL.
                                       :quit, :type <expr>, :reset

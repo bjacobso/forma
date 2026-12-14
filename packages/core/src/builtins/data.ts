@@ -265,11 +265,38 @@ const dictionary: BuiltinFn = args => {
 const computedGet: BuiltinFn = (args, apply) => isKMap(args[0]!)
   ? get([new KDictionary(args[0]), ...args.slice(1)], apply)
   : get(args, apply);
+function isSubsetValue(actual: KValue, expected: KValue): boolean {
+  if (isKMap(expected)) {
+    if (!isKMap(actual)) return false;
+    for (const [key, expectedVal] of expected.entries()) {
+      if (!actual.has(key)) return false;
+      if (!isSubsetValue(actual.get(key)!, expectedVal)) return false;
+    }
+    return true;
+  }
+  if (Array.isArray(expected)) {
+    if (!Array.isArray(actual) || actual.length !== expected.length) return false;
+    for (let i = 0; i < expected.length; i++) {
+      if (!isSubsetValue(actual[i]!, expected[i]!)) return false;
+    }
+    return true;
+  }
+  return kEquals(actual, expected);
+}
+
+export const subsetMatch: BuiltinFn = (args) => {
+  if (args.length !== 2) {
+    return Effect.fail(new ArityError({ name: "subset-match?", expected: 2, got: args.length }));
+  }
+  return Effect.succeed(isSubsetValue(args[0]!, args[1]!));
+};
+
 export const dataBuiltins: Record<string, BuiltinFn> = {
   __dictionary: dictionary,
   "__map-get": computedGet,
   "meta/get": get,
   "contains?": contains,
+  "subset-match?": subsetMatch,
   get,
   "get-in": getIn,
   path,
