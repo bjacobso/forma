@@ -1,0 +1,20 @@
+[
+  {
+    "code": "orders/invalid-role-level",
+    "summary": "Role authority level must be between 1 and 5.",
+    "explanation": "Approval and operational roles use an integer authority tier from 1 (frontline ops) through 5 (executive escalation).",
+    "stability": "stable"
+  },
+  {
+    "code": "orders/self-transition",
+    "summary": "Workflow transition cannot target its own source stage.",
+    "explanation": "Every transition must advance or reroute an order to a distinct fulfillment stage so the state graph stays progress-oriented.",
+    "stability": "stable"
+  },
+  {
+    "code": "orders/nonpositive-sla",
+    "summary": "Stage hour budgets and SLA targets must be positive integers.",
+    "explanation": "Set max-hours on stages and target-hours on SLAs to at least 1 hour so escalation timers have a valid positive duration.",
+    "stability": "stable"
+  }
+]
