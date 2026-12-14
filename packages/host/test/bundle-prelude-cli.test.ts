@@ -393,4 +393,70 @@ describe("forma bundle-prelude CLI", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("supports binary .json.gz with unified snapshot, --check drift detection, and smaller size than base64 JSON", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "forma-bundle-jsongz-"));
+    try {
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src/greeting.lisp"), GREETING_PRELUDE, "utf8");
+      writeFileSync(join(dir, "src/tag.lisp"), EXTRA_PRELUDE, "utf8");
+      writeFileSync(
+        join(dir, "diagnostics.json"),
+        JSON.stringify([{ code: "demo/warn", summary: "Demo warning." }], null, 2),
+        "utf8",
+      );
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify(
+          {
+            name: "@test/jsongz-bundle",
+            version: "1.0.0",
+            forma: {
+              prelude: ["src/greeting.lisp", "src/tag.lisp"],
+              diagnostics: "diagnostics.json",
+              preludeBundle: "dist/prelude-bundle.json.gz",
+            },
+          },
+          null,
+          2,
+        ),
+        "utf8",
+      );
+
+      const outCompressedJson = join(dir, "dist/prelude-bundle.json");
+      const outJsonGz = join(dir, "dist/prelude-bundle.json.gz");
+
+      const resJson = runCli(["--dir", dir, "--out", outCompressedJson, "--compress", "--json"], dir);
+      expect(resJson.status, resJson.stdout + resJson.stderr).toBe(0);
+
+      const resGz = runCli(["--dir", dir, "--out", outJsonGz, "--json"], dir);
+      expect(resGz.status, resGz.stdout + resGz.stderr).toBe(0);
+      const gzSummary = JSON.parse(resGz.stdout);
+      expect(gzSummary.ok).toBe(true);
+      expect(gzSummary.value.format).toBe("json.gz");
+      expect(gzSummary.value.unified).toBe(true);
+      expect(gzSummary.value.compressed).toBe(true);
+      expect(gzSummary.value.hasSnapshot).toBe(true);
+
+      const rawGz = readFileSync(outJsonGz);
+      // Gzip magic bytes 0x1f 0x8b
+      expect(rawGz[0]).toBe(0x1f);
+      expect(rawGz[1]).toBe(0x8b);
+      // Binary .json.gz eliminates base64 overhead and compresses raw preludes too
+      expect(rawGz.byteLength).toBeLessThan(readFileSync(outCompressedJson).byteLength);
+
+      // --check passes when up to date
+      const freshCheck = runCli(["--dir", dir, "--out", outJsonGz, "--check", "--json"], dir);
+      expect(freshCheck.status, freshCheck.stdout + freshCheck.stderr).toBe(0);
+      expect(JSON.parse(freshCheck.stdout).value.upToDate).toBe(true);
+
+      // Edit prelude -> --check detects drift
+      writeFileSync(join(dir, "src/tag.lisp"), EXTRA_PRELUDE + "(define drift-fn [x] x)\n", "utf8");
+      const staleCheck = runCli(["--dir", dir, "--out", outJsonGz, "--check", "--json"], dir);
+      expect(staleCheck.status).toBe(1);
+      expect(JSON.parse(staleCheck.stdout).diagnostics[0].code).toBe("bundle/check-stale");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

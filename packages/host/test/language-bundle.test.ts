@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildPreludeBundle } from "@forma-language/core/node";
+import {
+  buildPreludeBundle,
+  readPreludeBundleFile,
+  renderPreludeBundleGzip,
+} from "@forma-language/core/node";
 import {
   PRELUDE_BUNDLE_FORMAT,
   PORTABLE_PRELUDE_SNAPSHOT_FORMAT,
@@ -437,6 +441,107 @@ describe("createLanguage with PreludeBundle and batch .lisp/.md validation", () 
         });
       } finally {
         await fallbackLang.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("hydrates from unified combinedSnapshot / combinedSnapshotGzip and binary .json.gz via createLanguageFromPackage", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "forma-lang-unified-"));
+    try {
+      writeFileSync(join(dir, "items-prelude.lisp"), itemPreludeSource, "utf8");
+      writeFileSync(join(dir, "extra-prelude.lisp"), extraPreludeSource, "utf8");
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify(
+          {
+            name: "@test/unified-gz-pkg",
+            version: "1.0.0",
+            forma: {
+              prelude: ["items-prelude.lisp", "extra-prelude.lisp"],
+              preludeBundle: "prelude-bundle.json.gz",
+            },
+          },
+          null,
+          2,
+        ),
+        "utf8",
+      );
+
+      // 1. Unified compressed JSON (combinedSnapshotGzip)
+      const unifiedGzipBundle = buildPreludeBundle({
+        rootDir: dir,
+        compressSnapshot: true,
+        unifiedSnapshot: true,
+      });
+      expect(unifiedGzipBundle.snapshot).toBeUndefined();
+      expect(unifiedGzipBundle.snapshotGzip).toBeUndefined();
+      expect(unifiedGzipBundle.sessionSnapshot).toBeUndefined();
+      expect(unifiedGzipBundle.sessionSnapshotGzip).toBeUndefined();
+      expect(typeof unifiedGzipBundle.combinedSnapshotGzip).toBe("string");
+
+      const hydrateSpy = vi.spyOn(TsLanguageHost.prototype, "hydratePreludeSession");
+      let unifiedLang;
+      try {
+        unifiedLang = await createLanguage({ preludeBundle: unifiedGzipBundle });
+        expect(hydrateSpy).toHaveBeenCalledTimes(1);
+        await expect(hydrateSpy.mock.results[0]?.value).resolves.toEqual({ hydrated: true });
+      } finally {
+        hydrateSpy.mockRestore();
+      }
+      try {
+        expect(await unifiedLang.check('(item "u-1" "ok")')).toMatchObject({ ok: true, diagnostics: [] });
+        expect(
+          await unifiedLang.run('(item-summary {:kind "Item" :id "u-1" :value "ok"})'),
+        ).toMatchObject({ ok: true, value: "u-1:ok" });
+      } finally {
+        await unifiedLang.close();
+      }
+
+      // 2. Binary .json.gz file loaded automatically by createLanguageFromPackage
+      const unifiedPlainBundle = buildPreludeBundle({
+        rootDir: dir,
+        compressSnapshot: false,
+        unifiedSnapshot: true,
+      });
+      const gzBuffer = renderPreludeBundleGzip(unifiedPlainBundle);
+      const gzPath = join(dir, "prelude-bundle.json.gz");
+      writeFileSync(gzPath, gzBuffer);
+
+      const loadedFromDisk = readPreludeBundleFile(gzPath);
+      expect(loadedFromDisk.digest).toBe(unifiedPlainBundle.digest);
+      expect(loadedFromDisk.combinedSnapshot).toBeDefined();
+
+      const pkgHydrateSpy = vi.spyOn(TsLanguageHost.prototype, "hydratePreludeSession");
+      let pkgLang;
+      try {
+        pkgLang = await createLanguageFromPackage(dir);
+        expect(pkgHydrateSpy).toHaveBeenCalledTimes(1);
+        await expect(pkgHydrateSpy.mock.results[0]?.value).resolves.toEqual({ hydrated: true });
+      } finally {
+        pkgHydrateSpy.mockRestore();
+      }
+      try {
+        expect(await pkgLang.check('(item "pkg-gz" "ok")')).toMatchObject({ ok: true, diagnostics: [] });
+      } finally {
+        await pkgLang.close();
+      }
+
+      // 3. Corrupt combinedSnapshotGzip falls back gracefully
+      const corruptLang = await createLanguage({
+        preludeBundle: {
+          ...unifiedGzipBundle,
+          combinedSnapshotGzip: "not-valid-gzip!!!",
+        },
+      });
+      try {
+        expect(await corruptLang.check('(item "corrupt-u" "ok")')).toMatchObject({
+          ok: true,
+          diagnostics: [],
+        });
+      } finally {
+        await corruptLang.close();
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

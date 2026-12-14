@@ -219,8 +219,8 @@ export function readFormaManifest(directory: string): FormaManifest {
   }
   if (manifest.diagnostics !== undefined && (!safeFile(manifest.diagnostics.replace(/^\.\//, "")) || !manifest.diagnostics.endsWith(".json")))
     return packageError("package-manifest", `${manifest.name}: diagnostics must name a .json file inside the package.`);
-  if (manifest.preludeBundle !== undefined && (!safeFile(manifest.preludeBundle.replace(/^\.\//, "")) || !/\.(json|mjs|ts)$/.test(manifest.preludeBundle)))
-    return packageError("package-manifest", `${manifest.name}: preludeBundle must name a .json, .mjs, or .ts file inside the package.`);
+  if (manifest.preludeBundle !== undefined && (!safeFile(manifest.preludeBundle.replace(/^\.\//, "")) || !/\.(json|json\.gz|mjs|ts)$/.test(manifest.preludeBundle)))
+    return packageError("package-manifest", `${manifest.name}: preludeBundle must name a .json, .json.gz, .mjs, or .ts file inside the package.`);
   return manifest;
 }
 export function findFormaRoot(start: string): string | undefined {

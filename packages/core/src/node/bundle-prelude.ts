@@ -13,7 +13,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { bootstrapFromSources } from "../descriptor/bootstrap.js";
 import { ElaborationFailure } from "../descriptor/elaborate.js";
 import { diagnosticFromUnknown, type Diagnostic } from "../diagnostic/diagnostic.js";
@@ -27,10 +27,12 @@ import {
 import { Env } from "../Env.js";
 import { ModuleError } from "../modules/graph.js";
 import {
+  PORTABLE_PRELUDE_COMBINED_FORMAT,
   PORTABLE_PRELUDE_SESSION_FORMAT,
   PRELUDE_BUNDLE_FORMAT,
   hashPreludeSnapshotKey,
   isPreludeBundle,
+  type PortablePreludeCombinedState,
   type PortablePreludeSessionState,
   type PreludeBundle,
   type PreludeBundleSource,
@@ -44,12 +46,11 @@ import {
   setPreludeSnapshotCache,
   type PreludeSnapshotCache,
 } from "../preludes/snapshot-cache.js";
-import type { SExpr } from "../reader/types.js";
 import { sha256 } from "../source/sha256.js";
 import { hashSourceText } from "../source/source.js";
 import { findFormaRoot, hasFormaManifest, manifestPreludePaths, readFormaManifest } from "./package-files.js";
 
-export type PreludeBundleModuleFormat = "ts" | "mjs" | "json";
+export type PreludeBundleModuleFormat = "ts" | "mjs" | "json" | "json.gz";
 
 export interface RenderPreludeBundleOptions {
   /** Emit compact JSON without pretty-print whitespace. Defaults to `true` when snapshots are gzip-compressed. */
@@ -78,8 +79,15 @@ export interface BuildPreludeBundleOptions {
   readonly version?: string;
   /** Compile preludes and embed a portable snapshot + snapshotKey. Defaults to `true`. */
   readonly includeSnapshot?: boolean;
-  /** Gzip-compress embedded snapshots (`snapshotGzip` / `sessionSnapshotGzip`) instead of raw JSON objects. Defaults to `false`. */
+  /** Gzip-compress embedded snapshots (`snapshotGzip` / `sessionSnapshotGzip` / `combinedSnapshotGzip`) instead of raw JSON objects. Defaults to `false`. */
   readonly compressSnapshot?: boolean;
+  /**
+   * Unify descriptor and session snapshots into a single deduplicated graph
+   * (`combinedSnapshot` / `combinedSnapshotGzip`) instead of two separate
+   * snapshot graphs. Defaults to `false` for backwards compatibility with
+   * callers expecting separate `snapshot` / `sessionSnapshot` fields.
+   */
+  readonly unifiedSnapshot?: boolean;
 }
 
 /** Structured error thrown when prelude bundling fails validation or I/O. */
@@ -229,6 +237,7 @@ export function buildPreludeBundle(options: BuildPreludeBundleOptions = {}): Pre
   const rootDir = resolve(options.rootDir ?? process.cwd());
   const includeSnapshot = options.includeSnapshot ?? true;
   const compressSnapshot = options.compressSnapshot ?? false;
+  const unifiedSnapshot = options.unifiedSnapshot ?? false;
 
   let resolvedPreludePaths: string[];
   let resolvedModulePaths: string[];
@@ -322,14 +331,12 @@ export function buildPreludeBundle(options: BuildPreludeBundleOptions = {}): Pre
 
   // 1. Parse and validate surface syntax of every prelude file.
   const parseErrors: Diagnostic[] = [];
-  const parsedPreludes: [string, readonly SExpr[]][] = [];
   for (const prelude of preludes) {
     const parsed = parseSource({ sourceId: prelude.id, source: prelude.source });
     for (const d of parsed.diagnostics) {
       if (d.severity === "error") parseErrors.push(d);
     }
     if (!parsed.diagnostics.some((d) => d.severity === "error")) {
-      parsedPreludes.push([prelude.id, parsed.exprs]);
       for (const expr of parsed.exprs) {
         for (const d of validateSurface(prelude.id, expr)) {
           if (d.severity === "error") parseErrors.push(locate(d));
@@ -358,6 +365,8 @@ export function buildPreludeBundle(options: BuildPreludeBundleOptions = {}): Pre
   let snapshotKey: string | undefined;
   let sessionSnapshot: PortablePreludeSnapshot | undefined;
   let sessionSnapshotGzip: string | undefined;
+  let combinedSnapshot: PortablePreludeSnapshot | undefined;
+  let combinedSnapshotGzip: string | undefined;
 
   const previousCache = preludeSnapshotCache;
   let capturedKey: string | undefined;
@@ -397,46 +406,77 @@ export function buildPreludeBundle(options: BuildPreludeBundleOptions = {}): Pre
         ]);
       }
       snapshotKey = hashPreludeSnapshotKey(capturedKey);
-      const encodedDescriptorSnapshot = encodePreludeSnapshot(capturedValue);
 
-      // Also capture the compiled prelude session state (typeEnv, macroEnv,
-      // inferenceState, mechanicsSources, parsedPreludes) so
-      // `createLanguage({ preludeBundle })` can hydrate without re-parsing,
-      // re-typechecking, or re-metachecking every prelude file.
-      let encodedSessionSnapshot: PortablePreludeSnapshot | undefined;
-      if (typechecked.scope) {
-        try {
-          const sessionState: PortablePreludeSessionState = {
+      const sessionState: PortablePreludeSessionState | undefined = typechecked.scope
+        ? {
             format: PORTABLE_PRELUDE_SESSION_FORMAT,
             preludes: preludes.map((entry) => ({
               id: entry.id,
               hash: hashSourceText(entry.source),
             })),
-            parsedPreludes,
+            // Omit `parsedPreludes` from the serialized graph: raw prelude sources are
+            // already in `bundle.preludes` and re-parse in ~1ms, avoiding ~30k AST nodes.
             typeEnv: typechecked.scope.typeEnv,
             macroEnv: typechecked.scope.macroEnv,
             inferenceState: typechecked.scope.inferenceState,
             mechanicsSources: typechecked.scope.mechanicsSources,
-          };
-          encodedSessionSnapshot = encodePreludeSnapshot(sessionState);
-        } catch {
-          // Graceful fallback if a prelude contains a non-portable value.
-          encodedSessionSnapshot = undefined;
-        }
-      }
+          }
+        : undefined;
 
-      if (compressSnapshot) {
-        snapshotGzip = gzipSync(Buffer.from(canonicalJsonString(encodedDescriptorSnapshot), "utf8")).toString(
-          "base64",
-        );
-        if (encodedSessionSnapshot !== undefined) {
-          sessionSnapshotGzip = gzipSync(
-            Buffer.from(canonicalJsonString(encodedSessionSnapshot), "utf8"),
+      if (unifiedSnapshot) {
+        let encodedCombined: PortablePreludeSnapshot;
+        try {
+          const combinedState: PortablePreludeCombinedState = {
+            format: PORTABLE_PRELUDE_COMBINED_FORMAT,
+            descriptor: capturedValue as PortablePreludeCombinedState["descriptor"],
+            ...(sessionState !== undefined ? { session: sessionState } : {}),
+          };
+          encodedCombined = encodePreludeSnapshot(combinedState);
+        } catch {
+          // Graceful fallback if session contains a non-portable value: keep descriptor only.
+          const descriptorOnly: PortablePreludeCombinedState = {
+            format: PORTABLE_PRELUDE_COMBINED_FORMAT,
+            descriptor: capturedValue as PortablePreludeCombinedState["descriptor"],
+          };
+          encodedCombined = encodePreludeSnapshot(descriptorOnly);
+        }
+        if (compressSnapshot) {
+          combinedSnapshotGzip = deterministicGzip(
+            Buffer.from(canonicalJsonString(encodedCombined), "utf8"),
           ).toString("base64");
+        } else {
+          combinedSnapshot = encodedCombined;
         }
       } else {
-        snapshot = encodedDescriptorSnapshot;
-        sessionSnapshot = encodedSessionSnapshot;
+        const encodedDescriptorSnapshot = encodePreludeSnapshot(capturedValue);
+
+        // Also capture the compiled prelude session state (typeEnv, macroEnv,
+        // inferenceState, mechanicsSources, parsedPreludes) so
+        // `createLanguage({ preludeBundle })` can hydrate without re-parsing,
+        // re-typechecking, or re-metachecking every prelude file.
+        let encodedSessionSnapshot: PortablePreludeSnapshot | undefined;
+        if (sessionState !== undefined) {
+          try {
+            encodedSessionSnapshot = encodePreludeSnapshot(sessionState);
+          } catch {
+            // Graceful fallback if a prelude contains a non-portable value.
+            encodedSessionSnapshot = undefined;
+          }
+        }
+
+        if (compressSnapshot) {
+          snapshotGzip = deterministicGzip(
+            Buffer.from(canonicalJsonString(encodedDescriptorSnapshot), "utf8"),
+          ).toString("base64");
+          if (encodedSessionSnapshot !== undefined) {
+            sessionSnapshotGzip = deterministicGzip(
+              Buffer.from(canonicalJsonString(encodedSessionSnapshot), "utf8"),
+            ).toString("base64");
+          }
+        } else {
+          snapshot = encodedDescriptorSnapshot;
+          sessionSnapshot = encodedSessionSnapshot;
+        }
       }
     }
   } catch (error) {
@@ -473,7 +513,43 @@ export function buildPreludeBundle(options: BuildPreludeBundleOptions = {}): Pre
     ...(snapshotKey !== undefined ? { snapshotKey } : {}),
     ...(sessionSnapshot !== undefined ? { sessionSnapshot } : {}),
     ...(sessionSnapshotGzip !== undefined ? { sessionSnapshotGzip } : {}),
+    ...(combinedSnapshot !== undefined ? { combinedSnapshot } : {}),
+    ...(combinedSnapshotGzip !== undefined ? { combinedSnapshotGzip } : {}),
   };
+}
+
+/** Deterministic gzip compression (normalized OS header byte 0xff, level 9). */
+function deterministicGzip(input: Buffer): Buffer {
+  const out = gzipSync(input, { level: 9 });
+  if (out.length >= 10) {
+    out[9] = 0xff;
+  }
+  return out;
+}
+
+/**
+ * Render a `PreludeBundle` as a binary gzipped JSON buffer (`.json.gz`),
+ * eliminating base64 overhead and compressing preludes, diagnostics, and
+ * snapshots in a single pass.
+ */
+export function renderPreludeBundleGzip(bundle: PreludeBundle): Buffer {
+  const json = renderPreludeBundleModule(bundle, "json", { compact: true });
+  return deterministicGzip(Buffer.from(json, "utf8"));
+}
+
+/**
+ * Read and parse a `.json` or binary `.json.gz` `PreludeBundle` file from disk.
+ * Auto-detects gzip magic bytes (`0x1f 0x8b`).
+ */
+export function readPreludeBundleFile(filePath: string): PreludeBundle {
+  const raw = readFileSync(filePath);
+  const isGzip = raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b;
+  const text = isGzip ? gunzipSync(raw).toString("utf8") : raw.toString("utf8");
+  const parsed: unknown = JSON.parse(text);
+  if (!isPreludeBundle(parsed)) {
+    throw new TypeError(`Invalid prelude bundle in ${filePath}: expected forma-prelude-bundle:v1.`);
+  }
+  return parsed;
 }
 
 /**
@@ -487,7 +563,9 @@ export function renderPreludeBundleModule(
 ): string {
   const compact =
     options.compact ??
-    (bundle.snapshotGzip !== undefined || bundle.sessionSnapshotGzip !== undefined);
+    (bundle.snapshotGzip !== undefined ||
+      bundle.sessionSnapshotGzip !== undefined ||
+      bundle.combinedSnapshotGzip !== undefined);
   const payload = canonicalJsonString(bundle, compact ? undefined : 2)
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
@@ -606,16 +684,14 @@ export function loadPreludeFromPackage(packageUrlOrDir: string | URL): LoadedPac
     const bundlePath = resolve(rootDir, manifest.preludeBundle);
     if (existsSync(bundlePath)) {
       try {
-        const parsed: unknown = JSON.parse(readFileSync(bundlePath, "utf8"));
-        if (isPreludeBundle(parsed)) {
-          const expectedDigest = computePreludeBundleDigest({
-            preludes,
-            ...(parsed.modules !== undefined && modules.length > 0 ? { modules } : {}),
-            ...(diagnostics !== undefined ? { diagnostics } : {}),
-          });
-          if (parsed.digest === expectedDigest) {
-            return { preludeBundle: parsed };
-          }
+        const parsed = readPreludeBundleFile(bundlePath);
+        const expectedDigest = computePreludeBundleDigest({
+          preludes,
+          ...(parsed.modules !== undefined && modules.length > 0 ? { modules } : {}),
+          ...(diagnostics !== undefined ? { diagnostics } : {}),
+        });
+        if (parsed.digest === expectedDigest) {
+          return { preludeBundle: parsed };
         }
       } catch {
         // Corrupt or unreadable bundle: fall back to live sources below.

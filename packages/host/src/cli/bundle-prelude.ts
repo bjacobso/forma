@@ -1,9 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, resolve } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { ModuleError } from "@forma-language/core/modules";
 import {
   buildPreludeBundle,
   PreludeBundleError,
+  renderPreludeBundleGzip,
   renderPreludeBundleModule,
   type PreludeBundleModuleFormat,
 } from "@forma-language/core/node";
@@ -11,7 +13,9 @@ import type { JsonResponse } from "../json-abi.js";
 import { displayPath, printJson, report } from "./output.js";
 
 function inferFormat(outPath: string): PreludeBundleModuleFormat | undefined {
-  const ext = extname(outPath).toLowerCase();
+  const lower = outPath.toLowerCase();
+  if (lower.endsWith(".json.gz") || lower.endsWith(".gz")) return "json.gz";
+  const ext = extname(lower);
   if (ext === ".ts" || ext === ".mts") return "ts";
   if (ext === ".mjs") return "mjs";
   if (ext === ".json") return "json";
@@ -19,7 +23,7 @@ function inferFormat(outPath: string): PreludeBundleModuleFormat | undefined {
 }
 
 function parseFormat(value: string): PreludeBundleModuleFormat | undefined {
-  if (value === "ts" || value === "mjs" || value === "json") return value;
+  if (value === "ts" || value === "mjs" || value === "json" || value === "json.gz") return value;
   return undefined;
 }
 
@@ -45,6 +49,7 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
   let rootDir: string | undefined;
   let includeSnapshot = true;
   let compress = false;
+  let unified: boolean | undefined;
   let check = false;
   let json = false;
   const preludes: string[] = [];
@@ -62,6 +67,10 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
     }
     if (arg === "--compress") {
       compress = true;
+      continue;
+    }
+    if (arg === "--unified") {
+      unified = true;
       continue;
     }
     if (arg === "--check") {
@@ -107,6 +116,10 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
   if (!format) return false;
 
   const resolvedOut = resolve(outPath);
+  const isBinaryGzip = format === "json.gz";
+  const effectiveUnified = unified ?? isBinaryGzip;
+  // For binary `.json.gz`, the entire file is gzipped once — avoid double-gzip + base64 bloat.
+  const effectiveCompressSnapshot = isBinaryGzip ? false : compress;
 
   try {
     const bundle = buildPreludeBundle({
@@ -117,9 +130,25 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
       ...(name !== undefined ? { name } : {}),
       ...(version !== undefined ? { version } : {}),
       includeSnapshot,
-      compressSnapshot: compress,
+      compressSnapshot: effectiveCompressSnapshot,
+      unifiedSnapshot: effectiveUnified,
     });
-    const rendered = renderPreludeBundleModule(bundle, format, { compact: compress });
+    const renderedText = isBinaryGzip
+      ? renderPreludeBundleModule(bundle, "json", { compact: true })
+      : renderPreludeBundleModule(bundle, format, { compact: compress });
+    const renderedBuffer = isBinaryGzip
+      ? renderPreludeBundleGzip(bundle)
+      : Buffer.from(renderedText, "utf8");
+
+    const hasSnapshot =
+      bundle.snapshot !== undefined ||
+      bundle.snapshotGzip !== undefined ||
+      bundle.combinedSnapshot !== undefined ||
+      bundle.combinedSnapshotGzip !== undefined;
+    const isCompressed =
+      isBinaryGzip ||
+      bundle.snapshotGzip !== undefined ||
+      bundle.combinedSnapshotGzip !== undefined;
 
     const summary = {
       out: resolvedOut,
@@ -130,10 +159,11 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
       preludes: bundle.preludes.map((entry) => entry.id),
       modules: (bundle.modules ?? []).map((entry) => entry.id),
       hasDiagnostics: bundle.diagnostics !== undefined,
-      hasSnapshot: bundle.snapshot !== undefined || bundle.snapshotGzip !== undefined,
-      compressed: bundle.snapshotGzip !== undefined,
+      hasSnapshot,
+      unified: effectiveUnified,
+      compressed: isCompressed,
       ...(bundle.snapshotKey !== undefined ? { snapshotKey: bundle.snapshotKey } : {}),
-      bytes: Buffer.byteLength(rendered, "utf8"),
+      bytes: renderedBuffer.byteLength,
     };
 
     if (check) {
@@ -151,8 +181,18 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
         report(response, json, false);
         return true;
       }
-      const existing = readFileSync(resolvedOut, "utf8");
-      if (existing !== rendered) {
+      let upToDate = false;
+      if (isBinaryGzip) {
+        try {
+          const existingRaw = readFileSync(resolvedOut);
+          upToDate = gunzipSync(existingRaw).toString("utf8") === renderedText;
+        } catch {
+          upToDate = false;
+        }
+      } else {
+        upToDate = readFileSync(resolvedOut, "utf8") === renderedText;
+      }
+      if (!upToDate) {
         const response: JsonResponse = {
           ok: false,
           diagnostics: [
@@ -177,17 +217,22 @@ export function bundlePreludeCommand(args: readonly string[]): boolean {
     }
 
     mkdirSync(dirname(resolvedOut), { recursive: true });
-    writeFileSync(resolvedOut, rendered, "utf8");
+    writeFileSync(resolvedOut, renderedBuffer);
 
     if (json) {
       printJson({ ok: true, value: summary, diagnostics: [] });
     } else {
-      const snapshotText =
-        bundle.snapshotGzip !== undefined
-          ? "with compressed snapshot"
-          : bundle.snapshot !== undefined
-            ? "with snapshot"
-            : "without snapshot";
+      const snapshotText = isBinaryGzip
+        ? "binary gzip with unified snapshot"
+        : bundle.combinedSnapshotGzip !== undefined
+          ? "with unified compressed snapshot"
+          : bundle.combinedSnapshot !== undefined
+            ? "with unified snapshot"
+            : bundle.snapshotGzip !== undefined
+              ? "with compressed snapshot"
+              : bundle.snapshot !== undefined
+                ? "with snapshot"
+                : "without snapshot";
       process.stdout.write(
         `Wrote ${format} prelude bundle (${bundle.name}, ${bundle.preludes.length} prelude(s), ${snapshotText}, ${bundle.digest}) to ${displayPath(resolvedOut)}\n`,
       );

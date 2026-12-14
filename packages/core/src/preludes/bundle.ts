@@ -7,7 +7,8 @@
  */
 
 import type { Scope } from "../analysis/scope.js";
-import type { BootstrappedPrelude } from "../descriptor/bootstrap.js";
+import { bootstrapFromSources, type BootstrappedPrelude } from "../descriptor/bootstrap.js";
+import { parseSource } from "../engine/operations.js";
 import type { Env } from "../Env.js";
 import type { MechanicsAnalysisSource } from "../mechanics/analysis.js";
 import type { SExpr } from "../reader/types.js";
@@ -22,10 +23,15 @@ import {
   encodePreludeSnapshot,
   type PortablePreludeSnapshot,
 } from "./portable-snapshot.js";
-import type { PreludeSnapshotCache } from "./snapshot-cache.js";
+import {
+  preludeSnapshotCache,
+  setPreludeSnapshotCache,
+  type PreludeSnapshotCache,
+} from "./snapshot-cache.js";
 
 export const PRELUDE_BUNDLE_FORMAT = "forma-prelude-bundle:v1" as const;
 export const PORTABLE_PRELUDE_SESSION_FORMAT = "forma-prelude-session:v1" as const;
+export const PORTABLE_PRELUDE_COMBINED_FORMAT = "forma-prelude-combined:v1" as const;
 export const PRELUDE_SNAPSHOT_KEY_PREFIX = "snapshot:v1:" as const;
 
 /**
@@ -53,16 +59,27 @@ export interface PreludeDiagnosticEntry {
 export interface PortablePreludeSessionState {
   readonly format: typeof PORTABLE_PRELUDE_SESSION_FORMAT;
   readonly preludes: readonly { readonly id: string; readonly hash: string }[];
-  readonly parsedPreludes: readonly (readonly [string, readonly SExpr[]])[];
+  readonly parsedPreludes?: readonly (readonly [string, readonly SExpr[]])[];
   readonly typeEnv: TypeEnv;
   readonly macroEnv: Env | undefined;
   readonly inferenceState: InferenceSnapshot | undefined;
   readonly mechanicsSources: readonly MechanicsAnalysisSource[] | undefined;
 }
 
+export interface PortablePreludeCombinedState {
+  readonly format: typeof PORTABLE_PRELUDE_COMBINED_FORMAT;
+  readonly descriptor: BootstrappedPrelude;
+  readonly session?: PortablePreludeSessionState;
+}
+
 export interface HydratedPreludeSession {
   readonly parsedPreludes: readonly (readonly [string, readonly SExpr[]])[];
   readonly scope: Scope;
+}
+
+export interface HydratedPreludeCombined {
+  readonly descriptor: BootstrappedPrelude;
+  readonly session?: HydratedPreludeSession;
 }
 
 export interface PreludeBundle {
@@ -78,6 +95,8 @@ export interface PreludeBundle {
   readonly snapshotKey?: string;
   readonly sessionSnapshot?: PortablePreludeSnapshot;
   readonly sessionSnapshotGzip?: string;
+  readonly combinedSnapshot?: PortablePreludeSnapshot;
+  readonly combinedSnapshotGzip?: string;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -139,6 +158,66 @@ export function normalizePreludeDiagnostics(
   return undefined;
 }
 
+function validateDecodedPreludeSessionState(
+  preludes: readonly PreludeBundleSource[],
+  decoded: unknown,
+  descriptorPrelude: BootstrappedPrelude,
+): HydratedPreludeSession | undefined {
+  if (!isPlainRecord(decoded)) return undefined;
+  if (decoded["format"] !== PORTABLE_PRELUDE_SESSION_FORMAT) return undefined;
+  if (!Array.isArray(decoded.preludes) || decoded.preludes.length !== preludes.length) {
+    return undefined;
+  }
+  for (let i = 0; i < preludes.length; i++) {
+    const expected = preludes[i]!;
+    const actual = decoded.preludes[i];
+    if (
+      !isPlainRecord(actual) ||
+      actual["id"] !== expected.id ||
+      actual["hash"] !== hashSourceText(expected.source)
+    ) {
+      return undefined;
+    }
+  }
+  let resolvedParsedPreludes: readonly (readonly [string, readonly SExpr[]])[];
+  if (decoded.parsedPreludes !== undefined) {
+    if (
+      !Array.isArray(decoded.parsedPreludes) ||
+      decoded.parsedPreludes.length !== preludes.length
+    ) {
+      return undefined;
+    }
+    resolvedParsedPreludes = decoded.parsedPreludes as readonly (readonly [
+      string,
+      readonly SExpr[],
+    ])[];
+  } else {
+    const reparsed: (readonly [string, readonly SExpr[]])[] = [];
+    for (const entry of preludes) {
+      const parsed = parseSource({ sourceId: entry.id, source: entry.source });
+      if (parsed.diagnostics.some((d) => d.severity === "error")) return undefined;
+      reparsed.push([entry.id, parsed.exprs]);
+    }
+    resolvedParsedPreludes = reparsed;
+  }
+  if (!(decoded.typeEnv instanceof Map)) return undefined;
+  return {
+    parsedPreludes: resolvedParsedPreludes,
+    scope: {
+      ...(decoded.mechanicsSources !== undefined
+        ? { mechanicsSources: decoded.mechanicsSources as readonly MechanicsAnalysisSource[] }
+        : {}),
+      ...(decoded.inferenceState !== undefined
+        ? { inferenceState: decoded.inferenceState as InferenceSnapshot }
+        : {}),
+      typeEnv: decoded.typeEnv as TypeEnv,
+      macroEnv: decoded.macroEnv as Env | undefined,
+      prelude: descriptorPrelude,
+      formProvider: descriptorFormProvider(descriptorPrelude),
+    },
+  };
+}
+
 /**
  * Decode and validate a `PortablePreludeSessionState` snapshot against the
  * bundle's prelude sources and a hydrated `BootstrappedPrelude`.
@@ -153,43 +232,54 @@ export function hydratePreludeSessionState(
 ): HydratedPreludeSession | undefined {
   try {
     const decoded = decodePreludeSnapshot<PortablePreludeSessionState>(sessionSnapshot);
+    return validateDecodedPreludeSessionState(preludes, decoded, descriptorPrelude);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Decode and validate a unified `PortablePreludeCombinedState` snapshot in a
+ * single graph decode pass, returning both the hydrated `BootstrappedPrelude`
+ * and (when present and matching) the `HydratedPreludeSession`.
+ */
+export function hydratePreludeCombinedSnapshot(
+  preludes: readonly PreludeBundleSource[],
+  combinedSnapshot: PortablePreludeSnapshot,
+): HydratedPreludeCombined | undefined {
+  try {
+    const decoded = decodePreludeSnapshot<PortablePreludeCombinedState>(combinedSnapshot);
     if (!isPlainRecord(decoded)) return undefined;
-    if (decoded["format"] !== PORTABLE_PRELUDE_SESSION_FORMAT) return undefined;
-    if (!Array.isArray(decoded.preludes) || decoded.preludes.length !== preludes.length) {
-      return undefined;
+    if (decoded["format"] !== PORTABLE_PRELUDE_COMBINED_FORMAT) return undefined;
+    if (!isPlainRecord(decoded["descriptor"])) return undefined;
+    const rawDescriptor = decoded["descriptor"];
+    const expectedKey = JSON.stringify([
+      "descriptors",
+      ["", "", ...preludes.map((entry) => entry.source)],
+    ]);
+    const previousCache = preludeSnapshotCache;
+    let descriptor: BootstrappedPrelude;
+    try {
+      setPreludeSnapshotCache({
+        get<V>(key: string): V | undefined {
+          if (key === expectedKey) return rawDescriptor as V;
+          return previousCache?.get<V>(key);
+        },
+        set() {
+          // Read-only hydration pass.
+        },
+      });
+      descriptor = bootstrapFromSources("", "", ...preludes.map((entry) => entry.source));
+    } finally {
+      setPreludeSnapshotCache(previousCache);
     }
-    for (let i = 0; i < preludes.length; i++) {
-      const expected = preludes[i]!;
-      const actual = decoded.preludes[i];
-      if (
-        !isPlainRecord(actual) ||
-        actual["id"] !== expected.id ||
-        actual["hash"] !== hashSourceText(expected.source)
-      ) {
-        return undefined;
-      }
-    }
-    if (
-      !Array.isArray(decoded.parsedPreludes) ||
-      decoded.parsedPreludes.length !== preludes.length
-    ) {
-      return undefined;
-    }
-    if (!(decoded.typeEnv instanceof Map)) return undefined;
+    const session =
+      decoded["session"] !== undefined
+        ? validateDecodedPreludeSessionState(preludes, decoded["session"], descriptor)
+        : undefined;
     return {
-      parsedPreludes: decoded.parsedPreludes,
-      scope: {
-        ...(decoded.mechanicsSources !== undefined
-          ? { mechanicsSources: decoded.mechanicsSources }
-          : {}),
-        ...(decoded.inferenceState !== undefined
-          ? { inferenceState: decoded.inferenceState }
-          : {}),
-        typeEnv: decoded.typeEnv,
-        macroEnv: decoded.macroEnv,
-        prelude: descriptorPrelude,
-        formProvider: descriptorFormProvider(descriptorPrelude),
-      },
+      descriptor,
+      ...(session !== undefined ? { session } : {}),
     };
   } catch {
     return undefined;
@@ -239,6 +329,18 @@ export function isPreludeBundle(value: unknown): value is PreludeBundle {
   if (
     value["sessionSnapshotGzip"] !== undefined &&
     typeof value["sessionSnapshotGzip"] !== "string"
+  ) {
+    return false;
+  }
+  if (
+    value["combinedSnapshot"] !== undefined &&
+    !isPortablePreludeSnapshotLike(value["combinedSnapshot"])
+  ) {
+    return false;
+  }
+  if (
+    value["combinedSnapshotGzip"] !== undefined &&
+    typeof value["combinedSnapshotGzip"] !== "string"
   ) {
     return false;
   }

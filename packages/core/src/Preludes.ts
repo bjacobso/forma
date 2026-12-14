@@ -40,18 +40,22 @@ export {
 export {
   PRELUDE_BUNDLE_FORMAT,
   PORTABLE_PRELUDE_SESSION_FORMAT,
+  PORTABLE_PRELUDE_COMBINED_FORMAT,
   PRELUDE_SNAPSHOT_KEY_PREFIX,
   hashPreludeSnapshotKey,
   isPreludeBundle,
   isPreludeDiagnosticEntry,
   normalizePreludeDiagnostics,
   hydratePreludeSessionState,
+  hydratePreludeCombinedSnapshot,
   createMemoryPreludeSnapshotCache,
   type PreludeBundle,
   type PreludeBundleSource,
   type PreludeDiagnosticEntry,
   type PortablePreludeSessionState,
+  type PortablePreludeCombinedState,
   type HydratedPreludeSession,
+  type HydratedPreludeCombined,
   type MemoryPreludeSnapshotCache,
 } from "./preludes/bundle.js";
 export {
