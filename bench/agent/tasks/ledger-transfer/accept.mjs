@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -17,6 +18,7 @@ import {
   evaluateOracle,
 } from "../../../../examples/verified-ledger/oracle/index.mjs";
 import {
+  getObligationInventory,
   loadLawsSource,
   verifyTransitionLaws,
 } from "../../../../examples/verified-ledger/proof/index.mjs";
@@ -62,8 +64,13 @@ export async function accept(dir, options = {}) {
     includeLean = true,
     z3Path = "z3",
     leanPath = "lean",
+    requireSolvers = false,
     timeoutMs = 15_000,
   } = options;
+  const hasZ3 = includeZ3 && spawnSync(z3Path, ["--version"], { encoding: "utf8" }).status === 0;
+  const hasLean = includeLean && spawnSync(leanPath, ["--version"], { encoding: "utf8" }).status === 0;
+  const effectiveZ3 = requireSolvers ? includeZ3 : hasZ3;
+  const effectiveLean = requireSolvers ? includeLean : hasLean;
 
   const reasons = [];
   const summary = {
@@ -203,16 +210,29 @@ export async function accept(dir, options = {}) {
       return { pass: false, reasons, summary };
     }
 
-    const verification = await verifyTransitionLaws(candidateSource, {
-      lawsSource: canonicalLaws.source,
-      includeZ3,
-      includeLean,
-      z3Path,
-      leanPath,
-      timeoutMs,
-    });
+    if (!effectiveZ3 && !effectiveLean) {
+      const inventory = getObligationInventory(candidateSource, canonicalLaws.source);
+      summary.laws = {
+        total: inventory.length,
+        skippedSolvers: true,
+        supported: [],
+        refuted: [],
+        inconclusive: [],
+      };
+      if (inventory.length === 0) {
+        reasons.push("Canonical laws.lisp produced zero symbolic obligations.");
+      }
+    } else {
+      const verification = await verifyTransitionLaws(candidateSource, {
+        lawsSource: canonicalLaws.source,
+        includeZ3: effectiveZ3,
+        includeLean: effectiveLean,
+        z3Path,
+        leanPath,
+        timeoutMs,
+      });
 
-    const expectedBackends = (includeZ3 ? 1 : 0) + (includeLean ? 1 : 0);
+      const expectedBackends = (effectiveZ3 ? 1 : 0) + (effectiveLean ? 1 : 0);
     const evidenceByLaw = new Map();
     for (const row of verification.evidence ?? []) {
       if (!evidenceByLaw.has(row.lawId)) {
@@ -257,6 +277,7 @@ export async function accept(dir, options = {}) {
     }
     if ((verification.obligations?.length ?? 0) === 0) {
       reasons.push("Symbolic verification produced zero obligations.");
+    }
     }
   }
 

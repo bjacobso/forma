@@ -449,7 +449,9 @@ describe("Card 3A · Solver-guided decision search (refineDecisionSearch)", () =
     ).rejects.toThrow();
   });
 
-  test("real Z3 adapter on #243 sampling-gap.lisp finds x = 100 and eliminates all survivors", async () => {
+  const hasZ3 = spawnSync("z3", ["--version"], { encoding: "utf8" }).status === 0;
+
+  test.skipIf(!hasZ3)("real Z3 adapter on #243 sampling-gap.lisp finds x = 100 and eliminates all survivors", async () => {
     const z3 = createZ3CliTestBackend();
     const result = await refineDecisionSearch(gapSource, [5], {
       backends: [z3],
@@ -472,7 +474,7 @@ describe("Card 3A · Solver-guided decision search (refineDecisionSearch)", () =
     });
   });
 
-  test("real Z3 adapter supports a genuinely valid unique candidate", async () => {
+  test.skipIf(!hasZ3)("real Z3 adapter supports a genuinely valid unique candidate", async () => {
     const z3 = createZ3CliTestBackend();
     const validSketch = `(define f [x] (?decision x))
 (prove small :vars {:x Int} :when (<= x 5) :holds (not (f x)))
