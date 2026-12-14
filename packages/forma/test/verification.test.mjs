@@ -4,12 +4,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createLeanBackend } from "@forma-language/forma/node";
-import { analyzeCoverage, emitLean, emitSmtLib2, verifyWithBackends } from "@forma-language/forma/verification";
+import { analyzeCoverage, emitLean, emitSmtLib2, synthesizeDecision, verifyWithBackends } from "@forma-language/forma/verification";
 import { checkEffectProgram } from "@forma-language/forma/type";
 import { analyzeEffects, allowEffects } from "@forma-language/forma/effect-system";
 
 const root = new URL("../../../examples/verified-expenses/", import.meta.url);
 const policy = readFileSync(new URL("policy.lisp", root), "utf8");
+
+test("the missing meal comparison can be recovered and inspected through the SDK", async () => {
+  const sketch = policy.replace("(> cents 7500)", "(?decision cents)");
+  const first = await synthesizeDecision(sketch, [7500, 10000]);
+  assert.deepEqual(first.question.input, { cents: 7501, "meal?": true });
+  const law = first.question.choices.find(choice => choice.answer).law;
+  const next = await synthesizeDecision(sketch + "\n" + law, [7500, 10000]);
+  assert.equal(next.status, "unique");
+  const winner = next.candidates.find(c => c.status === "survived");
+  assert.equal(winner.source, policy + "\n" + law);
+  const coverage = await analyzeCoverage(winner.source, { thresholds: [10000] });
+  assert.equal(coverage.mutations.find(m => m.edit.before === "7500" && m.edit.after === "10000").status, "detected");
+});
 const runs = JSON.parse(readFileSync(new URL("evidence.json", root), "utf8"));
 
 test("Reader evidence is bound to current source, semantics, obligations and emitted artifacts", async () => {

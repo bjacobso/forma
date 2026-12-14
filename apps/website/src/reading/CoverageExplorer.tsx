@@ -10,8 +10,8 @@ function exampleEdit(m: CoverageMutation) {
   return m.edit.before === "7500" && m.edit.after === "10000";
 }
 
-export function CoverageExplorer() {
-  const [source, setSource] = useState(policy);
+export function CoverageExplorer({ initialSource = policy }: { initialSource?: string }) {
+  const [source, setSource] = useState(initialSource);
   const [threshold, setThreshold] = useState("10000");
   const [report, setReport] = useState<CoverageReport>();
   const [selected, setSelected] = useState(0);
@@ -97,7 +97,8 @@ export function CoverageExplorer() {
     <article aria-live="polite">
       {busy && <p>Running the policy and its variations locally…</p>}
       {error && <p role="alert">{error}</p>}
-      {!report && !busy && !error && <>
+      {!report && !busy && !error && source !== policy && <p>Check coverage to see which changes your laws catch on sampled inputs.</p>}
+      {!report && !busy && !error && source === policy && <>
         <div className="rd-eyebrow">Live experiment · Expense approval</div>
         <h2>Could the meal limit jump from $75 to $100 without breaking a law?</h2>
         <p>Check coverage to try small changes to the decision. Find a receipt where two versions disagree, then choose which answer to preserve.</p>
