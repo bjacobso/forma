@@ -73,6 +73,11 @@ export const FROZEN_G1_HASHES = Object.freeze({
   oracleIndexSha256: "sha256:8ccdbbb834232cd5bf23d9d73d356748032f4aa10ad4458861f934e09788a426",
 } as const);
 
+export const FROZEN_G2_HASHES = Object.freeze({
+  lawsSha256: "sha256:dc4d59a07ec6f7841cbc0dbb5fb2d1a53a2a2abad9ad9a175874b51c054029af",
+  operationSha256: "sha256:b65e98b14763d2d44c867e8adb2ed386ef88858f7319f436fe027be22d7d4a60",
+} as const);
+
 export interface TransferInput {
   readonly debitBefore: number;
   readonly creditBefore: number;
