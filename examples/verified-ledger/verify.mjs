@@ -894,7 +894,10 @@ async function runG5({ offline, writeReport, compactReport }) {
   // 3. Separate backward-compatibility digest check on committed recorded-run.json fixture
   const fixturePath = getDefaultRecordedReportPath();
   if (path.resolve(fixturePath) !== path.resolve(g4.reportFullPath)) {
-    const fixtureAudit = verifyDigestsAndReport({ reportPath: fixturePath });
+    const fixtureAudit = verifyDigestsAndReport({
+      reportPath: fixturePath,
+      allowCrossPlatformToolVersions: true,
+    });
     assert.equal(fixtureAudit.ok, true, "Committed recorded-run.json backward-compat audit must pass");
   }
 

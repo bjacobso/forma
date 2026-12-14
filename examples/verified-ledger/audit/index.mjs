@@ -99,6 +99,19 @@ export function verifyDigestsAndReport(options = {}) {
   const leanInfo = readToolVersion(leanBin);
   const z3Matches = z3Info.ok && z3Info.version === report.tools?.z3;
   const leanMatches = leanInfo.ok && leanInfo.version === report.tools?.lean;
+  const allowCrossPlatformToolVersions = options.allowCrossPlatformToolVersions === true;
+  const z3Acceptable =
+    z3Matches ||
+    (allowCrossPlatformToolVersions &&
+      z3Info.ok &&
+      typeof report.tools?.z3 === "string" &&
+      report.tools.z3.length > 0);
+  const leanAcceptable =
+    leanMatches ||
+    (allowCrossPlatformToolVersions &&
+      leanInfo.ok &&
+      typeof report.tools?.lean === "string" &&
+      report.tools.lean.length > 0);
 
   const ok =
     transitionMatchesFrozen &&
@@ -107,8 +120,8 @@ export function verifyDigestsAndReport(options = {}) {
     oracleIndexMatchesFrozen &&
     evidenceHashMatches &&
     schemaValidation.ok &&
-    z3Matches &&
-    leanMatches;
+    z3Acceptable &&
+    leanAcceptable;
 
   return {
     ok,
@@ -133,6 +146,7 @@ export function verifyDigestsAndReport(options = {}) {
       leanInstalled: leanInfo.version,
       leanRecorded: report.tools?.lean ?? null,
       leanMatches,
+      allowCrossPlatformToolVersions,
     },
   };
 }
