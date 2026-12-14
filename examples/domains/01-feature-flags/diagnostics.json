@@ -1,0 +1,23 @@
+[
+  {
+    "code": "flags/prod-default-on",
+    "title": "Production flag defaults to on",
+    "summary": "Production feature flags must declare default-on as false.",
+    "explanation": "Shipping a production flag with default-on set to true exposes an unvalidated change to 100% of users on deploy. Declare the flag with false and ramp traffic explicitly with a (rollout ...) rule.",
+    "stability": "stable"
+  },
+  {
+    "code": "flags/percent-range",
+    "title": "Rollout percentage out of range",
+    "summary": "Rollout percent must be an integer between 0 and 100 inclusive.",
+    "explanation": "Progressive rollout percentages represent the share of eligible traffic receiving a feature. Values below 0 or above 100 are invalid and can be clamped to 0 or 100.",
+    "stability": "stable"
+  },
+  {
+    "code": "flags/empty-reason",
+    "title": "Kill switch missing operational reason",
+    "summary": "A kill-switch declaration requires a non-empty reason string.",
+    "explanation": "Every emergency kill switch must record an incident ID or operational explanation for auditability and safe re-enablement. No automatic repair is offered because only an operator knows why the switch is being engaged.",
+    "stability": "stable"
+  }
+]
