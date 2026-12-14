@@ -30,7 +30,12 @@ export {
 export {
   extractLiterateForma,
   isMarkdownPath,
+  memoryFileResolver,
+  FILE_MEDIA_TYPES,
   type ExtractLiterateFormaOptions,
+  type FileRefusal,
+  type FileResolver,
+  type FileSource,
 } from "@forma-language/core/source";
 export {
   PRELUDE_BUNDLE_FORMAT,

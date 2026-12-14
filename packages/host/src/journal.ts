@@ -36,6 +36,8 @@ export interface JournalHeader {
   readonly program: {
     readonly sources: readonly JournalProgramDigest[];
     readonly preludes: readonly JournalProgramDigest[];
+    /** Files the program resolved through `File` holes (RFC 0031). */
+    readonly assets?: readonly JournalProgramDigest[] | undefined;
     readonly entry: string;
     readonly revision?: number | undefined;
   };
@@ -344,15 +346,16 @@ export function validateReplayHeader(
   }
   const sourcesMatch = programDigestsEqual(recorded.program.sources, current.program.sources);
   const preludesMatch = programDigestsEqual(recorded.program.preludes, current.program.preludes);
-  if (!sourcesMatch || !preludesMatch) {
+  const assetsMatch = programDigestsEqual(recorded.program.assets ?? [], current.program.assets ?? []);
+  if (!sourcesMatch || !preludesMatch || !assetsMatch) {
     const diagnostic: Diagnostic = {
       code: "journal/program-mismatch",
       severity: allowProgramMismatch ? "warning" : "error",
-      message: "Journal program or prelude digests do not match the current program.",
+      message: "Journal program, prelude, or asset digests do not match the current program.",
       phase: "evaluate",
       details: {
-        expected: { sources: recorded.program.sources, preludes: recorded.program.preludes },
-        actual: { sources: current.program.sources, preludes: current.program.preludes },
+        expected: { sources: recorded.program.sources, preludes: recorded.program.preludes, assets: recorded.program.assets ?? [] },
+        actual: { sources: current.program.sources, preludes: current.program.preludes, assets: current.program.assets ?? [] },
       },
     };
     return { ok: allowProgramMismatch, diagnostics: [diagnostic] };

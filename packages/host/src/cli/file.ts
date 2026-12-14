@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import type { NodePackages } from "@forma-language/core/node";
+import type { NodeFileResolver, NodePackages } from "@forma-language/core/node";
+import { withFileResolver } from "@forma-language/core/source";
 import { moduleMechanicsDeclarations, type ModuleGraph } from "@forma-language/core/modules";
 import { isKFloat, isKKeyword, isKSymbol, mapKeyValue, type KValue } from "@forma-language/core/evaluator";
 import { JsonAbi, type JsonResponse } from "../json-abi.js";
@@ -70,7 +71,7 @@ export async function file(
       };
     }
   }
-  const { graph, packages, markdownPrograms } = readCliModuleGraph(path);
+  const { graph, packages, markdownPrograms, fileResolver } = readCliModuleGraph(path);
   const response = await withFileSession(abi, graph, packages, async (sessionId) => {
     const request = { sessionId, sourceId: graph.entry };
     if (operation === "typecheck") return await abi.handleJson(JSON.stringify({ op: "typecheck", ...request }));
@@ -113,21 +114,24 @@ export async function file(
       return evalResponse;
     }
     if (operation === "interface") return await abi.handleJson(JSON.stringify({ op: "moduleGraph", ...request }));
-    const result = moduleMechanicsDeclarations(graph);
+    const { value: { result, applications } } = withFileResolver(fileResolver, () => {
+      const result = moduleMechanicsDeclarations(graph);
+      return { result, applications: result.diagnostics.some(d => d.severity === "error") ? [] : formApplications(graph) };
+    }, graph.entry);
     const diagnostics = remapDiagnosticsForMarkdown(result.diagnostics, markdownPrograms);
     const ok = !diagnostics.some(d => d.severity === "error");
-    return { ok, value: ok ? [...result.declarations, ...formApplications(graph)] : result.declarations, diagnostics };
-  });
+    return { ok, value: ok ? [...result.declarations, ...applications] : result.declarations, diagnostics };
+  }, fileResolver);
   return remapResponseForMarkdown(response, markdownPrograms);
 }
 
 /** Share module loading and guaranteed session cleanup across CLI transports. */
-export async function withFileSession<T>(abi: JsonAbi, graph: ModuleGraph, packages: NodePackages | undefined, action: (sessionId: string) => Promise<T>): Promise<T | JsonResponse> {
+export async function withFileSession<T>(abi: JsonAbi, graph: ModuleGraph, packages: NodePackages | undefined, action: (sessionId: string) => Promise<T>, fileResolver?: NodeFileResolver): Promise<T | JsonResponse> {
   const opened = await abi.handleJson('{"op":"openSession"}');
   if (!opened.ok) return opened;
   const { sessionId } = opened.value as {sessionId:string};
   try {
-    if (packages) await abi.host.configureSession({ sessionId, packages: packages.table });
+    if (packages || fileResolver) await abi.host.configureSession({ sessionId, ...(fileResolver ? { fileResolver } : {}), ...(packages ? { packages: packages.table } : {}) });
     const loaded = await abi.host.loadSourceBundle({ sessionId, sources: graph.modules.map(m => ({ kind: "source", sourceId: m.id, source: m.source })) });
     if (loaded.diagnostics.some(d => d.severity === "error")) return {ok:false, diagnostics:loaded.diagnostics};
     return await action(sessionId);

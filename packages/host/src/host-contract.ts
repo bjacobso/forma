@@ -135,6 +135,7 @@ const journalHeader = Schema.Struct({
   program: Schema.Struct({
     sources: Schema.Array(journalDigest),
     preludes: Schema.Array(journalDigest),
+    assets: Schema.optionalKey(Schema.Array(journalDigest)),
     entry: Schema.String,
     revision: Schema.optionalKey(Schema.Int),
   }),
