@@ -99,6 +99,7 @@ export function createZ3CliAdapter(
 
     return new Promise<Z3SolverResponse>((resolve) => {
       let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const finish = (response: Z3SolverResponse): void => {
         if (settled) return;
         settled = true;
@@ -124,7 +125,7 @@ export function createZ3CliAdapter(
       const stdoutChunks: Buffer[] = [];
       const stderrChunks: Buffer[] = [];
 
-      const timer = setTimeout(() => {
+      timer = setTimeout(() => {
         try {
           child.kill("SIGKILL");
         } catch {
@@ -167,12 +168,16 @@ export function createZ3CliAdapter(
           return;
         }
         const status = parseStatusFromOutput(stdout);
-        if (status === "unknown" && code !== 0 && stderr.length > 0) {
+        // The emitter requests a model unconditionally. Z3 exits 1 on that
+        // final request after unsat. Never accept a status after a rejected assertion.
+        const expectedNoModel = code === 1 && !stderr &&
+          /^unsat\s+\(error "line \d+ column \d+: model is not available"\)$/.test(stdout.trim());
+        if (!expectedNoModel && (code !== 0 || stdout.includes("(error ") || stderr)) {
           finish({
             status: "unknown",
             rawOutput: stdout,
             ...(solverVersion ? { solverVersion } : {}),
-            reason: `SMT solver '${binary}' exited with code ${code}: ${stderr}`,
+            reason: `SMT solver '${binary}' exited with code ${code}: ${stderr || stdout.trim()}`,
           });
           return;
         }

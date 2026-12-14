@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { createLeanBackend } from "@forma-language/forma/node";
+import { emitLean, emitSmtLib2, verifyWithBackends } from "@forma-language/forma/verification";
+import { checkEffectProgram } from "@forma-language/forma/type";
+import { analyzeEffects, allowEffects } from "@forma-language/forma/effect-system";
+
+const root = new URL("../../../examples/verified-expenses/", import.meta.url);
+const policy = readFileSync(new URL("policy.lisp", root), "utf8");
+const runs = JSON.parse(readFileSync(new URL("evidence.json", root), "utf8"));
+
+test("Reader evidence is bound to current source, semantics, obligations and emitted artifacts", async () => {
+  assert.deepEqual(runs.map(r => r.source), [policy, policy.replace("(> cents 7500)", "(>= cents 7500)")]);
+  for (const run of runs) {
+    const report = await verifyWithBackends(run.source, [{
+      name: "fixture", translator: "fixture", assumptions: [],
+      async verify(law) {
+        const [smt, lean] = run.evidence.filter(row => row.name === law.name);
+        assert.equal(emitSmtLib2(law), smt.answer.artifact);
+        assert.equal(emitLean(law), lean.answer.artifact);
+        return smt.answer.model ? { status: "model", model: smt.answer.model } : { status: "unsupported", reason: "offline" };
+      },
+    }], { sourceId: "policy.lisp" });
+    assert.deepEqual(report.diagnostics, []);
+    assert.equal(report.sourceHash, run.sourceHash);
+    assert.equal(report.semanticsVersion, run.semanticsVersion);
+    assert.equal(report.evidence.length, 2);
+    for (const row of report.evidence) {
+      const pair = run.evidence.filter(e => e.name === row.name);
+      assert.deepEqual(pair.map(e => e.backend), ["z3-cli", "lean"]);
+      for (const e of pair) {
+        assert.equal(row.obligationHash, e.obligationHash);
+        assert.deepEqual(row.span, e.span);
+      }
+      assert.equal(row.answer.status, pair[0].answer.model ? "counterexample" : "unsupported", row.answer.reason);
+    }
+  }
+});
+
+test("missing Lean or a successful exit with an admitted proof is inconclusive", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "forma-lean-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const binary = join(dir, "lean");
+  const run = () => verifyWithBackends(policy, [createLeanBackend({ binary })]);
+  assert.equal((await run()).evidence[0].answer.status, "unknown");
+  writeFileSync(binary, "#!/bin/sh\nif [ \"$1\" = --stdin ]; then cat >/dev/null; fi\necho \"'formaLaw' depends on axioms: [sorryAx]\"\n", { mode: 0o755 });
+  const result = (await run()).evidence[0].answer;
+  assert.equal(result.status, "unknown");
+  assert.match(result.reason, /sorryAx/);
+});
+
+test("public effect analysis runs on the shared checker result", () => {
+  const checked = checkEffectProgram("(: answer (Effect Int)) (define answer (succeed 42))");
+  const [finding] = analyzeEffects(checked, ["answer"], [allowEffects({ errors: [], requirements: [] })]);
+  assert.equal(finding.status, "pass");
+});

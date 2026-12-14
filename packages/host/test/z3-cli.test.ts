@@ -111,3 +111,12 @@ echo "sat"
     expect(res.rawOutput).toContain("7");
   });
 });
+
+it("never accepts unsat following an invalid assertion", async () => {
+  const binary = makeTempScript("rejected.sh", `#!/bin/sh
+echo '(error "bad assertion")'
+echo unsat
+exit 1
+`);
+  expect((await createZ3CliAdapter({ binary }).solve("(check-sat)")).status).toBe("unknown");
+});

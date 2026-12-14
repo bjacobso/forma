@@ -47,3 +47,7 @@ export function generateEffectSystem(
     extensions: options.extensions ?? effectExtensions,
   });
 }
+
+export {
+  analyzeEffects, allowEffects, type EffectAnalysis, type EffectDecision, type EffectSummary, type EffectFinding,
+} from "@forma-language/core/effect-system";

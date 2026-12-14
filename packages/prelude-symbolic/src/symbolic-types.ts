@@ -8,7 +8,7 @@ import type { Diagnostic, Span } from "@forma-language/core/diagnostic";
 import type { SExpr } from "@forma-language/core/reader";
 import type { EvidenceTrustAccount } from "@forma-language/core/store-policies";
 
-export const SYMBOLIC_SEMANTICS_VERSION = "symbolic-semantics/v1" as const;
+export const SYMBOLIC_SEMANTICS_VERSION = "symbolic-semantics/v2" as const;
 export const SYMBOLIC_SOURCE_HASH_VERSION = "symbolic-source:v1" as const;
 
 // ---------------------------------------------------------------------------
