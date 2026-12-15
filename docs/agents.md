@@ -25,6 +25,10 @@ retired. Effect 4 TypeScript (`Effect.gen`, `yield*`, `Effect.provideService`,
 `runEffectProgram` execution); future zero-overhead evidence-passing JS and
 Perceus-FBIP native/Wasm backends, `without` row subtraction, and general
 multi-shot continuations remain planned.
+The experimental verification SDK accepts pure symbolic laws and returns
+separate evidence from trusted backends. Lean and Z3 require external binaries.
+Treat failed proof attempts as inconclusive. Effect signature policies inspect
+checked requirements and errors. See [verification backends](https://forma-lang.com/embedding#verification-backends).
 The host layer ships `checkedRun`, `CapabilityManifest` pre-execution inspection,
 typed `createLanguage` capabilities with `onHostCall` author-span hooks,
 cooperative resource budgets, `forma-journal/v1` host-call record and
@@ -59,7 +63,7 @@ A fresh clone uses
 
 ## For agents
 
-- [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, node-addressed editing, and isolated pure semantic comparison (`semantic_pin`, `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_distinguish`, `semantic_propose`, `semantic_discard`) tools, plus a code-mode REPL (`:pin`/`:inspect`/`:try`/`:compare`/`:distinguish`/`:propose`/`:discard`, checking, expansion, Effect generation/running, and session preludes). The REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
+- [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, node-addressed editing, and isolated pure semantic comparison (`semantic_pin`, `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_distinguish`, `semantic_propose`, `semantic_discard`) tools, plus a code-mode REPL (`:pin`/`:inspect`/`:try`/`:compare`/`:distinguish`/`:propose`/`:discard`, checking, expansion, Effect generation/running, and session preludes). Local `forma mcp` requires `@modelcontextprotocol/sdk` alongside `@forma-language/forma` (`npm install @forma-language/forma effect @modelcontextprotocol/sdk`). The REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
 - [Semantic REPL SDK example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/semantic-repl/README.md): Standalone public-SDK example demonstrating `pin` → `inspect` → `try` → `compare` → `distinguish` → `propose` (export-only + stale-base rejection) → `discard` over expense-rules and shipping-quote modules using only `@forma-language/forma` and `@forma-language/forma/host`.
 - [Flagship host example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/flagship/README.md): End-to-end incident-response policy host demonstrating `describe()`, `CapabilityManifest` inspection, ungranted capability rejection, `node:worker_threads` budgets with `onHostCall` span approval, and `forma-journal/v1` deterministic replay.
 
@@ -78,7 +82,7 @@ A fresh clone uses
 - [Forma for workflows](https://raw.githubusercontent.com/bjacobso/forma/main/docs/workflows.md): Pre-alpha prelude exploration for typed automations (`workflow`, `trigger`, `step`) with closed capability and error contracts; runtime execution and live Preview Portal rendering are planned. Browser sandbox: https://forma-lang.com/playground/sandbox/workflows.
 - [Forma for ontology modeling](https://raw.githubusercontent.com/bjacobso/forma/main/docs/ontology.md): Pure-IR domain modeling using `preludes/ontology.lisp` (entities, links, queries, and content-addressed payload contracts) without TypeScript code generation. Browser sandbox: https://forma-lang.com/playground/sandbox/ontology.
 - [Forma for email automation](https://raw.githubusercontent.com/bjacobso/forma/main/docs/email.md): Email rule prelude prototype with closed lanes, first-match decisions, pure rules, and typed delivery recovery; scheduling, rate enforcement, and dry runs are not implemented. Browser sandbox: https://forma-lang.com/playground/sandbox/email.
-- [Clojure spellings](https://raw.githubusercontent.com/bjacobso/forma/main/docs/clojure.md): `preludes/modules/clojure.lisp`, a shipped macro library giving Forma modules Clojure spellings (`def`, `defn`, `if-let`, threading) over Forma semantics; keyword access, set and function literals, multi-arity `defn`, and any Clojure surface, adapter, or emitter are not implemented. Browser sandbox: https://forma-lang.com/playground/sandbox/clojure.
+- [Clojure spellings](https://raw.githubusercontent.com/bjacobso/forma/main/docs/clojure.md): Optional compatibility prelude (`forma:clojure` / `preludes/modules/clojure.lisp`) giving Forma modules Clojure macro spellings (`def`, `defn`, `if-let`, threading) over Forma semantics — not core syntax (canonical Forma uses `define` and `fn`); keyword access, set and function literals, multi-arity `defn`, and any Clojure surface, adapter, or emitter are not implemented. Browser sandbox: https://forma-lang.com/playground/sandbox/clojure.
 - [Effect reference](https://raw.githubusercontent.com/bjacobso/forma/main/docs/effect/reference.md): Supported schemas, services, errors, resources, and operations.
 - [Language services](https://raw.githubusercontent.com/bjacobso/forma/main/docs/language-services.md): Analysis, node identity, observations, and structural edit scripts.
 

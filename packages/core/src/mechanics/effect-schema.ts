@@ -1,6 +1,7 @@
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import type { CheckedEffectProgram } from "./checked-contract.js";
 import { propertyName, typeName } from "./naming.js";
+import { arrayItems, isRecord } from "./types.js";
 
 export interface MechanicsEffectSchemaModule {
   readonly code: string;
@@ -421,12 +422,4 @@ export function schemaReferences(node: JsonValue | undefined, top = true): reado
     if (key !== "span" && key !== "returnType") names.push(...schemaReferences(value, false));
   }
   return names;
-}
-
-function arrayItems(value: JsonValue | undefined): readonly JsonValue[] {
-  return Array.isArray(value) ? value : [];
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, JsonValue>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

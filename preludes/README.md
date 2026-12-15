@@ -20,12 +20,13 @@ paths, and the language server loads none by default.
 `modules/kernel.lisp` is an ordinary exported macro library for file modules. It is
 regenerated from `kernel.lisp` by the same command above. File modules explicitly
 import it or select it as a project prelude; they do not inherit the legacy stack.
-`modules/clojure.lisp` is a hand-written file-module library of Clojure spellings
-(`def`, `defn`, `defn-`, `if-let`, `when-let`, `if-not`, `when-not`, `comment`,
-and kernel threading) that expand to core Forma, as a first step of
-[RFC 0021](../docs/rfcs/0021-languages-as-libraries.md). It changes spelling
-only: types, `nil`, and numbers keep Forma's semantics. `defn` takes one
-parameter vector and drops a docstring. `conformance/clojure-spellings/`
+`modules/clojure.lisp` (`forma:clojure`) is an optional compatibility macro
+library of Clojure spellings (`def`, `defn`, `defn-`, `if-let`, `when-let`,
+`if-not`, `when-not`, `comment`, and kernel threading) — not core Forma syntax
+(canonical Forma uses `define` and `fn`). Every macro expands to core Forma, as
+a first step of [RFC 0021](../docs/rfcs/0021-languages-as-libraries.md). It
+changes spelling only: types, `nil`, and numbers keep Forma's semantics. `defn`
+takes one parameter vector and drops a docstring. `conformance/clojure-spellings/`
 pins what it does and what it refuses, and the [Clojure spellings
 guide](../docs/clojure.md) is generated from those fixtures.
 

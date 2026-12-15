@@ -1,5 +1,64 @@
 # @forma-language/forma
 
+## 0.12.0
+
+### Minor Changes
+
+- 3b47b2d: Shrink prebuilt `PreludeBundle` artifacts (~59% smaller vs. `--compress` JSON) by omitting `parsedPreludes` from serialized session snapshots (re-parsed in ~1ms on hydrate), adding unified `combinedSnapshot` / `combinedSnapshotGzip` (`--unified`), and adding the binary `.json.gz` bundle format (`forma bundle-prelude --out dist/prelude-bundle.json.gz`, `renderPreludeBundleGzip`, `readPreludeBundleFile`, and `.json.gz` support in `package.json#forma.preludeBundle` / `createLanguageFromPackage`).
+- 928ad68: Add bounded mutation coverage for pure Boolean decisions with Int and Bool inputs. Report sampled behavior changes, failed laws and reviewable single-case law suggestions through the verification SDK.
+- 58901df: Add bounded decision synthesis and distinguishing questions to the verification SDK.
+- fd42a75: Add experimental verification backends for Lean and SMT solvers, replay counterexamples in Forma, and run composable policies over checked Effect signatures.
+
+## 0.11.0
+
+### Minor Changes
+
+- aa1676e: Add hook-authored repair plans, catalog validation & coverage, static diagnostic discovery, and `:slot`/`:index` span resolution:
+  
+  - **Validate `diag/error` keys & repair specs:** Reject unknown `diag/error` keyword options (such as `:repairr`), odd argument counts, invalid `:confidence` values, and unparseable `:new-text` literals both statically in `forma prelude check` (`prelude/invalid-diag-key`, `prelude/invalid-repair`) and at elaboration time (`elaborate/validation-failed`).
+  - **Validate consumer diagnostic catalogs:** Report structured `catalog/invalid-json`, `catalog/invalid-format`, `catalog/missing-field`, and `catalog/invalid-stability` diagnostics naming the entry index and field instead of failing with `internal/error`.
+  - **Enforce consumer catalog coverage:** Require `forma prelude check --catalog` to document every prelude-emitted diagnostic code (`prelude/diagnostic-coverage`) and warn on unused catalog entries (`prelude/unused-diagnostic`).
+  - **Static prelude diagnostic discovery in `describe` and `explain`:** Discover prelude-owned codes from `diag/error` and `:rejects` so `forma describe --prelude` and `forma explain <code> --prelude` surface domain diagnostics without a separate catalog file.
+  - **Repeated-slot `:slot` + `:index` span resolution:** Resolve `:slot` with `:index` in `:check` diagnostics to the exact authored child expression (falling back to the slot/form span if out of range).
+  - **Hook `:repair` / `:repairs` plans and `:rejects` repair verification:** Decode structured repair plans (including `:insert-before` / `:insert-after` edits, `id`, `title`, `confidence`, and `sourceDigest`) into `repairs[]` (mirrored into `fix[]`), support `:repair` and `:becomes` options in `(form ... :rejects ...)`, and verify repair effectiveness during `forma prelude check` (`prelude/reject-missing-repair`, `prelude/reject-repair-mismatch`, `prelude/reject-repair-ineffective`, `prelude/unexercised-repair`).
+
+## 0.10.0
+
+### Minor Changes
+
+- e696511: Add `:rejects` rejection examples, domain diagnostic codes & repairs from `:check` hooks, `forma explain` for prelude codes, and REPL `:prelude` / `:doc` fixes:
+  
+  - **Gate `:check` behind slot `:types`:** Skip running `:check` hooks when declared `:types` or reference validation already errored, preventing prelude lambda crashes on ill-typed slot values.
+  - **Domain diagnostic codes, `:at` spans & `:fix` repairs:** Default `:check` failures to `elaborate/check-failed` (instead of `elaborate/hole-type`), and extend `diag/error` and `:check` hook returns with `:code` (string or keyword like `:dose/skipped-level`), `:at` (slot keyword, nested path like `[:rungs 1]`, or datum/loc), and `:fix` edits (with optional `:confidence`).
+  - **Rejection examples (`:rejects`):** Support `:rejects [[source expected-code] ...]` on `(form ...)` descriptors, validated by both `forma prelude check` and REPL `:prelude <name> <src>` (`prelude/reject-unexpected-pass`, `prelude/reject-wrong-code`).
+  - **`forma explain` for domain codes:** Resolve prelude-defined diagnostic codes from `package.json#forma.diagnostics`, `preludeBundle`, `--diagnostics`, or `--prelude`.
+  - **REPL `:prelude` & `:doc` ergonomics:** Validate `:examples` and `:rejects` on `:prelude <name> <src>`, return a concise load summary instead of echoing full source, and prioritize core special forms (`form`, `define`, `type`, `macro`, `fn`, `let`, `match`) ahead of bundled domain preludes in `:doc`.
+
+## 0.9.0
+
+### Minor Changes
+
+- 64434e5: Complete single-typechecker cutover for Effect mechanics, retire legacy modules, and trim package footprint:
+  
+  - **Single authoritative Effect typechecker:** Replaced the parallel `IrAnnotator` and `MType` solver/algebra with HM-backed IR projection (`CheckedEffectProgram.spanTypes` + `hm-projection.ts`), preserving nominal schema aliases for TypeScript codegen and REPL display.
+  - **Retired legacy exports:** Removed the superseded `makeMechanicsRuntime` interpreter (`mechanics/runtime.ts`; use `runElaboratedEffectProgram` or generated Effect 4 TypeScript instead) and unused `type/authority.ts` exports.
+  - **Leaner package & codebase (`~6,200` net lines removed):** Removed 34 dead unexported built files from `@forma-language/forma/dist`, rewrote mechanics payload validation with declarative Effect `Schema`, retired the `declarationsToSExprs` reverse-compiler fallback, and deduplicated store projections, structural editing, host/LSP manifest loading, and prelude helpers.
+- 6c735b1: Add multi-tenant per-call capabilities, first-class stateful REPL, and serializable REPL snapshots on `Language`:
+  
+  - **Per-call `capabilities` (and `onHostCall`) on `language.run()` and `language.check()`:** Share one hydrated `Language` instance across tenants/requests with zero-overhead handler dispatch when signatures match and isolated ephemeral sessions when per-call capabilities add or change signatures.
+  - **First-class `language.openRepl(options?)`:** Returns a stateful `LanguageRepl` (`eval`, `check`, `declarations`, `cells`, `reset`, `snapshot`, `close`) with transactional rollback on failed cells, domain-form declaration accumulation, and per-REPL / per-eval capability & `onHostCall` overrides.
+  - **Serializable REPL snapshots:** `repl.snapshot()` (`forma-repl-snapshot:v1` with `preludeDigest`), `language.resumeRepl(snapshot, options?)`, `isLanguageReplSnapshot`, and browser-safe `compressReplSnapshot` / `decompressReplSnapshot` for stateless HTTP MCP servers.
+- 7bc38b2: Unify top-level type inference, eliminate module-level inference globals, and add compressed prelude bundles and shared-scope multi-file emission:
+  
+  - **One meaning per program:** Binder-aware free term variable analysis for SCCs (fixing alpha-renaming / let-polymorphism), a single dependency-ordered top-level inference driver shared by `inferSource`, `inferSourceAll`, and debug tooling, parsed top-level module syntax classification replacing raw regexes, and request-local `InferContext` state.
+  - **Compressed prelude bundles & CI checks:** SHA-256 hashed `snapshotKey` (`snapshot:v1:<sha256>`), `forma bundle-prelude --compress` (compact JSON with gzipped snapshots), and `forma bundle-prelude --check` for CI drift detection.
+  - **Multi-file `package.json#forma` & one-line package loader:** Support `prelude: string | string[]`, `diagnostics`, and `preludeBundle` in `package.json#forma` (including `forma-language-server`), plus `loadPreludeFromPackage` (`@forma-language/forma/node`) and `createLanguageFromPackage(import.meta.url)` with automatic freshness fallback.
+  - **Cross-file `emitMany({ sharedScope: true })`:** Browser-safe shared declaration scope across `.md` and `.lisp` batch files while preserving exact author source spans.
+
+### Patch Changes
+
+- 443a92b: Keep source-qualified type lookups within the requested file and isolate incremental inference caches by request and scope.
+
 ## 0.8.0
 
 ### Minor Changes

@@ -88,29 +88,40 @@ describe("operational Effect contract", () => {
     }
   });
 
-  test("runs typed recovery and enforces operation-granular provisioning", async () => {
-    const projected = declarations();
-    const runtime = Mechanics.makeMechanicsRuntime({
-      declarations: projected,
-      services: {
-        Console: {
-          print: () => null,
-        },
-      },
+  test("runs typed recovery and enforces service provisioning", async () => {
+    const runnable = `${source}
+(: run-recover (Effect Unit [] []))
+(define run-recover (recover "offline"))
+(: run-log (Effect Unit [ConsoleUnavailable] [Console.print]))
+(define run-log (log "hello"))
+(: run-fail (Effect Unit [ConsoleUnavailable] []))
+(define run-fail (always-fail "offline"))
+`;
+    const elaborated = Mechanics.elaborateEffectProgram(runnable, { sourceId: "effects/conformance" });
+    expect(elaborated.ok).toBe(true);
+    const services = { Console: { print: () => null } };
+
+    await expect(
+      Mechanics.runElaboratedEffectProgram(elaborated, { entry: "run-recover", services }),
+    ).resolves.toEqual({ exit: "success", value: null, logs: [] });
+    await expect(
+      Mechanics.runElaboratedEffectProgram(elaborated, { entry: "run-log", services }),
+    ).resolves.toEqual({ exit: "success", value: null, logs: [] });
+    await expect(
+      Mechanics.runElaboratedEffectProgram(elaborated, { entry: "run-fail", services }),
+    ).resolves.toEqual({
+      exit: "failure",
+      errors: [{ _tag: "ConsoleUnavailable", message: "offline" }],
+      defects: [],
+      interrupted: false,
+      logs: [],
     });
 
-    await expect(runtime.invoke("recover", ["offline"])).resolves.toBeNull();
-    await expect(runtime.invoke("log", ["hello"])).resolves.toBeNull();
-    await expect(runtime.invoke("always-fail", ["offline"])).rejects.toMatchObject({
-      errorType: "ConsoleUnavailable",
-      errorValue: { _tag: "ConsoleUnavailable", message: "offline" },
-    });
-
-    const missing = Mechanics.makeMechanicsRuntime({ declarations: projected, services: {} });
-    await expect(missing.invoke("log", ["hello"])).rejects.toMatchObject({
-      code: "mechanics/missing-capability",
-      details: { capability: "Console.print" },
-    });
+    const missing = await Mechanics.runElaboratedEffectProgram(elaborated, { entry: "run-log" });
+    expect(missing.exit).toBe("crash");
+    if (missing.exit === "crash") {
+      expect(missing.defects[0]).toContain("Unprovided service requirement(s): Console");
+    }
   });
 
   test("rejects impossible catches and legacy resumable forms", async () => {

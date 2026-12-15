@@ -162,15 +162,4 @@ export {
   type InferAllResult,
 } from "./type/index.js";
 
-export {
-  inferAuthoritySource,
-  checkAuthority,
-  assertAttributesFromEffect,
-  type GrantFact,
-  type CheckAuthorityOptions,
-  type AuthorityManifest,
-  type AuthorityInferenceResult,
-  type AuthorityCheckResult,
-} from "./type/authority.js";
-
 export type { InferenceSnapshot } from "./type/inference-snapshot.js";

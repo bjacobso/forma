@@ -38,6 +38,8 @@
 
 import type { JsonValue } from "../artifact/artifact.js";
 import { canonicalJson, sha256 } from "../artifact/canonical-json.js";
+import { tarjanSccs } from "../internal/scc.js";
+import { compareStrings } from "../internal/utils.js";
 import type { SExpr } from "../reader/types.js";
 import type {
   CoreExpr,
@@ -116,10 +118,6 @@ const CONTRACT_SLOT_NAMES = new Set([
   ...CONTRACT_CLAUSE_HEADS,
   "constraints",
 ]);
-
-function compareStrings(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
 
 // ---------------------------------------------------------------------------
 // Canonical Scheme & Type serialization (alpha-equivalent, sorted rows/sets)
@@ -1348,49 +1346,10 @@ export function computeSccs(
   nodes: readonly string[],
   edges: ReadonlyMap<string, ReadonlySet<string>>,
 ): string[][] {
-  let index = 0;
-  const indices = new Map<string, number>();
-  const lowlink = new Map<string, number>();
-  const onStack = new Set<string>();
-  const stack: string[] = [];
-  const sccs: string[][] = [];
-
-  const strongConnect = (v: string): void => {
-    indices.set(v, index);
-    lowlink.set(v, index);
-    index++;
-    stack.push(v);
-    onStack.add(v);
-
-    const neighbors = [...(edges.get(v) ?? [])].sort(compareStrings);
-    for (const w of neighbors) {
-      if (!indices.has(w)) {
-        strongConnect(w);
-        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
-      } else if (onStack.has(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
-      }
-    }
-
-    if (lowlink.get(v) === indices.get(v)) {
-      const scc: string[] = [];
-      let w: string;
-      do {
-        w = stack.pop()!;
-        onStack.delete(w);
-        scc.push(w);
-      } while (w !== v);
-      sccs.push(scc);
-    }
-  };
-
-  for (const node of [...nodes].sort(compareStrings)) {
-    if (!indices.has(node)) {
-      strongConnect(node);
-    }
-  }
-
-  return sccs;
+  return tarjanSccs(
+    [...nodes].sort(compareStrings),
+    (v) => [...(edges.get(v) ?? [])].sort(compareStrings),
+  );
 }
 
 // ---------------------------------------------------------------------------

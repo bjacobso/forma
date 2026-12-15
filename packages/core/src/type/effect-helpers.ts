@@ -107,15 +107,3 @@ export const emitAmbientEffect = (
       internalVars: new Set([...current.internalVars, ...opened.internalVars]),
     });
   });
-
-export function removeHandledEffects(effect: ERow, handledEffects: ReadonlySet<string>): ERow {
-  switch (effect._tag) {
-    case "EEmpty":
-    case "EVar":
-      return effect;
-    case "EExtend": {
-      const tail = removeHandledEffects(effect.tail, handledEffects);
-      return handledEffects.has(effect.label) ? tail : EExtend(effect.label, tail);
-    }
-  }
-}

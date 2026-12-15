@@ -37,15 +37,6 @@ export {
   generateMechanicsEffectTypeScriptModule,
   type MechanicsEffectTypeScriptModule,
 } from "./mechanics/effect-typescript.js";
-export {
-  makeMechanicsRuntime,
-  MechanicsRuntimeError,
-  type MechanicsRuntime,
-  type MechanicsRuntimeOptions,
-  type MechanicsRuntimeValue,
-  type MechanicsServiceImplementation,
-  type MechanicsServiceMethod,
-} from "./mechanics/runtime.js";
 
 export { ArtifactValidatorRegistry, ArtifactValidatorRegistrationError, type ArtifactValidator, type PayloadValidator, type ValidatorInput } from "./artifact/validator-registry.js";
 export { makeArtifactValidatorRegistry } from "./artifact/validator-catalog.js";

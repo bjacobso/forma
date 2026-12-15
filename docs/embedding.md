@@ -348,3 +348,195 @@ budgets cannot; keep `timeoutMs` below the platform CPU limit so a run fails wit
 facade (`createLanguage`, `createDefaultLanguageHost`), but this repository does
 not yet ship a tested Cloudflare runner, so verify limits against your own plan
 before relying on it.
+
+## Verification backends
+
+Try the <a href="/playground/read?example=verification" target="_self">expense explorer</a>. The Reader
+displays recorded solver and proof evidence. **Replay** runs only the selected
+bundled policy in the browser. The [reproduction instructions](https://github.com/bjacobso/forma/tree/main/examples/verified-expenses)
+use locally installed Lean 4 and Z3.
+
+The experimental `@forma-language/forma/verification` API accepts pure symbolic
+programs with `prove` and `solve` forms. It elaborates a program once and sends
+each obligation to the requested backends. Application code chooses the plugins
+and binaries. Source programs cannot register or launch tools.
+
+```ts
+import { verifyWithBackends, smtBackend } from "@forma-language/forma/verification";
+import { createLeanBackend, createZ3CliAdapter } from "@forma-language/forma/node";
+
+const source = "(prove positive :vars {:x Int} :when (> x 2) :holds (> x 0))";
+const report = await verifyWithBackends(source, [
+  smtBackend(createZ3CliAdapter()), createLeanBackend(),
+], { sourceId: "positive.lisp", timeoutMs: 5000 });
+
+for (const row of report.evidence) {
+  console.log(row.name, row.backend, row.answer.status, row.assumptions);
+}
+```
+
+Inspect diagnostics first. A malformed program produces no evidence.
+Require a result for each expected obligation and backend. An empty report
+provides no guarantee. Hashes bind the report to the source and symbolic
+semantics version. They do not authenticate the producer.
+
+| Answer | Interpretation |
+| --- | --- |
+| `checked` | The backend reports a checked proof of the translated law. The Lean adapter requires successful elaboration and a recognized axiom report. It permits only `propext`, `Quot.sound` and `Classical.choice`. |
+| `unsat` | The solver reports no model for the query. For `prove` the query searches for a violation. For `solve` it searches for a witness. An impossible premise can make a law vacuously true. |
+| `counterexample`, `witness` | Forma replayed a backend model against the authored expressions. |
+| `unknown`, `unsupported` | No conclusion. Check the reason for failed replay, missing tools, timeouts, failed tactics or an unsupported fragment. |
+
+Use `smtBackend(adapter)` for SMT-LIB solvers. The browser-safe
+`createFiniteDomainSolverAdapter()` handles finite domains and returns unknown
+for unbounded integers. To add another prover, implement `VerificationBackend`.
+Supply a name, translator version, explicit assumptions and
+`verify(obligation, timeoutMs)`. Return a model for central replay, a checked
+artifact with its axioms, an unsatisfiability result, or an explanation of
+why the backend cannot decide. Plugins are trusted host code and must enforce
+their own budgets. Use trusted executables and isolate untrusted workloads.
+
+The Lean exporter handles a restricted Boolean and linear integer fragment,
+including flattened record fields, conditionals and sequential bindings.
+It generates a fixed theorem and tactics from symbolic terms. It declines
+`solve`, enums and unsupported operations. Both external tools reason about
+mathematical integers. Forma checks the safe integer range at runtime.
+These reports assume correct translation and do not certify overflow safety,
+the compiler, generated targets or host effects.
+
+## Effect signature analyses
+
+An application can run independent policies over the same successful HM check.
+
+```ts
+import { checkEffectProgram } from "@forma-language/forma/type";
+import { analyzeEffects, allowEffects } from "@forma-language/forma/effect-system";
+
+const checked = checkEffectProgram("(: answer (Effect Int)) (define answer (succeed 42))");
+if (checked.ok) {
+  const findings = analyzeEffects(checked, ["answer"], [
+    allowEffects({ requirements: [], errors: [] }),
+    {
+      name: "single-service",
+      analyze: ({ requirements }) => ({
+        status: requirements.some(key => key.startsWith("$")) ? "unknown"
+          : new Set(requirements.map(key => key.split(".")[0])).size <= 1 ? "pass" : "violation",
+      }),
+    },
+  ]);
+  console.log(findings);
+}
+```
+
+An omitted allowlist dimension is unrestricted. An empty list forbids every
+concrete member. A service name covers its methods. An unresolved effect
+variable in a constrained dimension yields `unknown` unless a known violation
+already decides the result. Require the expected findings and explicit passes.
+The analyses inspect operational signatures. They cannot infer call counts,
+execution order or information flow from those sets. HM still owns inference
+and the host enforces capabilities.
+
+## Specification coverage
+
+[Open the coverage experiment](https://forma-lang.com/playground/read?example=coverage).
+The Coverage tab runs the current text in a local worker on request. A receipt
+for $75.01 changes outcome when the meal limit moves from $75 to $100. Both
+original laws still pass. Review a single example or the broader authored law,
+then rerun to see which changes it catches. Edits stay in memory.
+
+```ts
+import { analyzeCoverage } from "@forma-language/forma/verification";
+
+const source = `
+(define heavy? [weight] (> weight 5))
+(prove lightweight
+  :vars {:weight Int}
+  :when (<= weight 5)
+  :holds (not (heavy? weight)))`;
+const report = await analyzeCoverage(source, { thresholds: [10] });
+for (const mutation of report.mutations) {
+  if (mutation.status === "survived") {
+    console.log(mutation.edit, mutation.difference?.input, mutation.difference?.suggestedLaw);
+  }
+}
+```
+
+Supply one pure Boolean decision with simple parameters and one to eight
+uniquely named `prove` laws in the symbolic fragment. Use the same parameter
+names and Int or Bool types in the laws. Each parameter must appear in at
+least one variable declaration. A law may quantify over a subset. Keep the
+input within 8,192 characters and supply up to four optional integer thresholds.
+
+The scan toggles strictness on binary order comparisons inside the definition
+and moves integer limits on the right by one or to the supplied thresholds.
+It runs each edit independently against the original laws. It samples both
+Boolean values and integer neighbors around zero, literals and proposed
+limits. The grid is capped at 128 cases and 32 edits. Oversized or unsupported
+inputs and failed baseline evaluation reject the request. If a baseline law
+already fails, inspect its violation before comparing changes.
+
+| Result | Meaning within the sampled inputs |
+| --- | --- |
+| `detected` | A law failed after the edit. Each failed law identifies its own input. |
+| `survived` | The decision changed and no law failed. Review the first observed difference. |
+| `unchanged` | No decision difference or failed law was observed. Equivalent behavior outside the sample remains unknown. |
+| `unknown` | The edited program could not be evaluated within the budget. |
+
+Each law's `applicable` count measures rows where its premise held. Zero
+means the sample never exercised it. Suggestions preserve the original
+decision at one input. Confirm the intended behavior before adopting one.
+Bind edit offsets to the returned source hash and invalidate results on edit.
+Use a worker with a wall-clock limit for untrusted or interactive workloads.
+This API evaluates code. It provides no universal proof or guarantee that
+all relevant cases have been explored.
+
+## Bounded decision synthesis
+
+[Open the semantic laboratory](https://forma-lang.com/playground/read?example=lab).
+Start with the same kind of decision and laws as coverage. Mark one missing
+comparison in the function body with `(?decision parameter)`. This marker
+belongs to the search API. Only the completed source is a Forma program.
+
+```ts
+import { synthesizeDecision } from "@forma-language/forma/verification";
+
+const sketch = `
+(define heavy? [weight] (?decision weight))
+(prove lightweight
+  :vars {:weight Int}
+  :when (<= weight 5)
+  :holds (not (heavy? weight)))`;
+const limits = [5, 10];
+const first = await synthesizeDecision(sketch, limits);
+console.log(first.question?.input); // { weight: 6 }
+
+// Suppose the policy owner confirms that a weight of 6 is heavy.
+const yes = first.question?.choices.find(choice => choice.answer);
+if (yes) {
+  const next = await synthesizeDecision(sketch + "\n" + yes.law, limits);
+  console.log(next.candidates.filter(c => c.status === "survived"));
+}
+```
+
+The search substitutes both `>` and `>=` for each distinct limit. Supply one
+to four safe integer limits and an Int parameter. The same grid of up to 128
+inputs is used for every candidate. Inspect each candidate's completed
+`source`, law applicability and first violation. The search rejects the
+request if a candidate cannot be checked or evaluated.
+
+| Status | Evidence |
+| --- | --- |
+| `inconsistent` | Every comparison tried failed a law on a sampled input. |
+| `unique` | Exactly one survived this search. |
+| `indistinguishable` | Multiple survivors agreed on every sample. |
+| `ambiguous` | A sampled input separates the survivors. |
+
+For an ambiguous result the search maximizes the size of the smaller group
+of survivors, taking the first such input in grid order. Each answer proposes
+a law about that input alone. Review it before appending it to the sketch.
+Keep the sketch, limits and accepted laws together to reproduce the search.
+The eight-law and source size limits also apply after adding an answer.
+
+A surviving comparison may still fail elsewhere. To check its translated laws
+with external backends, pass its completed source to `verifyWithBackends`.
+The browser uses local samples and runs no external prover.

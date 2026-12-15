@@ -2,7 +2,7 @@
 layout: home
 title: Forma
 titleTemplate: false
-description: Forma is a programmable typechecker for Lisp, built for defining and checking domain languages. Define vocabulary and checks in preludes, infer types and effects, and turn checked programs into domain data.
+description: Forma is an experimental typed Lisp. Write the vocabulary and typing rules of a small language in Forma itself, then change a rule and observe what the checker accepts.
 sidebar: false
 aside: false
 pageClass: forma-index
@@ -10,189 +10,14 @@ pageClass: forma-index
 
 <div class="forma-home">
 
-<header class="fh-hero fh-hero--compact" aria-labelledby="hero-title">
-<div class="fh-hero__copy">
-<p class="fh-eyebrow">Forma <span>· programmable types for Lisp · pre-alpha</span></p>
-<h1 id="hero-title">Define your domain.<br>Check its programs.</h1>
-<p class="fh-lead">A programmable typechecker for Lisp, built for defining and checking domain languages.</p>
-<p class="fh-caption">Preludes define vocabulary and checks. Explore type inference, polymorphism and effects, or turn checked domain programs into data for your application to interpret. <a href="#live">Try the live playground below ↓</a></p>
-<div class="fh-actions">
-<a class="fh-button fh-button--primary" href="/playground/custom">Build a domain language</a>
-<a class="fh-button" href="/playground/live/inference">Explore the Lisp typechecker</a>
-</div>
-</div>
-
-<HomepageStories />
-
-</header>
-
-<section id="live" class="fh-live" aria-label="Live playground">
-<div class="fh-hero__demo">
-
-<WorkbenchEmbed example="orders" title="Live Forma workbench" />
-
-</div>
-<p class="fh-caption">Unlike the scripted stories above, this runs the real checker in your browser. Hover a form for its type, Alt-click to select one and read it in the inspector, and try <strong>Introduce error</strong>, then repair the source or press <strong>Reset</strong>. To define a vocabulary of your own, open the <a href="/playground/custom" target="_self">domain language playground</a>.</p>
-</section>
+<LiterateHomepage />
 
 <section class="fh-statement" aria-labelledby="problem-heading">
-<p class="fh-statement__big">A macro adds a keyword in an afternoon. It doesn't add a typing rule.</p>
-<p>Lisp makes new syntax cheap and checking expensive. A bad call to a macro fails inside its expansion, at runtime, or in generated code nobody reads. Typed Lisps check programs against rules their authors chose. A domain with rules of its own (every workflow step gets the input it needs, a query sees only its entity's fields, a rule never touches a forbidden capability) still needs its own parser, checker, and tooling.</p>
-<p>That is the old Lisp curse: every team ends up with a language only its authors understand. Coding agents make new code cheap in every language, so the curse is spreading. Forma doesn't try to stop teams from building their own languages. It makes those languages agree on what a well-typed program is, so a private language still has a contract someone else can check.</p>
-<h2 id="problem-heading" class="fh-statement__question">What if the typing rules were a library too?</h2>
-</section>
-
-<section id="how-it-works" class="fh-row" aria-labelledby="library-heading">
-<div class="fh-row__head">
-<p class="fh-row__num">01</p>
-<h2 id="library-heading">Typing rules are library code.</h2>
-<span class="fh-status is-stored">Stored output in the browser</span>
-</div>
-<div class="fh-row__body">
-<p><code>entity</code> is not built into the compiler. A prelude describes it with <code>form</code>: the type of each slot, the name it declares, the names its predicates can see, and the typed output it builds.</p>
-<div class="fh-window">
-<div class="fh-window__bar"><span>preludes/ontology.lisp</span><span>the definition</span></div>
-
-<<< @/snippets/home/define-entity.lisp{6,18,24,31 lisp fragment}
-
-<div class="fh-window__bar fh-window__bar--run"><span>schema.lisp</span><span>the use</span></div>
-
-<<< @/snippets/home/entities.lisp{lisp preludes=ontology}
-
-</div>
-<p>The form resolves <code>Employee</code>, checks <code>:where</code> as a <code>Bool</code> with the entity's fields in scope, and projects the selected fields into typed IR. The projection is checked against the form's declared IR type, so a prelude can't emit a payload its contract doesn't describe. <a href="/playground/demo/entities" target="_self">Open this example →</a> Or explore <a href="/ontology">Forma for ontology modeling →</a></p>
-<p>Each declaration in the artifact also records a content identity for its payload contract: a hash of the IR type and every type it reaches. Two forms with different syntax that build the same IR share an identity, and a consumer can reject a payload built against another definition.</p>
-<p class="fh-row__after">Swap the prelude and you have a different language on the same checked core.</p>
-</div>
-</section>
-
-<section id="contracts" class="fh-row" aria-labelledby="contract-heading">
-<div class="fh-row__head">
-<p class="fh-row__num">02</p>
-<h2 id="contract-heading">The type says what code can do.</h2>
-<span class="fh-status is-live">Live · TypeScript engine</span>
-</div>
-<div class="fh-row__body">
-<p>Operations check <code>Effect&lt;A, E, R&gt;</code> contracts. A reviewer reads one line instead of a call graph.</p>
-<dl class="fh-effect">
-<div><dt>A</dt><dd>the value it returns</dd></div>
-<div><dt>E</dt><dd>every failure it can raise, as a closed set</dd></div>
-<div><dt>R</dt><dd>every capability it touches, as a closed set</dd></div>
-</dl>
-<div class="fh-window fh-window--tabs">
-
-::: code-group
-
-<<< @/snippets/home/log.lisp [log.lisp]
-
-<<< @/snippets/home/log.type.txt [checked type]
-
-<<< @/snippets/home/log.ts [generated.ts]
-
-:::
-
-</div>
-<p class="fh-row__after">The contract survives code generation.</p>
-<p>Requirements are lowered to <code>Context</code> services in the generated Effect TypeScript. <a href="/effect">Building with Effect? Read what Forma adds, and what it costs →</a> Or explore <a href="/effect-ui">Forma for Effect UI →</a></p>
-</div>
-</section>
-
-<section id="diagnostics" class="fh-row fh-tone-red" aria-labelledby="errors-heading">
-<div class="fh-row__head">
-<p class="fh-row__num">03</p>
-<h2 id="errors-heading">Errors point at what you wrote.</h2>
-<span class="fh-status is-live">Live · Effect checker</span>
-</div>
-<div class="fh-row__body">
-<p>When a generated file fails to compile, the mistake is usually somewhere else: a missing entry in a YAML file three directories away, and the error never mentions it.</p>
-<p>In the <a href="#live">live playground above</a>, choose <strong>Explore typed Lisp &amp; effects</strong>, then press <strong>Introduce error</strong>: the body still calls <code>Console.print</code>, but the signature declares no requirements. The Effect checker rejects the operation and points at the call you wrote. Click the problem to jump to its source, then add <code>Console.print</code> to the signature, or press Reset, and generation resumes.</p>
-</div>
-</section>
-
-<section id="tools" class="fh-row" aria-labelledby="ambition-heading">
-<div class="fh-row__head">
-<p class="fh-row__num">04</p>
-<h2 id="ambition-heading">One descriptor. Every tool.</h2>
-</div>
-<div class="fh-row__body">
-<p>A form's descriptor already teaches the compiler its checks, the language server its hover and search, and this site its <a href="/preludes/">reference pages</a>. Nobody maintains a second description of the keyword for tooling.</p>
-<div class="fh-window">
-<div class="fh-window__bar"><span>one descriptor, many readers</span></div>
-<pre class="fh-ascii" v-pre aria-label="A prelude form descriptor is read by the compiler for slot checks, types, and effect sets; by the language server for diagnostics, hover, and workspace search; by this site for generated reference pages; and by code generation for typed IR and Effect TypeScript."><span class="fh-ascii__code">(form (rule name lanes clause ...) …)</span>
-   │
-   ├─ <b>compiler</b>    slot checks · HM types · effect sets
-   ├─ <b>editor</b>      diagnostics · hover · search by IR type
-   ├─ <b>reference</b>   generated prelude pages
-   └─ <b>artifacts</b>   typed IR · Effect TypeScript</pre>
-</div>
-<p class="fh-row__after">A new language should feel as supported as a built-in one.</p>
-<p>Workspace search ranks forms and definitions by their names and documentation, and filters by the IR type they produce. An author or a coding agent can ask which form builds an <code>Endpoint</code> instead of grepping preludes; the language server answers the same query as <code>workspace/symbol</code>.</p>
-</div>
-</section>
-
-<section id="lisps" class="fh-row" aria-labelledby="lisps-heading">
-<div class="fh-row__head">
-<p class="fh-row__num">05</p>
-<h2 id="lisps-heading">One kernel. Many Lisps.</h2>
-<span class="fh-status">Direction · RFC 0021 and 0022</span>
-</div>
-<div class="fh-row__body">
-<p>Types, effects, and contracts don't depend on spelling. The plan is to make every surface a library, Forma's own included, and to let a Lisp dialect plug into the same checker through a language adapter. Elaborators may propose terms and types; a small trusted kernel decides what is well typed.</p>
-<p>The first step ships today: Clojure spellings are an ordinary macro library. Part of the reason is practical: coding agents write <code>defn</code>, <code>if-let</code>, and <code>-&gt;</code> out of habit, and a library can accept those spellings where the engine used to reject them. We haven't yet measured whether that reduces repair rounds; the later stages of RFC 0021 wait on that benchmark. <a href="/clojure">See what it does, and what it refuses →</a></p>
-<div class="fh-window fh-window--tabs">
-
-::: code-group
-
-<<< @/snippets/clojure/orders.excerpt.lisp{lisp fragment} [orders.lisp]
-
-<<< @/snippets/clojure/orders.checked.txt [checked interface]
-
-:::
-
-</div>
-<p>This changes spelling only: <code>if</code> still takes a <code>Bool</code>, and <code>nil</code> is not <code>None</code>. The rest is proposed:</p>
-<ul class="fh-checklist" aria-label="What is shipped and what is proposed for multiple Lisps">
-<li><span><strong>Typed forms in preludes</strong>Slot types, scope, checks, and IR checked against a declared type.</span><em>engine</em></li>
-<li><span><strong>Clojure spellings as a library</strong><code>defn</code>, <code>if-let</code>, and friends expand to core Forma. <a href="/clojure">The guide</a> shows a checked example.</span><em>preludes</em></li>
-<li class="is-planned"><span><strong>A trusted kernel</strong>Re-checks every elaborated program, so a buggy prelude can't make an ill-typed program pass.</span><em><a href="https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md">RFC 0022</a></em></li>
-<li class="is-planned"><span><strong>Bidirectional elaborators</strong>Domain rules that receive expected types and emit checked terms.</span><em><a href="https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md">RFC 0022</a></em></li>
-<li class="is-planned"><span><strong>Languages as libraries</strong>Forma's own surface first, then a Clojure surface over Forma semantics.</span><em><a href="https://github.com/bjacobso/forma/blob/main/docs/rfcs/0021-languages-as-libraries.md">RFC 0021</a></em></li>
-<li class="is-planned"><span><strong>Existing Lisp code</strong>Declaration files and a gradual boundary for Clojure, then a second dialect on the same kernel.</span><em><a href="https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md">RFC 0022</a></em></li>
-</ul>
-</div>
-</section>
-
-<section id="targets" class="fh-row" aria-labelledby="targets-heading">
-<div class="fh-row__head">
-<p class="fh-row__num">06</p>
-<h2 id="targets-heading">Emit the Lisp your host already runs.</h2>
-<span class="fh-status">Direction · RFC 0021 stage 6</span>
-</div>
-<div class="fh-row__body">
-<p>A domain language is worth most where its consumers already are. The plan is to write a policy, schema, or workflow once, check it with one kernel, and emit <strong>Clojure, Racket, Scheme, or Common Lisp source</strong> that runs on the host a team already operates: no Forma runtime to install, no second type system to adopt.</p>
-<p>The design makes a declarative surface invertible, so running a Lisp surface backwards over checked core terms is most of an emitter. The rest is a kernel port and a differential run of the conformance corpus.</p>
-<div class="fh-window">
-<div class="fh-window__bar"><span>one checked core, many Lisps</span><span>proposed · RFC 0021</span></div>
-<pre class="fh-ascii" v-pre aria-label="An emitter for a Lisp target is three steps: resugaring checked core terms through the target surface's own templates, a kernel port that implements tagged values, match, Option, records, sets, and Forma's numeric and string semantics including the checked Int range, and differential conformance that runs the conformance corpus on the target and compares it with the TypeScript VM's stored goldens."><span class="fh-ascii__code">core terms</span>  one checked program · one contract
-   │
-   ├─ 1 <b>resugar</b>       core → the target's own spellings
-   ├─ 2 <b>kernel port</b>   tagged values · match · Option · records
-   └─ 3 <b>conformance</b>   the corpus vs. the TypeScript VM goldens</pre>
-</div>
-<div class="fh-table">
-
-| Target | Surface | Emitter | Where it would run |
-| --- | --- | --- | --- |
-| **Clojure** | <span class="fh-status is-live">Shipped</span> as [`preludes/modules/clojure.lisp`](/clojure) | <span class="fh-status">Proposed · first</span> | The JVM and JavaScript, from one `.cljc` file |
-| **Racket** | <span class="fh-status">Proposed</span> brackets and `#t` are reader switches | <span class="fh-status">Proposed · second</span> | Racket |
-| **Scheme** | <span class="fh-status">Proposed</span> the same reader switches | <span class="fh-status">Proposed · third</span> | R7RS implementations |
-| **Common Lisp** | <span class="fh-status">Proposed</span> last: `funcall` and `#'f` are semantics, not spelling | <span class="fh-status">Proposed · last</span> | ANSI implementations such as SBCL |
-| **All four** | One program, checked once | One kernel port each | Pinned against the TypeScript VM's goldens |
-
-</div>
-<p class="fh-row__after">Check it once. Run it where the work is.</p>
-<p>Only the Clojure spellings library is shipped, and it changes spelling, not semantics. Every emitter here is proposed: effectful programs stay TypeScript-only until a target has an effect runtime, and each back end needs a concrete consumer and a conformance target before it is built. The targets, their semantic gaps, and the gate for each are in <a href="https://github.com/bjacobso/forma/blob/main/docs/rfcs/0021-languages-as-libraries.md">RFC 0021</a> and <a href="https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md">RFC 0022</a>.</p>
-</div>
+<p class="fh-eyebrow">A note on the name</p>
+<h2 id="problem-heading" class="fh-statement__question"><i lang="la">forma</i> <span>Latin noun · form, shape, figure</span></h2>
+<p>The <a href="https://logeion.uchicago.edu/forma">Latin word</a> gives us a useful question. What is the shape of a program? You can draw its parentheses as a tree. You cannot see from the branches alone whether a name is in scope, a condition has a Boolean type, or an operation may write to a console.</p>
+<p>In <a href="https://www-formal.stanford.edu/jmc/recursive.pdf">his 1960 paper on Lisp</a>, John McCarthy described how to represent a function as a symbolic expression and apply it to arguments. The apparatus that computes can itself be written down and examined.</p>
+<p>Forma takes up a narrower question about checking. How much of a language can we describe inside a library? A library called a <strong>prelude</strong> can introduce a new form, say which names it binds, constrain its arguments and describe the data it produces. The compiler supplies the machinery that enforces those declarations.</p>
 </section>
 
 <section id="preludes" class="fh-section" aria-labelledby="preludes-heading">
@@ -221,6 +46,7 @@ pageClass: forma-index
 </div>
 <ul class="fh-checklist" aria-label="What a prelude author gets today, and what is planned">
 <li><span><strong>Checked programs</strong>Slot types, Hindley–Milner inference, and effect sets for every use of a form.</span><em>engine</em></li>
+<li><span><strong>Literate Markdown</strong>Write prose and fenced <code>forma</code> blocks in <code>.forma.md</code> with exact line/column diagnostics and lossless formatting.</span><em>engine</em></li>
 <li><span><strong>Generated reference</strong>Forms, slots, types, and signatures with their doc comments, built from the source.</span><em>this site</em></li>
 <li><span><strong>Live playground</strong>The browser compiler runs prelude vocabularies such as email rules and Effect UI commands.</span><em>@forma-language/forma</em></li>
 <li><span><strong>Refined contracts</strong><code>:pattern</code>, <code>:min-length</code>, <code>:min</code>, and <code>:max</code> on IR fields, checked where the author wrote them and generated as Schema filters.</span><em>engine</em></li>
@@ -312,8 +138,8 @@ npm install /absolute/path/to/forma/.context/tarballs/forma-language-forma-*.tgz
 
 <section class="fh-section" aria-labelledby="status-heading">
 <div class="fh-section__head">
-<p class="fh-label">Before you bet on it</p>
-<h2 id="status-heading">Pre-alpha research, with honest edges.</h2>
+<p class="fh-label">Limits of the experiment</p>
+<h2 id="status-heading">What can we rely on today?</h2>
 </div>
 <div class="fh-notes-grid">
 <dl class="fh-notes">
@@ -324,10 +150,10 @@ npm install /absolute/path/to/forma/.context/tarballs/forma-language-forma-*.tgz
 <div><dt>One Lisp surface.</dt><dd>Forma's own syntax is the only surface; Clojure spellings are macros over it. The trusted kernel, elaborator API, and dialect adapters are proposals in <a href="https://github.com/bjacobso/forma/blob/main/docs/rfcs/0021-languages-as-libraries.md">RFC 0021</a> and <a href="https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md">RFC 0022</a>.</dd></div>
 </dl>
 
-<pre class="fh-ascii fh-ascii--card" v-pre aria-label="Working today: lossless reader and formatter, macros, Hindley–Milner and effect inference, refined contracts, canonical IR with contract identities, file modules and offline packages, Effect TypeScript and Schema generation, the browser playground and language server, and conformance goldens. Not yet: npm publication, a stable host ABI, a trusted kernel and elaborator API, Lisp dialect adapters, emitters for Clojure, Racket, Scheme, and Common Lisp, Go and Rust Effect hosts, and effect-polymorphic signatures.">working today
+<pre class="fh-ascii fh-ascii--card" v-pre aria-label="Working today: lossless reader and formatter, macros, Hindley–Milner and effect inference, refined contracts, canonical IR with contract identities, literate Markdown, file modules and offline packages, Effect TypeScript and Schema generation, the browser playground and language server, and conformance goldens. Not yet: a stable host ABI, a trusted kernel and elaborator API, Lisp dialect adapters, emitters for Clojure, Racket, Scheme, and Common Lisp, Go and Rust Effect hosts, and effect-polymorphic signatures.">working today
 <span class="tone-ok">✓</span> reader · formatter · macros
 <span class="tone-ok">✓</span> HM inference · effect inference
-<span class="tone-ok">✓</span> refined contracts
+<span class="tone-ok">✓</span> refined contracts · literate .forma.md
 <span class="tone-ok">✓</span> canonical IR · contract identity
 <span class="tone-ok">✓</span> file modules · offline packages
 <span class="tone-ok">✓</span> Effect TypeScript + Schema
@@ -337,7 +163,6 @@ npm install /absolute/path/to/forma/.context/tarballs/forma-language-forma-*.tgz
 <span class="tone-ok">✓</span> typed holes · repair diagnostics
 
 not yet
-<span class="tone-muted">○</span> npm publication
 <span class="tone-muted">○</span> stable host ABI
 <span class="tone-muted">○</span> trusted kernel · elaborators
 <span class="tone-muted">○</span> Lisp dialect adapters
@@ -367,7 +192,5 @@ not yet
 </div>
 </div>
 </section>
-
-
 
 </div>

@@ -1,0 +1,21 @@
+.rd-page:has(.coverage) { height:auto; min-height:calc(100vh - 72px); }
+.coverage { display:grid; grid-template-columns:1.15fr 1fr; gap:16px; font-size:14px; line-height:1.55; }
+.coverage article { background:var(--rd-panel); border:1px solid var(--rd-line); border-radius:12px; padding:20px; min-width:0; overflow-wrap:anywhere; }
+.coverage article > * + * { margin-top:14px; }
+.coverage h2 { font-size:clamp(18px,1.5vw,23px); font-weight:620; letter-spacing:-.025em; }
+.coverage header, .coverage-controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between; }
+.coverage input, .coverage select, .coverage textarea { border:1px solid var(--rd-line); border-radius:7px; background:var(--rd-bg); padding:8px; max-width:100%; }
+.coverage input { width:96px; margin-left:4px; }
+.coverage label, .coverage small { display:block; }
+.coverage select, .coverage textarea { display:block; width:100%; margin-top:6px; }
+.coverage textarea { min-height:365px; font:13px/1.65 "IBM Plex Mono",monospace; padding:12px; resize:vertical; }
+.coverage label textarea { min-height:150px; }
+.coverage details, .coverage small { color:var(--rd-muted); }
+.coverage summary, .coverage button { cursor:pointer; color:var(--rd-accent); font-weight:570; }
+.coverage button { padding:7px 10px; background:var(--rd-accent-soft); border-radius:7px; }
+.coverage button + button { margin-left:5px; }
+.coverage button.primary { background:var(--rd-ink); color:var(--rd-panel); }
+.coverage-case { background:var(--rd-req-soft); border-left:3px solid var(--rd-req); padding:14px; }
+.coverage-case strong { font-size:19px; }
+.coverage [role=alert] { color:var(--rd-error); }
+@media (max-width:900px) { .coverage { grid-template-columns:1fr; } .coverage article { padding:14px; } }

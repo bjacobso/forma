@@ -75,7 +75,15 @@ export const fileModuleResolver: ModuleResolver = Object.assign(
   },
 );
 
-export { readFormaManifest, readFormaLock, readVendoredPackages } from "./node/package-files.js";
+export {
+  findFormaRoot,
+  hasFormaManifest,
+  manifestExtendsNames,
+  manifestPreludePaths,
+  readFormaLock,
+  readFormaManifest,
+  readVendoredPackages,
+} from "./node/package-files.js";
 export type { FormaManifest, FormaManifestImport, FormaLock, LockedPackage, NodePackages } from "./node/package-files.js";
 export {
   collectDeclarativeImports,
@@ -196,8 +204,13 @@ export {
 } from "./store/toolchain-digest.js";
 export {
   buildPreludeBundle,
+  loadPreludeFromPackage,
+  readPreludeBundleFile,
+  renderPreludeBundleGzip,
   renderPreludeBundleModule,
   PreludeBundleError,
   type BuildPreludeBundleOptions,
+  type LoadedPackagePrelude,
   type PreludeBundleModuleFormat,
+  type RenderPreludeBundleOptions,
 } from "./node/bundle-prelude.js";

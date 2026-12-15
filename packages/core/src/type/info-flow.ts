@@ -1497,7 +1497,7 @@ function parseTopLevelDefine(expr: List): ParsedDefine | undefined {
   const head = headSym(expr);
   if (!head || expr.items.length < 3) return undefined;
 
-  if (head === "define" || head === "defn" || head === "def") {
+  if (head === "define") {
     const target = expr.items[1]!;
 
     // (define (fn-name p1 p2) body...)
@@ -1511,7 +1511,7 @@ function parseTopLevelDefine(expr: List): ParsedDefine | undefined {
     }
 
     if (target._tag === "Sym") {
-      // (define fn-name [p1 p2] body...) or (defn fn-name [p1 p2] body...)
+      // (define fn-name [p1 p2] body...)
       if (expr.items.length >= 4 && expr.items[2]?._tag === "Vector") {
         return {
           name: target.name,

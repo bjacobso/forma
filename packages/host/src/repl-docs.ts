@@ -130,9 +130,51 @@ export const effectKeywordDocs: readonly KeywordDoc[] = [
 export interface BuiltinDoc { readonly name: string; readonly usage: string; readonly summary: string; readonly example: string }
 const builtin = (name: string, usage: string, summary: string, example: string): BuiltinDoc => ({ name, usage, summary, example });
 
-/** Core Forma syntax topics that have no function binding (e.g. list literals). */
+/** Core Forma syntax topics and descriptor special forms. */
 export interface SyntaxDoc { readonly name: string; readonly usage: string; readonly summary: string; readonly example: string }
 export const syntaxDocs: readonly SyntaxDoc[] = [
+  {
+    name: "form",
+    usage: "(form (name arg ... {:keys [opt ...]}) \"docstring\" :examples [[(name ...)]] :types {...} :ir IRType :check (fn [{:keys [...]}] [...]) body)",
+    summary: "Defines a domain form descriptor in a prelude. Validates arguments against :types, evaluates body to produce :ir, runs optional :check hooks, and checks :examples when loaded.",
+    example: "(type GreetingIR {:kind \"Greeting\" :name Symbol :message String})\n(form (greeting name message)\n  \"Declares a greeting.\"\n  :examples [[(greeting hello \"Hi\")]]\n  :types {:name (Declares Greeting) :message String}\n  :ir GreetingIR\n  {:kind \"Greeting\" :name name :message message})",
+  },
+  {
+    name: "define",
+    usage: "(define name value) or (define name [param ...] body)",
+    summary: "Binds a top-level value or function in pure Forma (and in Effect programs alongside a (: name Type) signature).",
+    example: "(define double [x] (* x 2))",
+  },
+  {
+    name: "type",
+    usage: "(type Name Schema)",
+    summary: "Declares a named type or schema (record, brand, union, tagged union, list, map, or refined primitive) in pure Forma preludes and Effect programs.",
+    example: "(type Point {:x Int :y Int})",
+  },
+  {
+    name: "macro",
+    usage: "(macro (name param ...) body)",
+    summary: "Defines a compile-time macro in pure Forma or a prelude using quasiquote (`), unquote (~), and unquote-splicing (~@).",
+    example: "(macro (twice x) `(+ ~x ~x))",
+  },
+  {
+    name: "fn",
+    usage: "(fn [param ...] body)",
+    summary: "Creates an anonymous function (closure).",
+    example: "((fn [x] (* x x)) 4)",
+  },
+  {
+    name: "let",
+    usage: "(let [name value ...] body)",
+    summary: "Binds local variables sequentially for the body expression.",
+    example: "(let [x 2 y (+ x 3)] (* x y))",
+  },
+  {
+    name: "match",
+    usage: "(match expr pattern body ...)",
+    summary: "Matches a value against patterns (constructors such as Some/None, literals, records, lists, or _).",
+    example: "(match (Some 42) (Some n) n None 0)",
+  },
   {
     name: "list",
     usage: "[x y z]",

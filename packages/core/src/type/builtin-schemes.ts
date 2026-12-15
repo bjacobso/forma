@@ -23,19 +23,6 @@ import {
 
 export type BuiltinSchemeProvider = (name: string) => Scheme | undefined;
 
-/**
- * Keywords that are conventionally used as literal values (not parameter references).
- * These are excluded from the "did you mean (get $input ...)" warning.
- */
-export const WELL_KNOWN_KEYWORDS = new Set([
-  ":else",
-  ":default",
-  ":none",
-  ":all",
-  ":true",
-  ":false",
-]);
-
 function numericScheme(name: string, arity: number, result?: import("./types.js").Type): Scheme {
   const id = "__numeric";
   const input = TVar(id);
@@ -72,6 +59,12 @@ export function builtinScheme(name: string): Scheme | undefined {
       const aId = "__cmp_a";
       const a = TVar(aId);
       return mkScheme([aId], [], fnType([a, a], tBool));
+    }
+    case "subset-match?": {
+      // forall a b. a -> b -> Bool
+      const aId = "__sub_a";
+      const bId = "__sub_b";
+      return mkScheme([aId, bId], [], fnType([TVar(aId), TVar(bId)], tBool));
     }
     case "<":
     case "<=":

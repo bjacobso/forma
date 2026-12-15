@@ -9,6 +9,12 @@ import {
   type DescriptorTreeCompileSpec,
   type DescriptorTreeSlotCompileSpec,
 } from "./descriptor-tree-compile.js";
+import {
+  primitiveEffectSchema,
+  safeFieldName,
+  schemaName,
+  toCamelCase,
+} from "./schema-naming.js";
 
 export interface GeneratedSchemaModule {
   readonly code: string;
@@ -324,49 +330,11 @@ function resolveTypeSchema(
 ): string {
   const normalized = slot.type ?? slot.typeFrom;
   if (!normalized) return context.unknownSchema;
-
-  switch (normalized) {
-    case "String":
-    case "Str":
-    case "Symbol":
-      return "Schema.String";
-    case "Int":
-      return "Schema.Int";
-    case "Float":
-      return "Schema.Number";
-    case "Boolean":
-    case "Bool":
-      return "Schema.Boolean";
-    case "Null":
-      return "Schema.Null";
-    case "Unknown":
-    case "Any":
-    case "Value":
-      return context.unknownSchema;
-    default:
-      if (context.descriptorMap.has(normalized)) {
-        return schemaName(normalized);
-      }
-      return context.unknownSchema;
+  if (normalized === "Unknown" || normalized === "Any" || normalized === "Value") {
+    return context.unknownSchema;
   }
-}
-
-function schemaName(name: string): string {
-  return `${toPascalCase(name)}Schema`;
-}
-
-function toPascalCase(value: string): string {
-  return value
-    .split(/[^a-zA-Z0-9]+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join("");
-}
-
-function toCamelCase(value: string): string {
-  return value.replace(/-([a-z])/g, (_: string, c: string) => c.toUpperCase());
-}
-
-function safeFieldName(name: string): string {
-  return /^[$A-Z_][0-9A-Z_$]*$/i.test(name) ? name : JSON.stringify(name);
+  if (context.descriptorMap.has(normalized)) {
+    return schemaName(normalized);
+  }
+  return primitiveEffectSchema(normalized) ?? context.unknownSchema;
 }

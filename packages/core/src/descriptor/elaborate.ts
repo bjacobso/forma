@@ -1,4 +1,5 @@
 import { diagnosticLocator, spanLocator, type LocatedSpan } from "../diagnostic/locations.js";
+import { hashSourceText } from "../source/source.js";
 import { isKFloat } from "../evaluator/types.js";
 import { InferenceError } from "../diagnostic/errors.js";
 import { irContractId, payloadConstraintsId } from "../artifact/contract-identity.js";
@@ -207,6 +208,7 @@ export function elaborateSources(
     readonly form: NormalizedForm;
     readonly authored: SExpr;
     readonly sourceId: string;
+    readonly sourceDigest: string;
     readonly formIndex: number;
     readonly loc: Loc;
     readonly origin: DeclarationOrigin;
@@ -216,6 +218,7 @@ export function elaborateSources(
 
   for (const { sourceId, source, expressions } of sources) {
     const locate = sourceLocator(source, sourceId);
+    const sourceDigest = hashSourceText(source);
     const at = report.bind(undefined, locate);
     const parsed = parse(source);
     for (const error of parsed.errors) at("parse/syntax", error.message, error.loc);
@@ -281,6 +284,7 @@ export function elaborateSources(
           form,
           authored: original[formIndex]!,
           sourceId,
+          sourceDigest,
           formIndex,
           loc,
           origin,
@@ -300,7 +304,7 @@ export function elaborateSources(
   }
 
   const declarations: ElaboratedDeclaration[] = [];
-  for (const { form, authored, sourceId, formIndex, loc, origin, locate, name } of forms) {
+  for (const { form, authored, sourceId, sourceDigest, formIndex, loc, origin, locate, name } of forms) {
     const at = report.bind(undefined, locate);
     const details = { form: form.formName, ...(name !== undefined ? { declaration: name } : {}) };
     const input: HookInput = {
@@ -322,7 +326,33 @@ export function elaborateSources(
       if (Exit.isFailure(checked)) { at("elaborate/validation-failed", failureMessage(checked), loc, details); continue; }
       // A macro-produced form is reported at the call, and its repairs, which edit author source, are dropped.
       const authoredForm = origin.kind === "authored";
-      for (const problem of checked.value) diagnostics.push({code:problem.code ?? "elaborate/hole-type",severity:problem.severity,message:problem.message,phase:"elaborate",span:locate(authoredForm ? problem.loc ?? loc : loc),details:{...details,...problem.details},...(problem.help ? {help:problem.help} : {}),...(problem.fix && authoredForm ? {fix:problem.fix.map(edit=>({span:locate(edit.loc),newText:edit.newText}))} : {})});
+      for (const problem of checked.value) {
+        const repairs = authoredForm && problem.repairs?.length
+          ? problem.repairs.map(plan => ({
+              id: plan.id,
+              title: plan.title,
+              confidence: plan.confidence,
+              sourceDigest,
+              edits: plan.edits.map(edit => ({ span: locate(edit.loc), newText: edit.newText })),
+            }))
+          : undefined;
+        const fix = authoredForm
+          ? (problem.fix
+              ? problem.fix.map(edit => ({ span: locate(edit.loc), newText: edit.newText }))
+              : repairs?.[0]?.edits)
+          : undefined;
+        diagnostics.push({
+          code: problem.code ?? (problem.fromCheck ? "elaborate/check-failed" : "elaborate/hole-type"),
+          severity: problem.severity,
+          message: problem.message,
+          phase: "elaborate",
+          span: locate(authoredForm ? problem.loc ?? loc : loc),
+          details: { ...details, ...problem.details },
+          ...(problem.help ? { help: problem.help } : {}),
+          ...(fix ? { fix } : {}),
+          ...(repairs ? { repairs } : {}),
+        });
+      }
       if (checked.value.some(p => p.severity === "error")) continue;
     }
     let computedResultType: string | undefined;

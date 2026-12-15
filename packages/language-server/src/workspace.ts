@@ -19,14 +19,24 @@ import {
   createSymbolIndexCache,
   type SymbolDefinition,
 } from "@forma-language/core/editor";
-import { ModuleError, PACKAGE_ID_PREFIX } from "@forma-language/core/modules";
+import { hasTopLevelModuleForms, ModuleError, PACKAGE_ID_PREFIX } from "@forma-language/core/modules";
+import {
+  extractMarkdownProgram,
+  isMarkdownPath,
+  markdownOffsetToVirtualOffset,
+  remapMarkdownDiagnostics,
+  remapMarkdownOffset,
+  remapMarkdownSpan,
+  spliceMarkdownBlocks,
+  type ExtractedMarkdownProgram,
+  type MarkdownBlockUpdate,
+} from "@forma-language/core/source";
 import { TextDocument } from "vscode-languageserver-textdocument";
 
 import {
   analyzeModuleDocument,
   diagnosticsForEntry,
   findFormaProjectRoot,
-  hasModuleDirectives,
   loadProjectContext,
   moduleCompletions,
   moduleDefinition,
@@ -38,17 +48,6 @@ import {
   type ModuleAnalysis,
   type ProjectContext,
 } from "./modules.js";
-import {
-  extractMarkdownProgram,
-  isMarkdownPath,
-  markdownOffsetToVirtualOffset,
-  remapMarkdownDiagnostics,
-  remapMarkdownOffset,
-  remapMarkdownSpan,
-  spliceMarkdownBlocks,
-  type ExtractedMarkdownProgram,
-  type MarkdownBlockUpdate,
-} from "./markdown.js";
 
 export interface FormaWorkspaceOptions {
   readonly workspaceRoot?: string;
@@ -151,7 +150,9 @@ export class FormaWorkspace {
       const cached = this.#moduleAnalyses.get(openId);
       if (cached?.projectRoot) {
         const proj = this.#projectCache.get(cached.projectRoot)?.project;
-        if (proj?.preludePath === moduleId) impactedModuleIds.add(openId);
+        if (proj?.preludePath === moduleId || proj?.preludePaths?.includes(moduleId)) {
+          impactedModuleIds.add(openId);
+        }
       }
     }
 
@@ -400,11 +401,17 @@ export class FormaWorkspace {
 
   #isModuleDocument(uri: string, moduleId: string, text: string): boolean {
     if (this.isPrelude(uri)) return false;
-    if (hasModuleDirectives(text)) return true;
+    if (hasTopLevelModuleForms(text)) return true;
     if ((this.#dependents.get(moduleId)?.size ?? 0) > 0) return true;
     if (uri.startsWith("file:")) {
       const loaded = this.#getProject(moduleId);
       if (loaded.error) return true;
+      if (
+        (loaded.project?.preludePaths?.length ?? 0) > 0 &&
+        !loaded.project!.preludePaths!.includes(moduleId)
+      ) {
+        return true;
+      }
       if (loaded.project?.preludePath && loaded.project.preludePath !== moduleId) {
         return true;
       }

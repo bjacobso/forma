@@ -5,7 +5,15 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
 import { checkModuleGraph, ModuleError } from "../src/Modules.js";
-import { managePackages, readModuleGraph, readNodePackages, verifyPackages } from "../src/Node.js";
+import {
+  buildPreludeBundle,
+  loadPreludeFromPackage,
+  managePackages,
+  readModuleGraph,
+  readNodePackages,
+  renderPreludeBundleModule,
+  verifyPackages,
+} from "../src/Node.js";
 import {
   findFormaRoot,
   hashFormaManifest,
@@ -364,4 +372,135 @@ describe("package.json#forma manifests", () => {
     await managePackages({ command: "vendor" }, root);
     expect(verifyPackages(root).table.packages.map(p => p.name)).toEqual(["@acme/util"]);
   }, 30_000);
+
+  test("supports multi-file prelude[], diagnostics, and preludeBundle in package.json#forma", () => {
+    const root = temp();
+    write(root, "package.json", {
+      name: "@acme/multi-prelude",
+      version: "0.2.0",
+      forma: {
+        exports: {},
+        prelude: ["./src/base.lisp", "./src/forms.lisp"],
+        diagnostics: "./diagnostics.json",
+        preludeBundle: "./dist/prelude-bundle.json",
+      },
+    });
+
+    const manifest = readFormaManifest(root);
+    expect(manifest).toEqual({
+      name: "@acme/multi-prelude",
+      version: "0.2.0",
+      exports: {},
+      prelude: ["./src/base.lisp", "./src/forms.lisp"],
+      diagnostics: "./diagnostics.json",
+      preludeBundle: "./dist/prelude-bundle.json",
+    } satisfies FormaManifest);
+
+    // Rejects invalid prelude[], diagnostics, and preludeBundle shapes
+    const invalidCases: Record<string, unknown>[] = [
+      { exports: {}, prelude: [] },
+      { exports: {}, prelude: ["./src/ok.lisp", 42] },
+      { exports: {}, prelude: ["../escape.lisp"] },
+      { exports: {}, prelude: ["./src/not-lisp.txt"] },
+      { exports: {}, diagnostics: "./diagnostics.txt" },
+      { exports: {}, diagnostics: "../outside.json" },
+      { exports: {}, preludeBundle: "../outside.json" },
+      { exports: {}, preludeBundle: "./dist/bundle.bin" },
+    ];
+    for (const badForma of invalidCases) {
+      write(root, "package.json", { name: "@acme/bad", version: "1.0.0", forma: badForma });
+      expect(failure(() => readFormaManifest(root)).code).toBe("module/package-manifest");
+    }
+
+    // Retired .forma extension diagnostic works inside multi-file prelude[]
+    write(root, "package.json", {
+      name: "@acme/retired-array",
+      version: "1.0.0",
+      forma: {
+        exports: {},
+        prelude: ["./src/base.lisp", "./src/old.forma"],
+      },
+    });
+    const diag = failure(() => readFormaManifest(root));
+    expect(diag).toMatchObject({ code: "module/retired-extension", help: expect.stringContaining(".lisp") });
+  });
+
+  test("loadPreludeFromPackage hits fresh preludeBundle and falls back when stale or absent", () => {
+    const root = temp();
+    const preludeA = '(type AlphaIR {:kind "Alpha" :name Symbol})\n(define alpha-id [x] x)\n';
+    const preludeB = [
+      '(form (alpha name)',
+      '  :types {:name (Declares Alpha)}',
+      '  :type (fn [holes] (quote Int))',
+      '  :ir AlphaIR {:kind "Alpha" :name name})',
+      "",
+    ].join("\n");
+    const diagnosticsJson = [
+      {
+        code: "alpha/notice",
+        summary: "Alpha notice",
+        stability: "unstable",
+      },
+    ];
+
+    write(root, "package.json", {
+      name: "@acme/alpha",
+      version: "1.0.0",
+      forma: {
+        exports: {},
+        prelude: ["./src/a.lisp", "./src/b.lisp"],
+        diagnostics: "./diagnostics.json",
+        preludeBundle: "./dist/prelude-bundle.json",
+      },
+    });
+    write(root, "src/a.lisp", preludeA);
+    write(root, "src/b.lisp", preludeB);
+    write(root, "diagnostics.json", diagnosticsJson);
+    write(root, "src/index.ts", "// entry\n");
+
+    // 1. When preludeBundle is absent on disk, falls back to live preludes + diagnostics
+    const absentResult = loadPreludeFromPackage(pathToFileURL(join(root, "src/index.ts")).href);
+    expect("preludeBundle" in absentResult).toBe(false);
+    if (!("preludeBundle" in absentResult)) {
+      expect(absentResult.preludes).toEqual([
+        { id: "src/a.lisp", source: preludeA },
+        { id: "src/b.lisp", source: preludeB },
+      ]);
+      expect(absentResult.diagnostics).toMatchObject({
+        "alpha/notice": { code: "alpha/notice", summary: "Alpha notice" },
+      });
+    }
+
+    // 2. Build & write compressed bundle -> loadPreludeFromPackage returns fresh { preludeBundle }
+    const built = buildPreludeBundle({ rootDir: root, compressSnapshot: true });
+    expect(built.snapshotKey).toMatch(/^snapshot:v1:[0-9a-f]{64}$/);
+    expect(built.snapshotKey).not.toContain("AlphaIR");
+    expect(built.snapshot).toBeUndefined();
+    expect(built.snapshotGzip).toBeDefined();
+    write(root, "dist/prelude-bundle.json", renderPreludeBundleModule(built, "json", { compact: true }));
+
+    // Accepts file:// string, URL instance, and directory path
+    for (const input of [
+      pathToFileURL(join(root, "src/index.ts")).href,
+      pathToFileURL(join(root, "src/index.ts")),
+      root,
+    ]) {
+      const freshResult = loadPreludeFromPackage(input);
+      expect("preludeBundle" in freshResult).toBe(true);
+      if ("preludeBundle" in freshResult) {
+        expect(freshResult.preludeBundle.digest).toBe(built.digest);
+        expect(freshResult.preludeBundle.snapshotKey).toBe(built.snapshotKey);
+      }
+    }
+
+    // 3. Edit a prelude source -> bundle is now stale, falls back to live sources
+    const updatedPreludeA = preludeA + "(define alpha-extra [y] y)\n";
+    write(root, "src/a.lisp", updatedPreludeA);
+    const staleResult = loadPreludeFromPackage(root);
+    expect("preludeBundle" in staleResult).toBe(false);
+    if (!("preludeBundle" in staleResult)) {
+      expect(staleResult.preludes[0]?.source).toBe(updatedPreludeA);
+      expect(staleResult.preludes[1]?.source).toBe(preludeB);
+    }
+  });
 });

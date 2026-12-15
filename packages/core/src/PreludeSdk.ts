@@ -8,6 +8,10 @@
  * @module PreludeSdk
  */
 
+import { sourceLocator } from "./descriptor/elaborate.js";
+import type { LocatedSpan } from "./diagnostic/locations.js";
+import type { Loc, SExpr } from "./reader/types.js";
+
 export {
   emitFormTypeScript,
   emissionDatum,
@@ -35,6 +39,49 @@ export {
 } from "./descriptor/type-to-schema.js";
 export { sourceLocator } from "./descriptor/elaborate.js";
 export {
+  checkHttpApiDeclarations,
+  validateHttpArtifacts,
+  type HttpDeclaration,
+} from "./artifact/http-validator.js";
+
+/** Compute line/col and build a LocatedSpan for any reader Loc in `source`. */
+export function createSourceLocator(
+  source: string,
+  sourceId: string,
+): (loc: Loc) => LocatedSpan {
+  const sourceSpan = sourceLocator(source, sourceId);
+  return (loc: Loc) => {
+    const prefix = source.slice(0, loc.start);
+    return sourceSpan({
+      ...loc,
+      line: prefix.split("\n").length,
+      col: loc.start - prefix.lastIndexOf("\n"),
+    });
+  };
+}
+
+/**
+ * Blank out non-domain top-level forms with spaces while preserving newlines
+ * and character offsets so descriptor elaboration retains exact source spans.
+ */
+export function maskNonDomainForms(
+  source: string,
+  authored: readonly SExpr[],
+  domain: readonly SExpr[],
+): string {
+  const domainSet = new Set(domain);
+  let domainSource = source;
+  for (const expr of [...authored].reverse()) {
+    if (!domainSet.has(expr)) {
+      domainSource =
+        domainSource.slice(0, expr.loc.start) +
+        source.slice(expr.loc.start, expr.loc.end).replace(/[^\r\n]/g, " ") +
+        domainSource.slice(expr.loc.end);
+    }
+  }
+  return domainSource;
+}
+export {
   head,
   name,
   list,
@@ -44,7 +91,7 @@ export {
 } from "./surface/effect.js";
 export { mechanicsPackageableDeclarations } from "./mechanics/artifact.js";
 export { effectProgramStrayForms } from "./mechanics/elaborate.js";
-export { checkMechanicsProgram } from "./mechanics/checked.js";
+export { checkMechanicsProgram, projectCheckedMechanics } from "./mechanics/checked.js";
 export type { CheckedEffectInfo } from "./mechanics/checked-contract.js";
 export { generateMechanicsEffectTypeScriptModule } from "./mechanics/effect-typescript.js";
 export { typeName, camelIdentifier } from "./mechanics/naming.js";

@@ -17,6 +17,7 @@ import * as Evaluator from "../Evaluator.js";
 import * as Reader from "../Reader.js";
 import type { LanguageSession } from "../Session.js";
 import * as Type from "../Type.js";
+import { hasTopLevelModuleForms } from "../modules/classify.js";
 import { resolveModuleGraph, sourceModuleResolver, normalizeModuleId, type ModuleGraph } from "../modules/graph.js";
 import { checkModuleGraph, moduleResultDisplay } from "../modules/check.js";
 import { ModuleRuntime } from "../modules/runtime.js";
@@ -230,7 +231,7 @@ function expandUnlocated(request: ExpandRequest): ExpandResult {
 
   try {
     const module =
-      request.session?.projects.length || /\((?:import|export|export-from)\s/.test(source) ? graphFromRequest(request,sourceId,source).modules.at(-1)
+      request.session?.projects.length || hasTopLevelModuleForms(source) ? graphFromRequest(request,sourceId,source).modules.at(-1)
         : undefined;
     const exprs =
       module?.expressions ?? Effect.runSync(Reader.parseManyToSExpr(source));
@@ -277,7 +278,7 @@ function typecheckUnlocated(request: TypecheckRequest): TypecheckResult {
   try { validateHostTypes(request, source); } catch (error) {
     return { sourceId, pass: "typecheck", diagnostics: [diagnosticFromUnknown(error, "typecheck", sourceId)] };
   }
-  if (source !== undefined && (request.session?.projects.length || /\((?:import|export|export-from)\s/.test(source))) {
+  if (source !== undefined && (request.session?.projects.length || hasTopLevelModuleForms(source))) {
     try {
       const graph = graphFromRequest(request, sourceId, source);
       const checked = checkModuleGraph(graph,moduleCheckOptions(request));
@@ -434,7 +435,7 @@ async function evaluateInSessionUnlocated(
 
   if (
     !request.session.projects.length &&
-    !/\((?:import|export|export-from)\s/.test(source)
+    !hasTopLevelModuleForms(source)
   ) {
     return evaluateUnlocated({
       ...request,
@@ -460,7 +461,7 @@ async function evaluateInSessionUnlocated(
 
 const moduleRuntimes = new WeakMap<LanguageSession,{core:Env;runtime:ModuleRuntime}>();
 export async function prepareModuleImports(request:EvaluateInSessionRequest,sourceId:string,source:string,core:Env):Promise<{expressions:readonly Reader.SExpr[];env:Env}> {
-  if (!request.session.projects.length && !/\((?:import|export|export-from)\s/.test(source)) {
+  if (!request.session.projects.length && !hasTopLevelModuleForms(source)) {
     return {expressions:normalizeCoreProgram(Effect.runSync(Reader.parseManyToSExpr(source)), true, sessionCoercionContext(request.session)),env:core};
   }
   let cached=moduleRuntimes.get(request.session);

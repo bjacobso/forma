@@ -18,6 +18,7 @@
 import { Effect, Layer } from "effect";
 import type { JsonValue } from "../artifact/artifact.js";
 import { canonicalJson, sha256 } from "../artifact/canonical-json.js";
+import { compareStrings } from "../internal/utils.js";
 import { parse, toSExprMany, type SExpr } from "../reader/index.js";
 import { headSym } from "../reader/types.js";
 import {
@@ -85,10 +86,6 @@ export * from "./tx-types.js";
 export type DefinitionLookup =
   | ReadonlyMap<DefHash, DefinitionRecord>
   | ((hash: DefHash) => DefinitionRecord | undefined);
-
-function compareStrings(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
 
 function lookupDef(
   lookup: DefinitionLookup | undefined,

@@ -7,7 +7,7 @@
  */
 import { diagnosticCatalog } from "@forma-language/core/diagnostic";
 import { printSExpr } from "@forma-language/core/evaluator";
-import { formatLispSource } from "@forma-language/core/formatter";
+import { formatLispSource, formatSExpr, formatSExprMany } from "@forma-language/core/formatter";
 import {
   elaborateEffectProgram, expandEffectDeclarations, expandEffectLibrary, generateEffectProgram, showMechanicsType,
   type EffectProgramDiagnostic, type EffectProgramElaboration, type MechanicsType,
@@ -524,12 +524,119 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
     return { type: inferred, signature, program: second.text, diagnostics: second.diagnostics.map(d => relocate(d, signature)) };
   }
 
+  interface PreludeCounts {
+    readonly forms: number;
+    readonly functions: number;
+    readonly types: number;
+    readonly examples: number;
+    readonly rejects?: number;
+  }
+
+  function extractPreludeRejects(sourceId: string, source: string): {
+    readonly entries: { readonly formName: string; readonly source: string; readonly expectedCode: string }[];
+    readonly diagnostics: Diagnostic[];
+  } {
+    const read = readForms(sourceId, source);
+    if (read.diagnostics.length) return { entries: [], diagnostics: [] };
+    const entries: { readonly formName: string; readonly source: string; readonly expectedCode: string }[] = [];
+    const diagnostics: Diagnostic[] = [];
+    const parsePair = (pair: SExpr, formName: string): { readonly source: string; readonly expectedCode: string } | undefined => {
+      if (pair._tag !== "Vector" || pair.items.length !== 2) {
+        diagnostics.push({
+          ...error("elaborate/form-definition", `Form '${formName}' :rejects entry must be a [source expected-code] pair.`),
+          span: spanIn(sourceId, source, pair.loc.start, pair.loc.end),
+        });
+        return undefined;
+      }
+      const [srcExpr, codeExpr] = pair.items as [SExpr, SExpr];
+      let src: string | undefined;
+      if (srcExpr._tag === "Str") src = srcExpr.value.trim();
+      else if (srcExpr._tag === "Vector" && srcExpr.items.length > 0) src = formatSExprMany(srcExpr.items).trimEnd();
+      else if (srcExpr._tag === "List" && srcExpr.items.length > 0) src = formatSExpr(srcExpr).trimEnd();
+      let expectedCode: string | undefined;
+      if (codeExpr._tag === "Str") expectedCode = codeExpr.value.trim().replace(/^:/, "");
+      else if (codeExpr._tag === "Sym" && codeExpr.name.startsWith(":")) expectedCode = codeExpr.name.slice(1).trim();
+      if (!src || !expectedCode) {
+        diagnostics.push({
+          ...error("elaborate/form-definition", `Form '${formName}' :rejects entry must have a nonempty source and string/keyword expected code.`),
+          span: spanIn(sourceId, source, pair.loc.start, pair.loc.end),
+        });
+        return undefined;
+      }
+      return { source: src, expectedCode };
+    };
+    for (const expr of read.forms) {
+      if (expr._tag !== "List") continue;
+      const h = head(expr);
+      if (h === "form") {
+        const pattern = expr.items[1];
+        const formName = pattern?._tag === "List" ? symbol(pattern.items[0]) : undefined;
+        if (!formName) continue;
+        let i = 2;
+        if (expr.items[i]?._tag === "Str") i++;
+        while (i < expr.items.length - 1) {
+          const key = symbol(expr.items[i]);
+          if (!key?.startsWith(":")) break;
+          const val = expr.items[i + 1];
+          if (key === ":rejects" && val) {
+            if (val._tag !== "Vector") {
+              diagnostics.push({
+                ...error("elaborate/form-definition", `Form '${formName}' :rejects expects a vector of [source expected-code] pairs.`),
+                span: spanIn(sourceId, source, val.loc.start, val.loc.end),
+              });
+            } else {
+              for (const item of val.items) {
+                const parsed = parsePair(item, formName);
+                if (parsed) entries.push({ formName, ...parsed });
+              }
+            }
+          }
+          i += 2;
+        }
+      } else if (h === "__form-descriptor") {
+        const formName = symbol(expr.items[1]);
+        if (!formName) continue;
+        for (const item of expr.items.slice(2)) {
+          const child = item._tag === "Vector" ? { ...item, _tag: "List" as const } : item;
+          if (head(child) !== ":rejects" || child._tag !== "List") continue;
+          const childTail = child.items.slice(1);
+          if (childTail.length === 1 && childTail[0]?._tag === "Vector") {
+            const vec = childTail[0];
+            const isSinglePair =
+              vec.items.length === 2 &&
+              (vec.items[1]?._tag === "Str" || (vec.items[1]?._tag === "Sym" && vec.items[1].name.startsWith(":")));
+            if (isSinglePair) {
+              const parsed = parsePair(vec, formName);
+              if (parsed) entries.push({ formName, ...parsed });
+            } else {
+              for (const pair of vec.items) {
+                const parsed = parsePair(pair, formName);
+                if (parsed) entries.push({ formName, ...parsed });
+              }
+            }
+          } else {
+            for (const pair of childTail) {
+              const parsed = parsePair(pair, formName);
+              if (parsed) entries.push({ formName, ...parsed });
+            }
+          }
+        }
+      }
+    }
+    return { entries, diagnostics };
+  }
+
   /**
-   * Rebuild the pure session with `preludes`: load them in order, then replay the
+   * Rebuild the pure session with `preludes`: load them in order, optionally
+   * check `:examples` for a newly added/updated prelude, then replay the
    * session's earlier inputs. A prelude that fails leaves the session unchanged;
    * an input that no longer checks is dropped and reported as a warning.
    */
-  async function rebuild(state: Session, preludes: Map<string, string>): Promise<{ ok: boolean; diagnostics: Diagnostic[]; dropped: string[] }> {
+  async function rebuild(
+    state: Session,
+    preludes: Map<string, string>,
+    rebuildOptions: { readonly checkExamplesFor?: string } = {},
+  ): Promise<{ ok: boolean; diagnostics: Diagnostic[]; dropped: string[]; counts?: PreludeCounts }> {
     const { sessionId } = await abi.host.openSession();
     const diagnostics: Diagnostic[] = [];
     for (const [name, source] of preludes) {
@@ -541,6 +648,68 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         return { ok: false, diagnostics, dropped: [] };
       }
     }
+    const described = preludes.size ? await abi.host.describe({ sessionId }) : undefined;
+    let counts: PreludeCounts | undefined;
+    if (rebuildOptions.checkExamplesFor && described) {
+      const target = rebuildOptions.checkExamplesFor;
+      const targetForms = described.forms.filter(f => f.sourceId === target);
+      const targetFunctions = described.functions.filter(f => f.sourceId === target);
+      const targetTypes = described.types.filter(t => t.sourceId === target);
+      const targetSource = preludes.get(target) ?? "";
+      const targetDocs = sourceDocs(target, targetSource, false);
+      let examples = 0;
+      let rejects = 0;
+      for (const form of targetForms) {
+        for (const [index, example] of form.examples.entries()) {
+          examples++;
+          const exampleSourceId = `${target}#${form.name}-example-${index + 1}`;
+          state.sources.set(exampleSourceId, example);
+          const emitted = await abi.host.emit({ sessionId, source: example, sourceId: exampleSourceId });
+          diagnostics.push(...emitted.diagnostics);
+        }
+      }
+      const parsedRejects = extractPreludeRejects(target, targetSource);
+      diagnostics.push(...parsedRejects.diagnostics);
+      const rejectIndexByForm = new Map<string, number>();
+      for (const reject of parsedRejects.entries) {
+        rejects++;
+        const nextIndex = (rejectIndexByForm.get(reject.formName) ?? 0) + 1;
+        rejectIndexByForm.set(reject.formName, nextIndex);
+        const rejectSourceId = `${target}#${reject.formName}-reject-${nextIndex}`;
+        state.sources.set(rejectSourceId, reject.source);
+        const emitted = await abi.host.emit({ sessionId, source: reject.source, sourceId: rejectSourceId });
+        const errors = emitted.diagnostics.filter(d => d.severity === "error");
+        if (errors.length === 0) {
+          diagnostics.push({
+            ...error(
+              "prelude/reject-unexpected-pass",
+              `Form ${reject.formName} :rejects entry ${nextIndex} unexpectedly succeeded; expected error ${reject.expectedCode}.`,
+            ),
+            span: spanIn(rejectSourceId, reject.source, 0, reject.source.length),
+          });
+        } else if (!errors.some(d => d.code === reject.expectedCode)) {
+          const actualCodes = [...new Set(errors.map(d => d.code))].join(", ");
+          diagnostics.push({
+            ...error(
+              "prelude/reject-wrong-code",
+              `Form ${reject.formName} :rejects entry ${nextIndex} failed with [${actualCodes}]; expected error ${reject.expectedCode}.`,
+            ),
+            span: spanIn(rejectSourceId, reject.source, 0, reject.source.length),
+          });
+        }
+      }
+      if (hasErrors(diagnostics)) {
+        await abi.host.closeSession({ sessionId });
+        return { ok: false, diagnostics, dropped: [] };
+      }
+      counts = {
+        forms: targetForms.length,
+        functions: Math.max(targetFunctions.length, targetDocs.filter(d => d.kind === "function").length),
+        types: Math.max(targetTypes.length, targetDocs.filter(d => d.kind === "type").length),
+        examples,
+        ...(rejects > 0 ? { rejects } : {}),
+      };
+    }
     const kept: Session["history"] = [], dropped: string[] = [];
     for (const input of state.history) {
       const replayed = await abi.host.replSubmit({ sessionId, sourceId: input.sourceId, source: input.source, stepLimit: STEP_LIMIT });
@@ -551,7 +720,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
     }
     await abi.host.closeSession({ sessionId: state.sessionId });
     state.semantic.clear();
-    const forms = preludes.size ? new Set((await abi.host.describe({ sessionId })).forms.map(form => form.name)) : new Set<string>();
+    const forms = described ? new Set(described.forms.map(form => form.name)) : new Set<string>();
     Object.assign(state, { sessionId, preludes, history: kept, forms });
     const orphaned = state.declarations.filter(f => !forms.has(f.key.split(" ")[0]!));
     for (const f of orphaned) {
@@ -571,7 +740,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       }
     }
     state.revision++;
-    return { ok: true, diagnostics, dropped };
+    return { ok: true, diagnostics, dropped, ...(counts ? { counts } : {}) };
   }
 
   /** Elaborate form applications against the session's preludes; spans point back into their cells. */
@@ -704,8 +873,16 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         // The prelude's own diagnostics point into its text under its name.
         state.sources.set(name!, source);
         const replaced = state.preludes.has(name!);
-        const rebuilt = await rebuild(state, new Map([...state.preludes, [name!, source]]));
-        return { ok: rebuilt.ok, kind: "prelude", prelude: name, changed: rebuilt.ok ? (replaced ? "replaced" : "added") : "rejected", dropped: rebuilt.dropped, diagnostics: rebuilt.diagnostics };
+        const rebuilt = await rebuild(state, new Map([...state.preludes, [name!, source]]), { checkExamplesFor: name! });
+        return {
+          ok: rebuilt.ok,
+          kind: "prelude",
+          prelude: name,
+          changed: rebuilt.ok ? (replaced ? "replaced" : "added") : "rejected",
+          ...(rebuilt.counts ? { counts: rebuilt.counts } : {}),
+          dropped: rebuilt.dropped,
+          diagnostics: rebuilt.diagnostics,
+        };
       }
       case "unload": {
         if (!state.preludes.has(rest)) return { ok: false, kind: "prelude", diagnostics: [error("repl/unknown-prelude", `This session has no prelude ${rest}; :prelude lists them.`)] };
@@ -829,14 +1006,38 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         const docs: Record<string, unknown>[] = [];
         const entry = diagnosticCatalog.get(rest);
         if (entry) docs.push({ kind: "diagnostic", ...entry });
-        const sourced = [...sessionDocs(state), ...allBundledDocs()];
-        docs.push(...sourced.filter(d => d.name === rest).map(d => ({ ...d })));
-        const keyword = effectKeywordDocs.find(k => k.name === rest);
-        if (keyword) docs.push({ kind: "effect", ...keyword, try: /^\((type|class|error|service|:|define|layer|import)\s/u.test(keyword.example) ? ":effect" : ":infer" });
+        const ownDocs = sessionDocs(state);
+        const bundled = allBundledDocs();
+        const sourced = [...ownDocs, ...bundled];
+
+        // Explicit `prelude/name` lookup (after diagnostic codes, which also contain `/`).
+        const slash = rest.indexOf("/");
+        if (!entry && slash > 0 && slash < rest.length - 1) {
+          const sourceQuery = rest.slice(0, slash);
+          const targetName = rest.slice(slash + 1);
+          const matchesSource = (src: string) =>
+            src === sourceQuery || src === `${sourceQuery}.lisp` || src === `forma:${sourceQuery}`;
+          const explicit = sourced.filter(d => matchesSource(d.source) && d.name === targetName).map(d => ({ ...d }));
+          if (explicit.length) return { ok: true, kind: "doc", name: rest, docs: explicit, diagnostics: [] };
+        }
+
+        // Partition sourced docs: core modules/kernel, session-loaded preludes, and unloaded bundled domain preludes.
+        const isCoreBundled = (d: SourceDoc) => d.source === "kernel.lisp" || d.source.startsWith("forma:");
+        const coreBundled = bundled.filter(d => isCoreBundled(d) && d.name === rest).map(d => ({ ...d }));
+        const sessionLoaded = [
+          ...ownDocs.filter(d => d.name === rest),
+          ...bundled.filter(d => !isCoreBundled(d) && state.preludes.has(d.source) && d.name === rest),
+        ].map(d => ({ ...d }));
+        const otherBundled = bundled.filter(d => !isCoreBundled(d) && !state.preludes.has(d.source) && d.name === rest).map(d => ({ ...d }));
+
+        // Core language & descriptor special forms, core modules, Effect keywords, builtins, and session definitions take precedence.
         const syntax = syntaxDocs.find(s => s.name === rest);
         if (syntax) docs.push({ kind: "syntax", ...syntax });
         const replCmd = semanticCommandDocs.find(c => c.name === rest || c.name === `:${rest}`);
         if (replCmd) docs.push({ kind: "repl-command", ...replCmd });
+        docs.push(...coreBundled);
+        const keyword = effectKeywordDocs.find(k => k.name === rest);
+        if (keyword) docs.push({ kind: "effect", ...keyword, try: /^\((type|class|error|service|:|define|layer|import)\s/u.test(keyword.example) ? ":effect" : ":infer" });
         const declared = state.effect.filter(f => f.key.endsWith(` ${rest}`));
         if (declared.length) docs.push({ kind: "effect-program", source: declared.map(f => f.cell.slice(f.start, f.end)).join("\n") });
         let type: string | undefined;
@@ -846,8 +1047,18 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         }
         const builtin = builtinDocs.find(b => b.name === rest), effect = effectSignatures(rest);
         if (builtin || effect.length) docs.push({ kind: "builtin", name: rest, ...builtin, ...(type ? { type } : {}), effect });
-        else if (type && type !== "Unknown" && !docs.length) docs.push({ kind: "type", type });
-        if (docs.length) return { ok: true, kind: "doc", name: rest, docs, diagnostics: [] };
+        docs.push(...sessionLoaded);
+
+        let also: { readonly source: string; readonly name: string; readonly kind: string }[] | undefined;
+        if (docs.length) {
+          if (otherBundled.length) {
+            also = otherBundled.map(d => ({ source: d.source, name: d.name, kind: d.kind }));
+          }
+        } else {
+          docs.push(...otherBundled);
+          if (type && type !== "Unknown" && !docs.length) docs.push({ kind: "type", type });
+        }
+        if (docs.length) return { ok: true, kind: "doc", name: rest, docs, ...(also ? { also } : {}), diagnostics: [] };
         // Nothing by that name: point at the names whose docs mention it.
         const word = rest.toLowerCase();
         const related = [
@@ -919,6 +1130,9 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       case "ir": lines.push(JSON.stringify(r.ir, null, 2)); break;
       case "doc":
         lines.push(r.docs.map(renderDoc).join("\n\n"));
+        if (r.also?.length) {
+          for (const a of r.also) lines.push(`Also in bundled prelude ${a.source}: ${a.name} (use :doc ${a.source}/${a.name})`);
+        }
         if (r.related?.length) lines.push("Related:", ...r.related.map((d: any) => `  ${d.name} (${d.kind}, ${d.source}) ${firstSentence(d.summary)}`));
         break;
       case "modules":
@@ -931,7 +1145,17 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         for (const d of r.diagnostics ?? []) lines.push(`expected ${d.code} at ${d.line}:${d.column}: ${d.message}`);
         break;
       case "prelude":
-        lines.push(r.changed === "rejected" ? `Prelude ${r.prelude} rejected; the session is unchanged.` : `Prelude ${r.prelude} ${r.changed}; the session was rebuilt.${r.dropped?.length ? ` Dropped: ${r.dropped.join(", ")}.` : ""}`);
+        if (r.changed === "rejected") {
+          lines.push(`Prelude ${r.prelude} rejected; the session is unchanged.`);
+        } else {
+          const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+          const counts = r.counts
+            ? ` (${plural(r.counts.forms, "form")}, ${plural(r.counts.functions, "function")}, ${plural(r.counts.types, "type")}, ${plural(r.counts.examples, "example")}${r.counts.rejects ? `, ${plural(r.counts.rejects, "reject")}` : ""} checked)`
+            : "";
+          const dropped = r.dropped?.length ? ` Dropped: ${r.dropped.join(", ")}.` : "";
+          const hint = r.changed === "added" || r.changed === "replaced" ? ` Use :prelude ${r.prelude} to view source or :describe to list forms.` : "";
+          lines.push(`Prelude ${r.prelude} ${r.changed}${counts}; the session was rebuilt.${dropped}${hint}`);
+        }
         break;
       case "declarations":
         if (r.kept) for (const d of r.declarations) lines.push(`${d.form} ${JSON.stringify(d.payload)}`);

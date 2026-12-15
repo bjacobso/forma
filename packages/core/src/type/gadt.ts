@@ -34,10 +34,6 @@ export function isSkolemName(name: string): boolean {
   return name.startsWith(SKOLEM_PREFIX);
 }
 
-export function isSkolem(t: Type): boolean {
-  return t._tag === "TCon" && t.name.startsWith(SKOLEM_PREFIX);
-}
-
 /** Extract the human-readable display name from a skolem TCon name. */
 export function skolemDisplayName(name: string): string {
   if (!name.startsWith(SKOLEM_PREFIX)) return name;

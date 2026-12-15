@@ -24,6 +24,7 @@ import {
   type SyntaxSpan,
 } from "../syntax/identity.js";
 import { descriptorsFromExpressions, type DescriptorLookup, type DescriptorSource } from "./descriptors.js";
+import { hasTopLevelModuleForms } from "../modules/classify.js";
 import { resolveModuleGraph, sourceModuleResolver, normalizeModuleId, relativeModuleId,
   type BindingIdentity } from "../modules/graph.js";
 
@@ -248,8 +249,8 @@ export function indexSymbols(
   const expanded = expandDocuments(cache, indexed, prepared);
   const builtinNames = kernelNames();
   const orders = new Map(indexed.map((document) => [document.sourceId, document.order]));
-  const moduleIds = new Set((options.moduleSourceIds ?? unique.filter((document) =>
-    /\((?:import|export|export-from)\s/.test(document.source)).map((document) => document.sourceId))
+  const moduleIds = new Set((options.moduleSourceIds ?? unique.filter((document, order) =>
+    hasTopLevelModuleForms(document.source, prepared[order]!.exprs)).map((document) => document.sourceId))
     .map(normalizeModuleId));
   const bindings = new Map<string, ReadonlyMap<string, BindingIdentity>>();
   const walker = new SymbolWalker(authors, macroNodes, descriptors, builtinNames, orders, moduleIds, bindings);

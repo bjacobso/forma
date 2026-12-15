@@ -7,13 +7,18 @@ import type { Diagnostic } from "@forma-language/core/diagnostic";
 import {
   bootstrapFromSources,
   elaborateProgram,
-  sourceLocator,
   type BootstrapOptions,
   type BootstrappedPrelude,
 } from "@forma-language/core/descriptor";
 import { preludeSource as corePreludeSource } from "@forma-language/core/preludes";
 import { parse, toSExprMany, type Loc, type SExpr } from "@forma-language/core/reader";
-import { camelIdentifier, head, name, typeName } from "@forma-language/core/prelude-sdk";
+import {
+  camelIdentifier,
+  createSourceLocator,
+  head,
+  name,
+  typeName,
+} from "@forma-language/core/prelude-sdk";
 import { preludeSource as defaultTensorExprPreludeSource } from "./prelude-source.js";
 
 // =============================================================================
@@ -297,15 +302,7 @@ export function generateTensorProgram(
   options: TensorProgramOptions = {},
 ): TensorProgramResult {
   const sourceId = options.sourceId ?? "tensor.lisp";
-  const sourceSpan = sourceLocator(source, sourceId);
-  const locate = (loc: Loc) => {
-    const prefix = source.slice(0, loc.start);
-    return sourceSpan({
-      ...loc,
-      line: prefix.split("\n").length,
-      col: loc.start - prefix.lastIndexOf("\n"),
-    });
-  };
+  const locate = createSourceLocator(source, sourceId);
 
   const diagnostics: Diagnostic[] = [];
   let declarations: readonly PackageableDeclaration[] = [];

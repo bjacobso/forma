@@ -1,0 +1,80 @@
+import { expect, test, vi } from "vitest";
+import {
+  createFiniteDomainSolverAdapter, elaborateSymbolicProgram, emitLean, smtBackend, verifyWithBackends,
+  type VerificationBackend,
+} from "../src/index.js";
+
+const source = "(prove flag-required :vars {:flag Bool} :holds flag)";
+const finite = smtBackend(createFiniteDomainSolverAdapter());
+
+test("one law can be checked by independent backends with shared identity and isolated failures", async () => {
+  const failed: VerificationBackend = {
+    name: "failing", translator: "test", assumptions: [],
+    async verify(law) {
+      Object.assign(law, { name: "modified", holds: undefined });
+      throw new Error("timeout");
+    },
+  };
+  const report = await verifyWithBackends(source, [failed, finite]);
+  expect(report.diagnostics).toEqual([]);
+  const [first, second] = report.evidence;
+  expect(first?.answer).toMatchObject({ status: "unknown", reason: "timeout" });
+  expect(second?.name).toBe("flag-required");
+  expect(second?.answer).toMatchObject({ status: "counterexample", model: { flag: false }, revalidated: true });
+  expect(first?.obligationHash).toEqual(second?.obligationHash);
+  const changed = await verifyWithBackends(source.replace(":holds flag", ":holds true"), [finite]);
+  expect(changed.sourceHash).not.toEqual(report.sourceHash);
+  expect(changed.evidence[0]?.obligationHash).not.toEqual(first?.obligationHash);
+  expect(changed.evidence[0]?.answer.status).toBe("unsat");
+});
+
+test("malformed programs never send recovered obligations to a backend", async () => {
+  const verify = vi.fn(finite.verify);
+  for (const invalid of [source + " (", source + " (prove broken :vars {:x Int} :holds (unbound x))"]) {
+    const report = await verifyWithBackends(invalid, [{ ...finite, verify }]);
+    expect(report.diagnostics.length).toBeGreaterThan(0);
+    expect(report.evidence).toEqual([]);
+  }
+  expect(verify).not.toHaveBeenCalled();
+});
+
+test("a third-party model must have the right sort and replay against the authored law", async () => {
+  for (const flag of ["false", true, 42]) {
+    const report = await verifyWithBackends(source, [{
+      ...finite, async verify() { return { status: "model", model: { flag } }; },
+    }]);
+    expect(report.evidence[0]?.answer.status).toBe("unknown");
+  }
+  const report = await verifyWithBackends("(solve find :vars {:flag Bool} :where flag)", [finite]);
+  expect(report.evidence[0]?.answer).toMatchObject({ status: "witness", model: { flag: true }, revalidated: true });
+});
+
+test("Lean uses fresh names and rejects solve queries and unsupported arithmetic", () => {
+  const [law, query, nonlinear] = elaborateSymbolicProgram(`
+    (prove no-capture :vars {:theorem Int} :holds (= (+ theorem 1) (+ 1 theorem)))
+    (solve find :vars {:x Bool} :where x)
+    (prove square :vars {:x Int} :holds (>= (* x x) 0))
+  `).obligations;
+  expect(emitLean(law!)).toContain("theorem formaLaw (v0 : Int)");
+  expect(emitLean(law!)).not.toContain("no-capture");
+  expect(emitLean(query!)).toBeUndefined();
+  expect(emitLean(nonlinear!)).toBeUndefined();
+});
+
+test("generated let names cannot capture an input in either translation", async () => {
+  const src = "(prove independent :vars {:x__1 Bool} :holds (let [x true] x__1))";
+  const [law] = elaborateSymbolicProgram(src).obligations;
+  expect(emitLean(law!)).toContain("let v1 := true; v0");
+  const report = await verifyWithBackends(src, [finite]);
+  expect(report.evidence[0]?.answer).toMatchObject({
+    status: "counterexample", model: { x__1: false }, revalidated: true,
+  });
+});
+
+test.each(["42", "(= x 0)", "(if x true 2)", "(< x 0)", "(= (+ x 1) 0)", "(not 1)"])(
+  "ill-sorted predicates cannot reach a backend: %s", async predicate => {
+    const report = await verifyWithBackends(`(prove bad :vars {:x Bool} :holds ${predicate})`, [finite]);
+    expect(report.diagnostics[0]?.code).toBe("symbolic/unsupported-type");
+    expect(report.evidence).toEqual([]);
+  },
+);

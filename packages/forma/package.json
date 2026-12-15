@@ -1,6 +1,6 @@
 {
   "name": "@forma-language/forma",
-  "version": "0.8.0",
+  "version": "0.12.0",
   "description": "Forma: a pre-alpha typed Lisp, language host, editor adapters and language server.",
   "type": "module",
   "license": "MIT",
@@ -70,6 +70,10 @@
     "./cluster": {
       "types": "./dist/cluster.d.mts",
       "import": "./dist/cluster.mjs"
+    },
+    "./verification": {
+      "types": "./dist/verification.d.mts",
+      "import": "./dist/verification.mjs"
     },
     "./effect-system": {
       "types": "./dist/effect-system.d.mts",
@@ -145,7 +149,7 @@
   ],
   "scripts": {
     "build": "tsdown && node scripts/executable.mjs",
-    "test": "node --test ../../scripts/optional-dependencies.test.mjs && node ../../scripts/check-distribution.mjs",
+    "test": "node --test ../../scripts/optional-dependencies.test.mjs test/verification.test.mjs && node ../../scripts/check-distribution.mjs",
     "typecheck": "node ../../scripts/check-distribution.mjs"
   },
   "peerDependencies": {

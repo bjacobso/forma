@@ -311,7 +311,7 @@ interface RevalidationOutcome {
   readonly detail?: string | undefined;
 }
 
-function revalidateModelWithEvaluator(
+export function revalidateModelWithEvaluator(
   obligation: SymbolicObligation,
   model: SymbolicModel,
   moduleExprs: readonly SExpr[],

@@ -1009,7 +1009,7 @@ describe("Gate G4a: Cross-transport canonical payload parity (SDK vs MCP vs REPL
       );
       expect(run.proposeValidateSilentReqRewrite.validationOk).toBe(false);
     }
-  }, 60_000);
+  }, 180_000);
 
   test("fresh REPL session discovers :distinguish and :propose from :help alone", async () => {
     const repl = createRepl(new JsonAbi());

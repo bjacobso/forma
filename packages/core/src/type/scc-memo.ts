@@ -145,27 +145,6 @@ export interface SccMemoSession {
   readonly scopeKey: string;
 }
 
-let activeSession: SccMemoSession | undefined;
-
-export function getActiveSccMemoSession(): SccMemoSession | undefined {
-  return activeSession;
-}
-
-export function withSccMemoSession<T>(
-  cache: SccDocumentCache,
-  scopeKey: string,
-  run: () => T,
-): T {
-  const prev = activeSession;
-  cache.beginRun(scopeKey);
-  activeSession = { cache, scopeKey };
-  try {
-    return run();
-  } finally {
-    activeSession = prev;
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Document-level eligibility
 // ---------------------------------------------------------------------------
@@ -214,19 +193,6 @@ export function isDocumentEligibleForSccMemo(
   }
   if (hasHoles(exprs)) return false;
   return true;
-}
-
-export function registriesUnchanged(before: InferenceSnapshot, after: InferenceSnapshot): boolean {
-  return (
-    before.typeAliases.size === after.typeAliases.size &&
-    before.nominalRecords.size === after.nominalRecords.size &&
-    before.typeAliasParams.size === after.typeAliasParams.size &&
-    before.errorTypes.size === after.errorTypes.size &&
-    before.adtRegistry.size === after.adtRegistry.size &&
-    before.constructorToType.size === after.constructorToType.size &&
-    before.classRegistry.size === after.classRegistry.size &&
-    before.instanceRegistry.size === after.instanceRegistry.size
-  );
 }
 
 // ---------------------------------------------------------------------------

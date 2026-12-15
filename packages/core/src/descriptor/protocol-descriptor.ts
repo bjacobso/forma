@@ -1,3 +1,4 @@
+import { isRecord } from "../internal/utils.js";
 import type { DescriptorExtensionValue, FormDescriptor } from "./FormDescriptor.js";
 
 export const PROTOCOL_OBJECT_EXTENSION_KEY = "protocol/object";
@@ -107,12 +108,6 @@ export interface ProtocolCatalogDescriptor {
   readonly name: string;
   readonly entries: readonly Readonly<Record<string, DescriptorExtensionValue>>[];
   readonly extensionKey: string;
-}
-
-function isRecord(
-  value: DescriptorExtensionValue | undefined,
-): value is Readonly<Record<string, DescriptorExtensionValue>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isScalarLiteral(value: DescriptorExtensionValue): value is ProtocolScalarLiteral {
@@ -324,7 +319,7 @@ function parseProtocolFields(
   if (!Array.isArray(raw)) return [];
 
   return raw.flatMap((item) => {
-    if (!isRecord(item)) return [];
+    if (!isRecord<DescriptorExtensionValue>(item)) return [];
 
     const name = asString(item["name"]);
     if (name) return [parseProtocolField(name, item)];
@@ -385,7 +380,7 @@ function parseProtocolUnionMembers(
   if (!Array.isArray(raw)) return [];
 
   return raw.flatMap((item) => {
-    if (!isRecord(item)) return [];
+    if (!isRecord<DescriptorExtensionValue>(item)) return [];
 
     const name = asString(item["name"]);
     if (name) return [parseProtocolUnionMember(name, item)];
@@ -518,9 +513,9 @@ export function readProtocolCatalogDescriptor(
 
   const name = asString(raw["name"]) ?? defaultProtocolName(descriptor);
   const entries = Array.isArray(raw["entries"])
-    ? raw["entries"].filter(isRecord)
+    ? raw["entries"].filter(isRecord<DescriptorExtensionValue>)
     : Array.isArray(raw["declarations"])
-      ? raw["declarations"].filter(isRecord)
+      ? raw["declarations"].filter(isRecord<DescriptorExtensionValue>)
       : [];
 
   return {

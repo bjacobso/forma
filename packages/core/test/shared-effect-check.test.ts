@@ -94,6 +94,9 @@ test("selected module emission checks dependencies before filtering, keeping lex
   const graph = resolveModuleGraph(sources[2]!, sourceModuleResolver(sources));
   expect(checkModuleGraph(graph).diagnostics).toEqual([]);
   expect(linkEffectModules(graph).diagnostics).toEqual([]);
+  const detached = linkEffectModules(graph, moduleMechanicsDeclarations(graph).declarations);
+  expect(detached.ok, JSON.stringify(detached.diagnostics)).toBe(true);
+  expect(detached.modules).toHaveLength(3);
   const emitted = emit({session, sourceId:"main.lisp"});
   expect(emitted.ok, JSON.stringify(emitted.diagnostics)).toBe(true);
   if (emitted.ok) expect(emitted.artifacts[0]!.content.declarations.every(d => d.sourceId === "main.lisp")).toBe(true);

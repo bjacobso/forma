@@ -48,7 +48,11 @@ test("/elm routes redirect permanently to /effect-ui", async ({ request }) => {
   }
 });
 
-test("the homepage embeds the reader workbench and keeps the hero within its columns", async ({ page }) => {
+test("the homepage renders as a live literate Markdown document with progressive Forma primitives", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("response", response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
+
   await page.goto("/");
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 950 });
@@ -58,88 +62,73 @@ test("the homepage embeds the reader workbench and keeps the hero within its col
     const copy = await page.locator(".fh-hero__copy").boundingBox();
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(copy!.x + copy!.width + 1);
   }
-  await expect(page.locator(".forma-home iframe")).toHaveCount(1);
+  await page.setViewportSize({ width: 1440, height: 950 });
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Can a language describe its own rules?");
   await expect(page.locator(".fh-hero").getByRole("link", { name: "Build a domain language", exact: true })).toHaveAttribute("href", "/playground/custom");
   await expect(page.locator(".fh-hero").getByRole("link", { name: "Explore the Lisp typechecker", exact: true })).toHaveAttribute("href", "/playground/live/inference");
-  await expect(page.locator(".fh-live").getByRole("link", { name: "domain language playground" })).toHaveAttribute("href", "/playground/custom");
-  await page.getByRole("link", { name: "Try the live playground below" }).click();
-  const frame = page.frameLocator(".fh-hero__demo iframe");
-  await expect(frame.locator(".rd-check")).toContainText("Types check");
-  await expect(frame.getByRole("navigation", { name: "Examples" }).getByRole("button", { name: "Order payments" })).toHaveAttribute("aria-pressed", "true");
-  await frame.getByRole("button", { name: "Introduce error" }).click();
-  await expect(frame.locator(".cm-lintRange-error")).toBeVisible();
-  await expect(frame.locator(".rd-inspector")).toContainText("signature declares only [OrderNotFound]");
-  await frame.getByRole("button", { name: "Reset", exact: true }).click();
-  await expect(frame.locator(".rd-check")).toContainText("Types check");
-  await frame.getByRole("navigation", { name: "Examples" }).getByRole("button", { name: "Effect contracts" }).click();
-  await frame.getByRole("button", { name: "Toggle the bottom panel" }).click();
-  await expect(frame.getByRole("region", { name: "Generated TypeScript" })).toContainText("yield* consoleService.print(message)");
-  const dark = await page.locator("html").evaluate(e => e.classList.contains("dark"));
-  await page.getByRole("switch", { name: /Switch to (dark|light) theme/ }).click();
-  await expect(frame.locator("html")).toHaveAttribute("data-theme", dark ? "light" : "dark");
-  await expect(page.getByRole("link", { name: "Open this example in its own page" })).toHaveAttribute("href", "/playground/live/orders");
-  const height = await frame.locator(".wb").evaluate(e => Math.ceil(e.getBoundingClientRect().height));
-  await expect(page.locator(".fh-hero__demo iframe")).toHaveCSS("height", `${height}px`);
-  await page.locator(".fh-hero__demo iframe").screenshot({ path: `${screenshots}/homepage-embed.png` });
-});
 
-test("homepage domain stories show checked repairs and honest consumer boundaries", async ({ page }) => {
-  await page.clock.install();
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Define your domain.Check its programs.");
-  const hero = page.getByRole("region", { name: "Domain language stories" });
-  await expect(hero).toContainText("Scripted stories, real recorded compiler results. Not live evaluation.");
-  for (const [label, diagnostic, repaired, output, boundary] of [
-    ["Release plan", 'action must be one of "process.test", "human.approve"', "process.test", '"kind": "Workflow"', "Forma has not run tests"],
-    ["Schema & query", "where expects Bool, found String", ":where active", '"employee/department"', "does not execute SQL"],
-    ["Effect contract", "Operation log requires Console.print, but its signature declares no requirements.", "[Console.print]", "yield* consoleService.print(message)", "Your host supplies its implementation and authorization"],
-  ]) {
-    await hero.getByRole("button", { name: label, exact: true }).click();
-    await expect(hero.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(hero).toContainText(diagnostic);
-    await expect(hero).toContainText("1 recorded error");
-    await hero.getByRole("button", { name: "Next step", exact: true }).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(hero).toContainText("0 recorded errors");
-    await expect(hero.locator(".hs-source")).toContainText(repaired);
-    await expect(hero.getByRole("button", { name: "Next step", exact: true })).toBeFocused();
-    await hero.getByRole("button", { name: "Next step", exact: true }).click();
-    await expect(hero.locator(".hs-output")).toContainText(output);
-    await expect(hero).toContainText(boundary);
-    await expect(hero).toContainText("Output shown, not executed.");
-  }
-  await hero.getByRole("button", { name: "Schema & query", exact: true }).click();
-  await expect(hero.getByRole("link", { name: "Inspect the stored entity example" })).toHaveAttribute("href", "/playground/demo/entities");
-  await hero.getByRole("button", { name: "Replay", exact: true }).click();
-  await page.clock.fastForward(20_000);
-  await expect(hero).toContainText("Vocabulary defined");
-  await expect(hero).toContainText("Reduced motion · manual steps");
-  await hero.getByRole("button", { name: "Step through", exact: true }).click();
-  await expect(hero).toContainText("where expects Bool, found String");
+  // Wait for browser literate engine to check all 5 forma fences
+  const controls = page.getByRole("region", { name: "Literate document controls" });
+  await expect(controls).toContainText("5 fences · 0 errors");
 
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await hero.getByRole("button", { name: "Release plan", exact: true }).click();
-  await hero.getByRole("button", { name: "Play story", exact: true }).click();
-  await expect(hero).toContainText("Vocabulary defined");
-  await page.clock.runFor(3000);
-  await expect(hero).toContainText("1 recorded error");
-  await hero.getByRole("button", { name: "Pause story", exact: true }).click();
-  await page.clock.runFor(5000);
-  await expect(hero).toContainText("1 recorded error");
-  await hero.getByRole("button", { name: "Play story", exact: true }).click();
-  await page.clock.runFor(4500);
-  await expect(hero).toContainText("Scripted edit in progress");
-  await page.clock.runFor(1400);
-  await expect(hero).toContainText("0 recorded errors");
-  await page.clock.runFor(2200);
-  await expect(hero.locator(".hs-output")).toContainText('"kind": "Workflow"');
-  await expect(hero.getByRole("button", { name: "Play again", exact: true })).toBeVisible();
-  await hero.getByRole("button", { name: "Replay", exact: true }).click();
-  await hero.getByRole("button", { name: "Effect contract", exact: true }).click();
-  await page.clock.runFor(20_000);
-  await expect(hero).toContainText("1 recorded error");
-  await expect(hero.getByRole("button", { name: "Play story", exact: true })).toBeVisible();
+  // Chapter I: live evaluation + shared scope flowing to Chapter II
+  const ch1 = page.locator("#chapter-syntax");
+  const ch2 = page.locator("#chapter-types");
+  await expect(ch1.locator(".lh-kv__val")).toHaveText("2");
+  await ch1.getByRole("button", { name: "Set max-retries → 5" }).click();
+  await expect(ch1.locator(".lh-kv__val")).toHaveText("4");
+  await expect(ch2).toContainText(":remaining 4");
+  await ch1.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(ch1.locator(".lh-kv__val")).toHaveText("2");
+
+  // Chapter II: HM inference & Break it diagnostic
+  await expect(ch2).toContainText("Types check");
+  await ch2.getByRole("button", { name: "Break it", exact: true }).click();
+  await expect(ch2.locator(".lh-diag")).toBeVisible();
+  await ch2.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(ch2).toContainText("Types check");
+
+  // Chapter III: Hold the program fixed, switch Permissive / Strict / Strict + Repairs, then apply one-click repair
+  const ch3 = page.locator("#chapter-forms");
+  await expect(ch3).toContainText('"kind": "Step"');
+  await ch3.getByRole("button", { name: "Strict", exact: true }).click();
+  await expect(ch3.locator(".lh-diag")).toContainText('"human.review"');
+  await ch3.getByRole("button", { name: "Permissive", exact: true }).click();
+  await expect(ch3).toContainText('"kind": "Step"');
+
+  await ch3.getByRole("button", { name: "Trigger :rejects + :repair", exact: true }).click();
+  await expect(ch3.locator(".lh-diag")).toContainText("release/empty-owner");
+  await ch3.getByRole("button", { name: /Apply repair · safe:/ }).click();
+  await expect(ch3).toContainText("Plan checks");
+  await expect(ch3).toContainText('"owner": "release-eng"');
+
+  // Chapter IV: Effects, live Effect 4 TypeScript, and in-process Effect Runner
+  const ch4 = page.locator("#chapter-effects");
+  await expect(ch4).toContainText("export const announceGate");
+  await ch4.getByRole("button", { name: "Run (approved)", exact: true }).click();
+  await expect(ch4.locator(".lh-run-box")).toContainText("exit: success");
+  await expect(ch4.locator(".lh-run-box")).toContainText("v1.4");
+  await ch4.getByRole("button", { name: "Run (blocked)", exact: true }).click();
+  await expect(ch4.locator(".lh-run-box")).toContainText("exit: failure");
+  await expect(ch4.locator(".lh-run-box")).toContainText("GateBlocked");
+  await ch4.getByRole("button", { name: "Drop [Console.print]", exact: true }).click();
+  await expect(ch4.locator(".lh-diag")).toContainText("Console.print");
+  await ch4.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(ch4).toContainText("export const announceGate");
+
+  // Chapter V: Compiled artifact drawer & raw .md toggle
+  const ch5 = page.locator("#chapter-whole");
+  await ch5.locator("summary").click();
+  await expect(ch5).toContainText("index.md:");
+  await expect(ch5).toContainText('"document": "index.md"');
+  await controls.getByRole("button", { name: "View raw .md", exact: true }).click();
+  const raw = page.getByRole("region", { name: "Raw literate Markdown source" });
+  await expect(raw).toBeVisible();
+  await expect(raw).toContainText("```forma");
+  await controls.getByRole("button", { name: "Rendered document", exact: true }).click();
+
+  expect(errors).toEqual([]);
 });
 
 test("the production worker serves cold embed and full-page workbench routes", async ({ page }) => {

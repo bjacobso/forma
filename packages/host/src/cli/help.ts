@@ -4,20 +4,22 @@ Human commands:
   check <entry.lisp|entry.md> [--json] Typecheck a module graph (.lisp or literate .md).
   run <entry.lisp|entry.md> [--unchecked] [--record <file>] [--replay <file>] [--allow-program-mismatch] [--json]
                                       Check, then print the evaluated value.
-  test [paths...] [--json] [--filter <substring>]
-                                      Check and run independent Forma tests.
+  test [paths...] [--json] [--filter <substring>] [--package <name-or-dir>]
+       [--prelude <path>]... [--prelude-bundle <path>] [--no-prelude-check]
+                                      Check and run independent Forma tests (auto-loads package preludes).
   fmt <files...> [--check] [--json]    Format in place (.lisp or fenced blocks in .md).
   repl [--prelude <file>]...          Start a typed, stateful REPL.
                                       :quit, :type <expr>, :reset
   describe <entry.lisp|entry.md | --prelude path> [--format md|json]
                                       Describe forms, functions, and types.
-  explain <code> [--json]             Explain a diagnostic offline.
+  explain <code> [--diagnostics <path>] [--prelude <path>] [--json]
+                                      Explain a built-in or prelude diagnostic offline.
   store <init|status|branches|query|diff|export|import> ...
                                       Manage the content-addressed transactional store (.forma/store/).
                                       export supports --format lisp|md.
-  bundle-prelude --out <file> [--format ts|mjs|json] [--prelude <path>]... [--module <path>]...
+  bundle-prelude --out <file> [--format ts|mjs|json|json.gz] [--prelude <path>]... [--module <path>]...
                  [--diagnostics <path>] [--name <name>] [--version <ver>] [--dir <dir>]
-                 [--no-snapshot] [--json]
+                 [--compress] [--unified] [--check] [--no-snapshot] [--json]
                                       Bundle preludes into a portable .ts, .mjs, or .json module.
   help                                Print this help.
 

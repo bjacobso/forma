@@ -933,12 +933,13 @@ interface TranslatorState {
   readonly ctx: ModuleContext;
   readonly enums: EnumRegistry;
   readonly callStack: Set<string>;
+  readonly usedNames: Set<string>;
   freshCounter: number;
 }
 
 function freshLocal(state: TranslatorState, base: string): string {
   state.freshCounter += 1;
-  return `${sanitizeSmtIdent(base)}__${state.freshCounter}`;
+  return allocateUniqueSmtName(`${base}__${state.freshCounter}`, state.usedNames);
 }
 
 function symValSpan(val: SymVal): Span {
@@ -977,6 +978,12 @@ function buildRecordEq(
   return { kind: "And", args: conjuncts, span };
 }
 
+function sameScalarSort(left: SymbolicScalarSort, right: SymbolicScalarSort, span: Span, ctx: ModuleContext): boolean {
+  if (left.kind === right.kind && (left.kind !== "Enum" || (right.kind === "Enum" && left.name === right.name))) return true;
+  ctx.diagnostics.push(makeDiag("symbolic/unsupported-type", "Expected matching symbolic sorts.", span));
+  return false;
+}
+
 function buildValEq(
   left: SymVal,
   right: SymVal,
@@ -987,6 +994,7 @@ function buildValEq(
     return buildRecordEq(left, right, span, ctx);
   }
   if (left.kind === "scalar" && right.kind === "scalar") {
+    if (!sameScalarSort(left.sort, right.sort, span, ctx)) return undefined;
     return { kind: "Eq", left: left.term, right: right.term, span };
   }
   ctx.diagnostics.push(
@@ -1007,6 +1015,7 @@ function buildConditionalVal(
   ctx: ModuleContext,
 ): SymVal | undefined {
   if (thenVal.kind === "scalar" && elseVal.kind === "scalar") {
+    if (!sameScalarSort(thenVal.sort, elseVal.sort, span, ctx)) return undefined;
     return {
       kind: "scalar",
       term: {
@@ -1264,6 +1273,7 @@ function requireScalar(
   val: SymVal | undefined,
   context: string,
   ctx: ModuleContext,
+  expected?: "Bool" | "Int",
 ): (SymVal & { readonly kind: "scalar" }) | undefined {
   if (!val) return undefined;
   if (val.kind !== "scalar") {
@@ -1274,6 +1284,10 @@ function requireScalar(
         symValSpan(val),
       ),
     );
+    return undefined;
+  }
+  if (expected && val.sort.kind !== expected) {
+    ctx.diagnostics.push(makeDiag("symbolic/unsupported-type", `Expected ${expected} in ${context}, got ${val.sort.kind}.`, symValSpan(val)));
     return undefined;
   }
   return val;
@@ -1297,11 +1311,11 @@ function translateExpr(
   }
 
   if (expr._tag === "Num") {
-    if (expr.numericKind === "float" || !Number.isInteger(expr.value)) {
+    if (expr.numericKind === "float" || !Number.isSafeInteger(expr.value)) {
       state.ctx.diagnostics.push(
         makeDiag(
           "symbolic/unsupported-type",
-          `Floating-point literal '${expr.value}' is not supported in symbolic obligations; use Int.`,
+          `Expected a safe Int literal in symbolic obligations, got '${expr.value}'.`,
           span,
         ),
       );
@@ -1728,7 +1742,7 @@ function translateExpr(
         );
         return undefined;
       }
-      const a = requireScalar(translateExpr(args[0]!, env, state), "not", state.ctx);
+      const a = requireScalar(translateExpr(args[0]!, env, state), "not", state.ctx, "Bool");
       if (!a) return undefined;
       return {
         kind: "scalar",
@@ -1740,7 +1754,7 @@ function translateExpr(
     if (op === "and" || op === "or") {
       const translated: SymbolicTerm[] = [];
       for (const arg of args) {
-        const a = requireScalar(translateExpr(arg, env, state), op, state.ctx);
+        const a = requireScalar(translateExpr(arg, env, state), op, state.ctx, "Bool");
         if (!a) return undefined;
         translated.push(a.term);
       }
@@ -1768,8 +1782,8 @@ function translateExpr(
         );
         return undefined;
       }
-      const a = requireScalar(translateExpr(args[0]!, env, state), op, state.ctx);
-      const b = requireScalar(translateExpr(args[1]!, env, state), op, state.ctx);
+      const a = requireScalar(translateExpr(args[0]!, env, state), op, state.ctx, "Bool");
+      const b = requireScalar(translateExpr(args[1]!, env, state), op, state.ctx, "Bool");
       if (!a || !b) return undefined;
       return {
         kind: "scalar",
@@ -1840,7 +1854,7 @@ function translateExpr(
       }
       const terms: SymbolicTerm[] = [];
       for (const arg of args) {
-        const a = requireScalar(translateExpr(arg, env, state), op, state.ctx);
+        const a = requireScalar(translateExpr(arg, env, state), op, state.ctx, "Int");
         if (!a) return undefined;
         terms.push(a.term);
       }
@@ -1861,7 +1875,7 @@ function translateExpr(
         );
         return undefined;
       }
-      const first = requireScalar(translateExpr(args[0]!, env, state), "-", state.ctx);
+      const first = requireScalar(translateExpr(args[0]!, env, state), "-", state.ctx, "Int");
       if (!first) return undefined;
       if (args.length === 1) {
         return {
@@ -1872,7 +1886,7 @@ function translateExpr(
       }
       let acc: SymbolicTerm = first.term;
       for (let i = 1; i < args.length; i++) {
-        const next = requireScalar(translateExpr(args[i]!, env, state), "-", state.ctx);
+        const next = requireScalar(translateExpr(args[i]!, env, state), "-", state.ctx, "Int");
         if (!next) return undefined;
         acc = { kind: "Sub", left: acc, right: next.term, span };
       }
@@ -1886,7 +1900,7 @@ function translateExpr(
         );
         return undefined;
       }
-      const a = requireScalar(translateExpr(args[0]!, env, state), "abs", state.ctx);
+      const a = requireScalar(translateExpr(args[0]!, env, state), "abs", state.ctx, "Int");
       if (!a) return undefined;
       return {
         kind: "scalar",
@@ -1904,7 +1918,7 @@ function translateExpr(
       }
       const terms: SymbolicTerm[] = [];
       for (const arg of args) {
-        const a = requireScalar(translateExpr(arg, env, state), op, state.ctx);
+        const a = requireScalar(translateExpr(arg, env, state), op, state.ctx, "Int");
         if (!a) return undefined;
         terms.push(a.term);
       }
@@ -1928,7 +1942,7 @@ function translateExpr(
       }
       const terms: SymbolicTerm[] = [];
       for (const arg of args) {
-        const a = requireScalar(translateExpr(arg, env, state), op, state.ctx);
+        const a = requireScalar(translateExpr(arg, env, state), op, state.ctx, "Int");
         if (!a) return undefined;
         terms.push(a.term);
       }
@@ -1961,7 +1975,7 @@ function translateExpr(
         );
         return undefined;
       }
-      const condVal = requireScalar(translateExpr(args[0]!, env, state), "if", state.ctx);
+      const condVal = requireScalar(translateExpr(args[0]!, env, state), "if", state.ctx, "Bool");
       const thenVal = translateExpr(args[1]!, env, state, expectedEnumName);
       const elseHint =
         expectedEnumName ??
@@ -2010,7 +2024,7 @@ function translateExpr(
         (acc.kind === "scalar" && acc.sort.kind === "Enum" ? acc.sort.name : undefined);
       for (let i = pairs.length - 2; i >= 0; i--) {
         const [testExpr, bodyExpr] = pairs[i]!;
-        const condVal = requireScalar(translateExpr(testExpr, env, state), "cond", state.ctx);
+        const condVal = requireScalar(translateExpr(testExpr, env, state), "cond", state.ctx, "Bool");
         const thenVal = translateExpr(bodyExpr, env, state, branchHint);
         if (!condVal || !thenVal) return undefined;
         const merged = buildConditionalVal(condVal.term, thenVal, acc, span, state.ctx);
@@ -2188,7 +2202,7 @@ function translateExpr(
           "match pattern",
           state.ctx,
         );
-        if (!patVal) return undefined;
+        if (!patVal || !sameScalarSort(scrutineeVal.sort, patVal.sort, patSpan, state.ctx)) return undefined;
 
         const armBody = translateExpr(body, env, state, branchHint);
         if (!armBody) return undefined;
@@ -2559,6 +2573,7 @@ function elaborateObligation(
     ctx,
     enums,
     callStack: new Set(),
+    usedNames: usedSmtVarNames,
     freshCounter: 0,
   };
 
@@ -2572,6 +2587,7 @@ function elaborateObligation(
         translateExpr(slots.when, env, state),
         ":when",
         ctx,
+        "Bool",
       );
       if (!w) return undefined;
       whenTerm = w.term;
@@ -2580,6 +2596,7 @@ function elaborateObligation(
       translateExpr(slots.holds!, env, state),
       ":holds",
       ctx,
+      "Bool",
     );
     if (!h) return undefined;
     holdsTerm = h.term;
@@ -2588,6 +2605,7 @@ function elaborateObligation(
       translateExpr(slots.where!, env, state),
       ":where",
       ctx,
+      "Bool",
     );
     if (!w) return undefined;
     whereTerm = w.term;
@@ -2700,6 +2718,12 @@ export function elaborateSymbolicProgram(
   let exprs: readonly SExpr[];
   try {
     const parsed = parse(source);
+    for (const error of parsed.errors) {
+      diagnostics.push({
+        code: "read/syntax", phase: "parse", severity: "error", message: error.message,
+        span: { sourceId, startOffset: error.loc?.start ?? 0, endOffset: error.loc?.end ?? 0 },
+      });
+    }
     exprs = toSExprMany(parsed.redTree, sourceId);
   } catch (error) {
     diagnostics.push({

@@ -5,7 +5,7 @@
 an initial value, and messages. Each message's transition is a pure Forma
 expression. The cluster linker checks those transitions as ordinary Effect
 functions and emits native `Entity.make`, `Rpc.make`, and `Entity.toLayer`
-code. It adds no Cluster cases to the mechanics checker and no runtime helper.
+code. It adds no Cluster cases to the HM checker and no runtime helper.
 
 This is an experimental prototype, and `/cluster` may change in a minor release.
 State lives in memory only; see [Current limits](#current-limits).

@@ -61,10 +61,11 @@ primitive/container types, and the current Effect-value authoring forms. `type`,
 by the bundled `forma:effect` library, which every Effect program uses without
 an import. Kernel sugar can be
 imported as `forma:kernel`; it is not automatically loaded into file
-modules. `forma:clojure` is a second such library with Clojure
-spellings such as `defn` and `if-let`, described in
-[Clojure spellings](./clojure.md). A macro in scope may claim a retired
-spelling (`def`, `defn`, `defmacro`, `lambda`, `let*`); an unclaimed one reports
+modules. `forma:clojure` is an optional compatibility macro library with
+Clojure spellings such as `defn` and `if-let` (canonical Forma uses `define`
+and `fn`), described in [Clojure spellings](./clojure.md). A macro in scope may
+claim a retired spelling (`def`, `defn`, `defmacro`, `lambda`, `let*`); an
+unclaimed one reports
 `surface/invalid-form` with its replacement, such as `Use define instead of defn`.
 Explicitly configured host variables remain available. Source-loading and legacy
 descriptor-prelude APIs do not add library bindings to module scopes.

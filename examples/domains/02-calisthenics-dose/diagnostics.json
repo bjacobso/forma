@@ -1,0 +1,26 @@
+[
+  {
+    "code": "dose/difficulty-range",
+    "summary": "Move difficulty must be an integer between 1 and 5.",
+    "explanation": "Calisthenics moves are graded on a 1-to-5 difficulty scale. Values below 1 or above 5 are out of range and can be clamped to the nearest bound.",
+    "stability": "stable"
+  },
+  {
+    "code": "dose/nonpositive-dose",
+    "summary": "Rung sets and per-set prescription must be at least 1.",
+    "explanation": "Every progression rung prescribes a positive number of sets and a positive per-set volume (reps or seconds).",
+    "stability": "stable"
+  },
+  {
+    "code": "dose/ladder-order",
+    "summary": "Ladder rungs must increase consecutively by 1 difficulty level.",
+    "explanation": "Each rung in a progression ladder must have difficulty equal to the previous rung's difficulty plus 1 so athletes progress without skipped or regressed steps.",
+    "stability": "stable"
+  },
+  {
+    "code": "dose/short-ladder",
+    "summary": "Progression ladders must contain at least 2 rungs.",
+    "explanation": "A progression ladder models movement progression across multiple levels, so a single-rung ladder is incomplete and requires authoring at least one additional rung.",
+    "stability": "stable"
+  }
+]

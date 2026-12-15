@@ -5,6 +5,7 @@ import type { Span } from "../diagnostic/diagnostic.js";
 import { diagnosticFromUnknown } from "../diagnostic/diagnostic.js";
 import { layerShapes, normalizeEffectProgram, serviceValues } from "../surface/effect.js";
 import type { SExpr } from "../reader/types.js";
+import { isRecord } from "./types.js";
 
 export interface MechanicsArtifactDiagnostic {
   readonly code: string;
@@ -2846,10 +2847,6 @@ function scalarName(expr: SExpr | undefined): string | undefined {
 
 function symName(expr: SExpr | undefined): string | undefined {
   return expr?._tag === "Sym" ? expr.name : undefined;
-}
-
-function isRecord(value: JsonValue): value is Record<string, JsonValue> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function sexprToJson(expr: SExpr): JsonValue {

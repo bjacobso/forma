@@ -13,9 +13,10 @@ import { parseManyToSExpr } from "../reader/index.js";
 import type { SExpr } from "../reader/types.js";
 import { ParseError } from "../reader/types.js";
 import { headSym, tail, trySym } from "../reader/types.js";
-import { formatSExpr } from "../Formatter.js";
+import { formatSExpr, formatSExprMany } from "../Formatter.js";
 import type {
   FormDescriptor,
+  FormReject,
   ChildFormShape,
   IdentifierSpec,
   SlotSpec,
@@ -88,12 +89,140 @@ export function parseFormDescriptors(
   });
 }
 
+function parseRejectSourceExpr(sourceExpr: SExpr): string | undefined {
+  if (sourceExpr._tag === "Str") {
+    return sourceExpr.value.trim();
+  }
+  if (sourceExpr._tag === "Vector" && sourceExpr.items.length > 0) {
+    return formatSExprMany(sourceExpr.items).trimEnd();
+  }
+  if (sourceExpr._tag === "List" && sourceExpr.items.length > 0) {
+    return formatSExpr(sourceExpr).trimEnd();
+  }
+  return undefined;
+}
+
+export function parseRejectEntry(expr: SExpr, formName: string): FormReject {
+  if (expr._tag !== "Vector" || expr.items.length < 2) {
+    throw new FormDescriptorSyntaxError(
+      formName,
+      ":rejects",
+      `Form '${formName}' :rejects entry must be a [source expected-code ...] vector`,
+    );
+  }
+  const [sourceExpr, codeExpr, ...rest] = expr.items as [SExpr, SExpr, ...SExpr[]];
+  const source = parseRejectSourceExpr(sourceExpr);
+  if (!source) {
+    throw new FormDescriptorSyntaxError(
+      formName,
+      ":rejects",
+      `Form '${formName}' :rejects source must be a nonempty string, S-expression form, or vector of forms`,
+    );
+  }
+  let expectedCode: string | undefined;
+  if (codeExpr._tag === "Str") {
+    expectedCode = codeExpr.value.trim().replace(/^:/, "");
+  } else if (codeExpr._tag === "Sym" && codeExpr.name.startsWith(":")) {
+    expectedCode = codeExpr.name.slice(1).trim();
+  }
+  if (!expectedCode) {
+    throw new FormDescriptorSyntaxError(
+      formName,
+      ":rejects",
+      `Form '${formName}' :rejects expected-code must be a nonempty string or keyword`,
+    );
+  }
+  if (rest.length % 2 !== 0) {
+    throw new FormDescriptorSyntaxError(
+      formName,
+      ":rejects",
+      `Form '${formName}' :rejects options must be keyword/value pairs`,
+    );
+  }
+  let repair: string | undefined;
+  let becomes: string | undefined;
+  for (let i = 0; i < rest.length; i += 2) {
+    const keyExpr = rest[i]!;
+    const valExpr = rest[i + 1]!;
+    const key = keyExpr._tag === "Sym" && keyExpr.name.startsWith(":") ? keyExpr.name : undefined;
+    if (!key) {
+      throw new FormDescriptorSyntaxError(
+        formName,
+        ":rejects",
+        `Form '${formName}' :rejects option key must be a keyword (:repair or :becomes)`,
+      );
+    }
+    if (key === ":repair") {
+      if (valExpr._tag !== "Str" || !valExpr.value.trim()) {
+        throw new FormDescriptorSyntaxError(
+          formName,
+          ":rejects",
+          `Form '${formName}' :rejects :repair expects a nonempty string title or id`,
+        );
+      }
+      repair = valExpr.value;
+    } else if (key === ":becomes") {
+      const parsedBecomes = parseRejectSourceExpr(valExpr);
+      if (!parsedBecomes) {
+        throw new FormDescriptorSyntaxError(
+          formName,
+          ":rejects",
+          `Form '${formName}' :rejects :becomes must be a nonempty string, S-expression form, or vector of forms`,
+        );
+      }
+      becomes = parsedBecomes;
+    } else {
+      throw new FormDescriptorSyntaxError(
+        formName,
+        ":rejects",
+        `Form '${formName}' :rejects has unknown option '${key}' (supported: :repair, :becomes)`,
+      );
+    }
+  }
+  if (becomes !== undefined && repair === undefined) {
+    throw new FormDescriptorSyntaxError(
+      formName,
+      ":rejects",
+      `Form '${formName}' :rejects :becomes requires :repair`,
+    );
+  }
+  return {
+    source,
+    expectedCode,
+    ...(repair !== undefined ? { repair } : {}),
+    ...(becomes !== undefined ? { becomes } : {}),
+  };
+}
+
+export function parseFormRejects(value: SExpr | undefined, formName: string): readonly FormReject[] | undefined {
+  if (!value) return undefined;
+  if (value._tag !== "Vector") {
+    throw new FormDescriptorSyntaxError(
+      formName,
+      ":rejects",
+      `Form '${formName}' :rejects expects a vector of [source expected-code] pairs`,
+    );
+  }
+  return value.items.map((item) => parseRejectEntry(item, formName));
+}
+
+export function extractFormRejects(descriptor: FormDescriptor): readonly FormReject[] {
+  if (descriptor.rejects?.length) return descriptor.rejects;
+  const raw = descriptor.surface?.options.get(":rejects");
+  return raw ? (parseFormRejects(raw, descriptor.name) ?? []) : [];
+}
+
 /**
  * Parse a single (__form-descriptor ...) S-expression into a FormDescriptor.
  * Returns undefined if the expression is not a form declaration.
  */
 export function parseFormDescriptor(expr: SExpr): FormDescriptor | undefined {
-  if (headSym(expr) === "form") return parseUnifiedForm(expr);
+  if (headSym(expr) === "form") {
+    const descriptor = parseUnifiedForm(expr);
+    if (!descriptor || descriptor.rejects) return descriptor;
+    const rejects = parseFormRejects(descriptor.surface?.options.get(":rejects"), descriptor.name);
+    return rejects?.length ? { ...descriptor, rejects } : descriptor;
+  }
   if (headSym(expr) !== "__form-descriptor") return undefined;
 
   const args = tail(expr);
@@ -107,6 +236,7 @@ export function parseFormDescriptor(expr: SExpr): FormDescriptor | undefined {
   let phase: "meta" | "domain" = "domain";
   let doc: string | undefined;
   const examples: string[] = [];
+  const rejects: FormReject[] = [];
   const identifiers: IdentifierSpec[] = [];
   const slots: SlotSpec[] = [];
   let bindings: BindingStrategy = { kind: "none" };
@@ -154,6 +284,28 @@ export function parseFormDescriptor(expr: SExpr): FormDescriptor | undefined {
       case ":examples": {
         for (const ex of childTail) {
           if (ex._tag === "Str") examples.push(ex.value);
+        }
+        break;
+      }
+
+      case ":rejects": {
+        if (childTail.length === 1 && childTail[0]?._tag === "Vector") {
+          const vec = childTail[0];
+          const isSinglePair =
+            vec.items.length >= 2 &&
+            (vec.items[1]?._tag === "Str" ||
+              (vec.items[1]?._tag === "Sym" && vec.items[1].name.startsWith(":")));
+          if (isSinglePair) {
+            rejects.push(parseRejectEntry(vec, name));
+          } else {
+            for (const item of vec.items) {
+              rejects.push(parseRejectEntry(item, name));
+            }
+          }
+        } else {
+          for (const item of childTail) {
+            rejects.push(parseRejectEntry(item, name));
+          }
         }
         break;
       }
@@ -345,6 +497,7 @@ export function parseFormDescriptor(expr: SExpr): FormDescriptor | undefined {
     phase,
     ...(doc != null ? { doc } : {}),
     ...(examples.length > 0 ? { examples } : {}),
+    ...(rejects.length > 0 ? { rejects } : {}),
     identifiers,
     slots,
     bindings,

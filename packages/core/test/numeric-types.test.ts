@@ -136,12 +136,15 @@ describe("Int and Float semantics", () => {
     expect(result.code).toContain("__formaInt(x + 1)");
     expect(result.code).toContain("x / 2");
   });
-  it("preserves integral and fractional Float literals in the mechanics runtime", async () => {
+  it("preserves integral and fractional Float literals in the Effect runner", async () => {
     for (const literal of ["2.0", "2.5"]) {
       const elaborated = Mechanics.elaborateEffectProgram(`(: answer (Effect Float)) (define answer (succeed ${literal}))`);
       expect(elaborated.diagnostics).toEqual([]);
-      const runtime = Mechanics.makeMechanicsRuntime({declarations: elaborated.declarations, services: {}});
-      expect(await runtime.invoke("answer")).toEqual(new Evaluator.KFloat(Number(literal)));
+      expect(await Mechanics.runElaboratedEffectProgram(elaborated, { entry: "answer" })).toEqual({
+        exit: "success",
+        value: Number(literal),
+        logs: [],
+      });
     }
   });
 

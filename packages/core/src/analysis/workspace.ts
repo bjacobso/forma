@@ -37,7 +37,7 @@ import {
 } from "../syntax/identity.js";
 import type { MakeInferContextOptions } from "../type/context.js";
 import { hasEffectDeclarations } from "../mechanics/analysis.js";
-import { SccDocumentCache, withSccMemoSession, type SccMemoStats } from "../type/scc-memo.js";
+import { SccDocumentCache, type SccMemoSession, type SccMemoStats } from "../type/scc-memo.js";
 import { completionsAt, type CompletionItem } from "./completion.js";
 import { searchDefinitions, type SearchQuery, type SearchResult } from "./search.js";
 import {
@@ -450,7 +450,7 @@ function analyzeDocument(
   text: string,
   scope: Scope,
   inferOptions: MakeInferContextOptions | undefined,
-  memo?: { readonly cache: SccDocumentCache; readonly scopeKey: string },
+  memo?: SccMemoSession,
 ): DocumentAnalysis {
   const parsed = parse(text);
   const diagnostics: Diagnostic[] = parsed.errors.map((error) => ({
@@ -467,14 +467,15 @@ function analyzeDocument(
   // Forms that do not parse are blanked, keeping every offset, so the forms
   // around them are still typed.
   const typedText = parsed.errors.length > 0 ? blankBrokenForms(text) : text;
-  const options = analyzeOptions(scope, inferOptions);
   // Mechanics-owned documents stay on full analysis in stage 1.
   const mechanicsInvolved = memo !== undefined && (
     (scope.mechanicsSources ?? []).some(source => hasEffectDeclarations(source.expressions)) ||
     hasEffectDeclarations(toSExprMany(parse(typedText).redTree)));
-  const { result, bindings } = memo !== undefined && !mechanicsInvolved
-    ? withSccMemoSession(memo.cache, memo.scopeKey, () => analyzeBindings(sourceId, typedText, options))
-    : analyzeBindings(sourceId, typedText, options);
+  const options = analyzeOptions(scope, {
+    ...inferOptions,
+    sccMemoSession: mechanicsInvolved ? undefined : memo,
+  });
+  const { result, bindings } = analyzeBindings(sourceId, typedText, options);
   for (const error of result.errors) {
     diagnostics.push({
       code: error.diagnosticCode ?? "typecheck/type-mismatch",
@@ -520,7 +521,7 @@ function analyzeDocument(
       return diagnostic.fix?.length === 1 && typeof name === "string" &&
         !bindings.hasBinding(name) && !scope.macroEnv?.has(name);
     }
-    return diagnostic.code !== "elaborate/hole-type" || !diagnostics.some(existing =>
+    return !["elaborate/hole-type", "elaborate/check-failed"].includes(diagnostic.code) || !diagnostics.some(existing =>
       existing.span && diagnostic.span && existing.span.startOffset >= diagnostic.span.startOffset &&
       existing.span.endOffset <= diagnostic.span.endOffset &&
       ["elaborate/form-check", "typecheck/type-mismatch", "typecheck/unbound-symbol"].includes(existing.code));

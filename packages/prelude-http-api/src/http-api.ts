@@ -5,6 +5,7 @@ import { bootstrapFromSources } from "@forma-language/core/descriptor";
 import { preludeSource } from "@forma-language/core/preludes";
 import {
   arrayItems,
+  checkHttpApiDeclarations,
   emitFormTypeScript,
   generateFormBuilders,
   head,
@@ -12,13 +13,10 @@ import {
   linkEffectSystem,
   name,
   typeName,
-  type EffectExtension,
-} from "@forma-language/core/prelude-sdk";
-import {
-  checkHttpApiDeclarations,
   validateHttpArtifacts,
+  type EffectExtension,
   type HttpDeclaration,
-} from "./http-validator.js";
+} from "@forma-language/core/prelude-sdk";
 import { preludeSource as httpApiPreludeSource } from "./prelude-source.js";
 
 export { checkHttpApiDeclarations, validateHttpArtifacts, type HttpDeclaration };

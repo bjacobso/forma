@@ -10,6 +10,7 @@ import { headSym } from "../reader/types.js";
 import { extractMarkdownProgram, isMarkdownPath } from "../source/markdown.js";
 import {
   assertPackageName,
+  manifestPreludePaths,
   readFormaManifest,
   validPackageName,
   type FormaManifest,
@@ -197,12 +198,13 @@ export function discoverNodeModulesPackages(
 
     directories.set(name, resolved.directory);
     discoveredManifests.set(name, resolved.manifest);
+    const primaryPrelude = manifestPreludePaths(resolved.manifest.prelude)[0];
     // Reserve slot before recursing to handle cyclic npm dependencies gracefully.
     packages.set(name, {
       name,
       ...(resolved.manifest.version ? { version: resolved.manifest.version } : {}),
       exports: resolved.manifest.exports,
-      ...(resolved.manifest.prelude ? { prelude: resolved.manifest.prelude } : {}),
+      ...(primaryPrelude ? { prelude: primaryPrelude } : {}),
       dependencies: [],
     });
 
@@ -220,7 +222,7 @@ export function discoverNodeModulesPackages(
       name,
       ...(resolved.manifest.version ? { version: resolved.manifest.version } : {}),
       exports: resolved.manifest.exports,
-      ...(resolved.manifest.prelude ? { prelude: resolved.manifest.prelude } : {}),
+      ...(primaryPrelude ? { prelude: primaryPrelude } : {}),
       dependencies: resolvedDeps,
     });
     return true;

@@ -115,8 +115,9 @@ does not publish its bindings. The following two fences are checked together.
 (and true (= (double 21) 42))
 ```
 
-Bundled libraries use `forma:kernel`, `forma:test`, `forma:clojure`,
-`forma:routes`, and `forma:effect`, with no copying or dependency setup.
+Bundled libraries use `forma:kernel`, `forma:test`, `forma:routes`,
+`forma:effect`, and the optional Clojure compatibility module `forma:clojure`,
+with no copying or dependency setup.
 A barrel can reexport names with `export-from`. An application's
 `createLanguage({ modules: [{ id, source }] })` automatically imports those
 modules' exports into programs. Legacy `preludes` share a declaration scope.
@@ -223,6 +224,7 @@ For example, `(reduce + 0 [1 2 3])` checks as Int. In call position
 | `sqrt` | `(-> Float Float)` |
 | `starts-with?` | `String -> String -> Bool` |
 | `str` | `...Unknown -> String` |
+| `subset-match?` | `forall a0 a1. a0 -> a1 -> Bool` |
 | `sym` | `String -> Symbol` |
 | `symbol?` | `forall a0. a0 -> Bool` |
 | `trim` | `String -> String` |

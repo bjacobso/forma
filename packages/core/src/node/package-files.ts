@@ -1,6 +1,8 @@
 /** Filesystem boundary for vendored packages. This module never fetches. */
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import type { JsonValue } from "../artifact/artifact.js";
+import { canonicalJson } from "../artifact/canonical-json.js";
 import { ModuleError } from "../modules/graph.js";
 import { packageTableErrors, splitPackageSpecifier, type ModulePackage, type PackageTable } from "../modules/packages.js";
 import { sha256 } from "../source/sha256.js";
@@ -12,9 +14,20 @@ export interface FormaManifest {
   readonly name: string;
   readonly version?: string;
   readonly exports: Readonly<Record<string, string>>;
-  readonly prelude?: string;
+  readonly prelude?: string | readonly string[];
+  readonly extends?: string | readonly string[];
+  readonly diagnostics?: string;
+  readonly preludeBundle?: string;
   readonly dependencies?: Readonly<Record<string, string>>;
   readonly imports?: Readonly<Record<string, FormaManifestImport>>;
+}
+export function manifestPreludePaths(prelude: FormaManifest["prelude"]): readonly string[] {
+  if (prelude === undefined) return [];
+  return typeof prelude === "string" ? [prelude] : prelude;
+}
+export function manifestExtendsNames(ext: FormaManifest["extends"]): readonly string[] {
+  if (ext === undefined) return [];
+  return typeof ext === "string" ? [ext] : ext;
 }
 export interface LockedPackage {
   readonly source: string;
@@ -50,6 +63,12 @@ const validImportSpec = (value: unknown): value is FormaManifestImport =>
     Object.keys(value).every(k => k === "from" || k === "named"));
 const validImports = (value: unknown): value is Record<string, FormaManifestImport> =>
   record(value) && Object.entries(value).every(([name, spec]) => validIdentifier(name) && validImportSpec(spec));
+const validPrelude = (value: unknown): value is string | readonly string[] =>
+  typeof value === "string" ||
+  (Array.isArray(value) && value.length > 0 && value.every(v => typeof v === "string"));
+const validExtends = (value: unknown): value is string | readonly string[] =>
+  (typeof value === "string" && validPackageName(value)) ||
+  (Array.isArray(value) && value.length > 0 && value.every(v => typeof v === "string" && validPackageName(v)));
 export function validPackageName(name: string): boolean {
   const parsed = splitPackageSpecifier(name);
   return parsed?.name === name && parsed.subpath === ".";
@@ -123,50 +142,63 @@ function extractPackageJsonForma(pkg: Record<string, unknown>, label: string): R
     ...(version !== undefined ? { version } : {}),
   };
 }
-function canonicalJson(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
-}
+const hashFormaSection = (pkg: Record<string, unknown>, label: string): string =>
+  sha256(canonicalJson(JSON.parse(JSON.stringify(extractPackageJsonForma(pkg, label))) as JsonValue));
 export function hashFormaManifestContent(kind: "forma.json" | "package.json", text: string, label: string = kind): string {
   if (kind === "forma.json") return sha256(text);
   let parsed: unknown;
   try { parsed = JSON.parse(text); }
   catch (error) { return packageError("package-manifest", `Cannot parse ${label}: ${String(error)}`); }
   if (!record(parsed)) return packageError("package-manifest", `Invalid package.json in ${label}.`);
-  return sha256(canonicalJson(extractPackageJsonForma(parsed, label)));
+  return hashFormaSection(parsed, label);
 }
 export function hashFormaManifest(directory: string): string {
   const location = resolveManifestLocation(directory);
   if (location.kind === "forma.json") return sha256(readFileSync(location.path, "utf8"));
-  return sha256(canonicalJson(extractPackageJsonForma(location.packageJson, directory)));
+  return hashFormaSection(location.packageJson, directory);
 }
 export function readFormaManifest(directory: string): FormaManifest {
   const location = resolveManifestLocation(directory);
   const value = location.kind === "forma.json"
     ? readPackageJson(location.path)
     : extractPackageJsonForma(location.packageJson, directory);
+  const rawExports = record(value)
+    ? (location.kind === "package.json" && value.exports === undefined ? {} : value.exports)
+    : undefined;
   if (!record(value) || typeof value.name !== "string" || !validPackageName(value.name) ||
-      !strings(value.exports) || (value.version !== undefined && typeof value.version !== "string") ||
-      (value.prelude !== undefined && typeof value.prelude !== "string") ||
+      !strings(rawExports) || (value.version !== undefined && typeof value.version !== "string") ||
+      (value.prelude !== undefined && !validPrelude(value.prelude)) ||
+      (value.extends !== undefined && !validExtends(value.extends)) ||
+      (value.diagnostics !== undefined && typeof value.diagnostics !== "string") ||
+      (value.preludeBundle !== undefined && typeof value.preludeBundle !== "string") ||
       (value.dependencies !== undefined && (!strings(value.dependencies) ||
         Object.entries(value.dependencies).some(([name, spec]) => !validPackageName(name) || !spec))) ||
       (value.imports !== undefined && !validImports(value.imports)))
-    return packageError("package-manifest", `Invalid ${location.kind} in ${directory}; expected name, exports, and optional version, prelude, dependencies, imports.`);
+    return packageError("package-manifest", `Invalid ${location.kind} in ${directory}; expected name, exports, and optional version, prelude, extends, diagnostics, preludeBundle, dependencies, imports.`);
   const manifest: FormaManifest = {
     name: value.name,
     ...(value.version !== undefined ? { version: value.version } : {}),
-    exports: value.exports,
-    ...(value.prelude !== undefined ? { prelude: value.prelude } : {}),
+    exports: rawExports,
+    ...(value.prelude !== undefined ? { prelude: Array.isArray(value.prelude) ? [...value.prelude] : value.prelude } : {}),
+    ...(value.extends !== undefined ? { extends: Array.isArray(value.extends) ? [...value.extends] : value.extends } : {}),
+    ...(value.diagnostics !== undefined ? { diagnostics: value.diagnostics } : {}),
+    ...(value.preludeBundle !== undefined ? { preludeBundle: value.preludeBundle } : {}),
     ...(value.dependencies !== undefined ? { dependencies: value.dependencies } : {}),
     ...(value.imports !== undefined ? { imports: value.imports } : {}),
   };
-  const errors = packageTableErrors({ packages: [{ ...manifest, dependencies: Object.keys(manifest.dependencies ?? {}) }] });
+  const preludePaths = manifestPreludePaths(manifest.prelude);
+  const primaryPrelude = preludePaths[0];
+  const errors = packageTableErrors({
+    packages: [{
+      name: manifest.name,
+      ...(manifest.version !== undefined ? { version: manifest.version } : {}),
+      exports: manifest.exports,
+      ...(primaryPrelude !== undefined ? { prelude: primaryPrelude } : {}),
+      dependencies: Object.keys(manifest.dependencies ?? {}),
+    }],
+  });
   if (errors.length) return packageError("package-manifest", errors.join(" "));
-  for (const path of [...Object.values(manifest.exports), ...(manifest.prelude ? [manifest.prelude] : [])]) {
+  for (const path of [...Object.values(manifest.exports), ...preludePaths]) {
     if (path.endsWith(".forma")) {
       const sourceId = location.path;
       const text = readFileSync(sourceId, "utf8");
@@ -186,7 +218,7 @@ export function readFormaManifest(directory: string): FormaManifest {
           field = JSON.parse(raw);
         }
         return (location.kind === "forma.json" || topField === "forma") && !key && JSON.parse(raw) === path &&
-          (depth === baseDepth && field === "prelude" || depth === baseDepth + 1 && field === "exports");
+          ((depth === baseDepth || depth === baseDepth + 1) && field === "prelude" || depth === baseDepth + 1 && field === "exports");
       });
       if (token) throw new ModuleError(retiredExtensionDiagnostic(path, {
         sourceId, startOffset: token.index, endOffset: token.index + token[0].length,
@@ -195,6 +227,10 @@ export function readFormaManifest(directory: string): FormaManifest {
     if (!safeFile(path.replace(/^\.\//, "")) || !path.endsWith(".lisp"))
       return packageError("package-manifest", `${manifest.name}: exports and prelude must name .lisp files inside the package.`);
   }
+  if (manifest.diagnostics !== undefined && (!safeFile(manifest.diagnostics.replace(/^\.\//, "")) || !manifest.diagnostics.endsWith(".json")))
+    return packageError("package-manifest", `${manifest.name}: diagnostics must name a .json file inside the package.`);
+  if (manifest.preludeBundle !== undefined && (!safeFile(manifest.preludeBundle.replace(/^\.\//, "")) || !/\.(json|json\.gz|mjs|ts)$/.test(manifest.preludeBundle)))
+    return packageError("package-manifest", `${manifest.name}: preludeBundle must name a .json, .json.gz, .mjs, or .ts file inside the package.`);
   return manifest;
 }
 export function findFormaRoot(start: string): string | undefined {
@@ -296,8 +332,9 @@ export function readVendoredPackages(root: string): NodePackages {
     assertPackageName(name, pkg);
     directories.set(name, realpathSync(directory));
     manifests.set(name, pkg);
+    const pkgPrimaryPrelude = manifestPreludePaths(pkg.prelude)[0];
     packages.set(name, { name, ...(pkg.version ? { version: pkg.version } : {}), exports: pkg.exports,
-      ...(pkg.prelude ? { prelude: pkg.prelude } : {}), dependencies: Object.keys(pkg.dependencies ?? {}).sort() });
+      ...(pkgPrimaryPrelude ? { prelude: pkgPrimaryPrelude } : {}), dependencies: Object.keys(pkg.dependencies ?? {}).sort() });
     for (const [dependency, source] of Object.entries(pkg.dependencies ?? {}).sort()) visit(dependency, source, directory);
   };
   for (const name of dependencies) visit(name, manifest.dependencies![name]!, root);

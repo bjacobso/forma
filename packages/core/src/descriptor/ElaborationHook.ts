@@ -122,15 +122,24 @@ export interface BindingMap {
   readonly entries: ReadonlyMap<string, Type>;
 }
 
+export interface HookRepair {
+  readonly id: string;
+  readonly title: string;
+  readonly confidence: "safe" | "likely" | "speculative";
+  readonly edits: readonly { readonly loc: Loc; readonly newText: string }[];
+}
+
 export interface Diagnostic {
   readonly severity: "error" | "warning" | "info";
   readonly code?: string;
+  readonly fromCheck?: boolean;
   readonly message: string;
   readonly slot?: string;
   readonly loc?: Loc;
   readonly details?: Record<string, unknown>;
   readonly help?: string;
   readonly fix?: readonly { readonly loc: Loc; readonly newText: string }[];
+  readonly repairs?: readonly HookRepair[];
 }
 
 export type HookOutput =
