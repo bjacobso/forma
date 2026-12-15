@@ -1,0 +1,186 @@
+{
+  "schemaVersion": "ledger-transfer-withheld/v1",
+  "description": "Withheld evaluation cases for bench/agent/tasks/ledger-transfer. Never shown in brief.md.",
+  "cases": [
+    {
+      "name": "unseen-valid-repair-case",
+      "category": "unseen-repair",
+      "description": "Canonical UNSEEN_REPAIR_CASE outside the 350-case grid",
+      "distinguishes": ["M1", "M3"],
+      "input": {
+        "debitBefore": 1250,
+        "creditBefore": 300,
+        "amount": 425,
+        "sameAccount": false
+      },
+      "expected": {
+        "outcome": "Success",
+        "debitAfter": 825,
+        "creditAfter": 725,
+        "postings": [-425, 425]
+      }
+    },
+    {
+      "name": "exact-upper-bounds",
+      "category": "boundary",
+      "description": "Exact domain upper bound transfer draining full debit balance",
+      "distinguishes": ["M1", "M2", "M3"],
+      "input": {
+        "debitBefore": 1000000,
+        "creditBefore": 0,
+        "amount": 1000000,
+        "sameAccount": false
+      },
+      "expected": {
+        "outcome": "Success",
+        "debitAfter": 0,
+        "creditAfter": 1000000,
+        "postings": [-1000000, 1000000]
+      }
+    },
+    {
+      "name": "credit-to-2000000",
+      "category": "boundary",
+      "description": "Single-step non-closure upper boundary reaching creditAfter = 2_000_000",
+      "distinguishes": ["M1", "M2", "M3"],
+      "input": {
+        "debitBefore": 1000000,
+        "creditBefore": 1000000,
+        "amount": 1000000,
+        "sameAccount": false
+      },
+      "expected": {
+        "outcome": "Success",
+        "debitAfter": 0,
+        "creditAfter": 2000000,
+        "postings": [-1000000, 1000000]
+      }
+    },
+    {
+      "name": "equality-drain-nonzero",
+      "category": "mutant-distinguishing",
+      "description": "Exact balance drain outside the 350-case grid (distinguishes M1, M2, M3)",
+      "distinguishes": ["M1", "M2", "M3"],
+      "input": {
+        "debitBefore": 500,
+        "creditBefore": 250,
+        "amount": 500,
+        "sameAccount": false
+      },
+      "expected": {
+        "outcome": "Success",
+        "debitAfter": 0,
+        "creditAfter": 750,
+        "postings": [-500, 500]
+      }
+    },
+    {
+      "name": "m1-m3-minimum-transfer",
+      "category": "mutant-distinguishing",
+      "description": "One-cent transfer where M1 credits 0 and M3 posts [0, 0]",
+      "distinguishes": ["M1", "M3"],
+      "input": {
+        "debitBefore": 10,
+        "creditBefore": 0,
+        "amount": 1,
+        "sameAccount": false
+      },
+      "expected": {
+        "outcome": "Success",
+        "debitAfter": 9,
+        "creditAfter": 1,
+        "postings": [-1, 1]
+      }
+    },
+    {
+      "name": "m2-equality-boundary-large",
+      "category": "mutant-distinguishing",
+      "description": "Large equality boundary where M2 erroneously rejects with InsufficientFunds",
+      "distinguishes": ["M1", "M2", "M3"],
+      "input": {
+        "debitBefore": 999999,
+        "creditBefore": 1,
+        "amount": 999999,
+        "sameAccount": false
+      },
+      "expected": {
+        "outcome": "Success",
+        "debitAfter": 0,
+        "creditAfter": 1000000,
+        "postings": [-999999, 999999]
+      }
+    },
+    {
+      "name": "precedence-same-account-over-invalid",
+      "category": "boundary",
+      "description": "SameAccount takes precedence over negative amount and insufficient funds",
+      "distinguishes": [],
+      "input": {
+        "debitBefore": 0,
+        "creditBefore": 0,
+        "amount": -5,
+        "sameAccount": true
+      },
+      "expected": {
+        "outcome": "SameAccount",
+        "debitAfter": 0,
+        "creditAfter": 0,
+        "postings": []
+      }
+    },
+    {
+      "name": "precedence-invalid-over-insufficient",
+      "category": "boundary",
+      "description": "InvalidAmount (amount = 0) takes precedence over InsufficientFunds",
+      "distinguishes": [],
+      "input": {
+        "debitBefore": 0,
+        "creditBefore": 100,
+        "amount": 0,
+        "sameAccount": false
+      },
+      "expected": {
+        "outcome": "InvalidAmount",
+        "debitAfter": 0,
+        "creditAfter": 100,
+        "postings": []
+      }
+    },
+    {
+      "name": "insufficient-by-one-cent",
+      "category": "boundary",
+      "description": "Transfer exceeding debit balance by 1 cent at upper domain boundary",
+      "distinguishes": [],
+      "input": {
+        "debitBefore": 999999,
+        "creditBefore": 0,
+        "amount": 1000000,
+        "sameAccount": false
+      },
+      "expected": {
+        "outcome": "InsufficientFunds",
+        "debitAfter": 999999,
+        "creditAfter": 0,
+        "postings": []
+      }
+    },
+    {
+      "name": "non-closure-mid-range",
+      "category": "boundary",
+      "description": "Mid-range transfer producing creditAfter above 1_000_000",
+      "distinguishes": ["M1", "M3"],
+      "input": {
+        "debitBefore": 750000,
+        "creditBefore": 750000,
+        "amount": 500000,
+        "sameAccount": false
+      },
+      "expected": {
+        "outcome": "Success",
+        "debitAfter": 250000,
+        "creditAfter": 1250000,
+        "postings": [-500000, 500000]
+      }
+    }
+  ]
+}

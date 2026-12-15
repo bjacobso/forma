@@ -1,0 +1,10 @@
+{
+  "tier": "hard",
+  "kind": "kernel",
+  "entry": "transition.lisp",
+  "files": [
+    "docs/authoring.md",
+    "docs/cheatsheet.md",
+    "examples/verified-ledger/laws.lisp"
+  ]
+}

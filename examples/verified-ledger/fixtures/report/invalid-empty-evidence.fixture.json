@@ -1,0 +1,178 @@
+{
+  "schemaVersion": "forma.dual-interpretation.report/v1",
+  "fixture": true,
+  "fixtureNote": "Deliberately invalid test fixture: empty lawEvidence array.",
+  "sources": {
+    "transitionHash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "lawsHash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "operationHash": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "revision": {
+    "id": "base",
+    "parentId": null,
+    "mutationId": null
+  },
+  "tools": {
+    "node": "24.14.1",
+    "pnpm": "10.20.0",
+    "forma": "0.0.0-fixture",
+    "z3": "4.13.0-fixture",
+    "lean": "4.14.0-fixture",
+    "translators": {
+      "smtlib": "forma-smtlib/v1",
+      "lean": "forma-lean/v1",
+      "effect": "forma-effect-ts/v1"
+    }
+  },
+  "domain": {
+    "debitBefore": {
+      "min": 0,
+      "max": 1000000
+    },
+    "creditBefore": {
+      "min": 0,
+      "max": 1000000
+    },
+    "amount": {
+      "min": -1000000,
+      "max": 1000000
+    },
+    "sameAccount": "boolean",
+    "singleStepOnly": true,
+    "corpusDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    "gridCases": 350,
+    "namedCases": 8
+  },
+  "outcomesByInterpreter": {
+    "oracle": {
+      "caseCount": 1,
+      "counts": {
+        "Success": 1,
+        "SameAccount": 0,
+        "InvalidAmount": 0,
+        "InsufficientFunds": 0
+      },
+      "cases": [
+        {
+          "key": "1,0,1,false",
+          "input": {
+            "debitBefore": 1,
+            "creditBefore": 0,
+            "amount": 1,
+            "sameAccount": false
+          },
+          "outcome": "Success",
+          "balances": [
+            0,
+            1
+          ],
+          "postings": [
+            -1,
+            1
+          ],
+          "hostCalls": 1
+        }
+      ]
+    },
+    "evaluator": {
+      "caseCount": 1,
+      "counts": {
+        "Success": 1,
+        "SameAccount": 0,
+        "InvalidAmount": 0,
+        "InsufficientFunds": 0
+      },
+      "cases": [
+        {
+          "key": "1,0,1,false",
+          "input": {
+            "debitBefore": 1,
+            "creditBefore": 0,
+            "amount": 1,
+            "sameAccount": false
+          },
+          "outcome": "Success",
+          "balances": [
+            0,
+            1
+          ],
+          "postings": [
+            -1,
+            1
+          ],
+          "hostCalls": 1
+        }
+      ]
+    },
+    "effect": {
+      "caseCount": 1,
+      "counts": {
+        "Success": 1,
+        "SameAccount": 0,
+        "InvalidAmount": 0,
+        "InsufficientFunds": 0
+      },
+      "cases": [
+        {
+          "key": "1,0,1,false",
+          "input": {
+            "debitBefore": 1,
+            "creditBefore": 0,
+            "amount": 1,
+            "sameAccount": false
+          },
+          "outcome": "Success",
+          "balances": [
+            0,
+            1
+          ],
+          "postings": [
+            -1,
+            1
+          ],
+          "hostCalls": 1
+        }
+      ]
+    }
+  },
+  "lawEvidence": [],
+  "effectTraces": [
+    {
+      "caseKey": "1,0,1,false",
+      "kind": "success",
+      "attemptedPosts": 1,
+      "committedDeltas": [
+        -1,
+        1
+      ],
+      "outcome": "Success",
+      "unchangedState": false
+    },
+    {
+      "caseKey": "1,0,1,false#host-refusal",
+      "kind": "host-refusal",
+      "attemptedPosts": 1,
+      "committedDeltas": [],
+      "outcome": "HostRefusal",
+      "unchangedState": true
+    }
+  ],
+  "modelReplay": [],
+  "repairAttempts": [],
+  "unresolvedAssumptions": [
+    "Translation correctness from Forma AST to SMT-LIB 2, Lean, and Effect TypeScript is trusted, not mechanically proved.",
+    "Single-step input bounds do not establish multi-step closure or storage durability."
+  ],
+  "volatile": {
+    "timestamp": "2026-12-14T00:00:00.000Z",
+    "elapsedMs": 42,
+    "runDir": ".context/dual-interpretation/fixture-run"
+  },
+  "evidenceHash": "sha256:705b607d8bfeec0f88c209edb0e167342c5d52720247dd752d76a8045dee1646",
+  "approval": {
+    "approvedBy": "fixture-test",
+    "evidenceHash": "sha256:705b607d8bfeec0f88c209edb0e167342c5d52720247dd752d76a8045dee1646",
+    "scope": "rfc-0032-schema-fixture"
+  },
+  "expectedErrorCode": "EMPTY_EVIDENCE"
+}
