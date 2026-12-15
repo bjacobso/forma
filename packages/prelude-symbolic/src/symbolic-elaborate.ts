@@ -3830,7 +3830,10 @@ export function elaborateSymbolicProgram(
     if (mdProgram && (!span.sourceId || span.sourceId === sourceId)) {
       return remapMarkdownSpan(mdProgram, span);
     }
-    return !span.sourceId || span.sourceId === sourceId ? locateSpan(span) : span;
+    if (span.startLine === undefined && (!span.sourceId || span.sourceId === sourceId)) {
+      return locateSpan(span);
+    }
+    return span;
   };
 
   const obligations: SymbolicObligation[] = [];
