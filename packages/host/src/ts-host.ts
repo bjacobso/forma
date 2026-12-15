@@ -1,9 +1,10 @@
-import { describeForm, describeBinding, referenceEntries, type LanguageDescription } from "./description.js";
-import { HOST_ABI_VERSION, HOST_CAPABILITIES } from "./host-contract.js";
 import { clusterExtension } from "@forma-language/prelude-cluster";
 import { httpApiExtension } from "@forma-language/prelude-http-api";
 import { rpcExtension } from "@forma-language/prelude-rpc";
 import { registerEffectLibrary } from "@forma-language/core/prelude-sdk";
+import { describeForm, describeBinding, referenceEntries, type LanguageDescription } from "./description.js";
+import { projectInlineValue } from "./value-projections.js";
+import { HOST_ABI_VERSION, HOST_CAPABILITIES } from "./host-contract.js";
 import * as Artifact from "@forma-language/core/artifact";
 import { bootstrapFromSources } from "@forma-language/core/descriptor";
 import * as Modules from "@forma-language/core/modules";
@@ -14,18 +15,13 @@ import {
   preludeSnapshotCache,
   type PortablePreludeSnapshot,
 } from "@forma-language/core/preludes";
-
-registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
-registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
-registerEffectLibrary("forma:effect/cluster", () => clusterExtension);
 import { Effect, Ref } from "effect";
 import * as Builtins from "@forma-language/core/builtins";
-import { diagnosticLocator, spanLocator, KernelTypeError, type KernelError } from "@forma-language/core/diagnostic";
+import { diagnosticLocator, spanLocator, type KernelError } from "@forma-language/core/diagnostic";
 import { Env } from "@forma-language/core/env";
 import * as Evaluator from "@forma-language/core/evaluator";
 import type { BuiltinFn, KFn, KValue } from "@forma-language/core/evaluator";
 import * as Expander from "@forma-language/core/expander";
-import * as Lsp from "@forma-language/core/lsp";
 import * as Reader from "@forma-language/core/reader";
 import * as Editor from "@forma-language/core/editor";
 import * as Engine from "@forma-language/core/engine";
@@ -34,9 +30,7 @@ import * as Source from "@forma-language/core/source";
 import * as Syntax from "@forma-language/core/syntax";
 import * as StoreQueries from "@forma-language/core/store-queries";
 import * as VM from "@forma-language/core/vm";
-
-import { buildSessionDefinitionIndex, recordToDetails, type IndexedSourceDocument } from "./store-queries.js";
-import { HostTransactionStore } from "./store-transactions.js";
+import { recordToDetails } from "./store-queries.js";
 import {
   JOURNAL_FORMAT,
   JournalRuntime,
@@ -47,13 +41,11 @@ import {
   type JournalRequest,
   type OnJournalEntryCallback,
 } from "./journal.js";
-import { floatProjectionValue, keyStringFromProjection, projectInlineValue } from "./value-projections.js";
 import type {
   AbortEvaluationRequest,
   AbortEvaluationResult,
   CallValueRequest,
   CapabilityManifest,
-  CheckedRunGrant,
   CheckedRunRequest,
   CheckedRunState,
   CloseSessionRequest,
@@ -65,7 +57,6 @@ import type {
   Diagnostic,
   EditorAnalysisRequest,
   EditorAnalysisResult,
-  EditorTypedSpan,
   EditScriptRequest,
   EditScriptResult,
   ExpandRequest,
@@ -84,7 +75,6 @@ import type {
   QueryByCapabilityResult,
   QueryByErrorRequest,
   QueryByErrorResult,
-  StoreQuerySourceInput,
   SubmitTransactionRequest,
   SubmitTransactionResult,
   ListBranchesRequest,
@@ -99,7 +89,6 @@ import type {
   EvaluationState,
   ExpressionObservation,
   HostCall,
-  HostCallResumeResult,
   HostBuiltinDescriptor,
   LanguageHost,
   ModuleGraphRequest,
@@ -129,202 +118,68 @@ import type {
   SourceToOutlineRequest,
   SourceToOutlineResult,
   Span,
-  SymbolDefinition,
   SymbolIndexRequest,
   SymbolIndexResult,
-  SymbolReference,
   SyntaxIdentityRequest,
   SyntaxIdentityResult,
-  TypePolicy,
   TypeSchemeExpr,
   TypecheckRequest,
   TypecheckResult,
   ValueProjection,
   VersionResult,
-  SyntaxTreeProjection,
 } from "./types.js";
+import {
+  DEFAULT_STEP_LIMIT,
+  type TsSession,
+  type TsPendingHostCall,
+  type CheckedRunContext,
+  type JournalParentContext,
+  type TsPendingEvaluation,
+  HostSessions,
+  resolveSessionSource,
+  sessionModuleGraph,
+} from "./sessions.js";
+import {
+  mapKeyProjection,
+  valueProjection,
+  observationLimits,
+  engineObservation,
+  boundedValueProjection,
+  variablesToBindings,
+  kValueFromProjection,
+} from "./values.js";
+import {
+  DEFAULT_MAX_HOST_CALLS,
+  mapCheckedRunDiagnostic,
+  checkedRunFailureStage,
+  failedEvaluation,
+  type ResolvedBudget,
+  resolveBudget,
+  expansionBudget,
+  applyBudget,
+  resultSizeDiagnostic,
+  runBudgeted,
+  createPendingEvaluation,
+  enqueueHostCall,
+  waitForHostCall,
+  hostCallDiagnosticsError,
+  hostCallDiagnosticsErrorFromDiagnostics,
+} from "./evaluation.js";
+import { definitionIndex, indexSymbols, hostSpan, definitionProjection, referenceProjection } from "./reflection.js";
+import { analyzeEditorUnlocated } from "./editor-analysis.js";
+import { HostTransactions } from "./transactions.js";
 
-const DEFAULT_STEP_LIMIT = 50_000;
-const DEFAULT_MAX_HOST_CALLS = 1_000;
-const DEFAULT_TIMEOUT_MS = 5_000;
-const DEFAULT_MAX_EXPANSION_STEPS = 10_000;
-const DEFAULT_MAX_RESULT_BYTES = 1_048_576;
-
-interface TsSession {
-  readonly sessionId: string;
-  readonly language: LanguageSession.LanguageSession;
-  readonly valueRefs: Map<string, TsRetainedValue>;
-  defaultStepLimit: number;
-  hostBuiltins: readonly HostBuiltinDescriptor[];
-  typePolicy?: TypePolicy | undefined;
-  readonly evaluations: Map<string, TsPendingEvaluation>;
-}
-
-interface TsRetainedValue {
-  readonly value: KValue;
-  readonly apply?: ((args: readonly KValue[]) => Effect.Effect<KValue, KernelError>) | undefined;
-  readonly invoke?: ((request: CallValueRequest) => Promise<EvaluationState>) | undefined;
-}
-
-interface TsPendingHostCall {
-  readonly call: HostCall;
-  readonly resume: (result: HostCallResumeResult) => void;
-}
-
-interface CheckedRunContext {
-  readonly grants: ReadonlyMap<string, { readonly name: string; readonly mode: "ask" | "allow"; readonly maxCalls?: number | undefined }>;
-  readonly maxHostCalls?: number | undefined;
-  readonly type: string;
-  readonly manifest: CapabilityManifest;
-  hostCalls: number;
-  readonly callCounts: Map<string, number>;
-}
-
-interface JournalParentContext {
-  readonly runtime: JournalRuntime;
-  readonly evaluationPath: readonly number[];
-  readonly nextChild: () => number;
-}
-
-interface TsPendingEvaluation {
-  readonly session: TsSession;
-  readonly evaluationId: string;
-  readonly sourceId: string;
-  readonly sourceText?: string | undefined;
-  readonly checkedRun?: CheckedRunContext | undefined;
-  readonly journalRuntime?: JournalRuntime | undefined;
-  readonly evaluationPath: readonly number[];
-  nextChildIndex: number;
-  deadlineMs?: number | undefined;
-  timeoutMs?: number | undefined;
-  pausedAtMs?: number | undefined;
-  completed: boolean;
-  aborted: boolean;
-  abortReason?: string | undefined;
-  pendingCall?: TsPendingHostCall | undefined;
-  readonly callQueue: HostCall[];
-  readonly callWaiters: ((call: HostCall) => void)[];
-  readonly completion: Promise<EvaluationState | CheckedRunState>;
-}
-
-
-
-/** Map keys keep their kind: keyword, symbol, or string. */
-function mapKeyProjection(key: string): ValueProjection {
-  const value = Evaluator.mapKeyValue(key);
-  if (Evaluator.isKKeyword(value)) return { kind: "keyword", value: value.name };
-  if (Evaluator.isKSymbol(value)) return { kind: "symbol", value: value.name };
-  return { kind: "string", value: String(value) };
-}
-
-function valueProjection(value: KValue): ValueProjection {
-  if (Evaluator.isKKeyword(value)) return {kind:"keyword",value:value.name};
-  if (Evaluator.isKSymbol(value)) return {kind:"symbol",value:value.name};
-  if (value === null) return { kind: "nil" };
-  if (typeof value === "boolean") return { kind: "bool", value };
-  if (Evaluator.isKFloat(value)) return { kind: "float", value: floatProjectionValue(value.value) };
-  if (typeof value === "number") return { kind: "int", value };
-  if (typeof value === "string") return { kind: "string", value };
-  if (Array.isArray(value)) return { kind: "list", items: value.map(valueProjection) };
-  if (Evaluator.isKMap(value)) {
-    return {
-      kind: "map",
-      entries: [...value.entries()].map(([key, nested]) => ({
-        key: mapKeyProjection(key),
-        value: valueProjection(nested),
-      })),
-    };
-  }
-  if (Evaluator.isKFn(value)) {
-    return { kind: "function", valueRef: "ts:function", display: Evaluator.printKValue(value) };
-  }
-  if (Evaluator.isKSExpr(value)) {
-    return { kind: "opaque", tag: "sexpr", display: Evaluator.printKValue(value) };
-  }
-  if (Evaluator.isKMacro(value)) {
-    return { kind: "opaque", tag: "macro", display: value.name };
-  }
-  if (Evaluator.isKMeta(value)) {
-    return { kind: "opaque", tag: "meta", display: Evaluator.printKValue(value) };
-  }
-  return { kind: "opaque", tag: "unknown", display: String(value) };
-}
-
-type ObservationLimits = ObservationResult["limits"];
-
-function observationLimits(request: ObservationRequest): ObservationLimits {
-  return {
-    maxRecords: request.maxRecords ?? Evaluator.DEFAULT_MAX_OBSERVATION_RECORDS,
-    maxItems: request.maxItems ?? 20,
-    maxDepth: request.maxDepth ?? 4,
-    maxStringLength: request.maxStringLength ?? 500,
-  };
-}
-
-function engineObservation(request: ObservationRequest): Evaluator.ObservationOptions {
-  return {
-    ...(request.identity ? { identity: request.identity } : {}),
-    ...(request.maxRecords !== undefined ? { maxRecords: request.maxRecords } : {}),
-  };
-}
-
-function truncatedMarker(display: string): ValueProjection {
-  return { kind: "opaque", tag: "truncated", display };
-}
-
-function truncateString(value: string, limits: ObservationLimits): string {
-  return value.length > limits.maxStringLength
-    ? `${value.slice(0, limits.maxStringLength)}…`
-    : value;
-}
-
-/** Project a value within observation limits. */
-function boundedValueProjection(
-  value: KValue,
-  limits: ObservationLimits,
-  depth = 0,
-): ValueProjection {
-  if (typeof value === "string") return { kind: "string", value: truncateString(value, limits) };
-  if (Array.isArray(value) || Evaluator.isKMap(value)) {
-    if (depth >= limits.maxDepth) {
-      return truncatedMarker(truncateString(Evaluator.printKValue(value), limits));
-    }
-    if (Array.isArray(value)) {
-      const items = value
-        .slice(0, limits.maxItems)
-        .map((item) => boundedValueProjection(item, limits, depth + 1));
-      if (value.length > limits.maxItems) {
-        items.push(truncatedMarker(`… ${value.length - limits.maxItems} more`));
-      }
-      return { kind: "list", items };
-    }
-    const entries = [...value.entries()];
-    const shown = entries.slice(0, limits.maxItems).map(([key, nested]) => ({
-      key: mapKeyProjection(key),
-      value: boundedValueProjection(nested, limits, depth + 1),
-    }));
-    if (entries.length > limits.maxItems) {
-      const more = entries.length - limits.maxItems;
-      shown.push({ key: truncatedMarker("…"), value: truncatedMarker(`… ${more} more`) });
-    }
-    return { kind: "map", entries: shown };
-  }
-  const projected = valueProjection(value);
-  if ("display" in projected && projected.display !== undefined) {
-    return { ...projected, display: truncateString(projected.display, limits) };
-  }
-  return projected;
-}
+registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
+registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
+registerEffectLibrary("forma:effect/cluster", () => clusterExtension);
 
 export class TsLanguageHost implements LanguageHost {
   readonly name = "ts";
-  #nextSessionId = 1;
+  readonly #sessions = new HostSessions();
+  readonly #transactions = new HostTransactions(this.#sessions);
   #nextEvaluationId = 1;
   #nextCallId = 1;
   #nextValueRefId = 1;
-  readonly #sessions = new Map<string, TsSession>();
-  readonly #defaultTxStore = new HostTransactionStore();
-  readonly #sessionTxStores = new Map<string, HostTransactionStore>();
 
   async loadSource(request: LoadSourceRequest): Promise<LoadSourceResult> {
     return this.#locateResult(await this.#loadSourceUnlocated(request), request);
@@ -351,7 +206,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async analyzeEditor(request: EditorAnalysisRequest): Promise<EditorAnalysisResult> {
-    return this.#locateResult(await this.#analyzeEditorUnlocated(request), request);
+    return this.#locateResult(await analyzeEditorUnlocated(this.#sessions, request), request);
   }
 
   /** Project host-created diagnostics before they leave the in-process API. */
@@ -394,16 +249,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async openSession(request: OpenSessionRequest = {}): Promise<OpenSessionResult> {
-    const sessionId = `ts-session-${this.#nextSessionId++}`;
-    this.#sessions.set(sessionId, {
-      sessionId,
-      language: LanguageSession.openSession({ id: sessionId }),
-      valueRefs: new Map(),
-      defaultStepLimit: request.defaultStepLimit ?? DEFAULT_STEP_LIMIT,
-      hostBuiltins: [],
-      evaluations: new Map(),
-    });
-    return { sessionId };
+    return this.#sessions.openSession(request);
   }
 
   /**
@@ -411,22 +257,11 @@ export class TsLanguageHost implements LanguageHost {
    * state (`env`, `scope`, `preludes`, `parsedPreludes`) with empty user sources.
    */
   async forkSession(request: { readonly sessionId: string }): Promise<OpenSessionResult> {
-    const source = this.#requireSession(request.sessionId);
-    const sessionId = `ts-session-${this.#nextSessionId++}`;
-    this.#sessions.set(sessionId, {
-      sessionId,
-      language: source.language.clonePreludes(sessionId),
-      valueRefs: new Map(),
-      defaultStepLimit: source.defaultStepLimit,
-      hostBuiltins: [...source.hostBuiltins],
-      ...(source.typePolicy !== undefined ? { typePolicy: source.typePolicy } : {}),
-      evaluations: new Map(),
-    });
-    return { sessionId };
+    return this.#sessions.forkSession(request);
   }
 
   async configureSession(request: ConfigureSessionRequest): Promise<ConfigureSessionResult> {
-    const session = this.#requireSession(request.sessionId);
+    const session = this.#sessions.require(request.sessionId);
     if (request.projects) session.language.projects = request.projects;
     if (request.packages) session.language.packages = request.packages;
     if (request.variables) {
@@ -468,7 +303,7 @@ export class TsLanguageHost implements LanguageHost {
     readonly sessionSnapshot?: PortablePreludeSnapshot;
     readonly combinedSnapshot?: PortablePreludeSnapshot;
   }): Promise<{ readonly hydrated: boolean }> {
-    const session = this.#requireSession(request.sessionId);
+    const session = this.#sessions.require(request.sessionId);
     if (request.preludes.length === 0) return { hydrated: false };
     try {
       const expectedDescriptorKey = JSON.stringify([
@@ -531,7 +366,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async #loadSourceUnlocated(request: LoadSourceRequest): Promise<LoadSourceResult> {
-    const session = this.#requireSession(request.sessionId);
+    const session = this.#sessions.require(request.sessionId);
     const kind = request.kind === "prelude" ? "prelude" : "source";
     const sourceId =
       kind === "source" ? Modules.normalizeModuleId(request.sourceId) : request.sourceId;
@@ -602,23 +437,10 @@ export class TsLanguageHost implements LanguageHost {
     };
   }
 
-  #moduleGraph(request: ModuleGraphRequest): Modules.ModuleGraph {
-    const session = this.#requireSession(request.sessionId);
-    const source =
-      request.source ?? session.language.sourceText(Modules.normalizeModuleId(request.sourceId));
-    if (source === undefined) throw new Error(`Unknown module ${request.sourceId}`);
-    return Modules.resolveModuleGraph(
-      { id: request.sourceId, source },
-      Modules.sourceModuleResolver(
-        session.language.orderedSources("source").map((s) => ({ id: s.id, source: s.text })),
-      ),
-      { ...Engine.moduleCoreOptions(session.language), ...(request.projects ? { projects: request.projects } : {}) },
-    );
-  }
   async #moduleGraphUnlocated(request: ModuleGraphRequest): Promise<ModuleGraphResult> {
     try {
-      const graph = this.#moduleGraph(request),
-        session = this.#requireSession(request.sessionId),
+      const graph = sessionModuleGraph(this.#sessions.require(request.sessionId), request),
+        session = this.#sessions.require(request.sessionId),
         checked = Modules.checkModuleGraph(
           graph,
           Engine.moduleCheckOptions({
@@ -645,7 +467,7 @@ export class TsLanguageHost implements LanguageHost {
   }
   async #linkEffectModulesUnlocated(request: ModuleGraphRequest): Promise<ModuleLinkResult> {
     try {
-      return Modules.linkEffectModules(this.#moduleGraph(request));
+      return Modules.linkEffectModules(sessionModuleGraph(this.#sessions.require(request.sessionId), request));
     } catch (error) {
       return {
         ok: false,
@@ -661,14 +483,14 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async emit(request: import("./types.js").EmitRequest): Promise<Artifact.EmitResult> {
-    return Artifact.emit({ ...request, session: this.#requireSession(request.sessionId).language });
+    return Artifact.emit({ ...request, session: this.#sessions.require(request.sessionId).language });
   }
   async emitMany(request: import("./types.js").EmitRequest): Promise<ReturnType<typeof Artifact.emitMany>> {
-    return Artifact.emitMany({ ...request, session: this.#requireSession(request.sessionId).language });
+    return Artifact.emitMany({ ...request, session: this.#sessions.require(request.sessionId).language });
   }
   async emitBackends(): Promise<ReturnType<typeof Artifact.emitBackends>> { return Artifact.emitBackends(); }
   async artifactSummary(request: import("./types.js").EmitRequest): Promise<ReturnType<typeof Artifact.artifactSummary>> {
-    return Artifact.artifactSummary({ ...request, session: this.#requireSession(request.sessionId).language });
+    return Artifact.artifactSummary({ ...request, session: this.#sessions.require(request.sessionId).language });
   }
 
   async parse(request: ParseRequest): Promise<ParseResult> {
@@ -680,7 +502,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async expand(request: ExpandRequest): Promise<ExpandResult> {
-    const session = request.sessionId ? this.#requireSession(request.sessionId) : undefined;
+    const session = request.sessionId ? this.#sessions.require(request.sessionId) : undefined;
     return Engine.expand({ ...request, session: session?.language });
   }
 
@@ -689,7 +511,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   typecheckSync(request: TypecheckRequest): TypecheckResult {
-    const session = request.sessionId ? this.#requireSession(request.sessionId) : undefined;
+    const session = request.sessionId ? this.#sessions.require(request.sessionId) : undefined;
     const effectiveBuiltins = request.hostBuiltins ?? session?.hostBuiltins ?? [];
     const result = Engine.typecheck({
       ...request,
@@ -697,7 +519,7 @@ export class TsLanguageHost implements LanguageHost {
       hostBuiltins: request.hostBuiltins ?? session?.hostBuiltins,
       typePolicy: request.typePolicy ?? session?.typePolicy,
     });
-    const { sourceId, source } = this.#resolveSessionSource(session, request, "source");
+    const { sourceId, source } = resolveSessionSource(session, request, "source");
     const manifest = source !== undefined
       ? this.#buildManifest(session, sourceId, source, effectiveBuiltins).manifest
       : undefined;
@@ -706,7 +528,7 @@ export class TsLanguageHost implements LanguageHost {
 
   /** Debug operations share the session's host type configuration. */
   async debugCore(request: TypecheckRequest, mode: "lowerCore" | "typecheckCore" | "typecheckCoreTyped"): Promise<Engine.CoreDebugResult> {
-    const session = request.sessionId ? this.#requireSession(request.sessionId) : undefined;
+    const session = request.sessionId ? this.#sessions.require(request.sessionId) : undefined;
     const source = request.source ?? (request.sourceId ? session?.language.sourceText(request.sourceId) : undefined);
     if (source === undefined) return {sourceId:request.sourceId ?? "source", diagnostics:[{code:"abi/missing-source", severity:"error", message:"Debug operations require a source or a loaded session source."}]};
     return Engine.debugCore({...request, source, session:session?.language, hostBuiltins:request.hostBuiltins ?? session?.hostBuiltins, typePolicy:request.typePolicy ?? session?.typePolicy}, mode);
@@ -739,8 +561,8 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async #evaluateInSessionUnlocated(request: EvaluateInSessionRequest): Promise<EvaluationState> {
-    const session = this.#requireSession(request.sessionId);
-    const { sourceId, source } = this.#resolveSessionSource(session, request, "session");
+    const session = this.#sessions.require(request.sessionId);
+    const { sourceId, source } = resolveSessionSource(session, request, "session");
     if (source === undefined) {
       return {
         status: "failed",
@@ -803,7 +625,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async #replSubmitUnlocated(request: EvaluateInSessionRequest & { readonly source: string }): Promise<EvaluationState> {
-    const session = this.#requireSession(request.sessionId);
+    const session = this.#sessions.require(request.sessionId);
     const sourceId = request.sourceId ?? `repl-${this.#nextEvaluationId++}`;
     const parsed = Engine.parseSource({ sourceId, source: request.source });
     if (parsed.diagnostics.some(d => d.severity === "error")) return { status: "failed", diagnostics: parsed.diagnostics };
@@ -872,7 +694,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async callValue(request: CallValueRequest): Promise<EvaluationState> {
-    const session = this.#requireSession(request.sessionId);
+    const session = this.#sessions.require(request.sessionId);
     const retained = session.valueRefs.get(request.valueRef);
     if (!retained) {
       return failedEvaluation("value-ref/not-found", "No retained TS value found to call");
@@ -909,7 +731,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async resumeHostCall(request: ResumeHostCallRequest): Promise<EvaluationState> {
-    const session = this.#requireSession(request.sessionId);
+    const session = this.#sessions.require(request.sessionId);
     const evaluation = session.evaluations.get(request.evaluationId);
     if (!evaluation || evaluation.completed) {
       return failedEvaluation("evaluation/not-found", "No retained TS evaluation found to resume");
@@ -924,7 +746,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async abortEvaluation(request: AbortEvaluationRequest): Promise<AbortEvaluationResult> {
-    const session = this.#requireSession(request.sessionId);
+    const session = this.#sessions.require(request.sessionId);
     const evaluation = session.evaluations.get(request.evaluationId);
     if (evaluation && !evaluation.completed) {
       evaluation.aborted = true;
@@ -960,7 +782,7 @@ export class TsLanguageHost implements LanguageHost {
           ],
         };
       }
-      const session = this.#requireSession(request.sessionId);
+      const session = this.#sessions.require(request.sessionId);
       const retained = session.valueRefs.get(request.valueRef);
       if (retained) {
         const value = this.#projectRetainedValue(retained.value, request.valueRef);
@@ -989,7 +811,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async releaseValue(request: ReleaseValueRequest): Promise<ReleaseValueResult> {
-    const session = this.#requireSession(request.sessionId);
+    const session = this.#sessions.require(request.sessionId);
     const released: string[] = [];
     for (const valueRef of request.valueRefs) {
       if (session.valueRefs.delete(valueRef)) {
@@ -1006,7 +828,7 @@ export class TsLanguageHost implements LanguageHost {
 
   /** Describe checked public library vocabulary without evaluating an entry program. */
   async describe(request: { readonly sessionId: string; readonly sourceId?: string }): Promise<LanguageDescription> {
-    const session = this.#requireSession(request.sessionId);
+    const session = this.#sessions.require(request.sessionId);
     const forms: LanguageDescription["forms"][number][] = [];
     const functions: LanguageDescription["functions"][number][] = [];
     const types: LanguageDescription["types"][number][] = [];
@@ -1036,7 +858,7 @@ export class TsLanguageHost implements LanguageHost {
     const seen = new Set<string>();
     for (const sourceId of roots) {
       try {
-        const graph = this.#moduleGraph({ sessionId: request.sessionId, sourceId });
+        const graph = sessionModuleGraph(session, { sessionId: request.sessionId, sourceId });
         const checked = Modules.checkModuleGraph(graph, Engine.moduleCheckOptions({ session: session.language, source: "", hostBuiltins: session.hostBuiltins, typePolicy: session.typePolicy }));
         diagnostics.push(...checked.diagnostics);
         if (!checked.ok) continue;
@@ -1077,141 +899,15 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async sessionInfo(request: SessionInfoRequest): Promise<SessionInfoResult> {
-    const session = this.#requireSession(request.sessionId);
-    return {
-      ...LanguageSession.sessionInfo(session.language),
-      diagnostics: [],
-    };
+    return this.#sessions.sessionInfo(request);
   }
 
   async resetSession(request: ResetSessionRequest): Promise<ResetSessionResult> {
-    const session = this.#requireSession(request.sessionId);
-    session.language.reset();
-    session.valueRefs.clear();
-    session.evaluations.clear();
-    session.hostBuiltins = [];
-    session.typePolicy = undefined;
-    return {
-      sessionId: request.sessionId,
-      reset: true,
-      diagnostics: [],
-    };
+    return this.#sessions.resetSession(request);
   }
 
   async closeSession(request: CloseSessionRequest): Promise<CloseSessionResult> {
-    const session = this.#sessions.get(request.sessionId);
-    if (session) {
-      session.evaluations.clear();
-      session.valueRefs.clear();
-      this.#sessions.delete(request.sessionId);
-    }
-    return { sessionId: request.sessionId, closed: true };
-  }
-
-  async #analyzeEditorUnlocated(request: EditorAnalysisRequest): Promise<EditorAnalysisResult> {
-    const sourceId = request.sourceId ?? "source";
-    const parse = editorParseProjection(sourceId, request.source);
-    const session = request.sessionId ? this.#requireSession(request.sessionId) : undefined;
-    try {
-      Engine.validateHostTypes({hostBuiltins:request.hostBuiltins ?? session?.hostBuiltins, typePolicy:request.typePolicy ?? session?.typePolicy}, request.source);
-    } catch (error) {
-      return {sourceId, success:false, parse, typedSpans:[], errors:[], diagnostics:[Engine.diagnosticFromUnknown(error,"typecheck",sourceId)]};
-    }
-    if (session && (session.language.projects.length || Modules.hasTopLevelModuleForms(request.source))) {
-      try {
-        const graph = this.#moduleGraph({ sessionId: request.sessionId!, sourceId, source: request.source });
-        const checked = Modules.checkModuleGraph(graph, {
-          ...Engine.moduleCheckOptions({ session: session.language, source: request.source,
-            hostBuiltins: request.hostBuiltins ?? session.hostBuiltins,
-            typePolicy: request.typePolicy ?? session.typePolicy }),
-          editor: true,
-        });
-        const display = Modules.moduleResultDisplay(checked, graph.entry);
-        return {
-          sourceId,
-          success: checked.ok,
-          parse,
-          ...(checked.ok ? { resultTypeDisplay: display, resultType: Engine.typeProjection(display) } : {}),
-          typedSpans: projectEditorTypedSpans(
-            sourceId,
-            request.source,
-            checked.mechanics,
-            checked.typedSpans.get(graph.entry) ?? [],
-            graph.entry,
-          ),
-          errors: [],
-          diagnostics: checked.diagnostics,
-        };
-      } catch (error) {
-        const diagnostics = error instanceof Modules.ModuleError ? [...error.diagnostics]
-          : [Engine.diagnosticFromUnknown(error, "typecheck", sourceId)];
-        return { sourceId, success: false, parse, typedSpans: [], errors: [], diagnostics };
-      }
-    }
-    const inferOptions = Engine.typeInferOptions({
-      hostBuiltins: request.hostBuiltins ?? session?.hostBuiltins,
-      typePolicy: request.typePolicy ?? session?.typePolicy,
-    });
-    const scope = session?.language.scope;
-    const lspResult = await Effect.runPromise(Lsp.analyzeLsp(request.source, {
-      sourceId,
-      inferOptions: { ...inferOptions, ...(scope?.inferenceState ? {initialState:scope.inferenceState} : {}) },
-      ...(scope ? {
-        initialEnv: scope.typeEnv,
-        macroEnv: scope.macroEnv,
-        mechanicsContext: scope.mechanicsSources ?? [],
-        ...(scope.formProvider ? {dslProvider:scope.formProvider} : {}),
-      } : {}),
-    }));
-    return {
-      sourceId,
-      success: lspResult.success,
-      ...(lspResult.resultTypeString
-        ? {
-            resultTypeDisplay: lspResult.resultTypeString,
-            resultType: Engine.typeProjection(lspResult.resultTypeString),
-          }
-        : {}),
-      typedSpans: projectEditorTypedSpans(sourceId, request.source, lspResult.mechanics, lspResult.typedSpans),
-      errors: lspResult.errors.map((error) => ({
-        message: error.message,
-        ...(error.details ? {details:error.details} : {}),
-        ...(error.help ? {help:error.help} : {}),
-        ...(error.related ? {related:error.related} : {}),
-        ...(error.fix ? {fix:error.fix} : {}),
-        ...(error.span
-          ? {
-              span: {
-                sourceId,
-                startOffset: error.span.start,
-                endOffset: error.span.end,
-              },
-            }
-          : {}),
-        ...(error.code ? { code: error.code } : {}),
-        ...(error.diagnosticCode ? { diagnosticCode: error.diagnosticCode } : {}),
-      })),
-      diagnostics: lspResult.diagnostics.map((diagnostic) => ({
-        code: diagnostic.code ?? `${diagnostic.source}/diagnostic`,
-        severity: diagnostic.severity,
-        message: diagnostic.message,
-        ...(diagnostic.details ? {details:diagnostic.details} : {}),
-        ...(diagnostic.help ? {help:diagnostic.help} : {}),
-        ...(diagnostic.related ? {related:diagnostic.related} : {}),
-        ...(diagnostic.fix ? {fix:diagnostic.fix} : {}),
-        phase: "typecheck",
-        ...(diagnostic.span
-          ? {
-              span: {
-                sourceId,
-                startOffset: diagnostic.span.start,
-                endOffset: diagnostic.span.end,
-              },
-            }
-          : {}),
-      })),
-      parse,
-    };
+    return this.#sessions.closeSession(request);
   }
 
   /** Evaluate while collecting per-expression observations. */
@@ -1250,7 +946,7 @@ export class TsLanguageHost implements LanguageHost {
 
   async symbolIndex(request: SymbolIndexRequest): Promise<SymbolIndexResult> {
     const sourceId = request.sourceId ?? "source";
-    const index = this.#indexSymbols(request);
+    const index = indexSymbols(this.#sessions, request);
     return {
       sourceId,
       definitions: index.definitions.map(definitionProjection),
@@ -1261,7 +957,7 @@ export class TsLanguageHost implements LanguageHost {
 
   async findReferences(request: FindReferencesRequest): Promise<FindReferencesResult> {
     const sourceId = request.sourceId ?? "source";
-    const occurrences = Editor.findReferences(this.#indexSymbols(request), {
+    const occurrences = Editor.findReferences(indexSymbols(this.#sessions, request), {
       sourceId,
       ...(request.offset !== undefined ? { offset: request.offset } : {}),
       ...(request.nodeId !== undefined ? { nodeId: request.nodeId } : {}),
@@ -1276,7 +972,7 @@ export class TsLanguageHost implements LanguageHost {
 
   async applyEditScript(request: EditScriptRequest): Promise<EditScriptResult> {
     const sourceId = request.sourceId ?? "source";
-    const session = request.sessionId ? this.#requireSession(request.sessionId) : undefined;
+    const session = request.sessionId ? this.#sessions.require(request.sessionId) : undefined;
     const result = Editor.applyEditScript({
       sourceId,
       source: request.source,
@@ -1317,7 +1013,7 @@ export class TsLanguageHost implements LanguageHost {
 
   async formSlots(request: FormSlotsRequest): Promise<FormSlotsResult> {
     const sourceId = request.sourceId ?? "source";
-    const session = request.sessionId ? this.#requireSession(request.sessionId) : undefined;
+    const session = request.sessionId ? this.#sessions.require(request.sessionId) : undefined;
     const slots = Editor.formSlots({
       source: request.source,
       ...(request.identity ? { identity: request.identity } : {}),
@@ -1349,33 +1045,8 @@ export class TsLanguageHost implements LanguageHost {
     };
   }
 
-  #sessionIndexedDocuments(session: TsSession): IndexedSourceDocument[] {
-    const documents: IndexedSourceDocument[] = [];
-    const seen = new Set<string>();
-    for (const source of session.language.orderedSources()) {
-      if (!seen.has(source.id)) {
-        seen.add(source.id);
-        documents.push({ id: source.id, source: source.text });
-      }
-    }
-    return documents;
-  }
-
-  #definitionIndex(request: StoreQuerySourceInput) {
-    const documents = request.sessionId
-      ? this.#sessionIndexedDocuments(this.#requireSession(request.sessionId))
-      : [];
-    if (request.source !== undefined) {
-      const id = request.sourceId ?? "source";
-      const existingIndex = documents.findIndex((doc) => doc.id === id);
-      if (existingIndex >= 0) documents[existingIndex] = { id, source: request.source };
-      else documents.push({ id, source: request.source });
-    }
-    return buildSessionDefinitionIndex(documents);
-  }
-
   async getDefinition(request: GetDefinitionRequest): Promise<GetDefinitionResult> {
-    const { index, diagnostics } = this.#definitionIndex(request);
+    const { index, diagnostics } = definitionIndex(this.#sessions, request);
     const definition = StoreQueries.getDefinition(index, request.target);
     return this.#locateResult(
       { ...(definition !== undefined ? { definition } : {}), diagnostics },
@@ -1384,7 +1055,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async findDependents(request: FindDependentsRequest): Promise<FindDependentsResult> {
-    const { index, diagnostics } = this.#definitionIndex(request);
+    const { index, diagnostics } = definitionIndex(this.#sessions, request);
     const target = StoreQueries.resolveDefinitionHash(index, request.target);
     const records = StoreQueries.findDependents(index, request.target, {
       ...(request.transitive !== undefined ? { transitive: request.transitive } : {}),
@@ -1402,7 +1073,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async findDependencies(request: FindDependenciesRequest): Promise<FindDependenciesResult> {
-    const { index, diagnostics } = this.#definitionIndex(request);
+    const { index, diagnostics } = definitionIndex(this.#sessions, request);
     const target = StoreQueries.resolveDefinitionHash(index, request.target);
     const records = StoreQueries.findDependencies(index, request.target, {
       ...(request.transitive !== undefined ? { transitive: request.transitive } : {}),
@@ -1423,7 +1094,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async queryByCapability(request: QueryByCapabilityRequest): Promise<QueryByCapabilityResult> {
-    const { index, diagnostics } = this.#definitionIndex(request);
+    const { index, diagnostics } = definitionIndex(this.#sessions, request);
     const records = StoreQueries.queryByCapability(index, request.capability);
     return this.#locateResult(
       {
@@ -1436,7 +1107,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async queryByError(request: QueryByErrorRequest): Promise<QueryByErrorResult> {
-    const { index, diagnostics } = this.#definitionIndex(request);
+    const { index, diagnostics } = definitionIndex(this.#sessions, request);
     const records = StoreQueries.queryByError(index, request.error);
     return this.#locateResult(
       {
@@ -1448,97 +1119,26 @@ export class TsLanguageHost implements LanguageHost {
     );
   }
 
-  #txStoreFor(sessionId?: string): HostTransactionStore {
-    if (!sessionId) return this.#defaultTxStore;
-    const session = this.#requireSession(sessionId);
-    let store = this.#sessionTxStores.get(sessionId);
-    if (!store) {
-      store = new HostTransactionStore(this.#sessionIndexedDocuments(session));
-      this.#sessionTxStores.set(sessionId, store);
-    }
-    return store;
-  }
-
   async listBranches(request: ListBranchesRequest = {}): Promise<ListBranchesResult> {
-    const store = this.#txStoreFor(request.sessionId);
-    return { branches: store.listBranches(), diagnostics: [] };
+    return this.#transactions.listBranches(request);
   }
 
   async getSnapshot(request: GetSnapshotRequest = {}): Promise<GetSnapshotResult> {
-    const store = this.#txStoreFor(request.sessionId);
-    return store.getSnapshot({
-      ...(request.branch !== undefined ? { branch: request.branch } : {}),
-      ...(request.snapshotHash !== undefined ? { snapshotHash: request.snapshotHash } : {}),
-    });
+    return this.#transactions.getSnapshot(request);
   }
 
   async diffSnapshots(request: DiffSnapshotsRequest): Promise<DiffSnapshotsResult> {
-    const store = this.#txStoreFor(request.sessionId);
-    return store.diffSnapshots(request.from, request.to);
+    return this.#transactions.diffSnapshots(request);
   }
 
   async submitTransaction(request: SubmitTransactionRequest): Promise<SubmitTransactionResult> {
-    const store = this.#txStoreFor(request.sessionId);
-    return store.submitTransaction(request);
-  }
-
-  #indexSymbols(request: SymbolIndexRequest): Editor.SymbolIndex {
-    const sourceId = request.sourceId ?? "source";
-    const session = request.sessionId ? this.#requireSession(request.sessionId) : undefined;
-    const documents: Editor.SymbolDocument[] = [
-      ...(session?.language.orderedSources() ?? [])
-        .filter((source) => source.id !== sourceId)
-        .map((source) => ({ sourceId: source.id, source: source.text })),
-      ...(request.documents ?? [])
-        .filter((document) => document.sourceId !== sourceId)
-        .map((document) => ({
-          sourceId: document.sourceId,
-          source: document.source,
-          ...(document.identity ? { identity: document.identity } : {}),
-        })),
-      {
-        sourceId,
-        source: request.source,
-        ...(request.identity ? { identity: request.identity } : {}),
-      },
-    ];
-    return Editor.indexSymbols(documents, {
-      moduleSourceIds: session ? [
-        ...session.language.orderedSources("source").map((source) => source.id),
-        ...(session.language.orderedSources("source").length > 0 || Modules.hasTopLevelModuleForms(request.source) ? [sourceId] : []),
-      ] : undefined,
-    });
+    return this.#transactions.submitTransaction(request);
   }
 
   /** Read session inputs from an opt-in host subclass without exposing the session registry. */
   protected sessionInputs(sessionId: string) {
     const session = this.#sessions.get(sessionId);
     return session && { language: session.language, typePolicy: session.typePolicy };
-  }
-
-  #requireSession(sessionId: string): TsSession {
-    const session = this.#sessions.get(sessionId);
-    if (!session) {
-      throw new Error(`Unknown language session: ${sessionId}`);
-    }
-    return session;
-  }
-
-  #resolveSessionSource(
-    session: TsSession | undefined,
-    request: { readonly sourceId?: string | undefined; readonly source?: string | undefined },
-    fallbackSourceId: string,
-  ): { readonly sourceId: string; readonly source: string | undefined } {
-    const loaded = session?.language.orderedSources("source") ?? [];
-    const single = loaded.length === 1 ? loaded[0] : undefined;
-    const sourceId = request.sourceId ?? (!request.source && single ? single.id : fallbackSourceId);
-    const source =
-      request.source ??
-      (request.sourceId !== undefined
-        ? session?.language.sourceText(Modules.normalizeModuleId(request.sourceId)) ??
-          session?.language.sourceText(request.sourceId)
-        : single?.text);
-    return { sourceId, source };
   }
 
   async #evaluatePreludeCandidate(
@@ -1561,7 +1161,7 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   async #checkedRunUnlocated(request: CheckedRunRequest): Promise<CheckedRunState> {
-    const session = this.#requireSession(request.sessionId);
+    const session = this.#sessions.require(request.sessionId);
     const sourceId = request.sourceId ?? "checked-run";
     const source = request.source;
     const grantMap = new Map(
@@ -1843,7 +1443,7 @@ export class TsLanguageHost implements LanguageHost {
     const byName = new Map(hostBuiltins.map((builtin) => [builtin.name, builtin]));
     const found = new Set<string>();
     const locateEntry = spanLocator(source);
-    const index = this.#indexSymbols({ sessionId: session?.sessionId, sourceId, source });
+    const index = indexSymbols(this.#sessions, { sessionId: session?.sessionId, sourceId, source });
     const defByKey = new Map(index.definitions.map((def) => [def.key, def]));
     const refsBySource = new Map<string, Editor.SymbolReference[]>();
     for (const ref of index.references) {
@@ -2569,8 +2169,6 @@ export class TsLanguageHost implements LanguageHost {
   }
 }
 
-const utf8Encoder = new TextEncoder();
-
 function rebindScopeMacros(env: Env, macroEnv: Env | undefined): Env {
   let next = env;
   for (const name of macroEnv?.bindingNames() ?? []) {
@@ -2580,35 +2178,6 @@ function rebindScopeMacros(env: Env, macroEnv: Env | undefined): Env {
     }
   }
   return next;
-}
-
-function projectEditorTypedSpans(
-  sourceId: string,
-  source: string,
-  mechanics: { readonly typedSpans: readonly { readonly span: Span; readonly display: string; readonly exprTag: string }[] } | undefined,
-  typedSpans: readonly { readonly id: string; readonly span: { readonly start: number; readonly end: number }; readonly typeString: string; readonly code: string; readonly exprTag: string }[],
-  mechanicsSourceId = sourceId,
-): EditorTypedSpan[] {
-  return [
-    ...(mechanics?.typedSpans
-      .filter((s) => s.span.sourceId === mechanicsSourceId)
-      .map((s, index) => ({
-        id: `mechanics:${index}`,
-        span: s.span,
-        display: s.display,
-        type: Engine.typeProjection(s.display),
-        code: source.slice(s.span.startOffset, s.span.endOffset),
-        exprTag: s.exprTag,
-      })) ?? []),
-    ...typedSpans.map((typed) => ({
-      id: typed.id,
-      span: hostSpan(sourceId, typed.span),
-      display: typed.typeString,
-      type: Engine.typeProjection(typed.typeString),
-      code: typed.code,
-      exprTag: typed.exprTag,
-    })),
-  ];
 }
 
 function formatTypeScheme(scheme?: TypeSchemeExpr): string {
@@ -2623,369 +2192,4 @@ function formatTypeScheme(scheme?: TypeSchemeExpr): string {
     case "variadic-function":
       return `(-> ${[...scheme.params.map(formatTypeScheme), `& ${formatTypeScheme(scheme.rest)}`, formatTypeScheme(scheme.result)].join(" ")})`;
   }
-}
-
-function mapCheckedRunDiagnostic(
-  diagnostic: Diagnostic,
-  locate: (d: Diagnostic) => Diagnostic,
-): readonly Diagnostic[] {
-  const details = diagnostic.details as { readonly hostDiagnostics?: readonly Diagnostic[]; readonly limit?: number } | undefined;
-  if (Array.isArray(details?.hostDiagnostics) && details.hostDiagnostics.length > 0) {
-    return details.hostDiagnostics.map((d) => locate(d.span ? d : (diagnostic.span ? { ...d, span: diagnostic.span } : d)));
-  }
-  if (diagnostic.code === "StepLimitExceeded") {
-    return [locate({
-      ...diagnostic,
-      code: "limit/steps",
-    })];
-  }
-  return [locate(diagnostic)];
-}
-
-function checkedRunFailureStage(diagnostics: readonly Diagnostic[]): "evaluate" | "limit" | "denied" | "aborted" {
-  if (diagnostics.some((d) => d.code.startsWith("limit/") || d.code === "StepLimitExceeded")) return "limit";
-  if (diagnostics.some((d) => d.code === "capability/denied")) return "denied";
-  if (diagnostics.some((d) => d.code === "evaluation/aborted")) return "aborted";
-  return "evaluate";
-}
-
-function hostSpan(sourceId: string, span: { readonly start: number; readonly end: number }) {
-  return { sourceId, startOffset: span.start, endOffset: span.end };
-}
-
-function definitionProjection(definition: Editor.SymbolDefinition): SymbolDefinition {
-  const { sourceId, span, ...rest } = definition;
-  return { ...rest, span: hostSpan(sourceId, span) };
-}
-
-function referenceProjection(reference: Editor.SymbolReference): SymbolReference {
-  const { sourceId, span, ...rest } = reference;
-  return { ...rest, span: hostSpan(sourceId, span) };
-}
-
-function failedEvaluation(code: string, message: string): EvaluationState {
-  return {
-    status: "failed",
-    diagnostics: [
-      {
-        code,
-        severity: "error",
-        message,
-        phase: code.startsWith("host-effect/") ? "host-effect" : "evaluate",
-      },
-    ],
-  };
-}
-
-interface BudgetLimits {
-  readonly timeoutMs?: number | undefined;
-  readonly maxExpansionSteps?: number | undefined;
-  readonly maxResultBytes?: number | undefined;
-}
-
-interface ResolvedBudget {
-  readonly timeoutMs?: number | undefined;
-  /** Wall-clock deadline (epoch ms) counted from when the run started. */
-  readonly deadlineMs?: number | undefined;
-  readonly maxExpansionSteps?: number | undefined;
-  readonly maxResultBytes: number;
-}
-
-/** Resolve limits; `defaults` applies the RFC 0012 defaults to omitted budgets. */
-function resolveBudget(limits: BudgetLimits | undefined, defaults: boolean): ResolvedBudget {
-  const timeoutMs = limits?.timeoutMs ?? (defaults ? DEFAULT_TIMEOUT_MS : undefined);
-  return {
-    timeoutMs,
-    deadlineMs: timeoutMs !== undefined ? Date.now() + timeoutMs : undefined,
-    maxExpansionSteps: limits?.maxExpansionSteps ?? (defaults ? DEFAULT_MAX_EXPANSION_STEPS : undefined),
-    maxResultBytes: limits?.maxResultBytes ?? (defaults ? DEFAULT_MAX_RESULT_BYTES : Number.POSITIVE_INFINITY),
-  };
-}
-
-function expansionBudget(budget: ResolvedBudget): Expander.ExpansionBudget {
-  return {
-    maxExpansionSteps: budget.maxExpansionSteps,
-    deadlineMs: budget.deadlineMs,
-    timeoutMs: budget.timeoutMs,
-  };
-}
-
-function applyBudget(evaluation: TsPendingEvaluation, budget: ResolvedBudget): void {
-  evaluation.deadlineMs = budget.deadlineMs;
-  evaluation.timeoutMs = budget.timeoutMs;
-}
-
-function resultSizeDiagnostic(text: string, limit: number): Diagnostic | undefined {
-  if (!Number.isFinite(limit)) return undefined;
-  const actual = utf8Encoder.encode(text).length;
-  if (actual <= limit) return undefined;
-  return {
-    code: "limit/result-size",
-    severity: "error",
-    message: `Result size (${actual} bytes) exceeds the limit of ${limit} bytes.`,
-    phase: "evaluate",
-    details: { limit, actual },
-  };
-}
-
-/**
- * Expand under the expansion budget, then evaluate with cooperative deadline and
- * abort control checked inside the VM loop. Rejects (never throws) on failure.
- */
-function runBudgeted(
-  expressions: readonly Reader.SExpr[],
-  options: { readonly stepLimit: number; readonly builtins: Record<string, BuiltinFn>; readonly env: Env },
-  evaluation: TsPendingEvaluation,
-  budget: ResolvedBudget,
-): Promise<Evaluator.KernelResult> {
-  try {
-    const gensym = { next: 0 };
-    const expanded = Expander.withExpansionBudget(expansionBudget(budget), () =>
-      Effect.runSync(
-        Evaluator.expandExprs(expressions, options).pipe(Effect.provideService(Evaluator.GensymScope, gensym)),
-      ),
-    );
-    const control: VM.VMExecutionControl = {
-      get deadlineMs() { return evaluation.deadlineMs; },
-      timeoutMs: budget.timeoutMs,
-      shouldAbort: () => (evaluation.aborted ? (evaluation.abortReason ?? true) : undefined),
-      yieldToEventLoop: true,
-    };
-    return Effect.runPromise(
-      Evaluator.evaluateExpandedExprs(expanded, options).pipe(
-        Effect.provideService(VM.VMExecutionControlScope, control),
-      ),
-    );
-  } catch (error) {
-    return Promise.reject(error);
-  }
-}
-
-function createPendingEvaluation(
-  session: TsSession,
-  evaluationId: string,
-  sourceId: string,
-  sourceText?: string,
-  checkedRun?: CheckedRunContext,
-  journalRuntime?: JournalRuntime,
-  evaluationPath: readonly number[] = [],
-): TsPendingEvaluation {
-  return {
-    session,
-    evaluationId,
-    sourceId,
-    ...(sourceText !== undefined ? { sourceText } : {}),
-    ...(checkedRun !== undefined ? { checkedRun } : {}),
-    ...(journalRuntime !== undefined ? { journalRuntime } : {}),
-    evaluationPath,
-    nextChildIndex: 0,
-    completed: false,
-    aborted: false,
-    callQueue: [],
-    callWaiters: [],
-    completion: Promise.resolve(
-      failedEvaluation("evaluation/not-started", "TS evaluation has not started"),
-    ),
-  };
-}
-
-function enqueueHostCall(evaluation: TsPendingEvaluation, call: HostCall): void {
-  const waiter = evaluation.callWaiters.shift();
-  if (waiter) {
-    waiter(call);
-  } else {
-    evaluation.callQueue.push(call);
-  }
-}
-
-function waitForHostCall(evaluation: TsPendingEvaluation): Promise<HostCall> {
-  const queued = evaluation.callQueue.shift();
-  if (queued) return Promise.resolve(queued);
-  return new Promise((resolve) => {
-    evaluation.callWaiters.push(resolve);
-  });
-}
-
-function hostCallDiagnosticsError(code: string, message: string): KernelTypeError {
-  return new KernelTypeError({
-    message,
-    expected: "successful host call",
-    got: code,
-  });
-}
-
-/** A failed resume keeps the host's first code and every diagnostic it returned. */
-function hostCallDiagnosticsErrorFromDiagnostics(
-  diagnostics: readonly Diagnostic[],
-): KernelTypeError {
-  const first = diagnostics[0];
-  const code = first?.code ?? "host-effect/failed";
-  return new KernelTypeError({
-    message: first?.message ?? "Host call failed",
-    expected: "successful host call",
-    got: code,
-    ...(first?.span
-      ? {
-          loc: {
-            sourceId: first.span.sourceId,
-            start: first.span.startOffset,
-            end: first.span.endOffset,
-            line: first.span.startLine ?? 1,
-            col: first.span.startColumn ?? 1,
-          },
-        }
-      : {}),
-    details: { ...(first?.details ?? {}), code, hostDiagnostics: diagnostics },
-  });
-}
-
-function variablesToBindings(
-  variables: readonly {
-    readonly name: string;
-    readonly value: ValueProjection;
-  }[],
-): Record<string, KValue> {
-  return Object.fromEntries(
-    variables.map((variable) => [variable.name, kValueFromProjection(variable.value)]),
-  );
-}
-
-/**
- * Decode a projection into a kernel value. A function or opaque projection
- * whose `valueRef` is retained in `session` decodes to the retained value;
- * without one it decodes to its display text.
- */
-function kValueFromProjection(value: ValueProjection, session?: TsSession): KValue {
-  const decode = (nested: ValueProjection) => kValueFromProjection(nested, session);
-  switch (value.kind) {
-    case "nil":
-      return null;
-    case "float": return new Evaluator.KFloat(Number(value.value));
-    case "int": return Evaluator.checkedInt(value.value, "host Int projection");
-    case "bool":
-    case "string": return value.value;
-    case "keyword": return Evaluator.KKeyword(value.value);
-    case "symbol": return Evaluator.KSymbol(value.value);
-    case "list":
-    case "vector":
-      return value.items.map(decode);
-    case "map":
-      return new Map(
-        value.entries.map((entry) => [
-          Evaluator.mapKey(decode(entry.key)) ?? keyStringFromProjection(entry.key),
-          decode(entry.value),
-        ]),
-      );
-    case "function":
-    case "opaque": {
-      const retained = value.valueRef ? session?.valueRefs.get(value.valueRef) : undefined;
-      return retained ? retained.value : value.display ?? value.kind;
-    }
-  }
-}
-
-function editorParseProjection(sourceId: string, source: string): EditorAnalysisResult["parse"] {
-  const result = Reader.parse(source);
-  return {
-    errors: result.errors.map((error) => ({
-      message: error.message,
-      ...(error.loc ? { span: spanFromReaderLoc(sourceId, error.loc) } : {}),
-    })),
-    greenTree: serializeGreenNode(sourceId, result.greenTree, source),
-    redTree: serializeRedNode(sourceId, result.redTree),
-  };
-}
-
-function serializeGreenNode(
-  sourceId: string,
-  node: ReturnType<typeof Reader.parse>["greenTree"],
-  source: string,
-  offset = 0,
-  depth = 0,
-): SyntaxTreeProjection {
-  if (depth > 6) {
-    return {
-      kind: `${node.kind} (max-depth)`,
-      span: { sourceId, startOffset: offset, endOffset: offset },
-    };
-  }
-
-  let cursor = offset;
-  return {
-    kind: node.kind,
-    span: { sourceId, startOffset: offset, endOffset: offset + node.width },
-    text: source.slice(offset, offset + node.width),
-    children: node.children.map((child) => {
-      const childOffset = cursor;
-      cursor += child.width;
-      if (Reader.isGreenNode(child)) {
-        return serializeGreenNode(sourceId, child, source, childOffset, depth + 1);
-      }
-      return {
-        kind: "Token",
-        tokenType: child.tokenType,
-        span: {
-          sourceId,
-          startOffset: childOffset,
-          endOffset: childOffset + child.width,
-        },
-        text: `${child.leadingTrivia.map((trivia) => trivia.text).join("")}${child.text}`,
-      };
-    }),
-  };
-}
-
-function serializeRedNode(
-  sourceId: string,
-  node: ReturnType<typeof Reader.parse>["redTree"],
-  depth = 0,
-): SyntaxTreeProjection {
-  if (depth > 6) {
-    const fullSpan = node.fullSpan();
-    return {
-      kind: `${node.kind()} (max-depth)`,
-      span: {
-        sourceId,
-        startOffset: fullSpan.start,
-        endOffset: fullSpan.end,
-      },
-    };
-  }
-
-  const fullSpan = node.fullSpan();
-  return {
-    kind: node.kind(),
-    span: {
-      sourceId,
-      startOffset: fullSpan.start,
-      endOffset: fullSpan.end,
-    },
-    text: node.fullText(),
-    children: node.children().map((child) => {
-      if (Reader.isRedNode(child)) {
-        return serializeRedNode(sourceId, child, depth + 1);
-      }
-      const span = child.fullSpan();
-      return {
-        kind: "Token",
-        tokenType: child.tokenType(),
-        span: {
-          sourceId,
-          startOffset: span.start,
-          endOffset: span.end,
-        },
-        text: child.fullText(),
-      };
-    }),
-  };
-}
-
-function spanFromReaderLoc(sourceId: string, loc: Reader.Loc) {
-  return {
-    sourceId,
-    startOffset: loc.start,
-    endOffset: loc.end,
-    startLine: loc.line,
-    startColumn: loc.col,
-  };
 }
