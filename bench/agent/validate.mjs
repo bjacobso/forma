@@ -27,7 +27,7 @@ if (process.argv[2] === "--reference") {
   process.exit(0);
 }
 const ids = await taskIds();
-assert.equal(ids.length, 23);
+assert.equal(ids.length, 24);
 const kinds = {};
 const tiers = {};
 for (const id of ids) {
@@ -36,8 +36,8 @@ for (const id of ids) {
   tiers[context.tier] = (tiers[context.tier] ?? 0) + 1;
   kinds[context.kind] = (kinds[context.kind] ?? 0) + 1;
 }
-assert.deepEqual(kinds, { form: 7, prelude: 7, kernel: 9 });
-assert.deepEqual(tiers, { hard: 11, core: 12 });
+assert.deepEqual(kinds, { form: 7, prelude: 8, kernel: 9 });
+assert.deepEqual(tiers, { hard: 12, core: 12 });
 // Bound process concurrency: acceptance uses synchronous CLI calls internally,
 // so Promise.all around accept() alone would not parallelize those calls.
 const queue = [...ids];
@@ -65,13 +65,13 @@ try {
   assert.equal(result.status, 0, result.error?.message);
   const report = JSON.parse(await readFile(output, "utf8"));
   try {
-    assert.equal(report.totals.passed, 23);
+    assert.equal(report.totals.passed, 24);
     assert.equal(report.tiers.core.tasks, 12);
-    assert.equal(report.tiers.hard.tasks, 11);
+    assert.equal(report.tiers.hard.tasks, 12);
     assert.equal(report.tiers.core.passed, 12);
-    assert.equal(report.tiers.hard.passed, 11);
-    assert.equal(Object.values(report.diagnostics).reduce((sum, counts) => sum + counts.calls, 0), 23);
-    assert.equal(Object.values(report.diagnostics).reduce((sum, counts) => sum + counts.repairRoundsAttributed, 0), 23);
+    assert.equal(report.tiers.hard.passed, 12);
+    assert.equal(Object.values(report.diagnostics).reduce((sum, counts) => sum + counts.calls, 0), 24);
+    assert.equal(Object.values(report.diagnostics).reduce((sum, counts) => sum + counts.repairRoundsAttributed, 0), 24);
     for (const result of report.results) {
       assert.equal(result.agent.exitCode, 0, result.id);
       assert.equal(result.repairRounds, 1, result.id);

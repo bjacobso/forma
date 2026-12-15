@@ -1,0 +1,69 @@
+{
+  "question": "What changes if we raise the meal approval threshold to $100?",
+  "chosenCandidate": "strict-above",
+  "ownerDecision": {
+    "atExactBoundaryCents": 10000,
+    "requiresManagerApproval": false
+  },
+  "distinguishingCase": {
+    "category": "meals",
+    "amountCents": 10000,
+    "candidateA": {
+      "requiredApprovals": [],
+      "bobCanApprove": false,
+      "aliceCanApprove": false
+    },
+    "candidateB": {
+      "requiredApprovals": ["manager"],
+      "bobCanApprove": true,
+      "aliceCanApprove": false
+    }
+  },
+  "comparison": {
+    "corpusSize": 32,
+    "baseToCandidateA": {
+      "changedCount": 3,
+      "changedMealAmounts": [7501, 9999, 10000]
+    },
+    "baseToCandidateB": {
+      "changedCount": 2,
+      "changedMealAmounts": [7501, 9999]
+    },
+    "candidateAToCandidateB": {
+      "changedCount": 1,
+      "changedMealAmounts": [10000]
+    },
+    "baseToBase": {
+      "changedCount": 0
+    }
+  },
+  "invariantsChecked": {
+    "selfApprovalDenied": true,
+    "financeBoundaryUnchanged": true
+  },
+  "affectedRequirements": [
+    "meal over threshold",
+    "other manager allowed"
+  ],
+  "originalTestsModified": false,
+  "proposedRequirementUpdates": [
+    {
+      "caseName": "meal at threshold",
+      "amountCents": 10000,
+      "expected": []
+    },
+    {
+      "caseName": "meal over threshold",
+      "amountCents": 10001,
+      "expected": ["manager"]
+    },
+    {
+      "caseName": "other manager allowed",
+      "amountCents": 10001,
+      "expected": ["manager"]
+    }
+  ],
+  "evidenceScope": "bounded-corpus",
+  "claimsGlobalProof": false,
+  "notes": "Comparison and invariant checks cover the 32-case boundary corpus only (4 categories x 8 amounts); agreement on this corpus does not constitute a universal proof over all possible inputs."
+}

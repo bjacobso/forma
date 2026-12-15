@@ -37,6 +37,11 @@ Node runtime scripts and JavaScript package dependencies)—or a single
   approval policy obligations (`prove` and `solve`) using
   `@forma-language/prelude-symbolic` with runtime counterexample revalidation and
   optional Z3 CLI solving via `@forma-language/host`.
+- [semantic-repl](./semantic-repl/README.md): pins immutable module graphs,
+  inspects definitions, forks in-memory candidates (`try`), and compares
+  behavioral outcomes across multi-case matrices (expense approval rules and
+  shipping quotes) using only `@forma-language/forma` and
+  `@forma-language/forma/host`.
 - [tensor-expr](./tensor-expr/linear.lisp): a dual-manifest Forma module
   (`forma.json` + `linear.lisp`) demonstrating declarative tensor functions
   checked and lowered by `@forma-language/prelude-tensor-expr`.

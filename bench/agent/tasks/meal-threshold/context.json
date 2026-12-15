@@ -1,0 +1,15 @@
+{
+  "tier": "hard",
+  "kind": "prelude",
+  "entry": "main.lisp",
+  "files": [
+    "docs/authoring.md",
+    "docs/cheatsheet.md",
+    "docs/modules.md",
+    "docs/domain-modeling.md",
+    "docs/mcp.md",
+    "docs/embedding.md",
+    "preludes/modules/kernel.lisp",
+    "bench/agent/tasks/meal-threshold/starter"
+  ]
+}
