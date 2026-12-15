@@ -532,33 +532,59 @@ function emitPresenceReplayExpr(
       const inner = `(${op} ${args.map(sub).join(" ")})`;
       return mode === "three-valued" ? `(__k_known ${inner})` : inner;
     }
-    if (op === "=" && args.length === 2) {
-      const isNull = (e: SExpr) => e._tag === "Sym" && (e.name === "nil" || e.name === "null");
-      const isAbsent = (e: SExpr) => e._tag === "Sym" && e.name === "absent";
-      if (isNull(args[0]!) || isNull(args[1]!)) {
-        const other = isNull(args[0]!) ? args[1]! : args[0]!;
-        const inner = `(null? ${sub(other)})`;
-        return mode === "three-valued" ? `(__k_known ${inner})` : inner;
+    if ((op === "=" || op === "!=" || op === "not=") && args.length >= 2) {
+      if (args.length === 2) {
+        const isNull = (e: SExpr) => e._tag === "Sym" && (e.name === "nil" || e.name === "null");
+        const isAbsent = (e: SExpr) => e._tag === "Sym" && e.name === "absent";
+        if (isNull(args[0]!) || isNull(args[1]!)) {
+          const other = isNull(args[0]!) ? args[1]! : args[0]!;
+          const check = `(null? ${sub(other)})`;
+          const inner = op === "=" ? check : `(not ${check})`;
+          return mode === "three-valued" ? `(__k_known ${inner})` : inner;
+        }
+        if (isAbsent(args[0]!) || isAbsent(args[1]!)) {
+          const other = isAbsent(args[0]!) ? args[1]! : args[0]!;
+          const check = `(absent? ${sub(other)})`;
+          const inner = op === "=" ? check : `(not ${check})`;
+          return mode === "three-valued" ? `(__k_known ${inner})` : inner;
+        }
+        if (op === "=") {
+          return mode === "three-valued"
+            ? `(__k_eq ${sub(args[0]!)} ${sub(args[1]!)})`
+            : `(__m_eq ${sub(args[0]!)} ${sub(args[1]!)})`;
+        }
+        return mode === "three-valued"
+          ? `(__k_not (__k_eq ${sub(args[0]!)} ${sub(args[1]!)}))`
+          : `(not (__m_eq ${sub(args[0]!)} ${sub(args[1]!)}))`;
       }
-      if (isAbsent(args[0]!) || isAbsent(args[1]!)) {
-        const other = isAbsent(args[0]!) ? args[1]! : args[0]!;
-        const inner = `(absent? ${sub(other)})`;
-        return mode === "three-valued" ? `(__k_known ${inner})` : inner;
+      if (op === "=") {
+        const pairs: string[] = [];
+        for (let i = 0; i < args.length - 1; i++) {
+          pairs.push(
+            mode === "three-valued"
+              ? `(__k_eq ${sub(args[i]!)} ${sub(args[i + 1]!)})`
+              : `(__m_eq ${sub(args[i]!)} ${sub(args[i + 1]!)})`,
+          );
+        }
+        return mode === "three-valued"
+          ? pairs.reduce((acc, cur) => `(__k_and ${acc} ${cur})`)
+          : `(and ${pairs.join(" ")})`;
       }
-      return mode === "three-valued"
-        ? `(__k_eq ${sub(args[0]!)} ${sub(args[1]!)})`
-        : `(__m_eq ${sub(args[0]!)} ${sub(args[1]!)})`;
     }
-    if ((op === "!=" || op === "not=") && args.length === 2) {
-      return mode === "three-valued"
-        ? `(__k_not (__k_eq ${sub(args[0]!)} ${sub(args[1]!)}))`
-        : `(not (__m_eq ${sub(args[0]!)} ${sub(args[1]!)}))`;
-    }
-    if ((op === "<" || op === "<=" || op === ">" || op === ">=") && args.length === 2) {
+    if ((op === "<" || op === "<=" || op === ">" || op === ">=") && args.length >= 2) {
       const fnName = { "<": "lt", "<=": "lte", ">": "gt", ">=": "gte" }[op];
+      const pairs: string[] = [];
+      for (let i = 0; i < args.length - 1; i++) {
+        pairs.push(
+          mode === "three-valued"
+            ? `(__k_${fnName} ${sub(args[i]!)} ${sub(args[i + 1]!)})`
+            : `(__m_${fnName} ${sub(args[i]!)} ${sub(args[i + 1]!)})`,
+        );
+      }
+      if (pairs.length === 1) return pairs[0]!;
       return mode === "three-valued"
-        ? `(__k_${fnName} ${sub(args[0]!)} ${sub(args[1]!)})`
-        : `(__m_${fnName} ${sub(args[0]!)} ${sub(args[1]!)})`;
+        ? pairs.reduce((acc, cur) => `(__k_and ${acc} ${cur})`)
+        : `(and ${pairs.join(" ")})`;
     }
     if (mode === "three-valued") {
       if (op === "not" && args.length === 1) {
@@ -578,6 +604,48 @@ function emitPresenceReplayExpr(
       if (op === "if" && args.length === 3) {
         return `(if (__k_holds? ${sub(args[0]!)}) ${sub(args[1]!)} ${sub(args[2]!)})`;
       }
+      if (op === "cond" && args.length >= 2 && args.length % 2 === 0) {
+        const rendered: string[] = [];
+        for (let i = 0; i < args.length; i += 2) {
+          const testExpr = args[i]!;
+          const bodyExpr = args[i + 1]!;
+          const isDefault =
+            testExpr._tag === "Sym" && (testExpr.name === ":else" || testExpr.name === "else");
+          rendered.push(isDefault ? sub(testExpr) : `(__k_holds? ${sub(testExpr)})`);
+          rendered.push(sub(bodyExpr));
+        }
+        return `(cond ${rendered.join(" ")})`;
+      }
+    } else {
+      if (op === "not" && args.length === 1) {
+        return `(not (__m_bool ${sub(args[0]!)}))`;
+      }
+      if (op === "and") {
+        if (args.length === 0) return "true";
+        return `(and ${args.map((a) => `(__m_bool ${sub(a)})`).join(" ")})`;
+      }
+      if (op === "or") {
+        if (args.length === 0) return "false";
+        return `(or ${args.map((a) => `(__m_bool ${sub(a)})`).join(" ")})`;
+      }
+      if ((op === "implies" || op === "=>") && args.length === 2) {
+        return `(implies (__m_bool ${sub(args[0]!)}) (__m_bool ${sub(args[1]!)}))`;
+      }
+      if (op === "if" && args.length === 3) {
+        return `(if (__m_bool ${sub(args[0]!)}) ${sub(args[1]!)} ${sub(args[2]!)})`;
+      }
+      if (op === "cond" && args.length >= 2 && args.length % 2 === 0) {
+        const rendered: string[] = [];
+        for (let i = 0; i < args.length; i += 2) {
+          const testExpr = args[i]!;
+          const bodyExpr = args[i + 1]!;
+          const isDefault =
+            testExpr._tag === "Sym" && (testExpr.name === ":else" || testExpr.name === "else");
+          rendered.push(isDefault ? sub(testExpr) : `(__m_bool ${sub(testExpr)})`);
+          rendered.push(sub(bodyExpr));
+        }
+        return `(cond ${rendered.join(" ")})`;
+      }
     }
     return `(${op} ${args.map(sub).join(" ")})`;
   }
@@ -596,6 +664,7 @@ const PRESENCE_REPLAY_PRELUDE = `
 (define null? [x] (= x :__forma_null__))
 (define absent? [x] (= x :__forma_absent__))
 (define present? [x] (and (not (= x :__forma_null__)) (not (= x :__forma_absent__))))
+(define __m_bool [x] (if (or (null? x) (absent? x)) false x))
 (define __m_eq [a b] (and (present? a) (present? b) (= a b)))
 (define __m_lt [a b] (and (present? a) (present? b) (< a b)))
 (define __m_lte [a b] (and (present? a) (present? b) (<= a b)))
@@ -683,7 +752,7 @@ export function revalidateModelWithEvaluator(
   const formatClause = (expr: SExpr): string => {
     if (!usesPresence) return emitStandardReplayExpr(expr, taggedEnumNames);
     const emitted = emitPresenceReplayExpr(expr, mode, taggedEnumNames);
-    return mode === "three-valued" ? `(__k_holds? ${emitted})` : emitted;
+    return mode === "three-valued" ? `(__k_holds? ${emitted})` : `(__m_bool ${emitted})`;
   };
 
   if (obligation.kind === "prove") {

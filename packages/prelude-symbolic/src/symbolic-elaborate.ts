@@ -2683,13 +2683,15 @@ function translateExpr(
       if (!acc) return undefined;
       const branchHint =
         expectedEnumName ??
-        (acc.kind === "scalar" && acc.sort.kind === "Enum" ? acc.sort.name : undefined);
+        (acc.kind === "scalar" && (acc.sort.kind === "Enum" || acc.sort.kind === "StringLiteralUnion")
+          ? acc.sort.name
+          : undefined);
       for (let i = pairs.length - 2; i >= 0; i--) {
         const [testExpr, bodyExpr] = pairs[i]!;
-        const condVal = requireScalar(translateExpr(testExpr, env, state), "cond", state.ctx, "Bool");
+        const condTerm = requireBoolTerm(translateExpr(testExpr, env, state), "cond", state);
         const thenVal = translateExpr(bodyExpr, env, state, branchHint);
-        if (!condVal || !thenVal) return undefined;
-        const merged = buildConditionalVal(condVal.term, thenVal, acc, span, state.ctx);
+        if (!condTerm || !thenVal) return undefined;
+        const merged = buildConditionalVal(condTerm, thenVal, acc, span, state.ctx);
         if (!merged) return undefined;
         acc = merged;
       }

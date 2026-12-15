@@ -388,3 +388,155 @@ describe("Step 6: honest 4-way verdicts, bounds, assumptions, timeout/unsupporte
     ).toBe(true);
   });
 });
+
+describe("Presence replay and cond regressions", () => {
+  const finite = smtBackend(createFiniteDomainSolverAdapter());
+
+  it("replays (!= flag null), (!= flag absent), and (not= ...) counterexamples cleanly under :mismatch and :three-valued", async () => {
+    const nullSrc = `
+(prove p3-null
+  :missing-semantics :mismatch
+  :vars {:flag (Nullable Bool)}
+  :holds (!= flag null))
+`;
+    const nullReport = await verifyWithBackends(nullSrc, [finite], { sourceId: "p3-null.lisp" });
+    expect(nullReport.diagnostics).toEqual([]);
+    expect(nullReport.evidence[0]?.verdict).toBe("refuted");
+    expect(nullReport.evidence[0]?.answer).toMatchObject({
+      status: "counterexample",
+      model: { flag: null },
+      revalidated: true,
+    });
+
+    const absentSrc = `
+(prove p3-absent
+  :missing-semantics :mismatch
+  :vars {:flag (Optional Bool)}
+  :holds (!= flag absent))
+`;
+    const absentReport = await verifyWithBackends(absentSrc, [finite], { sourceId: "p3-absent.lisp" });
+    expect(absentReport.diagnostics).toEqual([]);
+    expect(absentReport.evidence[0]?.verdict).toBe("refuted");
+    expect(absentReport.evidence[0]?.answer).toMatchObject({
+      status: "counterexample",
+      model: { flag: { $absent: true } },
+      revalidated: true,
+    });
+
+    const notEqThreeValuedSrc = `
+(prove p3-not-eq-3v
+  :missing-semantics :three-valued
+  :vars {:flag (Optional (Nullable Bool))}
+  :holds (not= flag absent))
+`;
+    const notEqReport = await verifyWithBackends(notEqThreeValuedSrc, [finite], {
+      sourceId: "p3-not-eq-3v.lisp",
+    });
+    expect(notEqReport.diagnostics).toEqual([]);
+    expect(notEqReport.evidence[0]?.verdict).toBe("refuted");
+    expect(notEqReport.evidence[0]?.answer).toMatchObject({
+      status: "counterexample",
+      model: { flag: { $absent: true } },
+      revalidated: true,
+    });
+  });
+
+  it("coerces bare (Optional Bool) / (Nullable Bool) in boolean positions to false under :mismatch during replay", async () => {
+    const holdsBareSrc = `
+(prove p1b
+  :missing-semantics :mismatch
+  :vars {:flag (Optional Bool)}
+  :when (absent? flag)
+  :holds flag)
+`;
+    const holdsBareReport = await verifyWithBackends(holdsBareSrc, [finite], {
+      sourceId: "p1b.lisp",
+    });
+    expect(holdsBareReport.diagnostics).toEqual([]);
+    expect(holdsBareReport.evidence[0]?.verdict).toBe("refuted");
+    expect(holdsBareReport.evidence[0]?.answer).toMatchObject({
+      status: "counterexample",
+      model: { flag: { $absent: true } },
+      revalidated: true,
+    });
+
+    const notAndSrc = `
+(prove p5
+  :missing-semantics :mismatch
+  :vars {:flag (Optional Bool)}
+  :when (and (absent? flag) (not flag))
+  :holds false)
+`;
+    const notAndReport = await verifyWithBackends(notAndSrc, [finite], {
+      sourceId: "p5.lisp",
+    });
+    expect(notAndReport.diagnostics).toEqual([]);
+    expect(notAndReport.evidence[0]?.verdict).toBe("refuted");
+    expect(notAndReport.evidence[0]?.answer).toMatchObject({
+      status: "counterexample",
+      model: { flag: { $absent: true } },
+      revalidated: true,
+    });
+
+    const otherBoolPositionsSrc = `
+(prove p-bool-positions
+  :missing-semantics :mismatch
+  :vars {:a (Nullable Bool) :b (Optional Bool)}
+  :when (and (null? a) (absent? b))
+  :holds (or (implies (not a) b) (if a true false)))
+`;
+    const otherReport = await verifyWithBackends(otherBoolPositionsSrc, [finite], {
+      sourceId: "p-bool-positions.lisp",
+    });
+    expect(otherReport.diagnostics).toEqual([]);
+    expect(otherReport.evidence[0]?.verdict).toBe("refuted");
+    expect(otherReport.evidence[0]?.answer).toMatchObject({
+      status: "counterexample",
+      model: { a: null, b: { $absent: true } },
+      revalidated: true,
+    });
+  });
+
+  it("accepts (Optional Bool) and kleene test expressions in cond and replays cleanly", async () => {
+    const condOptionalMismatchSrc = `
+(prove cond-optional-mismatch
+  :missing-semantics :mismatch
+  :vars {:flag (Optional Bool)}
+  :when (absent? flag)
+  :holds (cond
+           flag true
+           :else false))
+`;
+    const mismatchReport = await verifyWithBackends(condOptionalMismatchSrc, [finite], {
+      sourceId: "cond-optional-mismatch.lisp",
+    });
+    expect(mismatchReport.diagnostics).toEqual([]);
+    expect(mismatchReport.evidence[0]?.verdict).toBe("refuted");
+    expect(mismatchReport.evidence[0]?.answer).toMatchObject({
+      status: "counterexample",
+      model: { flag: { $absent: true } },
+      revalidated: true,
+    });
+
+    const condKleeneThreeValuedSrc = `
+(type SiteType (Union "commercial" "residential"))
+(prove cond-kleene-three-valued
+  :missing-semantics :three-valued
+  :vars {:site (Optional SiteType)}
+  :when (absent? site)
+  :holds (cond
+           (= site "commercial") true
+           :else false))
+`;
+    const threeValuedReport = await verifyWithBackends(condKleeneThreeValuedSrc, [finite], {
+      sourceId: "cond-kleene-three-valued.lisp",
+    });
+    expect(threeValuedReport.diagnostics).toEqual([]);
+    expect(threeValuedReport.evidence[0]?.verdict).toBe("refuted");
+    expect(threeValuedReport.evidence[0]?.answer).toMatchObject({
+      status: "counterexample",
+      model: { site: { $absent: true } },
+      revalidated: true,
+    });
+  });
+});
