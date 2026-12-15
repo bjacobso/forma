@@ -333,3 +333,138 @@ it("remaps literate Markdown line numbers for failing test-rejects, test-ir, is-
     span: { startLine: 10 },
   });
 }, 30_000);
+
+it("isolates multiple independent packages regardless of CLI argument order and catches broken preludes", () => {
+  const root = mkdtempSync(join(tmpdir(), "forma-multi-pkg-"));
+  dirs.push(root);
+
+  const makePkg = (pkgName: string, formName: string, brokenExample = false) => {
+    const dir = join(root, pkgName);
+    mkdirSync(join(dir, "test"), { recursive: true });
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ name: pkgName, version: "0.1.0", forma: { name: pkgName, prelude: "prelude.lisp", exports: {} } }),
+    );
+    writeFileSync(
+      join(dir, "prelude.lisp"),
+      `(type ItemIR {:kind String :label Symbol :value Int})
+(form (${formName} label value)
+  "A domain item."
+  :types {:label (Declares ItemDecl) :value Int}
+  :examples ["(${formName} ok ${brokenExample ? '"bad"' : "1"})"]
+  :ir ItemIR
+  {:kind "${formName}" :label label :value value})
+`,
+    );
+    writeFileSync(
+      join(dir, "test/suite-test.lisp"),
+      `(import "forma:test" [test-ir is= is-subset])
+(test-ir "${pkgName} emits IR"
+  "(${formName} sample 7)"
+  [decls]
+  (is= (count decls) 1)
+  (is-subset (first decls) {:kind "${formName}" :value 7}))
+`,
+    );
+    return dir;
+  };
+
+  makePkg("alpha", "alpha-item");
+  makePkg("beta", "beta-item");
+
+  expect(run(root, "alpha", "--json").status).toBe(0);
+  expect(run(root, "beta", "--json").status).toBe(0);
+
+  const ab = run(root, "alpha", "beta", "--json");
+  expect(ab.status, ab.stdout + ab.stderr).toBe(0);
+  const abData = JSON.parse(ab.stdout);
+  expect(abData.ok).toBe(true);
+  expect(abData.preludeCheck.ok).toBe(true);
+  expect(abData.preludeChecks).toHaveLength(2);
+  expect(abData.results.map((r: { name: string }) => r.name)).toEqual(["alpha emits IR", "beta emits IR"]);
+
+  const ba = run(root, "beta", "alpha", "--json");
+  expect(ba.status, ba.stdout + ba.stderr).toBe(0);
+  const baData = JSON.parse(ba.stdout);
+  expect(baData.ok).toBe(true);
+  expect(baData.results.map((r: { name: string }) => r.name)).toEqual(["alpha emits IR", "beta emits IR"]);
+
+  // Now introduce a genuine prelude validation error in beta:
+  // BOTH `alpha beta` and `beta alpha` MUST fail (never silently pass).
+  makePkg("beta", "beta-item", true);
+  expect(run(root, "beta", "--json").status).toBe(1);
+
+  const abBroken = run(root, "alpha", "beta", "--json");
+  expect(abBroken.status).toBe(1);
+  expect(JSON.parse(abBroken.stdout).preludeCheck.ok).toBe(false);
+
+  const baBroken = run(root, "beta", "alpha", "--json");
+  expect(baBroken.status).toBe(1);
+  expect(JSON.parse(baBroken.stdout).preludeCheck.ok).toBe(false);
+}, 30_000);
+
+it("qualifies prelude source IDs by package name so dependencies with identical filenames do not collide", () => {
+  const consumerDir = mkdtempSync(join(tmpdir(), "forma-collision-"));
+  dirs.push(consumerDir);
+
+  const makeDep = (depName: string, formName: string) => {
+    const dir = join(consumerDir, "node_modules", depName);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ name: depName, version: "0.1.0", forma: { name: depName, prelude: "prelude.lisp", exports: {} } }),
+    );
+    writeFileSync(
+      join(dir, "prelude.lisp"),
+      `(type ${formName}IR {:kind String :label Symbol})
+(form (${formName} label)
+  "Form from ${depName}."
+  :types {:label (Declares ${formName}Decl)}
+  :examples ["(${formName} sample)"]
+  :ir ${formName}IR
+  {:kind "${formName}" :label label})
+`,
+    );
+  };
+
+  makeDep("alpha-pkg", "alpha-form");
+  makeDep("beta-pkg", "beta-form");
+
+  mkdirSync(join(consumerDir, "test"), { recursive: true });
+  writeFileSync(
+    join(consumerDir, "test/combined-test.lisp"),
+    `(import "forma:test" [test-ir is= is-subset])
+(test-ir "alpha-form works"
+  "(alpha-form a1)"
+  [decls]
+  (is= (count decls) 1)
+  (is-subset (first decls) {:kind "alpha-form"}))
+(test-ir "beta-form works"
+  "(beta-form b1)"
+  [decls]
+  (is= (count decls) 1)
+  (is-subset (first decls) {:kind "beta-form"}))
+`,
+  );
+
+  for (const order of [
+    ["alpha-pkg", "beta-pkg"],
+    ["beta-pkg", "alpha-pkg"],
+  ]) {
+    writeFileSync(
+      join(consumerDir, "package.json"),
+      JSON.stringify({
+        name: "combo-consumer",
+        private: true,
+        forma: { name: "combo-consumer", extends: order, exports: {} },
+      }),
+    );
+    const res = run(consumerDir, "--json");
+    expect(res.status, `order ${order.join(",")}: ${res.stdout}${res.stderr}`).toBe(0);
+    const data = JSON.parse(res.stdout);
+    expect(data.results.map((r: { name: string; status: string }) => [r.name, r.status])).toEqual([
+      ["alpha-form works", "passed"],
+      ["beta-form works", "passed"],
+    ]);
+  }
+}, 30_000);
