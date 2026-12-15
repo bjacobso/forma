@@ -4,6 +4,7 @@ import { basename, resolve } from "node:path";
 import { defineConfig, type UserConfig } from "tsdown";
 
 type PackageJson = {
+  dependencies?: Record<string, string>;
   name?: string;
 };
 
@@ -22,6 +23,13 @@ function sourceIdentity(directory: string): string {
     }
   };
   visit(directory);
+  // Include built workspace dependencies in the identity of cached compiler snapshots.
+  for (const name of Object.keys(pkg.dependencies ?? {}).sort()) {
+    if (name.startsWith("@forma-language/")) {
+      hash.update(name);
+      visit(resolve(cwd, "node_modules", name, "dist"));
+    }
+  }
   hash.update(readFileSync(resolve(cwd,"../../pnpm-lock.yaml")));
   hash.update(readFileSync(resolve(cwd,"../../tsdown.config.ts")));
   return hash.digest("hex");

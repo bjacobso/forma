@@ -161,6 +161,10 @@
     "pack:check": "node ../../scripts/pnpm-pack-check.mjs",
     "preludes:generate": "node scripts/generate-preludes.mjs"
   },
+  "dependencies": {
+    "@forma-language/ontology-lowering": "workspace:*",
+    "@forma-language/surface-syntax": "workspace:*"
+  },
   "peerDependencies": {
     "effect": "^4.1.1"
   },

@@ -1,0 +1,26 @@
+{
+  "name": "@forma-language/surface-syntax",
+  "private": true,
+  "version": "0.3.0",
+  "description": "Located syntax and pure domain lowering contracts.",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "^6.0.3"
+  },
+  "sideEffects": false
+}

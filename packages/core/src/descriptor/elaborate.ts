@@ -23,7 +23,7 @@ import { isKKeyword, isKSymbol, mapKeyValue, type KValue } from "../evaluator/ty
  */
 
 import { parsePrelude } from "./meta-fn-decl.js";
-import { lowerActionProgram } from "../surface/action.js";
+import { domainLowering } from "../surface/lowering.js";
 import { matchFormSyntax, unifiedFormHooks } from "../surface/form.js";
 import { head, name as surfaceName } from "../surface/effect.js";
 import { showType, TCon } from "../type/types.js";
@@ -226,7 +226,7 @@ export function elaborateSources(
 
     const original = expressions ?? toSExprMany(parsed.redTree);
     let authored: readonly SExpr[];
-    try {authored=lowerActionProgram(original, new Set(authorForms.flatMap(e => head(e)===":" && e._tag==="List" && surfaceName(e.items[1]) && (head(e.items[2])==="Action" || e.items[2]?._tag==="List" && head(e.items[2])==="->" && head(e.items[2].items.at(-1))==="Action") ? [surfaceName(e.items[1])!] : [])));}
+    try { authored = domainLowering.declarations(original, authorForms); }
     catch (error) {at("elaborate/action-definition",errorMessage(error),toSExprMany(parsed.redTree)[0]?.loc);continue;}
     for (const { expr, formIndex, loc, origin } of expandTopLevel(authored, locate, at)) {
       if (["type","form","define",":","do","class","error","service","layer","macro","typeclass","instance"].includes(head(expr) ?? "")) continue;

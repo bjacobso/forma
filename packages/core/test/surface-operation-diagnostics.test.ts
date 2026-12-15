@@ -4,8 +4,7 @@ import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { parseManyToSExpr } from "../src/Reader.js";
 import { generateEffectProgram } from "../src/mechanics/elaborate.js";
-import { lowerActionProgram } from "../src/surface/action.js";
-import { lowerOntologyOperations } from "../src/surface/ontology-effect.js";
+import { domainLowering } from "../src/surface/lowering.js";
 import { InferenceError } from "../src/diagnostic/errors.js";
 import { diagnosticFromUnknown } from "../src/diagnostic/diagnostic.js";
 import { diagnosticCatalog } from "../src/diagnostic/catalog.js";
@@ -102,7 +101,7 @@ const ontology = [
     "link! requires a declared relation"
   ]
 ] as const;
-for (const [cases, lower] of [[actions, lowerActionProgram], [ontology, lowerOntologyOperations]] as const) {
+for (const [cases, lower] of [[actions, domainLowering.declarations], [ontology, domainLowering.effects]] as const) {
   for (const [file, message] of cases) {
     test(`ontology surface errors are typed and located: ${file}`, () => {
       const sourceId = `${file}.lisp`;
