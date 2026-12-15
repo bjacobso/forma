@@ -341,7 +341,7 @@ describe("symbolic/* rejection diagnostics with exact spans", () => {
     const srcString = `(prove bad-str :vars {:name String} :holds true)`;
     const r1 = elaborateSymbolicProgram(srcString);
     expect(r1.ok).toBe(false);
-    expect(r1.diagnostics[0]?.code).toBe("symbolic/unsupported-type");
+    expect(r1.diagnostics[0]?.code).toBe("symbolic/open-string-unsupported");
     expect(spanText(srcString, r1.diagnostics[0]?.span)).toBe("String");
 
     const srcFloat = `(prove bad-float :vars {:x Int} :holds (= x 1.5))`;

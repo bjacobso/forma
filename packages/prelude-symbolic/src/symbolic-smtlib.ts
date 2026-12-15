@@ -4,15 +4,16 @@
  * Browser-safe: contains zero `node:*` imports.
  */
 
-import type {
-  SmtCheckSatStatus,
-  SymbolicEnumDecl,
-  SymbolicModel,
-  SymbolicObligation,
-  SymbolicScalarSort,
-  SymbolicSort,
-  SymbolicTerm,
-  SymbolicValue,
+import {
+  SYMBOLIC_ABSENT,
+  type SmtCheckSatStatus,
+  type SymbolicEnumDecl,
+  type SymbolicModel,
+  type SymbolicObligation,
+  type SymbolicScalarSort,
+  type SymbolicSort,
+  type SymbolicTerm,
+  type SymbolicValue,
 } from "./symbolic-types.js";
 
 // ---------------------------------------------------------------------------
@@ -28,7 +29,8 @@ function emitSort(
       return "Bool";
     case "Int":
       return "Int";
-    case "Enum": {
+    case "Enum":
+    case "StringLiteralUnion": {
       const decl = enumByName.get(sort.name);
       if (!decl) {
         throw new Error(`Unregistered symbolic enum '${sort.name}' during SMT-LIB2 emission.`);
@@ -60,6 +62,17 @@ function emitTerm(
       const ctor = decl.smtConstructors[term.variant];
       if (!ctor) {
         throw new Error(`Unknown variant '${term.variant}' in enum '${term.enumName}'.`);
+      }
+      return ctor;
+    }
+    case "StringLit": {
+      const decl = enumByName.get(term.unionName);
+      if (!decl) {
+        throw new Error(`Unregistered StringLiteralUnion '${term.unionName}' in StringLit.`);
+      }
+      const ctor = decl.smtConstructors[term.value];
+      if (!ctor) {
+        throw new Error(`Unknown literal '${term.value}' in StringLiteralUnion '${term.unionName}'.`);
       }
       return ctor;
     }
@@ -310,7 +323,7 @@ function parseSmtValue(
     return undefined;
   }
 
-  if (sort.kind === "Enum") {
+  if (sort.kind === "Enum" || sort.kind === "StringLiteralUnion") {
     const decl = enumByName.get(sort.name);
     if (!decl) return undefined;
     const sym =
@@ -340,6 +353,8 @@ function defaultScalarValue(sort: SymbolicScalarSort): SymbolicValue {
       return 0;
     case "Enum":
       return sort.variants[0]!;
+    case "StringLiteralUnion":
+      return sort.literals[0]!;
   }
 }
 
@@ -362,6 +377,23 @@ function reconstructValue(
       );
     }
     return record;
+  }
+
+  if (sort.kind === "Presence") {
+    const stateKey = [rootVar, ...fieldPath, "$state"].join("\0");
+    const stateSmt = flattenedLookup.get(stateKey);
+    const stateVal =
+      stateSmt !== undefined && stateSmt in scalarValues
+        ? scalarValues[stateSmt]
+        : "present";
+    if (stateVal === "null") return null;
+    if (stateVal === "absent") return SYMBOLIC_ABSENT;
+    const valKey = [rootVar, ...fieldPath, "$val"].join("\0");
+    const valSmt = flattenedLookup.get(valKey);
+    if (valSmt !== undefined && valSmt in scalarValues) {
+      return scalarValues[valSmt]!;
+    }
+    return defaultScalarValue(sort.inner);
   }
 
   const key = [rootVar, ...fieldPath].join("\0");

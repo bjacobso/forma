@@ -10,38 +10,49 @@
  */
 
 import { Effect, Layer, Ref } from "effect";
-import {
-  bootstrapFromSources,
-  elaborateProgram,
-  type BootstrapOptions,
-  type BootstrappedPrelude,
-} from "@forma-language/core/descriptor";
+import { elaborateProgram } from "@forma-language/core/descriptor";
 import {
   diagnosticLocator,
+  spanLocator,
   type Diagnostic,
   type Span,
 } from "@forma-language/core/diagnostic";
 import { lowerProgram, resetNodeIds, type CoreExpr } from "@forma-language/core/core-expr";
-import { preludeSource as corePreludeSource } from "@forma-language/core/preludes";
 import {
   parse,
   toSExprMany,
   type List,
-  type Loc,
   type SExpr,
   type SMap,
   type Vector,
 } from "@forma-language/core/reader";
+import {
+  extractMarkdownProgram,
+  isMarkdownPath,
+  remapMarkdownDiagnostics,
+  remapMarkdownSpan,
+  type ExtractedMarkdownProgram,
+} from "@forma-language/core/source";
 import * as Type from "@forma-language/core/type";
-import { preludeSource as defaultSymbolicSource } from "./prelude-source.js";
+import { makeDiag, spanFromLoc } from "./symbolic-diagnostics.js";
+import {
+  collectContributions, parseMissingSemanticsExpr, type ElaborateSymbolicOptions,
+  type ParsedObligationSlots,
+} from "./symbolic-contributors.js";
+export { bootstrapSymbolicPrelude, type ElaborateSymbolicOptions } from "./symbolic-contributors.js";
+import {
+  buildPresenceComparison, kleeneAnd2, kleeneNot, kleeneOr2, presenceStateEq,
+  requireBoolTerm, sameScalarSort, symValSort, symValSpan, toKleene, type SymVal,
+} from "./symbolic-presence.js";
 import type {
   FlattenedVar,
+  MissingSemantics,
   SymbolicEnumDecl,
   SymbolicEnumSort,
   SymbolicObligation,
-  SymbolicRecordSort,
-  SymbolicScalarSort,
+  SymbolicPresenceSort,
   SymbolicSort,
+  SymbolicStringLiteralUnionSort,
   SymbolicTerm,
   SymbolicVarBinding,
 } from "./symbolic-types.js";
@@ -112,60 +123,14 @@ const EFFECTFUL_FORMS = new Set([
 // Public Options & Result
 // ---------------------------------------------------------------------------
 
-export interface ElaborateSymbolicOptions {
-  readonly sourceId?: string | undefined;
-  readonly prelude?: BootstrappedPrelude | undefined;
-}
-
 export interface ElaboratedSymbolicProgram {
   readonly ok: boolean;
   readonly sourceId: string;
   readonly obligations: readonly SymbolicObligation[];
   readonly moduleExprs: readonly SExpr[];
   readonly diagnostics: readonly Diagnostic[];
-}
-
-// ---------------------------------------------------------------------------
-// Prelude Bootstrapping
-// ---------------------------------------------------------------------------
-
-export function bootstrapSymbolicPrelude(
-  symbolicSource: string = defaultSymbolicSource,
-  options: BootstrapOptions = {},
-): BootstrappedPrelude {
-  return bootstrapFromSources(
-    corePreludeSource("compiler.lisp"),
-    symbolicSource,
-    options,
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Span & Diagnostic Helpers
-// ---------------------------------------------------------------------------
-
-function spanFromLoc(loc: Loc, sourceId: string): Span {
-  return {
-    sourceId: loc.sourceId ?? sourceId,
-    startOffset: loc.start,
-    endOffset: loc.end,
-    startLine: loc.line,
-    startColumn: loc.col,
-  };
-}
-
-function makeDiag(
-  code: string,
-  message: string,
-  span: Span,
-): Diagnostic {
-  return {
-    code,
-    phase: "elaborate",
-    severity: "error",
-    message,
-    span,
-  };
+  /** Extracted virtual `.lisp` code when input was Markdown; otherwise `undefined`. */
+  readonly virtualSource?: string | undefined;
 }
 
 function isKeywordSym(expr: SExpr): expr is SExpr & { readonly _tag: "Sym" } {
@@ -505,6 +470,16 @@ function resolveSortFromHmType(
   if (t._tag === "TCon") {
     if (t.name === "Bool") return { kind: "Bool" };
     if (t.name === "Int") return { kind: "Int" };
+    if (t.name === "String") {
+      ctx.diagnostics.push(
+        makeDiag(
+          "symbolic/open-string-unsupported",
+          "Open String type is not supported in symbolic obligations because unbounded strings cannot be exhaustively verified without unsound approximation. Use a finite string literal union such as (Union \"a\" \"b\") or (StringLiteralUnion \"a\" \"b\").",
+          span,
+        ),
+      );
+      return undefined;
+    }
     const adt = ctx.hmAdts.get(t.name);
     if (adt) {
       return resolveSortFromAdt(t.name, adt, ctx, span);
@@ -615,6 +590,16 @@ function resolveSortFromSExpr(
   if (expr._tag === "Sym") {
     if (expr.name === "Bool") return { kind: "Bool" };
     if (expr.name === "Int") return { kind: "Int" };
+    if (expr.name === "String") {
+      ctx.diagnostics.push(
+        makeDiag(
+          "symbolic/open-string-unsupported",
+          "Open String type is not supported in symbolic obligations because unbounded strings cannot be exhaustively verified without unsound approximation. Use a finite string literal union such as (Union \"a\" \"b\") or (StringLiteralUnion \"a\" \"b\").",
+          span,
+        ),
+      );
+      return undefined;
+    }
 
     if (visited.has(expr.name)) {
       ctx.diagnostics.push(
@@ -699,17 +684,84 @@ function resolveSortFromSExpr(
 
   if (expr._tag === "List" && expr.items.length > 0 && expr.items[0]?._tag === "Sym") {
     const head = expr.items[0].name;
-    if (head === "Union") {
+    if (head === "Nullable" || head === "Optional" || head === "Option" || head === "OptionalNullable") {
+      if (expr.items.length !== 2) {
+        ctx.diagnostics.push(
+          makeDiag(
+            "symbolic/unsupported-type",
+            `(${head} T) expects exactly 1 inner type argument.`,
+            span,
+          ),
+        );
+        return undefined;
+      }
+      const inner = resolveSortFromSExpr(expr.items[1]!, ctx, hintName, visited);
+      if (!inner) return undefined;
+      const addNullable = head === "Nullable" || head === "OptionalNullable";
+      const addOptional = head === "Optional" || head === "Option" || head === "OptionalNullable";
+      if (inner.kind === "Presence") {
+        return {
+          kind: "Presence",
+          inner: inner.inner,
+          nullable: inner.nullable || addNullable,
+          optional: inner.optional || addOptional,
+        };
+      }
+      if (inner.kind === "Record") {
+        ctx.diagnostics.push(
+          makeDiag(
+            "symbolic/unsupported-type",
+            `(${head} ...) wraps scalar facts (Bool, Int, Enum, StringLiteralUnion), not records.`,
+            span,
+          ),
+        );
+        return undefined;
+      }
+      return {
+        kind: "Presence",
+        inner,
+        nullable: addNullable,
+        optional: addOptional,
+      };
+    }
+
+    if (head === "Union" || head === "StringLiteralUnion") {
       const members = expr.items.slice(1);
       if (members.length === 0) {
         ctx.diagnostics.push(
           makeDiag(
             "symbolic/unsupported-type",
-            "Empty Union type is not supported in symbolic obligations.",
+            `Empty ${head} type is not supported in symbolic obligations.`,
             span,
           ),
         );
         return undefined;
+      }
+      if (head === "StringLiteralUnion" || members.every((m) => m._tag === "Str")) {
+        const literals: string[] = [];
+        for (const m of members) {
+          if (m._tag !== "Str") {
+            ctx.diagnostics.push(
+              makeDiag(
+                "symbolic/unsupported-type",
+                "StringLiteralUnion members must be string literals (e.g. (Union \"a\" \"b\")).",
+                spanFromLoc(m.loc, ctx.sourceId),
+              ),
+            );
+            return undefined;
+          }
+          if (!literals.includes(m.value)) {
+            literals.push(m.value);
+          }
+        }
+        const unionName =
+          hintName ??
+          `StrUnion_${literals.map((v) => sanitizeSmtIdent(v)).join("_")}`;
+        return {
+          kind: "StringLiteralUnion",
+          name: unionName,
+          literals,
+        };
       }
       const variants: string[] = [];
       for (const m of members) {
@@ -717,7 +769,7 @@ function resolveSortFromSExpr(
           ctx.diagnostics.push(
             makeDiag(
               "symbolic/unsupported-type",
-              "Only finite keyword unions (Union :a :b ...) are supported as Union types in symbolic obligations.",
+              "Only finite keyword unions (Union :a :b ...) or string literal unions (Union \"a\" \"b\" ...) are supported as Union types in symbolic obligations.",
               spanFromLoc(m.loc, ctx.sourceId),
             ),
           );
@@ -796,6 +848,7 @@ interface EnumRegistry {
   readonly byName: Map<string, SymbolicEnumDecl>;
   readonly keywordToEnum: Map<string, SymbolicEnumDecl[]>;
   readonly taggedToEnum: Map<string, SymbolicEnumDecl[]>;
+  readonly stringToEnum: Map<string, SymbolicEnumDecl[]>;
   readonly usedSmtSymbols: Set<string>;
 }
 
@@ -804,6 +857,7 @@ function createEnumRegistry(): EnumRegistry {
     byName: new Map(),
     keywordToEnum: new Map(),
     taggedToEnum: new Map(),
+    stringToEnum: new Map(),
     usedSmtSymbols: new Set(),
   };
 }
@@ -858,9 +912,68 @@ function registerEnumSort(sort: SymbolicEnumSort, reg: EnumRegistry): SymbolicEn
   return decl;
 }
 
+function registerStringUnionSort(
+  sort: SymbolicStringLiteralUnionSort,
+  reg: EnumRegistry,
+): SymbolicEnumDecl {
+  const existing = reg.byName.get(sort.name);
+  if (existing) return existing;
+
+  const smtName = allocateUniqueSmtName(`StrUnion_${sort.name}`, reg.usedSmtSymbols);
+  const smtConstructors: Record<string, string> = {};
+  const constructorToVariant: Record<string, string> = {};
+
+  for (const literal of sort.literals) {
+    const ctorBase = `${smtName}__${literal}`;
+    const smtCtor = allocateUniqueSmtName(ctorBase, reg.usedSmtSymbols);
+    smtConstructors[literal] = smtCtor;
+    constructorToVariant[smtCtor] = literal;
+  }
+
+  const decl: SymbolicEnumDecl = {
+    name: sort.name,
+    smtName,
+    variants: sort.literals,
+    smtConstructors,
+    constructorToVariant,
+    representation: "string-literal",
+  };
+
+  reg.byName.set(sort.name, decl);
+  for (const literal of sort.literals) {
+    const list = reg.stringToEnum.get(literal) ?? [];
+    list.push(decl);
+    reg.stringToEnum.set(literal, list);
+  }
+  return decl;
+}
+
+function presenceStateEnumSort(sort: SymbolicPresenceSort): SymbolicEnumSort {
+  const variants: string[] = ["present"];
+  if (sort.nullable) variants.push("null");
+  if (sort.optional) variants.push("absent");
+  const name =
+    sort.nullable && sort.optional
+      ? "FactState_OptNull"
+      : sort.nullable
+        ? "FactState_Null"
+        : "FactState_Opt";
+  return {
+    kind: "Enum",
+    name,
+    variants,
+    representation: "tagged",
+  };
+}
+
 function registerSortEnums(sort: SymbolicSort, reg: EnumRegistry): void {
   if (sort.kind === "Enum") {
     registerEnumSort(sort, reg);
+  } else if (sort.kind === "StringLiteralUnion") {
+    registerStringUnionSort(sort, reg);
+  } else if (sort.kind === "Presence") {
+    registerEnumSort(presenceStateEnumSort(sort), reg);
+    registerSortEnums(sort.inner, reg);
   } else if (sort.kind === "Record") {
     for (const fieldSort of Object.values(sort.fields)) {
       registerSortEnums(fieldSort, reg);
@@ -871,19 +984,6 @@ function registerSortEnums(sort: SymbolicSort, reg: EnumRegistry): void {
 // ---------------------------------------------------------------------------
 // Compile-time Symbolic Values (Scalar or Flattened Record)
 // ---------------------------------------------------------------------------
-
-type SymVal =
-  | {
-      readonly kind: "scalar";
-      readonly term: SymbolicTerm;
-      readonly sort: SymbolicScalarSort;
-    }
-  | {
-      readonly kind: "record";
-      readonly fields: Readonly<Record<string, SymVal>>;
-      readonly sort: SymbolicRecordSort;
-      readonly span: Span;
-    };
 
 function flattenVarBinding(
   rootVar: string,
@@ -907,6 +1007,34 @@ function flattenVarBinding(
       );
     }
     return { kind: "record", fields, sort, span };
+  }
+
+  if (sort.kind === "Presence") {
+    const rawPath =
+      fieldPath.length === 0 ? rootVar : `${rootVar}__${fieldPath.join("__")}`;
+    const stateSort = presenceStateEnumSort(sort);
+    const stateSmtName = allocateUniqueSmtName(`${rawPath}__state`, usedNames);
+    const valSmtName = allocateUniqueSmtName(`${rawPath}__val`, usedNames);
+    flattened.push({
+      smtName: stateSmtName,
+      rootVar,
+      fieldPath: [...fieldPath, "$state"],
+      sort: stateSort,
+    });
+    flattened.push({
+      smtName: valSmtName,
+      rootVar,
+      fieldPath: [...fieldPath, "$val"],
+      sort: sort.inner,
+    });
+    return {
+      kind: "presence",
+      stateTerm: { kind: "Var", name: stateSmtName, sort: stateSort, span },
+      stateEnumName: stateSort.name,
+      valueTerm: { kind: "Var", name: valSmtName, sort: sort.inner, span },
+      sort,
+      span,
+    };
   }
 
   const rawPath =
@@ -934,16 +1062,13 @@ interface TranslatorState {
   readonly enums: EnumRegistry;
   readonly callStack: Set<string>;
   readonly usedNames: Set<string>;
+  readonly missingSemantics?: MissingSemantics | undefined;
   freshCounter: number;
 }
 
 function freshLocal(state: TranslatorState, base: string): string {
   state.freshCounter += 1;
   return allocateUniqueSmtName(`${base}__${state.freshCounter}`, state.usedNames);
-}
-
-function symValSpan(val: SymVal): Span {
-  return val.kind === "scalar" ? val.term.span : val.span;
 }
 
 function buildRecordEq(
@@ -976,12 +1101,6 @@ function buildRecordEq(
   if (conjuncts.length === 0) return { kind: "BoolLit", value: true, span };
   if (conjuncts.length === 1) return conjuncts[0]!;
   return { kind: "And", args: conjuncts, span };
-}
-
-function sameScalarSort(left: SymbolicScalarSort, right: SymbolicScalarSort, span: Span, ctx: ModuleContext): boolean {
-  if (left.kind === right.kind && (left.kind !== "Enum" || (right.kind === "Enum" && left.name === right.name))) return true;
-  ctx.diagnostics.push(makeDiag("symbolic/unsupported-type", "Expected matching symbolic sorts.", span));
-  return false;
 }
 
 function buildValEq(
@@ -1329,10 +1448,47 @@ function translateExpr(
   }
 
   if (expr._tag === "Str") {
+    if (expectedEnumName) {
+      const decl = state.enums.byName.get(expectedEnumName);
+      if (decl && decl.representation === "string-literal" && decl.variants.includes(expr.value)) {
+        return {
+          kind: "scalar",
+          term: {
+            kind: "StringLit",
+            unionName: decl.name,
+            value: expr.value,
+            span,
+          },
+          sort: {
+            kind: "StringLiteralUnion",
+            name: decl.name,
+            literals: decl.variants,
+          },
+        };
+      }
+    }
+    const candidates = state.enums.stringToEnum.get(expr.value);
+    if (candidates && candidates.length > 0) {
+      const decl = candidates[0]!;
+      return {
+        kind: "scalar",
+        term: {
+          kind: "StringLit",
+          unionName: decl.name,
+          value: expr.value,
+          span,
+        },
+        sort: {
+          kind: "StringLiteralUnion",
+          name: decl.name,
+          literals: decl.variants,
+        },
+      };
+    }
     state.ctx.diagnostics.push(
       makeDiag(
         "symbolic/unsupported-type",
-        `String literal "${expr.value}" is not supported in symbolic obligations; use Bool, Int, or finite enums.`,
+        `String literal "${expr.value}" does not belong to any finite StringLiteralUnion in scope.`,
         span,
       ),
     );
@@ -1369,7 +1525,7 @@ function translateExpr(
       const val = translateExpr(v, env, state);
       if (!val) return undefined;
       fields[fieldName] = val;
-      fieldSorts[fieldName] = val.sort;
+      fieldSorts[fieldName] = symValSort(val);
     }
     return {
       kind: "record",
@@ -1724,13 +1880,55 @@ function translateExpr(
         const val = translateExpr(v, env, state, expectedEnum);
         if (!val) return undefined;
         nextFields[fieldName] = val;
-        nextSorts[fieldName] = val.sort;
+        nextSorts[fieldName] = symValSort(val);
       }
       return {
         kind: "record",
         fields: nextFields,
         sort: { kind: "Record", ...(target.sort.name ? { name: target.sort.name } : {}), fields: nextSorts },
         span,
+      };
+    }
+
+    // Presence predicates: null?, absent?, present?
+    if (op === "null?" || op === "absent?" || op === "present?") {
+      if (args.length !== 1) {
+        state.ctx.diagnostics.push(
+          makeDiag("symbolic/unsupported-op", `(${op} x) expects exactly 1 argument.`, span),
+        );
+        return undefined;
+      }
+      const target = translateExpr(args[0]!, env, state);
+      if (!target) return undefined;
+      if (target.kind === "presence") {
+        if (op === "null?") {
+          return {
+            kind: "scalar",
+            term: target.sort.nullable
+              ? presenceStateEq(target, "null", span)
+              : { kind: "BoolLit", value: false, span },
+            sort: { kind: "Bool" },
+          };
+        }
+        if (op === "absent?") {
+          return {
+            kind: "scalar",
+            term: target.sort.optional
+              ? presenceStateEq(target, "absent", span)
+              : { kind: "BoolLit", value: false, span },
+            sort: { kind: "Bool" },
+          };
+        }
+        return {
+          kind: "scalar",
+          term: presenceStateEq(target, "present", span),
+          sort: { kind: "Bool" },
+        };
+      }
+      return {
+        kind: "scalar",
+        term: { kind: "BoolLit", value: op === "present?", span },
+        sort: { kind: "Bool" },
       };
     }
 
@@ -1742,7 +1940,14 @@ function translateExpr(
         );
         return undefined;
       }
-      const a = requireScalar(translateExpr(args[0]!, env, state), "not", state.ctx, "Bool");
+      const raw = translateExpr(args[0]!, env, state);
+      if (!raw) return undefined;
+      if (raw.kind === "kleene" || (raw.kind === "presence" && raw.sort.inner.kind === "Bool")) {
+        const k = toKleene(raw, state, "not");
+        if (!k) return undefined;
+        return kleeneNot(k, span);
+      }
+      const a = requireScalar(raw, "not", state.ctx, "Bool");
       if (!a) return undefined;
       return {
         kind: "scalar",
@@ -1752,18 +1957,41 @@ function translateExpr(
     }
 
     if (op === "and" || op === "or") {
-      const translated: SymbolicTerm[] = [];
+      const rawVals: SymVal[] = [];
+      let usesKleene = false;
       for (const arg of args) {
-        const a = requireScalar(translateExpr(arg, env, state), op, state.ctx, "Bool");
-        if (!a) return undefined;
-        translated.push(a.term);
+        const v = translateExpr(arg, env, state);
+        if (!v) return undefined;
+        if (v.kind === "kleene" || (v.kind === "presence" && v.sort.inner.kind === "Bool")) {
+          usesKleene = true;
+        }
+        rawVals.push(v);
       }
-      if (translated.length === 0) {
+      if (rawVals.length === 0) {
         return {
           kind: "scalar",
           term: { kind: "BoolLit", value: op === "and", span },
           sort: { kind: "Bool" },
         };
+      }
+      if (usesKleene) {
+        const kVals = [];
+        for (const v of rawVals) {
+          const k = toKleene(v, state, op);
+          if (!k) return undefined;
+          kVals.push(k);
+        }
+        let acc = kVals[0]!;
+        for (let i = 1; i < kVals.length; i++) {
+          acc = op === "and" ? kleeneAnd2(acc, kVals[i]!, span) : kleeneOr2(acc, kVals[i]!, span);
+        }
+        return { kind: "kleene", known: acc.known, value: acc.value, span };
+      }
+      const translated: SymbolicTerm[] = [];
+      for (const v of rawVals) {
+        const a = requireScalar(v, op, state.ctx, "Bool");
+        if (!a) return undefined;
+        translated.push(a.term);
       }
       if (translated.length === 1) {
         return { kind: "scalar", term: translated[0]!, sort: { kind: "Bool" } };
@@ -1782,8 +2010,24 @@ function translateExpr(
         );
         return undefined;
       }
-      const a = requireScalar(translateExpr(args[0]!, env, state), op, state.ctx, "Bool");
-      const b = requireScalar(translateExpr(args[1]!, env, state), op, state.ctx, "Bool");
+      const rawA = translateExpr(args[0]!, env, state);
+      const rawB = translateExpr(args[1]!, env, state);
+      if (!rawA || !rawB) return undefined;
+      if (
+        rawA.kind === "kleene" ||
+        rawB.kind === "kleene" ||
+        (rawA.kind === "presence" && rawA.sort.inner.kind === "Bool") ||
+        (rawB.kind === "presence" && rawB.sort.inner.kind === "Bool")
+      ) {
+        const ka = toKleene(rawA, state, op);
+        const kb = toKleene(rawB, state, op);
+        if (!ka || !kb) return undefined;
+        const notA = { known: ka.known, value: { kind: "Not", arg: ka.value, span } as SymbolicTerm };
+        const res = kleeneOr2(notA, kb, span);
+        return { kind: "kleene", known: res.known, value: res.value, span };
+      }
+      const a = requireScalar(rawA, op, state.ctx, "Bool");
+      const b = requireScalar(rawB, op, state.ctx, "Bool");
       if (!a || !b) return undefined;
       return {
         kind: "scalar",
@@ -1800,18 +2044,75 @@ function translateExpr(
         );
         return undefined;
       }
-      // Translate first arg; if it's an enum, pass its enumName as hint to subsequent args (and vice versa).
+      // Explicit null/absent equality sugar: (= x nil) / (= x null) / (= x absent)
+      if (args.length === 2) {
+        const isNullLit = (e: SExpr): boolean =>
+          e._tag === "Sym" && (e.name === "nil" || e.name === "null");
+        const isAbsentLit = (e: SExpr): boolean =>
+          e._tag === "Sym" && e.name === "absent";
+        if (isNullLit(args[0]!) || isNullLit(args[1]!) || isAbsentLit(args[0]!) || isAbsentLit(args[1]!)) {
+          const checkKind = isNullLit(args[0]!) || isNullLit(args[1]!) ? "null" : "absent";
+          const otherExpr = (isNullLit(args[0]!) || isAbsentLit(args[0]!)) ? args[1]! : args[0]!;
+          const other = translateExpr(otherExpr, env, state);
+          if (!other) return undefined;
+          let term: SymbolicTerm;
+          if (other.kind === "presence") {
+            const canBe = checkKind === "null" ? other.sort.nullable : other.sort.optional;
+            term = canBe ? presenceStateEq(other, checkKind, span) : { kind: "BoolLit", value: false, span };
+          } else {
+            term = { kind: "BoolLit", value: false, span };
+          }
+          if (op !== "=") term = { kind: "Not", arg: term, span };
+          return { kind: "scalar", term, sort: { kind: "Bool" } };
+        }
+      }
+
+      // Translate first arg; if it's an enum, StringLiteralUnion, or Presence wrapping one, pass hint.
       const firstTry = translateExpr(args[0]!, env, state);
       if (!firstTry) return undefined;
+      const sortForHint =
+        firstTry.kind === "scalar"
+          ? firstTry.sort
+          : firstTry.kind === "presence"
+            ? firstTry.sort.inner
+            : undefined;
       const enumHint =
-        firstTry.kind === "scalar" && firstTry.sort.kind === "Enum"
-          ? firstTry.sort.name
+        sortForHint && (sortForHint.kind === "Enum" || sortForHint.kind === "StringLiteralUnion")
+          ? sortForHint.name
           : undefined;
       const vals: SymVal[] = [firstTry];
       for (let i = 1; i < args.length; i++) {
         const next = translateExpr(args[i]!, env, state, enumHint);
         if (!next) return undefined;
         vals.push(next);
+      }
+
+      const hasPresence = vals.some((v) => v.kind === "presence");
+      if (hasPresence) {
+        if (op !== "=" && vals.length !== 2) {
+          state.ctx.diagnostics.push(
+            makeDiag("symbolic/unsupported-op", `(${op} a b) expects exactly 2 arguments.`, span),
+          );
+          return undefined;
+        }
+        const results: SymVal[] = [];
+        for (let i = 0; i < vals.length - 1; i++) {
+          const cmp = buildPresenceComparison(vals[i]!, vals[i + 1]!, op, span, state);
+          if (!cmp) return undefined;
+          results.push(cmp);
+        }
+        if (results.length === 1) return results[0]!;
+        if (results.some((r) => r.kind === "kleene")) {
+          const ks = results.map((r) => toKleene(r, state, op)!);
+          let acc = ks[0]!;
+          for (let i = 1; i < ks.length; i++) acc = kleeneAnd2(acc, ks[i]!, span);
+          return { kind: "kleene", known: acc.known, value: acc.value, span };
+        }
+        return {
+          kind: "scalar",
+          term: { kind: "And", args: results.map((r) => (r as SymVal & { kind: "scalar" }).term), span },
+          sort: { kind: "Bool" },
+        };
       }
 
       if (op === "=") {
@@ -1940,9 +2241,35 @@ function translateExpr(
         );
         return undefined;
       }
-      const terms: SymbolicTerm[] = [];
+      const rawVals: SymVal[] = [];
       for (const arg of args) {
-        const a = requireScalar(translateExpr(arg, env, state), op, state.ctx, "Int");
+        const v = translateExpr(arg, env, state);
+        if (!v) return undefined;
+        rawVals.push(v);
+      }
+      if (rawVals.some((v) => v.kind === "presence")) {
+        const results: SymVal[] = [];
+        for (let i = 0; i < rawVals.length - 1; i++) {
+          const cmp = buildPresenceComparison(rawVals[i]!, rawVals[i + 1]!, op, span, state);
+          if (!cmp) return undefined;
+          results.push(cmp);
+        }
+        if (results.length === 1) return results[0]!;
+        if (results.some((r) => r.kind === "kleene")) {
+          const ks = results.map((r) => toKleene(r, state, op)!);
+          let acc = ks[0]!;
+          for (let i = 1; i < ks.length; i++) acc = kleeneAnd2(acc, ks[i]!, span);
+          return { kind: "kleene", known: acc.known, value: acc.value, span };
+        }
+        return {
+          kind: "scalar",
+          term: { kind: "And", args: results.map((r) => (r as SymVal & { kind: "scalar" }).term), span },
+          sort: { kind: "Bool" },
+        };
+      }
+      const terms: SymbolicTerm[] = [];
+      for (const v of rawVals) {
+        const a = requireScalar(v, op, state.ctx, "Int");
         if (!a) return undefined;
         terms.push(a.term);
       }
@@ -1975,16 +2302,16 @@ function translateExpr(
         );
         return undefined;
       }
-      const condVal = requireScalar(translateExpr(args[0]!, env, state), "if", state.ctx, "Bool");
+      const condTerm = requireBoolTerm(translateExpr(args[0]!, env, state), "if", state);
       const thenVal = translateExpr(args[1]!, env, state, expectedEnumName);
       const elseHint =
         expectedEnumName ??
-        (thenVal?.kind === "scalar" && thenVal.sort.kind === "Enum"
+        (thenVal?.kind === "scalar" && (thenVal.sort.kind === "Enum" || thenVal.sort.kind === "StringLiteralUnion")
           ? thenVal.sort.name
           : undefined);
       const elseVal = translateExpr(args[2]!, env, state, elseHint);
-      if (!condVal || !thenVal || !elseVal) return undefined;
-      return buildConditionalVal(condVal.term, thenVal, elseVal, span, state.ctx);
+      if (!condTerm || !thenVal || !elseVal) return undefined;
+      return buildConditionalVal(condTerm, thenVal, elseVal, span, state.ctx);
     }
 
     // Control flow: cond
@@ -2021,13 +2348,15 @@ function translateExpr(
       if (!acc) return undefined;
       const branchHint =
         expectedEnumName ??
-        (acc.kind === "scalar" && acc.sort.kind === "Enum" ? acc.sort.name : undefined);
+        (acc.kind === "scalar" && (acc.sort.kind === "Enum" || acc.sort.kind === "StringLiteralUnion")
+          ? acc.sort.name
+          : undefined);
       for (let i = pairs.length - 2; i >= 0; i--) {
         const [testExpr, bodyExpr] = pairs[i]!;
-        const condVal = requireScalar(translateExpr(testExpr, env, state), "cond", state.ctx, "Bool");
+        const condTerm = requireBoolTerm(translateExpr(testExpr, env, state), "cond", state);
         const thenVal = translateExpr(bodyExpr, env, state, branchHint);
-        if (!condVal || !thenVal) return undefined;
-        const merged = buildConditionalVal(condVal.term, thenVal, acc, span, state.ctx);
+        if (!condTerm || !thenVal) return undefined;
+        const merged = buildConditionalVal(condTerm, thenVal, acc, span, state.ctx);
         if (!merged) return undefined;
         acc = merged;
       }
@@ -2097,6 +2426,24 @@ function translateExpr(
       const wrapVal = (v: SymVal): SymVal => {
         if (v.kind === "scalar") {
           return { kind: "scalar", term: wrapTerm(v.term), sort: v.sort };
+        }
+        if (v.kind === "kleene") {
+          return {
+            kind: "kleene",
+            known: wrapTerm(v.known),
+            value: wrapTerm(v.value),
+            span: v.span,
+          };
+        }
+        if (v.kind === "presence") {
+          return {
+            kind: "presence",
+            stateTerm: wrapTerm(v.stateTerm),
+            stateEnumName: v.stateEnumName,
+            valueTerm: wrapTerm(v.valueTerm),
+            sort: v.sort,
+            span: v.span,
+          };
         }
         const wrappedFields: Record<string, SymVal> = {};
         for (const [k, fv] of Object.entries(v.fields)) {
@@ -2288,12 +2635,36 @@ function translateExpr(
 
       if (scalarBindings.length === 0) return inlined;
 
+      const wrapFnTerm = (term: SymbolicTerm): SymbolicTerm => ({
+        kind: "Let",
+        bindings: scalarBindings,
+        body: term,
+        span,
+      });
       const wrapVal = (v: SymVal): SymVal => {
         if (v.kind === "scalar") {
           return {
             kind: "scalar",
-            term: { kind: "Let", bindings: scalarBindings, body: v.term, span },
+            term: wrapFnTerm(v.term),
             sort: v.sort,
+          };
+        }
+        if (v.kind === "kleene") {
+          return {
+            kind: "kleene",
+            known: wrapFnTerm(v.known),
+            value: wrapFnTerm(v.value),
+            span: v.span,
+          };
+        }
+        if (v.kind === "presence") {
+          return {
+            kind: "presence",
+            stateTerm: wrapFnTerm(v.stateTerm),
+            stateEnumName: v.stateEnumName,
+            valueTerm: wrapFnTerm(v.valueTerm),
+            sort: v.sort,
+            span: v.span,
           };
         }
         const wrappedFields: Record<string, SymVal> = {};
@@ -2341,17 +2712,6 @@ function translateExpr(
 // Obligation Extraction & Elaboration
 // ---------------------------------------------------------------------------
 
-interface ParsedObligationSlots {
-  readonly kind: "prove" | "solve";
-  readonly name: string;
-  readonly description?: string | undefined;
-  readonly vars?: SExpr | undefined;
-  readonly when?: SExpr | undefined;
-  readonly holds?: SExpr | undefined;
-  readonly where?: SExpr | undefined;
-  readonly span: Span;
-}
-
 function parseObligationForm(
   form: List,
   sourceId: string,
@@ -2376,6 +2736,7 @@ function parseObligationForm(
   }
 
   let description: string | undefined;
+  let missingSemantics: MissingSemantics | undefined;
   let vars: SExpr | undefined;
   let when: SExpr | undefined;
   let holds: SExpr | undefined;
@@ -2422,6 +2783,12 @@ function parseObligationForm(
       case ":where":
         where = val;
         break;
+      case ":missing-semantics": {
+        const parsed = parseMissingSemanticsExpr(val, sourceId, diagnostics);
+        if (!parsed) return undefined;
+        missingSemantics = parsed;
+        break;
+      }
       default:
         diagnostics.push(
           makeDiag(
@@ -2469,6 +2836,7 @@ function parseObligationForm(
     kind,
     name: nameExpr.name,
     description,
+    missingSemantics,
     vars,
     when,
     holds,
@@ -2480,6 +2848,7 @@ function parseObligationForm(
 function elaborateObligation(
   slots: ParsedObligationSlots,
   ctx: ModuleContext,
+  defaultMissingSemantics?: MissingSemantics,
 ): SymbolicObligation | undefined {
   const varsExpr = slots.vars!;
   if (varsExpr._tag !== "Map") {
@@ -2569,11 +2938,15 @@ function elaborateObligation(
     env.set(binding.name, val);
   }
 
+  const effectiveMissingSemantics = slots.missingSemantics ?? defaultMissingSemantics;
   const state: TranslatorState = {
     ctx,
     enums,
     callStack: new Set(),
     usedNames: usedSmtVarNames,
+    ...(effectiveMissingSemantics !== undefined
+      ? { missingSemantics: effectiveMissingSemantics }
+      : {}),
     freshCounter: 0,
   };
 
@@ -2583,38 +2956,37 @@ function elaborateObligation(
 
   if (slots.kind === "prove") {
     if (slots.when) {
-      const w = requireScalar(
+      const w = requireBoolTerm(
         translateExpr(slots.when, env, state),
         ":when",
-        ctx,
-        "Bool",
+        state,
       );
       if (!w) return undefined;
-      whenTerm = w.term;
+      whenTerm = w;
     }
-    const h = requireScalar(
+    const h = requireBoolTerm(
       translateExpr(slots.holds!, env, state),
       ":holds",
-      ctx,
-      "Bool",
+      state,
     );
     if (!h) return undefined;
-    holdsTerm = h.term;
+    holdsTerm = h;
   } else {
-    const w = requireScalar(
+    const w = requireBoolTerm(
       translateExpr(slots.where!, env, state),
       ":where",
-      ctx,
-      "Bool",
+      state,
     );
     if (!w) return undefined;
-    whereTerm = w.term;
+    whereTerm = w;
   }
 
   // Only include enums actually referenced in flattenedVars or terms.
   const usedEnumNames = new Set<string>();
   for (const fv of flattenedVars) {
-    if (fv.sort.kind === "Enum") usedEnumNames.add(fv.sort.name);
+    if (fv.sort.kind === "Enum" || fv.sort.kind === "StringLiteralUnion") {
+      usedEnumNames.add(fv.sort.name);
+    }
   }
   const collectTermEnums = (term: SymbolicTerm | undefined): void => {
     if (!term) return;
@@ -2622,8 +2994,13 @@ function elaborateObligation(
       case "EnumLit":
         usedEnumNames.add(term.enumName);
         break;
+      case "StringLit":
+        usedEnumNames.add(term.unionName);
+        break;
       case "Var":
-        if (term.sort.kind === "Enum") usedEnumNames.add(term.sort.name);
+        if (term.sort.kind === "Enum" || term.sort.kind === "StringLiteralUnion") {
+          usedEnumNames.add(term.sort.name);
+        }
         break;
       case "Not":
       case "Neg":
@@ -2687,6 +3064,9 @@ function elaborateObligation(
     kind: slots.kind,
     name: slots.name,
     ...(slots.description !== undefined ? { description: slots.description } : {}),
+    ...(effectiveMissingSemantics !== undefined
+      ? { missingSemantics: effectiveMissingSemantics }
+      : {}),
     vars,
     flattenedVars,
     enums: enumDecls,
@@ -2704,9 +3084,20 @@ function elaborateObligation(
 // Entry Point
 // ---------------------------------------------------------------------------
 
+function remapObligationSpans(
+  obligation: SymbolicObligation,
+  remap: (span: Span) => Span,
+): SymbolicObligation {
+  return {
+    ...obligation,
+    span: remap(obligation.span),
+    vars: obligation.vars.map((v) => ({ ...v, span: remap(v.span) })),
+  };
+}
+
 /**
- * Parse, HM-analyze, and elaborate all `(prove ...)` and `(solve ...)`
- * obligations in a Forma source module.
+ * Parse, HM-analyze, and elaborate all `(prove ...)`, `(solve ...)`, and
+ * consumer-prelude symbolic obligations in a Forma or Markdown source module.
  */
 export function elaborateSymbolicProgram(
   source: string,
@@ -2715,9 +3106,25 @@ export function elaborateSymbolicProgram(
   const sourceId = options.sourceId ?? "symbolic.lisp";
   const diagnostics: Diagnostic[] = [];
 
+  // 1. Optional Markdown fenced-block extraction.
+  const useMarkdown =
+    options.markdown === true ||
+    (options.markdown !== false && isMarkdownPath(sourceId));
+  const mdProgram: ExtractedMarkdownProgram | undefined = useMarkdown
+    ? extractMarkdownProgram(source, sourceId)
+    : undefined;
+  const codeSource = mdProgram ? mdProgram.code : source;
+
+  const finalizeDiagnostics = (diags: readonly Diagnostic[]): readonly Diagnostic[] => {
+    const located = diags.map(
+      diagnosticLocator((id) => (id === sourceId ? codeSource : undefined)),
+    );
+    return mdProgram ? remapMarkdownDiagnostics(mdProgram, located) : located;
+  };
+
   let exprs: readonly SExpr[];
   try {
-    const parsed = parse(source);
+    const parsed = parse(codeSource);
     for (const error of parsed.errors) {
       diagnostics.push({
         code: "read/syntax", phase: "parse", severity: "error", message: error.message,
@@ -2731,50 +3138,67 @@ export function elaborateSymbolicProgram(
       phase: "parse",
       severity: "error",
       message: error instanceof Error ? error.message : String(error),
-      span: { sourceId, startOffset: 0, endOffset: Math.min(1, source.length) },
+      span: { sourceId, startOffset: 0, endOffset: Math.min(1, codeSource.length) },
     });
     return {
       ok: false,
       sourceId,
       obligations: [],
       moduleExprs: [],
-      diagnostics: diagnostics.map(
-        diagnosticLocator((id) => (id === sourceId ? source : undefined)),
-      ),
+      diagnostics: finalizeDiagnostics(diagnostics),
+      ...(mdProgram ? { virtualSource: codeSource } : {}),
     };
   }
 
-  // Validate obligation forms against the bootstrapped descriptor prelude if requested.
-  const prelude = options.prelude ?? bootstrapSymbolicPrelude();
+  const { combinedExprs, extraSlots, prelude, hasCustomPrelude } = collectContributions(
+    exprs, codeSource, sourceId, options, diagnostics,
+  );
+
   const { moduleCtx, obligationForms, moduleExprs } = analyzeModule(
-    exprs,
-    source,
+    combinedExprs,
+    codeSource,
     sourceId,
     diagnostics,
   );
 
-  // Run descriptor elaboration on obligation forms to validate form structure.
-  if (obligationForms.length > 0) {
+  // Run descriptor elaboration on built-in prove/solve forms to validate form structure.
+  if (obligationForms.length > 0 && !hasCustomPrelude) {
     try {
-      elaborateProgram(source, { prelude, sourceId });
+      elaborateProgram(codeSource, { prelude, sourceId });
     } catch {
       // Structural validation errors are also reported below with exact symbolic/* codes.
     }
   }
 
+  const locateSpan = spanLocator(codeSource);
+  const finalizeSpan = (span: Span): Span => {
+    if (mdProgram && (!span.sourceId || span.sourceId === sourceId)) {
+      return remapMarkdownSpan(mdProgram, span);
+    }
+    if (span.startLine === undefined && (!span.sourceId || span.sourceId === sourceId)) {
+      return locateSpan(span);
+    }
+    return span;
+  };
+
   const obligations: SymbolicObligation[] = [];
   for (const form of obligationForms) {
     const slots = parseObligationForm(form, sourceId, diagnostics);
     if (!slots) continue;
-    const obligation = elaborateObligation(slots, moduleCtx);
+    const obligation = elaborateObligation(slots, moduleCtx, options.missingSemantics);
     if (obligation) {
-      obligations.push(obligation);
+      obligations.push(remapObligationSpans(obligation, finalizeSpan));
     }
   }
 
-  const located = diagnostics.map(
-    diagnosticLocator((id) => (id === sourceId ? source : undefined)),
-  );
+  for (const slots of extraSlots) {
+    const obligation = elaborateObligation(slots, moduleCtx, options.missingSemantics);
+    if (obligation) {
+      obligations.push(remapObligationSpans(obligation, finalizeSpan));
+    }
+  }
+
+  const located = finalizeDiagnostics(diagnostics);
 
   return {
     ok: located.length === 0,
@@ -2782,5 +3206,6 @@ export function elaborateSymbolicProgram(
     obligations,
     moduleExprs,
     diagnostics: located,
+    ...(mdProgram ? { virtualSource: codeSource } : {}),
   };
 }

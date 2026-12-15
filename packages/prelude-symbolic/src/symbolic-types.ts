@@ -30,6 +30,43 @@ export interface SymbolicEnumSort {
   readonly representation: "keyword" | "tagged";
 }
 
+export interface SymbolicStringLiteralUnionSort {
+  readonly kind: "StringLiteralUnion";
+  readonly name: string;
+  readonly literals: readonly string[];
+}
+
+export type MissingSemantics = "mismatch" | "three-valued";
+
+export interface SymbolicAbsentValue {
+  readonly $absent: true;
+}
+
+/**
+ * Typed JSON sentinel representing an absent (omitted/missing) fact,
+ * distinct from `null`, `false`, and every literal value.
+ */
+export const SYMBOLIC_ABSENT: SymbolicAbsentValue = Object.freeze({
+  $absent: true,
+});
+
+export function isSymbolicAbsent(value: unknown): value is SymbolicAbsentValue {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "$absent" in value &&
+    (value as { readonly $absent?: unknown }).$absent === true &&
+    Object.keys(value).length === 1
+  );
+}
+
+export interface SymbolicPresenceSort {
+  readonly kind: "Presence";
+  readonly inner: SymbolicScalarSort;
+  readonly nullable: boolean;
+  readonly optional: boolean;
+}
+
 export interface SymbolicRecordSort {
   readonly kind: "Record";
   readonly name?: string | undefined;
@@ -39,9 +76,13 @@ export interface SymbolicRecordSort {
 export type SymbolicScalarSort =
   | SymbolicBoolSort
   | SymbolicIntSort
-  | SymbolicEnumSort;
+  | SymbolicEnumSort
+  | SymbolicStringLiteralUnionSort;
 
-export type SymbolicSort = SymbolicScalarSort | SymbolicRecordSort;
+export type SymbolicSort =
+  | SymbolicScalarSort
+  | SymbolicPresenceSort
+  | SymbolicRecordSort;
 
 // ---------------------------------------------------------------------------
 // Terms (every node carries an authored Span)
@@ -55,6 +96,12 @@ export type SymbolicTerm =
       readonly enumName: string;
       readonly variant: string;
       readonly representation: "keyword" | "tagged";
+      readonly span: Span;
+    }
+  | {
+      readonly kind: "StringLit";
+      readonly unionName: string;
+      readonly value: string;
       readonly span: Span;
     }
   | {
@@ -204,13 +251,14 @@ export interface SymbolicEnumDecl {
   readonly variants: readonly string[];
   readonly smtConstructors: Readonly<Record<string, string>>;
   readonly constructorToVariant: Readonly<Record<string, string>>;
-  readonly representation: "keyword" | "tagged";
+  readonly representation: "keyword" | "tagged" | "string-literal";
 }
 
 export interface SymbolicObligation {
   readonly kind: "prove" | "solve";
   readonly name: string;
   readonly description?: string | undefined;
+  readonly missingSemantics?: MissingSemantics | undefined;
   readonly vars: readonly SymbolicVarBinding[];
   readonly flattenedVars: readonly FlattenedVar[];
   readonly enums: readonly SymbolicEnumDecl[];
@@ -224,6 +272,49 @@ export interface SymbolicObligation {
 }
 
 // ---------------------------------------------------------------------------
+// Consumer Prelude Hook
+// ---------------------------------------------------------------------------
+
+/**
+ * A symbolic obligation contributed programmatically by a consumer prelude.
+ * `vars`, `when`, `holds`, and `where` may be either parsed `SExpr` nodes or
+ * Forma source strings. `span` should be the authored span of the guarantee.
+ */
+export interface ContributedObligationSpec {
+  readonly kind: "prove" | "solve";
+  readonly name: string;
+  readonly description?: string | undefined;
+  readonly missingSemantics?: MissingSemantics | undefined;
+  readonly vars: SExpr | string;
+  readonly when?: SExpr | string | undefined;
+  readonly holds?: SExpr | string | undefined;
+  readonly where?: SExpr | string | undefined;
+  readonly span?: Span | undefined;
+}
+
+/**
+ * Browser-safe consumer prelude contributor.
+ *
+ * Consumer preludes may supply Forma prelude source (defining `form`s whose IR
+ * payload has `:kind "SymbolicProve"` / `"SymbolicSolve"`, plus `type` and pure
+ * `define` helpers), and/or a programmatic `contribute` hook that inspects
+ * top-level module expressions and emits `ContributedObligationSpec`s with
+ * authored guarantee spans preserved.
+ */
+export interface SymbolicPreludeContributor {
+  readonly name?: string | undefined;
+  readonly source?: string | undefined;
+  readonly contribute?: (
+    exprs: readonly SExpr[],
+    context: { readonly sourceId: string; readonly source: string },
+  ) => readonly ContributedObligationSpec[];
+}
+
+export type SymbolicPreludeInput =
+  | string
+  | SymbolicPreludeContributor;
+
+// ---------------------------------------------------------------------------
 // Authored Forma Values & Solver Adapter
 // ---------------------------------------------------------------------------
 
@@ -231,11 +322,39 @@ export type SymbolicValue =
   | boolean
   | number
   | string
+  | null
+  | SymbolicAbsentValue
   | { readonly [key: string]: SymbolicValue };
+
+export type WitnessFactValue =
+  | boolean
+  | number
+  | string
+  | null
+  | SymbolicAbsentValue;
+
+export interface SymbolicWitness {
+  /** Concrete typed JSON assignments keyed by authored dotted fact path (distinctly representing `null` vs `absent`). */
+  readonly assignments: Readonly<Record<string, WitnessFactValue>>;
+  /** Authored span of the violated guarantee (remapped for Markdown). */
+  readonly span: Span;
+  /** Always true: every reported witness is replayed through `@forma-language/core/evaluator`. */
+  readonly revalidated: true;
+}
 
 export type SymbolicModel = Readonly<Record<string, SymbolicValue>>;
 
 export type SmtCheckSatStatus = "sat" | "unsat" | "unknown";
+
+export type HonestVerdict = "proven" | "refuted" | "bounded" | "unknown";
+
+export interface VerificationBound {
+  readonly kind: "int-window" | "combination-limit" | "custom";
+  readonly variable?: string | undefined;
+  readonly min?: number | undefined;
+  readonly max?: number | undefined;
+  readonly description: string;
+}
 
 export interface SmtSolverResponse {
   readonly status: SmtCheckSatStatus;
@@ -243,6 +362,7 @@ export interface SmtSolverResponse {
   readonly solverVersion?: string | undefined;
   readonly reason?: string | undefined;
   readonly unavailable?: boolean | undefined;
+  readonly bounds?: readonly VerificationBound[] | undefined;
 }
 
 export interface SmtSolverOptions {
@@ -274,8 +394,15 @@ export interface SymbolicResult {
   readonly name: string;
   readonly kind: "prove" | "solve";
   readonly description?: string | undefined;
+  /** Legacy status. Bounded exhaustion and skipped replay both map to unknown. */
   readonly verdict: SymbolicVerdict;
+  /** Same classification as VerificationEvidence.verdict, including bounded searches. */
+  readonly honestVerdict?: HonestVerdict | undefined;
+  readonly bounds?: readonly VerificationBound[] | undefined;
+  readonly vacuous?: boolean | undefined;
+  readonly contradictoryAssumptions?: boolean | undefined;
   readonly model?: SymbolicModel | undefined;
+  readonly witness?: SymbolicWitness | undefined;
   readonly formatted?: string | undefined;
   readonly smtLib2?: string | undefined;
   readonly reason?: string | undefined;

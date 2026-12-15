@@ -17,10 +17,7 @@ import {
   bootstrapSymbolicPreludes,
 } from "./layer.js";
 import { preludeSource } from "./prelude-source.js";
-import {
-  elaborateSymbolicProgram,
-  bootstrapSymbolicPrelude,
-} from "./symbolic-elaborate.js";
+import { elaborateSymbolicProgram } from "./symbolic-elaborate.js";
 import { emitSmtLib2, parseSmtModel } from "./symbolic-smtlib.js";
 import {
   createFiniteDomainSolverAdapter,
@@ -53,6 +50,7 @@ export {
 
 export {
   createFiniteDomainSolverAdapter,
+  flattenModelToDottedPaths,
   formatSymbolicModel,
   formatSymbolicValue,
   verifySymbolicProgram,
@@ -61,28 +59,41 @@ export {
 } from "./symbolic-runner.js";
 
 export {
+  SYMBOLIC_ABSENT,
   SYMBOLIC_SEMANTICS_VERSION,
   SYMBOLIC_SOURCE_HASH_VERSION,
+  isSymbolicAbsent,
+  type ContributedObligationSpec,
   type FlattenedVar,
+  type HonestVerdict,
+  type MissingSemantics,
   type SmtCheckSatStatus,
   type SmtSolverAdapter,
   type SmtSolverOptions,
   type SmtSolverResponse,
+  type SymbolicAbsentValue,
   type SymbolicBoolSort,
   type SymbolicEnumDecl,
   type SymbolicEnumSort,
   type SymbolicIntSort,
   type SymbolicModel,
   type SymbolicObligation,
+  type SymbolicPreludeContributor,
+  type SymbolicPreludeInput,
+  type SymbolicPresenceSort,
   type SymbolicRecordSort,
   type SymbolicReport,
   type SymbolicResult,
   type SymbolicScalarSort,
   type SymbolicSort,
+  type SymbolicStringLiteralUnionSort,
   type SymbolicTerm,
   type SymbolicValue,
   type SymbolicVarBinding,
   type SymbolicVerdict,
+  type SymbolicWitness,
+  type VerificationBound,
+  type WitnessFactValue,
 } from "./symbolic-types.js";
 
 export type {
