@@ -1,3 +1,4 @@
+import { RevisionExplorer } from "./RevisionExplorer";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import runs from "../../../../examples/verified-expenses/evidence.json";
@@ -59,6 +60,7 @@ export function ProofExplorer() {
           className={changed === Boolean(i) ? "active" : ""} onClick={() => select(Boolean(i), selected.name)}>{label}</button>)}
       </div>
     </div>
+    <RevisionExplorer changed={changed} onSelect={value => select(value, "within-meal-limit")} />
     <div className="proof-columns">
       <article>
         <header>Policy and laws <code>policy.lisp</code></header>
