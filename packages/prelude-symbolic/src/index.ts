@@ -17,10 +17,7 @@ import {
   bootstrapSymbolicPreludes,
 } from "./layer.js";
 import { preludeSource } from "./prelude-source.js";
-import {
-  elaborateSymbolicProgram,
-  bootstrapSymbolicPrelude,
-} from "./symbolic-elaborate.js";
+import { elaborateSymbolicProgram } from "./symbolic-elaborate.js";
 import { emitSmtLib2, parseSmtModel } from "./symbolic-smtlib.js";
 import {
   createFiniteDomainSolverAdapter,

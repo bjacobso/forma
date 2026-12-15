@@ -1,3 +1,4 @@
+import { classifyVerdict } from "./symbolic-verdict.js";
 import { sha256 } from "@forma-language/core/artifact";
 import type { Diagnostic, Span } from "@forma-language/core/diagnostic";
 import {
@@ -106,7 +107,9 @@ export function smtBackend(solver: SmtSolverAdapter): VerificationBackend {
       };
       const artifact = emitSmtLib2(premiseObligation);
       const response = await solver.solve(artifact, { timeoutMs });
-      if (response.unavailable) return "unknown";
+      // A model proves reachability even in a window. A failed bounded
+      // search cannot establish that the premise is contradictory.
+      if (response.unavailable || (response.status === "unsat" && response.bounds?.length)) return "unknown";
       return response.status;
     },
   };
@@ -132,28 +135,6 @@ function inDomain(sort: SymbolicSort, value: SymbolicValue | undefined): boolean
 
 export interface VerifyWithBackendsOptions extends ElaborateSymbolicOptions {
   readonly timeoutMs?: number | undefined;
-}
-
-function computeHonestVerdict(
-  kind: SymbolicObligation["kind"],
-  answer: VerificationEvidence["answer"],
-  bounds: readonly VerificationBound[],
-): HonestVerdict {
-  if (answer.status === "unknown" || answer.status === "unsupported") {
-    return "unknown";
-  }
-  if (answer.status === "checked") {
-    return bounds.length > 0 ? "bounded" : "proven";
-  }
-  if (answer.status === "unsat") {
-    if (bounds.length > 0) return "bounded";
-    return kind === "prove" ? "proven" : "refuted";
-  }
-  if (answer.status === "counterexample") {
-    return "refuted";
-  }
-  // answer.status === "witness" (revalidated solve witness)
-  return "proven";
 }
 
 /** Elaborate once. Each backend gets the same authored obligation and its own evidence row. */
@@ -243,7 +224,7 @@ export async function verifyWithBackends(
       }
 
       const bounds = answer.bounds ?? [];
-      const verdict = computeHonestVerdict(obligation.kind, answer, bounds);
+      const verdict = classifyVerdict(obligation.kind, answer.status, bounds);
       const assumptions = [
         ...backend.assumptions,
         ...(obligation.missingSemantics

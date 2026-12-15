@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, test, vi } from "vitest";
 import {
+  createFiniteDomainSolverAdapter,
   smtBackend,
   synthesizeDecision,
   type SmtSolverAdapter,
@@ -169,6 +170,16 @@ describe("Card 3A · Solver-guided decision search (refineDecisionSearch)", () =
     expect(gt10.refutedBy?.source).toBe("witness");
     expect(gt10.refutedBy?.law).toBe("special");
     expect(gt10.refutedBy?.model).toEqual({ x: 100 });
+  });
+
+  test("bounded absence of a counterexample cannot support a candidate", async () => {
+    const result = await refineDecisionSearch(gapSource, [5], {
+      backends: [smtBackend(createFiniteDomainSolverAdapter({ intBounds: { min: 0, max: 5 } }))],
+    });
+    const candidate = result.candidates.find(c => c.expression === "(> x 5)")!;
+    expect(candidate.evidence.some(e => e.verdict === "bounded")).toBe(true);
+    expect(candidate.status).toBe("unresolved");
+    expect(candidate.supportedBy).toEqual([]);
   });
 
   test("missing or unavailable backend returns unresolved and NEVER supported", async () => {

@@ -172,6 +172,18 @@ Low-level backend answers (`BackendAnswer`: `"checked" | "unsat" | "counterexamp
 
 *(Note: `solve` obligations remain existential queries yielding a revalidated `witness`, `unsat`, `bounded` exhaustion, or `unknown`.)*
 
+The finite solver checks each integer literal and intermediate arithmetic
+result against the JavaScript safe integer range. A value outside that range
+returns `unknown`, even when later operations would bring it back into range.
+
+Both verification entry points use the same classification. The legacy
+`verifySymbolicProgram` result has no bounded status in its original vocabulary.
+For bounded exhaustion it reports `verdict: "unknown"`, `honestVerdict: "bounded"`,
+the inspected bounds and `ok: false`. A model returned with `skipRevalidation`
+is available for inspection with `revalidated: false` and no witness. Decision
+refinement requires proof from every requested backend before it marks a
+candidate supported.
+
 ### Explicit assumptions and bounds
 
 Every verification report carries its trust account alongside its verdicts rather than hiding it in documentation:
@@ -185,6 +197,11 @@ In a conditional proof obligation `(prove name :vars ... :when W :holds H)`, the
 
 `verifyWithBackends` runs a premise satisfiability check (`checkPremiseSatisfiable`) for conditional `prove` obligations when the backend supports it: if `W` is unsatisfiable, `VerificationEvidence` records `vacuous: true` and `contradictoryAssumptions: true`, and emits the registered warning diagnostic `symbolic/vacuous-guarantee` anchored to the obligation's authored span.
 
+An integer search over `[0, 1]` cannot settle whether `(= n 2)` is satisfiable.
+The SMT adapter treats bounded exhaustion of the premise search as `unknown`
+and emits no contradiction warning. A model found in a wider window can
+still establish reachability and, after replay, refute the guarantee.
+
 ### Module-level contradictory assumption detection (planned)
 
 Downstream preludes often attach shared domain assumptions (e.g., `:assume` clauses on a policy module or composed invariants across rules). If the conjunction of assumptions `A_1 ∧ A_2 ∧ ... ∧ A_n` is unsatisfiable, *every* obligation in the module becomes vacuously provable.
@@ -197,10 +214,10 @@ To preserve a strict boundary between shipped capabilities and future work, the 
 
 | Capability | Status | Location |
 | --- | --- | --- |
-| `prove` / `solve` prelude forms, consumer prelude hooks (`form` / `SymbolicPreludeContributor`), Markdown span remapping, & `SymbolicObligation` IR | **Implemented** | [packages/prelude-symbolic/src/prelude.lisp](../../packages/prelude-symbolic/src/prelude.lisp), [symbolic-types.ts](../../packages/prelude-symbolic/src/symbolic-types.ts), [symbolic-elaborate.ts](../../packages/prelude-symbolic/src/symbolic-elaborate.ts) |
-| HM-backed elaboration (`Bool`, `Int`, keyword `Union`, `StringLiteralUnion`, open `String` rejection via `symbolic/open-string-unsupported`, nullary `Tagged`, `Nullable`/`Optional` + mandatory `:missing-semantics`, arbitrary-depth closed records & dotted paths, pure acyclic `define`) | **Implemented** | [packages/prelude-symbolic/src/symbolic-elaborate.ts](../../packages/prelude-symbolic/src/symbolic-elaborate.ts) |
-| Browser-safe finite-domain solver (including optional bounded `Int`), SMT-LIB2 emission/parsing, evaluator replay (including `:mismatch` / `:three-valued` presence), typed dotted-path JSON witnesses, `EvidenceTrustAccount` | **Implemented** | [packages/prelude-symbolic/src/symbolic-runner.ts](../../packages/prelude-symbolic/src/symbolic-runner.ts), [symbolic-smtlib.ts](../../packages/prelude-symbolic/src/symbolic-smtlib.ts) |
-| Pluggable `VerificationBackend` (`verifyWithBackends`, `smtBackend`), honest 4-way verdicts (`proven`/`refuted`/`bounded`/`unknown`), explicit `bounds`/`assumptions`, single-obligation vacuous-guarantee detection (`symbolic/vacuous-guarantee`), Lean 4 emitter (`emitLean` for `Bool` + linear `Int`) | **Implemented** | [packages/prelude-symbolic/src/verification.ts](../../packages/prelude-symbolic/src/verification.ts), [lean.ts](../../packages/prelude-symbolic/src/lean.ts), [packages/forma/src/verification.ts](../../packages/forma/src/verification.ts) |
+| `prove` / `solve` prelude forms, consumer prelude hooks (`form` / `SymbolicPreludeContributor`), Markdown span remapping, & `SymbolicObligation` IR | **Implemented** | [packages/prelude-symbolic/src/prelude.lisp](../../packages/prelude-symbolic/src/prelude.lisp), [symbolic-types.ts](../../packages/prelude-symbolic/src/symbolic-types.ts), [symbolic-elaborate.ts](../../packages/prelude-symbolic/src/symbolic-elaborate.ts), [symbolic-presence.ts](../../packages/prelude-symbolic/src/symbolic-presence.ts), [symbolic-contributors.ts](../../packages/prelude-symbolic/src/symbolic-contributors.ts) |
+| HM-backed elaboration (`Bool`, `Int`, keyword `Union`, `StringLiteralUnion`, open `String` rejection via `symbolic/open-string-unsupported`, nullary `Tagged`, `Nullable`/`Optional` + mandatory `:missing-semantics`, arbitrary-depth closed records & dotted paths, pure acyclic `define`) | **Implemented** | [packages/prelude-symbolic/src/symbolic-elaborate.ts](../../packages/prelude-symbolic/src/symbolic-elaborate.ts), [symbolic-presence.ts](../../packages/prelude-symbolic/src/symbolic-presence.ts), [symbolic-contributors.ts](../../packages/prelude-symbolic/src/symbolic-contributors.ts) |
+| Browser-safe finite-domain solver (including optional bounded `Int`), SMT-LIB2 emission/parsing, evaluator replay (including `:mismatch` / `:three-valued` presence), typed dotted-path JSON witnesses, `EvidenceTrustAccount` | **Implemented** | [packages/prelude-symbolic/src/symbolic-runner.ts](../../packages/prelude-symbolic/src/symbolic-runner.ts), [symbolic-finite.ts](../../packages/prelude-symbolic/src/symbolic-finite.ts), [symbolic-smtlib.ts](../../packages/prelude-symbolic/src/symbolic-smtlib.ts) |
+| Pluggable `VerificationBackend` (`verifyWithBackends`, `smtBackend`), honest 4-way verdicts (`proven`/`refuted`/`bounded`/`unknown`), explicit `bounds`/`assumptions`, single-obligation vacuous-guarantee detection (`symbolic/vacuous-guarantee`), Lean 4 emitter (`emitLean` for `Bool` + linear `Int`) | **Implemented** | [packages/prelude-symbolic/src/verification.ts](../../packages/prelude-symbolic/src/verification.ts), [symbolic-verdict.ts](../../packages/prelude-symbolic/src/symbolic-verdict.ts), [lean.ts](../../packages/prelude-symbolic/src/lean.ts), [packages/forma/src/verification.ts](../../packages/forma/src/verification.ts) |
 | Node Z3 CLI adapter (`z3 -in -smt2`) & end-to-end policy example | **Implemented** | [packages/host/src/verification/z3-cli.ts](../../packages/host/src/verification/z3-cli.ts), [examples/symbolic-policy](../../examples/symbolic-policy/README.md) |
 | Bounded decision coverage mutation analysis & threshold synthesis/refinement prototypes | **Implemented (experimental)** | [packages/prelude-symbolic/src/coverage.ts](../../packages/prelude-symbolic/src/coverage.ts), [refinement.ts](../../packages/prelude-symbolic/src/refinement.ts), [synthesis.ts](../../packages/prelude-symbolic/src/synthesis.ts) |
 | Structured Markdown heading provenance (`headingPath`/`ruleId`), module-level `:assume` & unsat-core contradictory-assumption detection, Lean 4 support for `Enum`/`StringLiteralUnion`/`Presence` | **Planned** | Stage 1 follow-ups |

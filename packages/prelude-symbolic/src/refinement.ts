@@ -455,7 +455,7 @@ async function verifyCandidateWithBackends(
     report.diagnostics.length === 0 &&
     ctx.requiredLaws.length > 0 &&
     report.evidence.length === ctx.requiredLaws.length * ctx.backends.length &&
-    report.evidence.every((ev) => ev.answer.status === "unsat" || ev.answer.status === "checked");
+    report.evidence.every((ev) => ev.verdict === "proven" && (ev.answer.status === "unsat" || ev.answer.status === "checked"));
 
   candidate.status = allSupported ? "supported" : "unresolved";
   candidate.supportedBy = allSupported ? [...new Set(ctx.backends.map((b) => b.name))] : [];

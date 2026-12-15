@@ -1,10 +1,13 @@
 /**
  * Symbolic verification runner, evaluator revalidator, canonical Forma S-expr
- * formatter, and browser-safe finite-domain SMT-LIB2 solver adapter.
+ * formatter, and legacy result projection.
  *
  * Browser-safe: contains zero `node:*` imports.
  */
 
+import { createFiniteDomainSolverAdapter } from "./symbolic-finite.js";
+export { createFiniteDomainSolverAdapter, type FiniteDomainSolverOptions } from "./symbolic-finite.js";
+import { classifyVerdict } from "./symbolic-verdict.js";
 import { Effect } from "effect";
 import { sha256 } from "@forma-language/core/artifact";
 import { defaultBuiltins } from "@forma-language/core/builtins";
@@ -24,18 +27,13 @@ import {
 import {
   emitSmtLib2,
   parseSmtModel,
-  parseSmtSExprs,
-  type SmtSExpr,
 } from "./symbolic-smtlib.js";
 import {
   SYMBOLIC_SEMANTICS_VERSION,
   SYMBOLIC_SOURCE_HASH_VERSION,
   isSymbolicAbsent,
-  type HonestVerdict,
   type MissingSemantics,
   type SmtSolverAdapter,
-  type SmtSolverOptions,
-  type SmtSolverResponse,
   type SymbolicModel,
   type SymbolicObligation,
   type SymbolicReport,
@@ -44,7 +42,6 @@ import {
   type SymbolicValue,
   type SymbolicVarBinding,
   type SymbolicWitness,
-  type VerificationBound,
   type WitnessFactValue,
 } from "./symbolic-types.js";
 
@@ -154,314 +151,6 @@ export function formatSymbolicModel(
   model: SymbolicModel,
 ): string {
   return `(${kind} ${name} ${formatSymbolicValue(model)})`;
-}
-
-// ---------------------------------------------------------------------------
-// Browser-Safe Finite-Domain Solver Adapter (Bool + Enum)
-// ---------------------------------------------------------------------------
-
-export interface FiniteDomainSolverOptions {
-  /** Maximum total combinations to enumerate before returning `unknown`. Default: 65_536. */
-  readonly maxCombinations?: number | undefined;
-  /**
-   * Optional finite window for `Int` variables. When supplied, `unsat` results
-   * on formulas declaring `Int` variables carry explicit `bounds` and yield a
-   * `"bounded"` verdict rather than `"proven"`.
-   */
-  readonly intBounds?: { readonly min: number; readonly max: number } | undefined;
-}
-
-type FiniteVal = boolean | number | string;
-
-function evalSmtExpr(
-  expr: SmtSExpr,
-  env: ReadonlyMap<string, FiniteVal>,
-  enumCtors: ReadonlySet<string>,
-): FiniteVal {
-  if (typeof expr === "string") {
-    if (expr === "true") return true;
-    if (expr === "false") return false;
-    if (/^-?\d+$/.test(expr)) return Number.parseInt(expr, 10);
-    if (enumCtors.has(expr)) return expr;
-    const bound = env.get(expr);
-    if (bound !== undefined) return bound;
-    throw new Error(`Unbound SMT symbol '${expr}' in finite-domain solver.`);
-  }
-
-  if (expr.length === 0) {
-    throw new Error("Empty SMT-LIB2 list in finite-domain solver.");
-  }
-
-  const head = expr[0];
-  if (typeof head !== "string") {
-    throw new Error("Non-symbol operator in SMT-LIB2 expression.");
-  }
-
-  switch (head) {
-    case "not":
-      return !Boolean(evalSmtExpr(expr[1]!, env, enumCtors));
-    case "and":
-      return expr.slice(1).every((a) => Boolean(evalSmtExpr(a, env, enumCtors)));
-    case "or":
-      return expr.slice(1).some((a) => Boolean(evalSmtExpr(a, env, enumCtors)));
-    case "=>": {
-      const a = Boolean(evalSmtExpr(expr[1]!, env, enumCtors));
-      const b = Boolean(evalSmtExpr(expr[2]!, env, enumCtors));
-      return !a || b;
-    }
-    case "=": {
-      const first = evalSmtExpr(expr[1]!, env, enumCtors);
-      for (let i = 2; i < expr.length; i++) {
-        if (evalSmtExpr(expr[i]!, env, enumCtors) !== first) return false;
-      }
-      return true;
-    }
-    case "distinct": {
-      const seen = new Set<FiniteVal>();
-      for (let i = 1; i < expr.length; i++) {
-        const v = evalSmtExpr(expr[i]!, env, enumCtors);
-        if (seen.has(v)) return false;
-        seen.add(v);
-      }
-      return true;
-    }
-    case "+": {
-      let sum = 0;
-      for (let i = 1; i < expr.length; i++) {
-        sum += Number(evalSmtExpr(expr[i]!, env, enumCtors));
-      }
-      return sum;
-    }
-    case "*": {
-      let prod = 1;
-      for (let i = 1; i < expr.length; i++) {
-        prod *= Number(evalSmtExpr(expr[i]!, env, enumCtors));
-      }
-      return prod;
-    }
-    case "-": {
-      const first = Number(evalSmtExpr(expr[1]!, env, enumCtors));
-      if (expr.length === 2) return first === 0 ? 0 : -first;
-      let acc = first;
-      for (let i = 2; i < expr.length; i++) {
-        acc -= Number(evalSmtExpr(expr[i]!, env, enumCtors));
-      }
-      return acc;
-    }
-    case "<":
-      return Number(evalSmtExpr(expr[1]!, env, enumCtors)) < Number(evalSmtExpr(expr[2]!, env, enumCtors));
-    case "<=":
-      return Number(evalSmtExpr(expr[1]!, env, enumCtors)) <= Number(evalSmtExpr(expr[2]!, env, enumCtors));
-    case ">":
-      return Number(evalSmtExpr(expr[1]!, env, enumCtors)) > Number(evalSmtExpr(expr[2]!, env, enumCtors));
-    case ">=":
-      return Number(evalSmtExpr(expr[1]!, env, enumCtors)) >= Number(evalSmtExpr(expr[2]!, env, enumCtors));
-    case "ite": {
-      const c = Boolean(evalSmtExpr(expr[1]!, env, enumCtors));
-      return evalSmtExpr(c ? expr[2]! : expr[3]!, env, enumCtors);
-    }
-    case "let": {
-      const bindings = expr[1];
-      if (!Array.isArray(bindings)) {
-        throw new Error("Malformed SMT-LIB2 let bindings.");
-      }
-      const nextEnv = new Map(env);
-      for (const b of bindings) {
-        if (!Array.isArray(b) || b.length !== 2 || typeof b[0] !== "string") {
-          throw new Error("Malformed SMT-LIB2 let binding entry.");
-        }
-        nextEnv.set(b[0], evalSmtExpr(b[1]!, env, enumCtors));
-      }
-      return evalSmtExpr(expr[2]!, nextEnv, enumCtors);
-    }
-    default:
-      throw new Error(`Unsupported SMT-LIB2 operator '${head}' in finite-domain solver.`);
-  }
-}
-
-/**
- * Browser-safe exact enumerator implementing `SmtSolverAdapter` for pure
- * Bool, finite Enum, StringLiteralUnion, Presence, and optionally bounded Int
- * SMT-LIB2 formulas.
- *
- * Returns `unknown` whenever an unbounded `Int` variable is declared (without
- * `intBounds`), the search space exceeds `maxCombinations`, or `timeoutMs` expires.
- */
-export function createFiniteDomainSolverAdapter(
-  options: FiniteDomainSolverOptions = {},
-): SmtSolverAdapter {
-  const maxCombinations = options.maxCombinations ?? 65_536;
-  const intBounds = options.intBounds;
-
-  return {
-    name: "forma-finite-domain",
-    version: "1.0.0",
-    deterministic: true,
-    async solve(smtLib2: string, solveOptions?: SmtSolverOptions): Promise<SmtSolverResponse> {
-      const forms = parseSmtSExprs(smtLib2);
-      const enumDomains = new Map<string, readonly string[]>();
-      const enumCtors = new Set<string>();
-      const vars: { readonly name: string; readonly sort: string; readonly domain: readonly FiniteVal[] }[] = [];
-      const assertions: SmtSExpr[] = [];
-      const bounds: VerificationBound[] = [];
-
-      for (const form of forms) {
-        if (!Array.isArray(form) || form.length === 0) continue;
-        const head = form[0];
-        if (head === "declare-datatypes") {
-          // (declare-datatypes ((EnumName 0)) (((C1) (C2))))
-          const sortDecls = form[1];
-          const ctorGroups = form[2];
-          if (Array.isArray(sortDecls) && Array.isArray(ctorGroups)) {
-            for (let i = 0; i < sortDecls.length; i++) {
-              const sortDecl = sortDecls[i];
-              const group = ctorGroups[i];
-              if (
-                Array.isArray(sortDecl) &&
-                typeof sortDecl[0] === "string" &&
-                Array.isArray(group)
-              ) {
-                const ctors: string[] = [];
-                for (const ctorDecl of group) {
-                  if (Array.isArray(ctorDecl) && typeof ctorDecl[0] === "string") {
-                    ctors.push(ctorDecl[0]);
-                    enumCtors.add(ctorDecl[0]);
-                  }
-                }
-                enumDomains.set(sortDecl[0], ctors);
-              }
-            }
-          }
-        } else if (head === "declare-const" && typeof form[1] === "string" && typeof form[2] === "string") {
-          const name = form[1];
-          const sort = form[2];
-          if (sort === "Bool") {
-            vars.push({ name, sort, domain: [false, true] });
-          } else if (sort === "Int" && intBounds && Number.isSafeInteger(intBounds.min) && Number.isSafeInteger(intBounds.max) && intBounds.min <= intBounds.max) {
-            const domain: number[] = [];
-            for (let n = intBounds.min; n <= intBounds.max; n++) {
-              domain.push(n);
-              if (domain.length > maxCombinations) break;
-            }
-            vars.push({ name, sort, domain });
-            bounds.push({
-              kind: "int-window",
-              variable: name,
-              min: intBounds.min,
-              max: intBounds.max,
-              description: `Int variable '${name}' bounded to [${intBounds.min}, ${intBounds.max}].`,
-            });
-          } else if (enumDomains.has(sort)) {
-            vars.push({ name, sort, domain: enumDomains.get(sort)! });
-          } else {
-            return {
-              status: "unknown",
-              rawOutput: "unknown\n",
-              solverVersion: "forma-finite-domain/1.0.0",
-              reason: `Finite-domain solver does not support unbounded sort '${sort}' (variable '${name}'); use an SMT solver such as Z3 or supply explicit intBounds.`,
-            };
-          }
-        } else if (head === "assert" && form.length >= 2) {
-          assertions.push(form[1]!);
-        }
-      }
-
-      // Compute total search space size.
-      let total = 1;
-      for (const v of vars) {
-        total *= v.domain.length;
-        if (total > maxCombinations) {
-          return {
-            status: "unknown",
-            rawOutput: "unknown\n",
-            solverVersion: "forma-finite-domain/1.0.0",
-            reason: `Finite-domain search space exceeds limit of ${maxCombinations} assignments; use an SMT solver such as Z3.`,
-          };
-        }
-      }
-
-      const deadline =
-        solveOptions?.timeoutMs !== undefined
-          ? Date.now() + solveOptions.timeoutMs
-          : undefined;
-      let steps = 0;
-      let timedOut = false;
-
-      const env = new Map<string, FiniteVal>();
-      const search = (idx: number): boolean => {
-        if (timedOut) return false;
-        if (idx === vars.length) {
-          steps++;
-          if (deadline !== undefined && (steps & 4095) === 0 && Date.now() > deadline) {
-            timedOut = true;
-            return false;
-          }
-          for (const assertion of assertions) {
-            if (!Boolean(evalSmtExpr(assertion, env, enumCtors))) {
-              return false;
-            }
-          }
-          return true;
-        }
-        const v = vars[idx]!;
-        for (const val of v.domain) {
-          env.set(v.name, val);
-          if (search(idx + 1)) return true;
-          if (timedOut) return false;
-        }
-        return false;
-      };
-
-      try {
-        const sat = search(0);
-        if (timedOut) {
-          return {
-            status: "unknown",
-            rawOutput: "unknown\n",
-            solverVersion: "forma-finite-domain/1.0.0",
-            reason: `Finite-domain solver timed out after ${solveOptions?.timeoutMs}ms.`,
-          };
-        }
-        if (!sat) {
-          return {
-            status: "unsat",
-            rawOutput: "unsat\n",
-            solverVersion: "forma-finite-domain/1.0.0",
-            ...(bounds.length > 0 ? { bounds } : {}),
-          };
-        }
-        const modelLines = ["sat", "(model"];
-        for (const v of vars) {
-          const val = env.get(v.name)!;
-          const printed =
-            typeof val === "boolean"
-              ? val
-                ? "true"
-                : "false"
-              : typeof val === "number"
-                ? val < 0
-                  ? `(- ${Math.abs(val)})`
-                  : String(val)
-                : val;
-          modelLines.push(`  (define-fun ${v.name} () ${v.sort} ${printed})`);
-        }
-        modelLines.push(")");
-        return {
-          status: "sat",
-          rawOutput: modelLines.join("\n") + "\n",
-          solverVersion: "forma-finite-domain/1.0.0",
-          ...(bounds.length > 0 ? { bounds } : {}),
-        };
-      } catch (error) {
-        return {
-          status: "unknown",
-          rawOutput: "unknown\n",
-          solverVersion: "forma-finite-domain/1.0.0",
-          reason: error instanceof Error ? error.message : String(error),
-        };
-      }
-    },
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -873,6 +562,7 @@ export async function verifySymbolicProgram(
           ? { description: obligation.description }
           : {}),
         verdict: "unknown",
+        honestVerdict: "unknown",
         smtLib2,
         reason: diag.message,
         diagnostics: obligationDiagnostics,
@@ -889,6 +579,7 @@ export async function verifySymbolicProgram(
           ? { description: obligation.description }
           : {}),
         verdict: "unknown",
+        honestVerdict: "unknown",
         smtLib2,
         reason: response.reason ?? "Solver returned unknown.",
         diagnostics: obligationDiagnostics,
@@ -898,14 +589,12 @@ export async function verifySymbolicProgram(
     }
 
     if (response.status === "unsat") {
-      const verdict = obligation.kind === "prove" ? "valid" : "unsat";
       const bounds = response.bounds ?? [];
-      const honestVerdict: HonestVerdict =
-        bounds.length > 0
-          ? "bounded"
-          : obligation.kind === "prove"
-            ? "proven"
-            : "refuted";
+      const honestVerdict = classifyVerdict(obligation.kind, "unsat", bounds);
+      // The legacy contract has no bounded outcome. Fail closed for callers
+      // that only inspect verdict or report.ok.
+      const verdict = honestVerdict === "bounded" ? "unknown"
+        : obligation.kind === "prove" ? "valid" : "unsat";
       results.push({
         name: obligation.name,
         kind: obligation.kind,
@@ -914,6 +603,7 @@ export async function verifySymbolicProgram(
           : {}),
         verdict,
         honestVerdict,
+        ...(honestVerdict === "bounded" ? { reason: "No model found within the searched bounds." } : {}),
         ...(bounds.length > 0 ? { bounds } : {}),
         smtLib2,
         diagnostics: obligationDiagnostics,
@@ -932,6 +622,7 @@ export async function verifySymbolicProgram(
           ? { description: obligation.description }
           : {}),
         verdict: "unknown",
+        honestVerdict: "unknown",
         smtLib2,
         reason: parsed.reason ?? "Failed to parse solver model.",
         diagnostics: obligationDiagnostics,
@@ -940,7 +631,7 @@ export async function verifySymbolicProgram(
       continue;
     }
 
-    let revalidated = true;
+    let revalidated = false;
     if (!options.skipRevalidation) {
       const check = revalidateModelWithEvaluator(
         obligation,
@@ -949,8 +640,8 @@ export async function verifySymbolicProgram(
         elaborated.virtualSource ?? source,
         sourceId,
       );
+      revalidated = check.ok;
       if (!check.ok) {
-        revalidated = false;
         const diag: Diagnostic = {
           code: "symbolic/revalidation-mismatch",
           phase: "evaluate",
@@ -986,6 +677,8 @@ export async function verifySymbolicProgram(
         ? { description: obligation.description }
         : {}),
       verdict: revalidated ? resultKind : "unknown",
+      honestVerdict: classifyVerdict(obligation.kind, revalidated ? resultKind : "unknown", response.bounds),
+      ...(response.bounds?.length ? { bounds: response.bounds } : {}),
       model: parsed.model,
       ...(witness !== undefined ? { witness } : {}),
       formatted,
@@ -993,7 +686,7 @@ export async function verifySymbolicProgram(
       revalidated,
       ...(revalidated
         ? {}
-        : { reason: "Revalidation mismatch against Forma evaluator." }),
+        : { reason: options.skipRevalidation ? "Evaluator replay skipped." : "Revalidation mismatch against Forma evaluator." }),
       diagnostics: obligationDiagnostics,
       span: obligation.span,
     });
@@ -1006,7 +699,8 @@ export async function verifySymbolicProgram(
     deterministic: solver.deterministic ?? true,
     assumptions: [
       "Decidable pure fragment (Bool, Int, finite enums, closed records, acyclic pure defines).",
-      "Every witness and counterexample is revalidated by @forma-language/core/evaluator.",
+      options.skipRevalidation ? "Evaluator replay disabled. Models are unverified."
+        : "Every witness and counterexample is revalidated by @forma-language/core/evaluator.",
     ],
   };
 

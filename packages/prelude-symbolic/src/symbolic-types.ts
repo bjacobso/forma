@@ -394,7 +394,9 @@ export interface SymbolicResult {
   readonly name: string;
   readonly kind: "prove" | "solve";
   readonly description?: string | undefined;
+  /** Legacy status. Bounded exhaustion and skipped replay both map to unknown. */
   readonly verdict: SymbolicVerdict;
+  /** Same classification as VerificationEvidence.verdict, including bounded searches. */
   readonly honestVerdict?: HonestVerdict | undefined;
   readonly bounds?: readonly VerificationBound[] | undefined;
   readonly vacuous?: boolean | undefined;
