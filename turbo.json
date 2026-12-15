@@ -135,6 +135,7 @@
         "@forma-language/core#build",
         "@forma-language/host#build",
         "@forma-language/semantic-host#build",
+        "@forma-language/effect-libraries#build",
         "@forma-language/editor#build",
         "@forma-language/language-server#build",
         "@forma-language/prelude-cluster#build",

@@ -36,10 +36,8 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@forma-language/prelude-cluster": "workspace:*",
-    "@forma-language/prelude-http-api": "workspace:*",
-    "@forma-language/prelude-rpc": "workspace:*",
     "@forma-language/core": "workspace:*",
+    "@forma-language/effect-libraries": "workspace:*",
     "vscode-languageserver": "^9.0.1",
     "vscode-languageserver-textdocument": "^1.0.12"
   },

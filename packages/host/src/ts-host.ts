@@ -1,7 +1,4 @@
-import { clusterExtension } from "@forma-language/prelude-cluster";
-import { httpApiExtension } from "@forma-language/prelude-http-api";
-import { rpcExtension } from "@forma-language/prelude-rpc";
-import { registerEffectLibrary } from "@forma-language/core/prelude-sdk";
+import { installStandardEffectLibraries } from "@forma-language/effect-libraries";
 import { describeForm, describeBinding, referenceEntries, type LanguageDescription } from "./description.js";
 import { projectInlineValue } from "./value-projections.js";
 import { HOST_ABI_VERSION, HOST_CAPABILITIES } from "./host-contract.js";
@@ -169,9 +166,7 @@ import { definitionIndex, indexSymbols, hostSpan, definitionProjection, referenc
 import { analyzeEditorUnlocated } from "./editor-analysis.js";
 import { HostTransactions } from "./transactions.js";
 
-registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
-registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
-registerEffectLibrary("forma:effect/cluster", () => clusterExtension);
+installStandardEffectLibraries();
 
 export class TsLanguageHost implements LanguageHost {
   readonly name = "ts";

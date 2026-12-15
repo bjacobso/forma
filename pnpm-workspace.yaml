@@ -15,6 +15,7 @@ hoistWorkspacePackages: true
 publicHoistPattern:
   - "@forma-language/core"
   - "@forma-language/editor"
+  - "@forma-language/effect-libraries"
   - "@forma-language/host"
   - "@forma-language/semantic-host"
   - "@forma-language/language-server"
