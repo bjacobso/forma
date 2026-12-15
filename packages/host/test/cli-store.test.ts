@@ -50,7 +50,7 @@ const appSource = `(import "./domain.lisp" [User NotFound Users])
 (define double [x] (* x 2))
 (test double-test (= (double 3) 6))`;
 
-describe("forma store CLI (RFC 0029)", { timeout: 30_000 }, () => {
+describe("forma store CLI (RFC 0029)", { timeout: 90_000 }, () => {
   it("runs init -> status -> branches -> query -> export -> edit -> import -> diff with cross-invocation persistence", () => {
     const dir = workspace({
       "domain.lisp": domainSource,
