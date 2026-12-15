@@ -61,6 +61,30 @@ Authors may write the same refinements in a `Type` hole, such as
 and brands are resolved: `(String :min 1)` reports `:min applies to Int and Float.`
 at `:min`. The hook receives the type syntax with its refinements.
 
+## File holes
+
+A `File` hole takes a path to a PDF or image, written relative to the file that
+contains the form application, as with `import`:
+
+```lisp fragment
+(type AssetIR {:kind "Asset" :name Symbol :file FileRef})
+(form (asset name path)
+  :types {:name (Declares Asset) :path (File :media-types ["application/pdf"])}
+  :ir AssetIR
+  {:kind "Asset" :name name :file path})
+```
+
+The hole's value is a `FileRef` record: `:path` as written, and, when the host
+supplies a file resolver, the file's `:id`, `:sha256`, `:size`, and
+`:media-type` detected from its bytes. Without `:media-types` a hole accepts PDF,
+PNG, JPEG, GIF, WebP, and SVG. With a resolver, the checker reports
+`file/not-found`, `file/outside-project`, and `file/media-type` at the path; the
+CLI uses one for every file command, and `createLanguage` takes `fileResolver`.
+`(declaration-hole name :path)` returns the `FileRef`, so another form can
+require that a referenced asset is a PDF. `forma assets main.lisp --out dist`
+copies every resolved file into `dist` with an `assets.json` manifest. See
+[RFC 0035](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0035-file-assets.md).
+
 ## Checking and scope
 
 Add `:check` when the syntax needs rules beyond its hole types. The function

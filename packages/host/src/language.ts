@@ -13,7 +13,7 @@ import {
   type PreludeDiagnosticEntry,
   type PreludeSnapshotCache,
 } from "@forma-language/core/preludes";
-import { extractLiterateForma, hashSourceText, isMarkdownPath } from "@forma-language/core/source";
+import { extractLiterateForma, hashSourceText, isMarkdownPath, type FileResolver, type FileSource } from "@forma-language/core/source";
 import { parse, toSExprMany } from "@forma-language/core/reader";
 import type { LanguageDescription } from "./description.js";
 export type { LanguageDescription } from "./description.js";
@@ -73,6 +73,11 @@ export interface LanguageOptions {
   readonly capabilities?: Readonly<Record<string, LanguageCapability>>;
   /** Optional policy hook invoked before each capability call executes. */
   readonly onHostCall?: OnHostCallHook | undefined;
+  /**
+   * Answers `File` holes with each file's id, digest, size, and detected media
+   * type (RFC 0035). Without one, `File` paths are accepted unchecked.
+   */
+  readonly fileResolver?: FileResolver | undefined;
 }
 
 export interface LanguageSourceOptions {
@@ -150,6 +155,8 @@ export interface LanguageCheckResult {
   readonly type?: TypeProjection;
   readonly manifest: CapabilityManifest;
   readonly diagnostics: readonly Diagnostic[];
+  /** Files the program resolved through `File` holes, when a file resolver is set (RFC 0035). */
+  readonly assets?: readonly FileSource[];
 }
 
 export interface LanguageRunResult extends LanguageCheckResult {
@@ -190,6 +197,8 @@ export interface LanguageBatchEmitResult {
   readonly files: readonly LanguageBatchEmitFileResult[];
   readonly declarations: readonly LanguageBatchEmitDeclaration[];
   readonly diagnostics: readonly Diagnostic[];
+  /** The asset manifest: every file reached through a `File` hole, by id (RFC 0035). */
+  readonly assets: readonly FileSource[];
 }
 
 export interface LanguageEmitManyOptions {
@@ -362,7 +371,11 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
     includeModuleDiscovery: boolean,
   ): Promise<void> => {
     validateCapabilities(targetCaps);
-    await host.configureSession({ sessionId: targetSessionId, hostBuiltins: toHostBuiltins(targetCaps) });
+    await host.configureSession({
+      sessionId: targetSessionId,
+      hostBuiltins: toHostBuiltins(targetCaps),
+      ...(options.fileResolver ? { fileResolver: options.fileResolver } : {}),
+    });
     let preludesToLoad: readonly { readonly id: string; readonly source: string }[] = preludes;
     if (
       bundlePreludes.length > 0 &&
@@ -470,11 +483,13 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
   ): Promise<LanguageCheckResult> => {
     await prepareOnSession(targetSessionId, trackedProgramIds, sourceId);
     const checked = await host.typecheck({ sessionId: targetSessionId, source, sourceId });
+    const assets = options.fileResolver ? (await host.sessionInfo({ sessionId: targetSessionId })).assets ?? [] : undefined;
     return {
       ok: !checked.diagnostics.some(d => d.severity === "error"),
       ...(checked.type ? { type: checked.type } : {}),
       manifest: checked.manifest ?? emptyManifest,
       diagnostics: checked.diagnostics,
+      ...(assets ? { assets } : {}),
     };
   };
 
@@ -631,7 +646,7 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
       assertOpen();
       if (request.sharedScope) {
         if (sources.length === 0) {
-          return { ok: true, files: [], declarations: [], diagnostics: [] };
+          return { ok: true, files: [], declarations: [], diagnostics: [], assets: [] };
         }
         for (const entry of sources) {
           if (moduleIds.has(normalizeModuleId(entry.path)) || entry.path === modulePrelude) {
@@ -652,6 +667,7 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
         }
         const batchSession = new LanguageSession({
           id: `${sessionId}:shared-emit`,
+          fileResolver: options.fileResolver,
           ...(modulePrelude
             ? {
                 projects: [
@@ -678,11 +694,11 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
           batchSession.rememberSource({ id: entry.path, text: source, kind: "source" });
         }
         const sharedResult = await withBundleSnapshotCache(async () =>
-          emitArtifact({
+          batchSession.withFiles(() => emitArtifact({
             session: batchSession,
             sourceIds: uniqueSourceIds,
             ...(request.backend !== undefined ? { backend: request.backend } : {}),
-          }),
+          })),
         );
         const diagnosticsByPath = new Map<string, Diagnostic[]>();
         for (const diagnostic of sharedResult.diagnostics) {
@@ -758,7 +774,7 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
         const declarations = files.flatMap(file => file.declarations);
         const diagnostics = sharedResult.diagnostics;
         const ok = sharedResult.ok && files.every(file => file.ok) && !diagnostics.some(d => d.severity === "error");
-        return { ok, files, declarations, diagnostics };
+        return { ok, files, declarations, diagnostics, assets: batchSession.assets };
       }
       const files: LanguageBatchEmitFileResult[] = [];
       for (const entry of sources) {
@@ -788,7 +804,8 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
       const diagnostics = files.flatMap(file => file.diagnostics);
       const declarations = files.flatMap(file => file.declarations);
       const ok = files.every(file => file.ok) && !diagnostics.some(d => d.severity === "error");
-      return { ok, files, declarations, diagnostics };
+      const assets = new Map<string, FileSource>(files.flatMap(file => ((file.result as { readonly assets?: readonly FileSource[] }).assets ?? []).map(asset => [asset.id, asset] as const)));
+      return { ok, files, declarations, diagnostics, assets: [...assets.values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0) };
     },
     async run(source, request = {}) {
       assertOpen();

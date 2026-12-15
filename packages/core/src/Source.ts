@@ -12,6 +12,18 @@ export {
   type SourceOrigin,
 } from "./source/source.js";
 
+export { sha256Bytes } from "./source/sha256.js";
+export {
+  FILE_MEDIA_TYPES,
+  detectMediaType,
+  fileSource,
+  memoryFileResolver,
+  withFileResolver,
+  type FileRefusal,
+  type FileResolver,
+  type FileSource,
+} from "./source/files.js";
+
 export {
   isMarkdownPath,
   extractMarkdownBlocks,

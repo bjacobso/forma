@@ -164,6 +164,14 @@ export function nodeModuleResolver(packages: NodePackages | undefined): ModuleRe
   );
 }
 
+export { nodeFileResolver, type NodeFileResolver } from "./node/files.js";
+
+/** The directory `File` paths must stay inside: the nearest Forma project, else package, else the entry's directory. */
+export function projectRoot(entryPath: string): string {
+  const entryDir = dirname(realpathSync(entryPath));
+  return findFormaRoot(entryDir) ?? findPackageJsonRoot(entryDir) ?? entryDir;
+}
+
 /** Resolve the graph of a file, with the Forma packages its package depends on. */
 export function readModuleGraph(entryPath: string): ModuleGraph {
   const id = realpathSync(entryPath);
