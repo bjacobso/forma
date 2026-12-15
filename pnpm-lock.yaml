@@ -330,6 +330,9 @@ importers:
       '@forma-language/prelude-rpc':
         specifier: workspace:*
         version: link:../prelude-rpc
+      '@forma-language/semantic':
+        specifier: workspace:*
+        version: link:../semantic
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
@@ -564,6 +567,22 @@ importers:
       effect:
         specifier: 4.1.1
         version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/semantic:
+    dependencies:
+      '@forma-language/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
       typescript:
         specifier: ^6.0.3
         version: 6.0.3

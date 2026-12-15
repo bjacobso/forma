@@ -155,6 +155,7 @@ jobs:
       # Host tests import the engine's built dist.
       - run: pnpm exec turbo run build --filter=@forma-language/forma
       - run: pnpm --filter @forma-language/core test
+      - run: pnpm --filter @forma-language/semantic test
       - run: pnpm --filter @forma-language/host test
       - run: pnpm pack:check
       - run: pnpm check:tarball
