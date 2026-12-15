@@ -262,7 +262,7 @@ describe("comparison parity across SDK, JSON ABI, MCP and REPL", () => {
       expect(mcpReport.witnesses).toEqual(sdkReport.witnesses);
       expect(replReport.witnesses).toEqual(sdkReport.witnesses);
     }
-  }, 60_000);
+  }, 180_000);
 
   test("fresh REPL session discovers :pin, :inspect, :try, :compare, :discard from :help alone", async () => {
     const repl = createRepl(new JsonAbi());

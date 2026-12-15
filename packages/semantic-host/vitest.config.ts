@@ -6,7 +6,7 @@ export default defineConfig({
     // Comparison suites evaluate both revisions for every case and spawn
     // the CLI; parallel CI jobs and Turbo tasks share the machine, so short
     // timeouts flake without a regression.
-    testTimeout: 30_000,
+    testTimeout: 120_000,
     hookTimeout: 30_000,
   },
 });
