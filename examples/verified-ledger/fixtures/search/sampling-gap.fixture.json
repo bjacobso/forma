@@ -1,0 +1,55 @@
+{
+  "$comment": "Pinned #243 sampling-gap regression fixture (Card 1C). Preserves the original 11-row sample grid and x = 100 counterexample even if the default sampler later improves.",
+  "id": "pr243-sampling-gap",
+  "sourceFile": "sampling-gap.lisp",
+  "thresholds": [5],
+  "pinnedSampleGrid": [
+    { "x": -1 },
+    { "x": 0 },
+    { "x": 1 },
+    { "x": 2 },
+    { "x": 3 },
+    { "x": 4 },
+    { "x": 5 },
+    { "x": 6 },
+    { "x": 102 },
+    { "x": 103 },
+    { "x": 104 }
+  ],
+  "expectedOnPinnedGrid": {
+    "samples": 11,
+    "status": "unique",
+    "survivor": "(> x 5)",
+    "candidates": [
+      {
+        "expression": "(> x 5)",
+        "status": "survived",
+        "laws": [
+          { "name": "small", "applicable": 7 },
+          { "name": "special", "applicable": 1 }
+        ]
+      },
+      {
+        "expression": "(>= x 5)",
+        "status": "rejected",
+        "laws": [
+          { "name": "small", "applicable": 7, "violation": { "x": 5 } },
+          { "name": "special", "applicable": 1 }
+        ]
+      }
+    ]
+  },
+  "counterexample": {
+    "law": "special",
+    "expression": "(> x 5)",
+    "input": { "x": 100 },
+    "whenValue": true,
+    "decisionValue": true,
+    "holdsValue": false
+  },
+  "publicResultContract": {
+    "allowedSearchStatuses": ["inconsistent", "unique", "ambiguous", "indistinguishable"],
+    "allowedCandidateStatuses": ["rejected", "survived"],
+    "claimsVerification": false
+  }
+}

@@ -26,4 +26,5 @@
 | `stream-pipeline` | 60 | 70 | 1.17× |
 | `surface-review` | 45 | 95 | 2.11× |
 | `typed-errors` | 59 | 76 | 1.29× |
-| **All cases** | **1288** | **1901** | **1.48×** |
+| `verified-ledger` | 48 | 77 | 1.60× |
+| **All cases** | **1336** | **1978** | **1.48×** |
