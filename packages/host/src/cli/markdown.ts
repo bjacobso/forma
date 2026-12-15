@@ -7,6 +7,7 @@
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { Effect, Exit } from "effect";
 import {
   resolveModuleGraph,
   type ModuleGraph,
@@ -22,6 +23,7 @@ import {
 import type { Diagnostic as TsDiagnostic } from "@forma-language/core/diagnostic";
 import type { Diagnostic } from "../types.js";
 import type { JsonResponse } from "../json-abi.js";
+import { CliRuntime } from "./runtime.js";
 
 export {
   isMarkdownPath,
@@ -109,6 +111,74 @@ export function readCliModuleGraph(entryPath: string): CliModuleGraph {
   );
 
   return { graph, packages, markdownPrograms };
+}
+
+/**
+ * Runtime-neutral Effect version of {@link readCliModuleGraph}.
+ *
+ * Delegates directly to {@link readCliModuleGraph} on live Node (preserving
+ * full `node_modules` / `forma.json` package resolution) and resolves entry
+ * files + relative imports purely through {@link CliRuntime} in memory or
+ * non-Node hosts.
+ */
+export function readCliModuleGraphEffect(
+  entryPath: string,
+): Effect.Effect<CliModuleGraph, Error, CliRuntime> {
+  return Effect.gen(function* () {
+    const runtime = yield* CliRuntime;
+    if (runtime.kind === "node") {
+      return yield* Effect.try({
+        try: () => readCliModuleGraph(entryPath),
+        catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+      });
+    }
+
+    const entryId = yield* runtime.fs.realpath(runtime.path.resolve(runtime.cwd(), entryPath));
+    const entryRaw = yield* runtime.fs.readFileString(entryId);
+    const markdownPrograms = new Map<string, ExtractedMarkdownProgram>();
+
+    const loadSource = (id: string, raw: string): string => {
+      if (!isMarkdownPath(id)) return raw;
+      const program = extractMarkdownProgram(raw, id);
+      markdownPrograms.set(id, program);
+      return program.code;
+    };
+
+    const readIfFile = (candidate: string): { id: string; source: string } | undefined => {
+      const realExit = Effect.runSyncExit(runtime.fs.realpath(candidate));
+      if (Exit.isFailure(realExit)) return undefined;
+      const id = realExit.value;
+      const fileExit = Effect.runSyncExit(runtime.fs.readFileString(id));
+      if (Exit.isFailure(fileExit)) return undefined;
+      return { id, source: loadSource(id, fileExit.value) };
+    };
+
+    const resolver: ModuleResolver = Object.assign(
+      (specifier: string, importer: string) => {
+        if (!specifier.startsWith("./") && !specifier.startsWith("../")) return undefined;
+        const base = runtime.path.resolve(runtime.path.dirname(importer), specifier);
+        const candidates = [base, `${base}.lisp`, `${base}.forma`, `${base}.forma.md`, `${base}.md`];
+        for (const candidate of candidates) {
+          const hit = readIfFile(candidate);
+          if (hit) return hit;
+        }
+        return undefined;
+      },
+      {
+        listSiblings: (importer: string) => {
+          const dir = runtime.path.dirname(importer);
+          const exit = Effect.runSyncExit(runtime.fs.readdir(dir));
+          return Exit.isSuccess(exit) ? [...exit.value] : [];
+        },
+      },
+    );
+
+    const graph = yield* Effect.try({
+      try: () => resolveModuleGraph({ id: entryId, source: loadSource(entryId, entryRaw) }, resolver, {}),
+      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+    });
+    return { graph, packages: undefined, markdownPrograms };
+  });
 }
 
 export function remapDiagnosticsForMarkdown<
