@@ -97,5 +97,9 @@ export async function compareVerifiedRevisions(host: SemanticHost, request: Veri
   const comparison = cases.length ? await host.semanticCompare({
     sessionId, left: left.revision, right: right.revision, observation, cases,
   }) : undefined;
+  // One side may have expired while the other was still proving. Check both
+  // even when there were no replay cases and semanticCompare was skipped.
+  host.standaloneRevision(sessionId, left.revision);
+  host.standaloneRevision(sessionId, right.revision);
   return { left, right, cases, comparison };
 }

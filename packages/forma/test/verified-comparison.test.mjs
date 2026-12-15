@@ -65,6 +65,24 @@ test("a backend finishing after reset cannot publish stale evidence", async t =>
   await assert.rejects(verifyRevision(host, {sessionId, revision, laws, backends: [resetting]}), /Unknown revision/);
 });
 
+test("a comparison without replay cases still checks both revisions before returning", async t => {
+  const {host, sessionId, revision} = await setup(t);
+  const candidate = await host.semanticTry({ sessionId, base: revision, edits: [
+    { kind: "replace-source", moduleId, source: implementation.replace("> cents 7500", ">= cents 7500") },
+  ] });
+  assert.equal(candidate.ok, true, candidate.message);
+  let discarded;
+  await assert.rejects(compareVerifiedRevisions(host, {
+    sessionId, laws, backends, left: revision, right: candidate.revision,
+    observation: { moduleId, exportName: "needs-manager?" },
+    argumentsFor() {
+      discarded ??= host.semanticDiscard({ sessionId, revision: candidate.revision });
+      return undefined;
+    },
+  }), /Unknown revision/);
+  assert.equal((await discarded).ok, true);
+});
+
 test("verification never silently drops a dependency", async t => {
   const {host, sessionId} = await setup(t);
   const pin = await host.semanticPin({sessionId, entryModuleId: moduleId, modules: [
