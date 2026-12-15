@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ModuleError } from "@forma-language/core/modules";
+import { hashSourceText } from "@forma-language/core/source";
 import {
   findFormaRoot,
   findPackageJsonRoot,
@@ -60,7 +60,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function sha256Hex(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
+  return hashSourceText(text);
 }
 
 function packageJsonDependencyNames(pkgDir: string): string[] {
