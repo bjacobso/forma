@@ -10,6 +10,20 @@
       "inputs": ["$TURBO_DEFAULT$", "!test/**"],
       "outputs": ["dist/**"]
     },
+    "@forma-language/semantic#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!test/**"],
+      "outputs": ["dist/**"]
+    },
+    "@forma-language/semantic-host#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!test/**"],
+      "outputs": ["dist/**"]
+    },
+    "@forma-language/semantic-host#test": {
+      "dependsOn": ["^build", "build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/trials/**", "$TURBO_ROOT$/examples/**", "$TURBO_ROOT$/preludes/**"]
+    },
     "@forma-language/host#build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "!test/**"],
@@ -120,6 +134,7 @@
       "dependsOn": [
         "@forma-language/core#build",
         "@forma-language/host#build",
+        "@forma-language/semantic-host#build",
         "@forma-language/editor#build",
         "@forma-language/language-server#build",
         "@forma-language/prelude-cluster#build",

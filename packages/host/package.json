@@ -54,6 +54,14 @@
       "types": "./dist/verification/z3-cli.d.mts",
       "node": "./dist/verification/z3-cli.mjs",
       "import": "./dist/verification/z3-cli.mjs"
+    },
+    "./contract": {
+      "types": "./dist/host-contract.d.mts",
+      "import": "./dist/host-contract.mjs"
+    },
+    "./mcp": {
+      "types": "./dist/cli/mcp.d.mts",
+      "import": "./dist/cli/mcp.mjs"
     }
   },
   "files": [

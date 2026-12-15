@@ -183,6 +183,16 @@ export const syntaxDocs: readonly SyntaxDoc[] = [
   },
 ];
 
+/** Built-in REPL `:command` documentation (e.g. semantic revision & comparison commands). */
+export interface ReplCommandDoc {
+  readonly name: string;
+  readonly signature: string;
+  readonly summary: string;
+  readonly options?: Readonly<Record<string, string>>;
+  readonly example: string;
+}
+
+
 export const builtinDocs: readonly BuiltinDoc[] = [
   builtin("map", "(map f xs)", "Applies f to each element of a list and returns the new list.", "(map (fn [x] (* x 2)) [1 2 3])"),
   builtin("filter", "(filter pred xs)", "Keeps the elements for which pred is true.", "(filter (fn [x] (> x 1)) [1 2 3])"),

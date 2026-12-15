@@ -16,5 +16,6 @@ publicHoistPattern:
   - "@forma-language/core"
   - "@forma-language/editor"
   - "@forma-language/host"
+  - "@forma-language/semantic-host"
   - "@forma-language/language-server"
   - "@forma-language/prelude-*"

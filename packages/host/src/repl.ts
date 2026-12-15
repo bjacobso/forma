@@ -20,6 +20,7 @@ import type { JsonAbi } from "./json-abi.js";
 import type { Diagnostic } from "./types.js";
 import { effectExamples } from "./cli/examples.generated.js";
 import { allBundledDocs, builtinDocs, bundledSources, effectKeywordDocs, effectSignatures, firstSentence, outlineSource, sourceDocs, syntaxDocs, type SourceDoc } from "./repl-docs.js";
+import type { ReplCommandDoc } from "./repl-docs.js";
 import { formatDiagnostics } from "./cli/diagnostic-text.js";
 
 const STEP_LIMIT = 1_000_000;
@@ -98,7 +99,19 @@ export const replTool = {
 export type EffectRunner = (code: string) => Promise<Record<string, unknown>>;
 /** Runs an Effect Forma program in-process given its source and entry binding name; returns the Exit as JSON. */
 export type ProgramRunner = (program: string, entry: string) => Promise<Record<string, unknown>>;
+export interface ReplCommands {
+  readonly help: string;
+  readonly docs: readonly ReplCommandDoc[];
+  create(): {
+    clear(): void;
+    run(context: { sessionId: string; history: readonly { sourceId: string; source: string }[] },
+        name: string, rest: string): Promise<Result> | undefined;
+  };
+  render(result: Result): string | undefined;
+}
+
 export interface ReplOptions {
+  readonly commands?: ReplCommands | undefined;
   /** Runs generated Effect code for :run; without it (and without `runProgram`), :run reports `runUnavailable`. */
   readonly run?: EffectRunner;
   /** Runs an Effect Forma program in-process for :run (e.g. a browser/Worker-safe mock-layer runner). */
@@ -139,6 +152,7 @@ interface Session {
   rejectedEffectNames: Set<string>;
   /** Monotonic counter incremented when durable session state changes. */
   revision: number;
+  readonly commands: ReturnType<ReplCommands["create"]> | undefined;
   /** The rest of a paged result, for :more. */
   more?: Paged | undefined;
 }
@@ -361,6 +375,11 @@ function renderDoc(d: any): string {
       if (d.summary) out.push(d.summary);
       if (d.example) example([d.example]);
       break;
+    case "repl-command":
+      out.push(`${d.name} — REPL command`, indent(d.signature), d.summary);
+      if (d.options) out.push("Options:", ...Object.entries(d.options).map(([key, what]) => `  ${key} — ${what}`));
+      if (d.example) example([d.example]);
+      break;
     default:
       out.push(`${d.name} — ${d.kind} in ${d.source}, line ${d.line}; ${d.use}`, indent(d.signature));
       if (d.summary) out.push(d.summary);
@@ -417,7 +436,8 @@ function annotateDiagnostics(state: Session, diagnostics: readonly Diagnostic[])
 export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
   const canRun = Boolean(options.run || options.runProgram);
   const unavailable = canRun ? undefined : options.runUnavailable ?? "This server cannot run effects.";
-  const help = helpText(options.runNote ?? "", unavailable);
+  const help = helpText(options.runNote ?? "", unavailable) + (options.commands ? "\n\n" + options.commands.help : "");
+  const commandDocs = options.commands?.docs ?? [];
   const sessions = new Map<string, Session>();
 
   async function session(name: string): Promise<Session> {
@@ -440,6 +460,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       bannerShown: false,
       rejectedEffectNames: new Set(),
       revision: 0,
+      commands: options.commands?.create(),
     };
     sessions.set(name, created);
     return created;
@@ -689,6 +710,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
       diagnostics.push(...failures.map(d => ({ ...d, severity: "warning" as const, message: `${input.sourceId} no longer checks and was dropped: ${d.message}` })));
     }
     await abi.host.closeSession({ sessionId: state.sessionId });
+    state.commands?.clear();
     const forms = described ? new Set(described.forms.map(form => form.name)) : new Set<string>();
     Object.assign(state, { sessionId, preludes, history: kept, forms });
     const orphaned = state.declarations.filter(f => !forms.has(f.key.split(" ")[0]!));
@@ -801,6 +823,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
     switch (name) {
       case "help": return { ok: true, kind: "help", help, diagnostics: [] };
       case "reset": {
+        state.commands?.clear();
         await abi.host.closeSession({ sessionId: state.sessionId });
         for (const [key, value] of sessions) if (value === state) sessions.delete(key);
         return { ok: true, kind: "reset", diagnostics: [] };
@@ -1001,6 +1024,8 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         // Core language & descriptor special forms, core modules, Effect keywords, builtins, and session definitions take precedence.
         const syntax = syntaxDocs.find(s => s.name === rest);
         if (syntax) docs.push({ kind: "syntax", ...syntax });
+        const replCmd = commandDocs.find(c => c.name === rest || c.name === `:${rest}`);
+        if (replCmd) docs.push({ kind: "repl-command", ...replCmd });
         docs.push(...coreBundled);
         const keyword = effectKeywordDocs.find(k => k.name === rest);
         if (keyword) docs.push({ kind: "effect", ...keyword, try: /^\((type|class|error|service|:|define|layer|import)\s/u.test(keyword.example) ? ":effect" : ":infer" });
@@ -1032,6 +1057,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
           ...effectKeywordDocs.map(k => ({ name: k.name, kind: "effect", source: "Effect programs", summary: k.summary })),
           ...builtinDocs.map(b => ({ name: b.name, kind: "builtin", source: "builtins", summary: b.summary })),
           ...syntaxDocs.map(s => ({ name: s.name, kind: "syntax", source: "syntax", summary: s.summary })),
+          ...commandDocs.map(c => ({ name: c.name, kind: "repl-command", source: "REPL", summary: c.summary })),
         ].filter(d => d.name.includes(rest) || d.summary.toLowerCase().includes(word)).slice(0, 10);
         return { ok: false, kind: "doc", name: rest, docs, related, diagnostics: [error("repl/no-docs", `No docs for ${rest}.${related.length ? ` Related: ${related.map(d => d.name).join(", ")}.` : ""} Try :outline, :modules, or :examples ${rest}.`)] };
       }
@@ -1058,7 +1084,10 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         return example ? { ok: true, kind: "example", ...example, diagnostics: [] }
           : { ok: false, kind: "example", diagnostics: [error("repl/unknown-example", `No example ${rest}; see :examples.`)] };
       }
-      default: return { ok: false, kind: "command", diagnostics: [error("repl/unknown-command", `Unknown command :${name}. Send :help for the list.`)] };
+      default:
+        const reply = state.commands?.run(state, name, rest);
+        if (reply) return reply;
+        return { ok: false, kind: "command", diagnostics: [error("repl/unknown-command", `Unknown command :${name}. Send :help for the list.`)] };
     }
   }
 
@@ -1135,8 +1164,12 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         if (!r.forms.length && !r.functions.length && !r.types.length) lines.push("The session's preludes define no forms, functions or types.");
         break;
       case "reset": lines.push("Session cleared."); break;
+      default: {
+        const text = options.commands?.render(result);
+        if (text !== undefined) lines.push(text);
+      }
     }
-    if (r.kind !== "example" && result.diagnostics.length) lines.push(formatDiagnostics(result.diagnostics, id => state.sources.get(id)).trimEnd());
+    if (r.kind !== "example" && !r.json && result.diagnostics.length) lines.push(formatDiagnostics(result.diagnostics, id => state.sources.get(id)).trimEnd());
     return lines.join("\n");
   }
 
@@ -1155,7 +1188,8 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
     else if (!input) result = { ok: false, kind: "value", diagnostics: [error("repl/empty", "Send Forma code or a :command; :help lists them.")] };
     else result = await evaluate(state, sourceId, args.input);
     let reply: ReplReply = { result, text: render(result, state) };
-    if (reply.text.length > PAGE_CHARS) {
+    const isJsonOutput = (result as { json?: boolean }).json === true;
+    if (!isJsonOutput && reply.text.length > PAGE_CHARS) {
       const { pages, lines } = paginate(reply.text);
       state.more = { result, pages, lines, next: 1, command: input.length > 60 ? `${input.slice(0, 57)}...` : input };
       reply = page(state.more, 0);
@@ -1164,7 +1198,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
     if (!unavailable || state.bannerShown) return reply;
     state.bannerShown = true;
     state.revision++;
-    if (result.kind === "help") return reply;
+    if (result.kind === "help" || isJsonOutput) return reply;
     const notice = `Pure Forma evaluates normally here; Effect :run is unavailable. ${unavailable}`;
     return { result: { ...reply.result, notice }, text: `${notice}\n\n${reply.text}` };
   }

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import { build as bundle } from "esbuild";
 import { build } from "tsdown";
 
 const root = new URL("../", import.meta.url);
@@ -13,9 +15,24 @@ assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
 assert.deepEqual(Object.keys(manifest.exports).sort(), [
   ".", "engine", "reader", "modules", "diagnostic", "formatter",
   "editor-services", "analysis", "descriptor", "descriptor-codegen", "preludes", "mechanics", "http-api", "rpc", "cluster",
-  "effect-system", "verification", "type", "email", "elm", "expander", "node", "host", "host/types", "host/json-abi",
+  "effect-system", "semantic", "verification", "type", "email", "elm", "expander", "node", "host", "host/types", "host/json-abi",
   "editor", "editor/codemirror", "editor/react", "language-server",
 ].map(key => key === "." ? key : `./${key}`).sort());
+// main at db3335f3, esbuild 0.28.1. Keep the default host within 1% of its
+// pre-experiment size and keep the optional operation registry out entirely.
+const defaultHost = await bundle({
+  stdin: {
+    contents: 'import {createDefaultLanguageHost} from "@forma-language/forma"; console.log(createDefaultLanguageHost)',
+    resolveDir: new URL("packages/forma/", root).pathname,
+  },
+  minify: true, platform: "browser", target: "es2022", bundle: true, format: "esm", write: false,
+});
+const output = defaultHost.outputFiles[0];
+assert(!/semantic_(?:pin|propose)/.test(output.text), "Default host includes semantic operations");
+const bytes = gzipSync(output.contents).length;
+assert(bytes <= 570896 * 1.01, `Default host exceeds the 1% budget at ${bytes} gzip bytes`);
+console.log(`Default host: ${bytes} gzip bytes`);
+
 const neutral = Object.keys(manifest.exports).filter(key => !["./node", "./language-server", "./editor/react", "./editor/codemirror"].includes(key));
 await build({
   config: false, dts: false,

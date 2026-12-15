@@ -112,9 +112,23 @@ try {
     const client = new Client({ name: 'packed-smoke', version: '1.0.0' });
     try {
       await client.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL('./cli.mjs', import.meta.resolve('${name}'))), 'mcp'] }));
-      assert((await client.listTools()).tools.some(tool => tool.name === 'check'));
+      const { tools } = await client.listTools();
+      assert.equal(tools.length, 18);
+      assert(!tools.some(tool => tool.name.startsWith('semantic_')));
+      assert(tools.some(tool => tool.name === 'check'));
       assert.equal((await client.callTool({ name: 'run', arguments: { source: '(+ 1 2)' } })).structuredContent.printed, '3');
     } finally { await client.close(); }
+    const semantic = new Client({ name: 'packed-semantic', version: '1.0.0' });
+    try {
+      await semantic.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL('./cli.mjs', import.meta.resolve('${name}'))), 'mcp', '--semantic'] }));
+      const { tools } = await semantic.listTools();
+      assert.equal(tools.length, 25);
+      assert.equal(tools.filter(tool => tool.name.startsWith('semantic_')).length, 7);
+      const pin = await semantic.callTool({ name: 'semantic_pin', arguments: {
+        entryModuleId: 'n.lisp', modules: [{ sourceId: 'n.lisp', source: '(define n 42)' }],
+      } });
+      assert.equal(pin.structuredContent.ok, true);
+    } finally { await semantic.close(); }
     const { createDefaultLanguageHost } = await import('${name}');
     const host = createDefaultLanguageHost();
     assert.equal((await host.version()).engineVersion, '${packed.version}');
@@ -137,6 +151,10 @@ try {
     import type { ParseRequest as EngineParseRequest } from '${name}/engine';
     import { createDefaultEditorAnalysisHost } from '${name}/editor';
     import * as CodeMirror from '${name}/editor/codemirror';
+    import { SemanticHost, SemanticJsonAbi } from '${name}/semantic';
+    const semanticHost = new SemanticHost();
+    const compatible: Host = semanticHost;
+    new SemanticJsonAbi(semanticHost);
     const host: Host = createDefaultLanguageHost();
     const same: LanguageHost = host;
     const request: ParseRequest = {} as EngineParseRequest;

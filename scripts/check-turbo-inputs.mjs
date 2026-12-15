@@ -16,7 +16,7 @@ function inputs(id) {
   return task.inputs;
 }
 
-for (const name of ["core", "host"]) {
+for (const name of ["core", "semantic", "semantic-host", "host"]) {
   const build = inputs(name + "#build");
   const test = inputs(name + "#test");
   assert.ok(Object.keys(build).some(path => path.startsWith("src/")));

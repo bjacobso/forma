@@ -219,7 +219,7 @@ const formSlotsResult = Schema.Struct({
 });
 const response = (payload: Schema.Codec<unknown>) => Schema.Struct({ ...JsonResponse.fields, value: Schema.optionalKey(payload) });
 
-interface OperationContext { readonly host: TsLanguageHost; readonly sessions: Set<string> }
+export interface OperationContext { readonly host: TsLanguageHost; readonly sessions: Set<string> }
 const operation = <N extends string, F extends Schema.Struct.Fields>(
   name: N, fields: F,
   project: (context: OperationContext, request: Schema.Struct.Type<F>) => Promise<JsonResponse>,
@@ -738,3 +738,6 @@ export function hostAbiSchema() {
     operations: HOST_OPERATIONS.map(({name, sessionScope}) => ({ name, sessionScope })),
   };
 }
+
+// Shared protocol primitives for optional transports in private workspace packages.
+export { diagnostics, span, operation, id, optionalString, optionalIdentity, session, document, editPlace, envelope };

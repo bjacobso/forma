@@ -1510,6 +1510,12 @@ export class TsLanguageHost implements LanguageHost {
     });
   }
 
+  /** Read session inputs from an opt-in host subclass without exposing the session registry. */
+  protected sessionInputs(sessionId: string) {
+    const session = this.#sessions.get(sessionId);
+    return session && { language: session.language, typePolicy: session.typePolicy };
+  }
+
   #requireSession(sessionId: string): TsSession {
     const session = this.#sessions.get(sessionId);
     if (!session) {

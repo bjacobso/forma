@@ -10,6 +10,13 @@ export class JsonAbi {
   private readonly sessions = new Set<string>();
   constructor(readonly host = new TsLanguageHost()) {}
 
+  protected extension(_op: string): {
+    request: Schema.Codec<{ readonly op: string; readonly sessionId?: string }>;
+    response: Schema.Codec<unknown>;
+    sessionScope: string;
+    project: (typeof HOST_OPERATIONS)[number]["project"];
+  } | undefined { return undefined; }
+
   async handleJson(text: string): Promise<JsonResponse> {
     let input: unknown;
     try { input = JSON.parse(text); } catch (error) { return errorResponse("abi/invalid-json", String(error)); }
@@ -24,12 +31,13 @@ export class JsonAbi {
       try { Engine.validateHostTypes(config, typeof config.source === "string" ? config.source : ""); }
       catch (error) { return {ok:false, diagnostics:[Engine.diagnosticFromUnknown(error,"typecheck",typeof config.sourceId === "string" ? config.sourceId : "request")]}; }
     }
-    let request: JsonRequest;
-    try { request = Schema.decodeUnknownSync(JsonRequest)(input, { onExcessProperty: "error" }); }
+    const extension = this.extension(op);
+    let request: { readonly op: string; readonly sessionId?: string | undefined };
+    try { request = Schema.decodeUnknownSync(extension?.request ?? JsonRequest)(input, { onExcessProperty: "error" }); }
     catch (error) {
-      return errorResponse(HOST_CAPABILITIES.some(name => name === op) ? "abi/invalid-request" : "abi/unsupported-op", String(error));
+      return errorResponse(extension || HOST_CAPABILITIES.some(name => name === op) ? "abi/invalid-request" : "abi/unsupported-op", String(error));
     }
-    const operation = HOST_OPERATIONS.find(operation => operation.name === request.op)!;
+    const operation = extension ?? HOST_OPERATIONS.find(operation => operation.name === request.op)!;
     if (operation.sessionScope !== "none" && "sessionId" in request && request.sessionId) {
       if (!this.sessions.has(request.sessionId)) return errorResponse("abi/unknown-session", `Unknown session ${request.sessionId}. Open a session first.`);
     }
