@@ -65,18 +65,18 @@ const {
   runShippingExperiment,
 } = await import("./expense-demo.mjs");
 
-test("expense-demo.mjs imports only from node:*, @forma-language/forma, and @forma-language/forma/host", async () => {
+test("expense-demo.mjs imports only from node:*, @forma-language/forma, and @forma-language/forma/semantic", async () => {
   const source = await readFile(new URL("./expense-demo.mjs", import.meta.url), "utf8");
   const specifiers = [...source.matchAll(/\bfrom\s+["']([^"']+)["']/g)].map((m) => m[1]);
   assert.ok(specifiers.length > 0, "Expected static ESM imports in expense-demo.mjs");
 
-  const allowed = new Set(["@forma-language/forma", "@forma-language/forma/host"]);
+  const allowed = new Set(["@forma-language/forma", "@forma-language/forma/semantic"]);
   for (const specifier of specifiers) {
     const ok = specifier.startsWith("node:") || allowed.has(specifier);
     assert.equal(
       ok,
       true,
-      `Disallowed import "${specifier}" in expense-demo.mjs (must use only node:*, @forma-language/forma, or @forma-language/forma/host)`,
+      `Disallowed import "${specifier}" in expense-demo.mjs (must use only node:*, @forma-language/forma, or @forma-language/forma/semantic)`,
     );
   }
   assert.equal(source.includes("@forma-language/core"), false);

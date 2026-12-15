@@ -29,7 +29,7 @@ function sourceIdentity(directory: string): string {
 
 const packageEntries: Record<string, UserConfig["entry"]> = {
   "@forma-language/core": ["src/*.ts"],
-  "@forma-language/host": ["src/*.ts", "src/verification/*.ts"],
+  "@forma-language/host": ["src/*.ts", "src/verification/*.ts", "src/cli/mcp.ts"],
 };
 
 export default defineConfig({

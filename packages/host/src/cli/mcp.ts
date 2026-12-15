@@ -16,7 +16,7 @@ import type { EvaluationState } from "../types.js";
 import { withFileSession } from "./file.js";
 import { replTool } from "../repl.js";
 import { createNodeRepl } from "./mcp-repl.js";
-import { createSemanticMcpHandler, semanticMcpTools } from "./mcp-semantic.js";
+import type { ReplCommands } from "../repl.js";
 
 const failed = (code: string, message: string) => ({ ok: false, diagnostics: [{ code, severity: "error" as const, message }] });
 const hasErrors = (diagnostics: readonly { severity: string }[]) => diagnostics.some(d => d.severity === "error");
@@ -63,13 +63,22 @@ function input(properties: Record<string, object>, required: string[] = [], extr
 }
 
 export interface McpServerOptions {
+  readonly commands?: ReplCommands;
+  readonly extension?: (context: {
+    root: string;
+    packagesFor(path: string): NodePackages | undefined;
+    confined(path: string): string;
+  }) => {
+    tools: Tool[];
+    call(name: string, args: Record<string, unknown>): Promise<{ result: Record<string, unknown>; text: string }>;
+    close(): Promise<void>;
+  };
   readonly root?: string | undefined;
 }
 
 export interface McpServerHandle {
   readonly server: Server;
   readonly close: () => Promise<void>;
-  readonly semanticSessionIds: () => readonly string[];
 }
 
 export async function createMcpServer(
@@ -364,7 +373,8 @@ export async function createMcpServer(
     { name: "edit", description: "Apply an id-addressed edit script to source, then check the new source. Does not write files.", inputSchema: input({ source: string, script: scriptDocument.schema }, ["source", "script"], { $defs: scriptDocument.definitions }) },
   ];
   tools.push(replTool as unknown as Tool);
-  const repl = createNodeRepl(abi);
+  const repl = createNodeRepl(abi, options.commands);
+  const extension = options.extension?.({ root, packagesFor, confined });
   tools.push({ name: "describe", description: "Describe the vocabulary a file module graph makes available: forms with typed slots and checked examples, exported functions with signatures and docs, and types.", inputSchema: input({ path: string }, ["path"]) });
   tools.push(
     { name: "get_definition", description: "Look up a definition by name, qualified name, or content hash in source or a file module graph; returns signature, requirements, errors, authored source, and dependencies.", inputSchema: input({ ...sourceProperties, target: { type: "string", minLength: 1 } }, ["target"], sourceChoice) },
@@ -413,9 +423,8 @@ export async function createMcpServer(
         ["branch", "baseSnapshot", "operationClass", "operations"],
       ),
     },
-    ...semanticMcpTools(),
+    ...(extension?.tools ?? []),
   );
-  const semantic = createSemanticMcpHandler({ abi, root, packagesFor, confined });
   const validator = new AjvJsonSchemaValidator();
   const validators = new Map(tools.map(tool => [tool.name, validator.getValidator<Record<string, any>>(tool.inputSchema as JsonSchemaType)]));
   const version = await abi.host.version();
@@ -476,8 +485,8 @@ export async function createMcpServer(
           } else if (params.name === "submit_transaction") {
             const res = await abi.host.submitTransaction(args as Parameters<typeof abi.host.submitTransaction>[0]);
             result = { ...res };
-          } else if (semantic.isSemanticTool(params.name)) {
-            ({ result, text } = await semantic.call(params.name, args));
+          } else if (extension?.tools.some(tool => tool.name === params.name)) {
+            ({ result, text } = await extension.call(params.name, args));
           } else {
             const edited = await abi.host.applyEditScript({ source: args.source, script: args.script });
             result = edited.ok ? { ...edited, ...await checked({ source: edited.source }) } : { ...edited, diagnostics: edited.errors.map(error => ({ code: error.code, severity: "error", message: error.message })) };
@@ -495,16 +504,16 @@ export async function createMcpServer(
     };
   });
   const close = async () => {
-    await semantic.close();
+    await extension?.close();
   };
   server.onclose = () => {
     void close();
   };
-  return { server, close, semanticSessionIds: () => semantic.sessionIds() };
+  return { server, close };
 }
 
-export async function mcp(abi = new JsonAbi()): Promise<void> {
-  const { server, close } = await createMcpServer(abi);
+export async function mcp(abi = new JsonAbi(), options?: McpServerOptions): Promise<void> {
+  const { server, close } = await createMcpServer(abi, options);
   const transport = new StdioServerTransport();
   const previousOnClose = transport.onclose;
   transport.onclose = () => {

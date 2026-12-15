@@ -71,6 +71,10 @@
       "types": "./dist/cluster.d.mts",
       "import": "./dist/cluster.mjs"
     },
+    "./semantic": {
+      "types": "./dist/semantic.d.mts",
+      "import": "./dist/semantic.mjs"
+    },
     "./verification": {
       "types": "./dist/verification.d.mts",
       "import": "./dist/verification.mjs"
@@ -149,7 +153,7 @@
   ],
   "scripts": {
     "build": "tsdown && node scripts/executable.mjs",
-    "test": "node --test ../../scripts/optional-dependencies.test.mjs test/verification.test.mjs && node ../../scripts/check-distribution.mjs",
+    "test": "node --test ../../scripts/optional-dependencies.test.mjs test/verification.test.mjs test/semantic.test.mjs && node ../../scripts/check-distribution.mjs",
     "typecheck": "node ../../scripts/check-distribution.mjs"
   },
   "peerDependencies": {

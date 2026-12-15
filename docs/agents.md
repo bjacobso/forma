@@ -36,9 +36,9 @@ deterministic replay, portable `PreludeBundle` / `PortablePreludeSnapshot`
 hydration (`forma bundle-prelude`, `createLanguage({ preludeBundle })`,
 `extractLiterateForma`, and batch `checkMany`/`emitMany` over mixed `.lisp` and
 literate `.md` sources), and browser-safe pure semantic comparison
-(`TsLanguageHost.semanticPin`/`Inspect`/`Try`/`Compare`/`Distinguish`/`Propose`/`Discard`,
-`distinguishRevisions`, `buildReviewProposal`/`validateReviewProposal`, MCP
-`semantic_*` tools, and REPL
+(`SemanticHost.semanticPin`/`Inspect`/`Try`/`Compare`/`Distinguish`/`Propose`/`Discard`,
+`distinguishRevisions`, `buildReviewProposal`/`validateReviewProposal`, `forma mcp --semantic`
+`semantic_*` tools, and `forma repl --semantic`
 `:pin`/`:inspect`/`:try`/`:compare`/`:distinguish`/`:propose`/`:discard` with
 strictly export-only review proposals and zero writes;
 cross-process revision persistence, typed Forma-level reflection, and atomic
@@ -51,7 +51,7 @@ A fresh clone uses
 ## Getting started
 
 - [Core cheat sheet](https://raw.githubusercontent.com/bjacobso/forma/main/docs/cheatsheet.md): Checked syntax, types, modules, forms, effects, builtin signatures, and fixes for common diagnostics.
-- [Embedding](https://forma-lang.com/embedding): Experimental promise-based host facade for checking, running, capabilities, form discovery, canonical IR emission, and `@forma-language/forma/host` pure semantic comparison, bounded witness discovery, and read-only review proposals without Effect imports.
+- [Embedding](https://forma-lang.com/embedding): Experimental promise-based host facade for checking, running, capabilities, form discovery, canonical IR emission, and `@forma-language/forma/semantic` pure semantic comparison, bounded witness discovery, and read-only review proposals without Effect imports.
 - [Authoring](https://raw.githubusercontent.com/bjacobso/forma/main/docs/authoring.md): Install from source before publication, check and run a first file, then use file modules, typed forms, diagnostics, formatting, and the REPL. Links to runnable project and Node embedding examples.
 - [Quick start](https://raw.githubusercontent.com/bjacobso/forma/main/README.md): Setup, examples, package layout, and current project status.
 - [TypeScript engine](https://raw.githubusercontent.com/bjacobso/forma/main/packages/core/README.md): Embedding the reader, evaluator, typechecker, VM, and elaborator.
@@ -63,7 +63,7 @@ A fresh clone uses
 
 ## For agents
 
-- [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, node-addressed editing, and isolated pure semantic comparison (`semantic_pin`, `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_distinguish`, `semantic_propose`, `semantic_discard`) tools, plus a code-mode REPL (`:pin`/`:inspect`/`:try`/`:compare`/`:distinguish`/`:propose`/`:discard`, checking, expansion, Effect generation/running, and session preludes). Local `forma mcp` requires `@modelcontextprotocol/sdk` alongside `@forma-language/forma` (`npm install @forma-language/forma effect @modelcontextprotocol/sdk`). The REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
+- [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, node-addressed editing, and opt-in `forma mcp --semantic` comparison (`semantic_pin`, `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_distinguish`, `semantic_propose`, `semantic_discard`) tools, plus an opt-in semantic REPL (`:pin`/`:inspect`/`:try`/`:compare`/`:distinguish`/`:propose`/`:discard`, checking, expansion, Effect generation/running, and session preludes). Local `forma mcp` requires `@modelcontextprotocol/sdk` alongside `@forma-language/forma` (`npm install @forma-language/forma effect @modelcontextprotocol/sdk`). The standard REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
 - [Semantic REPL SDK example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/semantic-repl/README.md): Standalone public-SDK example demonstrating `pin` → `inspect` → `try` → `compare` → `distinguish` → `propose` (export-only + stale-base rejection) → `discard` over expense-rules and shipping-quote modules using only `@forma-language/forma` and `@forma-language/forma/host`.
 - [Flagship host example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/flagship/README.md): End-to-end incident-response policy host demonstrating `describe()`, `CapabilityManifest` inspection, ungranted capability rejection, `node:worker_threads` budgets with `onHostCall` span approval, and `forma-journal/v1` deterministic replay.
 

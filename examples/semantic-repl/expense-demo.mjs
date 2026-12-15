@@ -2,12 +2,12 @@ import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
-import { createDefaultLanguageHost } from "@forma-language/forma";
 import {
+  SemanticHost,
   SEMANTIC_CAPABILITY,
   SEMANTIC_REPORT_VERSION,
   semanticCapabilitiesFor,
-} from "@forma-language/forma/host";
+} from "@forma-language/forma/semantic";
 
 const EXPENSE_CATEGORIES = ["meals", "travel", "software", "equipment"];
 const EXPENSE_AMOUNTS_CENTS = [7499, 7500, 7501, 9999, 10000, 10001, 250000, 250001];
@@ -156,7 +156,7 @@ export function createShippingCases() {
 
 /**
  * Run the Section 1 expense-rules semantic REPL workflow using ONLY public
- * `@forma-language/forma` and `@forma-language/forma/host` exports:
+ * `@forma-language/forma` and `@forma-language/forma/semantic` exports:
  *   pin -> inspect -> try (Candidate A & B) -> compare (3 / 2 / 1 / 0)
  *   -> withheld 28-case compare (0) -> distinguish (discovers meals:10000)
  *   -> propose (exportOnly: true) -> revalidate + stale-base rejection
@@ -168,7 +168,7 @@ export async function runExpenseExperiment() {
     readFile(new URL("./expense/observe.lisp", import.meta.url), "utf8"),
   ]);
 
-  const host = createDefaultLanguageHost();
+  const host = new SemanticHost();
   const capabilities = semanticCapabilitiesFor(host);
   if (!capabilities.includes(SEMANTIC_CAPABILITY)) {
     throw new Error(`Expected host capability ${SEMANTIC_CAPABILITY}`);
@@ -451,7 +451,7 @@ export async function runShippingExperiment() {
     readFile(new URL("./shipping/quote.lisp", import.meta.url), "utf8"),
   ]);
 
-  const host = createDefaultLanguageHost();
+  const host = new SemanticHost();
   const { sessionId } = await host.openSession();
   let pinned;
   let inspected;

@@ -54,6 +54,14 @@
       "types": "./dist/verification/z3-cli.d.mts",
       "node": "./dist/verification/z3-cli.mjs",
       "import": "./dist/verification/z3-cli.mjs"
+    },
+    "./contract": {
+      "types": "./dist/host-contract.d.mts",
+      "import": "./dist/host-contract.mjs"
+    },
+    "./mcp": {
+      "types": "./dist/cli/mcp.d.mts",
+      "import": "./dist/cli/mcp.mjs"
     }
   },
   "files": [
@@ -71,7 +79,6 @@
     "@forma-language/prelude-cluster": "workspace:*",
     "@forma-language/prelude-http-api": "workspace:*",
     "@forma-language/prelude-rpc": "workspace:*",
-    "@forma-language/semantic": "workspace:*",
     "@forma-language/core": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2"
   },

@@ -4,6 +4,9 @@ if (process.argv[2] === "lsp") {
   process.argv.splice(2, 1);
   if (!process.argv.slice(2).some((arg) => /^--(stdio|node-ipc|socket|pipe)\b/.test(arg))) process.argv.push("--stdio");
   await import("./forma-language-server.js");
+} else if (process.argv.length === 4 && process.argv[3] === "--semantic" &&
+           (process.argv[2] === "mcp" || process.argv[2] === "repl")) {
+  await import("@forma-language/semantic-host/cli");
 } else {
   await import("@forma-language/host/cli");
 }

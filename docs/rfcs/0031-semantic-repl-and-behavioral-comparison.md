@@ -263,7 +263,7 @@ Frozen in `SEMANTIC_ERROR_CODES` (`packages/semantic/src/contract.ts`):
 ## Migration and compatibility
 
 - **Browser-safe core:** `packages/semantic/src/contract.ts` contains zero `node:*` imports and relies only on pure-JS `canonicalJson` and `sha256` from `@forma-language/core/prelude-sdk`.
-- **Optional Host ABI capability:** All seven semantic operations (`semanticPin`, `semanticInspect`, `semanticTry`, `semanticCompare`, `semanticDiscard`, `semanticDistinguish`, `semanticPropose`; JSON ABI `semantic_pin`, `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_discard`, `semantic_distinguish`, `semantic_propose`) are exposed as optional methods on `LanguageHost` with capability discovery (`semanticCapabilitiesFor(host)` advertises `"semantic"` when all 7 are present, and `JsonAbi` returns `abi/unsupported` when omitted) so existing third-party adapters continue working without modification.
+- **Optional Host ABI capability:** `SemanticHost` provides seven additional operations. `semanticCapabilitiesFor(host)` discovers support, and `SemanticJsonAbi` registers the JSON operations. The base `LanguageHost` contract stays unchanged.
 - **Non-breaking MCP/REPL surfaces:** Existing `diff_snapshots` remains structural; behavioral comparison uses distinct operation names. Existing REPL evaluation and `TsLanguageHost` store APIs remain intact (with `#sessionTxStores` cleanup fixed in Wave 2/G2).
 - **Versioned report:** `SemanticCompareReport.version` is frozen at `1`; any breaking schema change requires incrementing the version and updating consumers and fixtures together.
 
@@ -273,14 +273,14 @@ Frozen in `SEMANTIC_ERROR_CODES` (`packages/semantic/src/contract.ts`):
 
 ### Example 1: Expense approval rules (`trials/expense-rules/src/policy.lisp`)
 
-Using the fixture-owned pure wrapper `packages/host/test/semantic-fixtures/expense/observe.lisp` exporting `observe-alice-sample : (-> Int Category PolicyObservation)`:
+Using the fixture-owned pure wrapper `packages/semantic-host/test/semantic-fixtures/expense/observe.lisp` exporting `observe-alice-sample : (-> Int Category PolicyObservation)`:
 
 - **Base:** `(if (> expense.amount 7500) ["manager"] [])` (finance branch `(if (> expense.amount 250000) ...)` unchanged).
 - **Candidate A:** `(if (> expense.amount 10000) ["manager"] [])`.
 - **Candidate B:** `(if (>= expense.amount 10000) ["manager"] [])`.
 - **Corpus (32 cases):** 4 categories (`meals`, `travel`, `software`, `equipment`) × 8 boundary amounts (`7499`, `7500`, `7501`, `9999`, `10000`, `10001`, `250000`, `250001`).
 
-Expected comparison counts (verified by `packages/host/test/semantic-fixtures/oracle.test.ts`):
+Expected comparison counts (verified by `packages/semantic-host/test/semantic-fixtures/oracle.test.ts`):
 
 | Pair | `changed` / `32` | Changed meal cases | Observed direction |
 | --- | ---: | --- | --- |
@@ -295,7 +295,7 @@ Invariants & requirement impact:
 - Running unmodified `trials/expense-rules/src/policy-test.lisp` passes on Base and fails `"meal over threshold"` and `"other manager allowed"` (at 7501c) on both A and B—reported as affected requirements, never silently rewritten.
 - Removing `10000` from the supplied corpus (28 cases) yields `changed: 0` for A → B with an explicit `coverageNote` reflecting the narrower supplied corpus; Wave 4A's bounded witness search (`distinguish`) discovers `meals:10000` from the `10000` boundary literal.
 
-### Example 2: Shipping quote with changed imported helper (`packages/host/test/semantic-fixtures/shipping/`)
+### Example 2: Shipping quote with changed imported helper (`packages/semantic-host/test/semantic-fixtures/shipping/`)
 
 A second domain with zero expense-specific logic in the engine:
 - `quote.lisp` imports `(import "./rules.lisp" [Tier free-shipping?])` and exports `quote-shipping : (-> Int Tier ShippingQuote)`.
@@ -310,9 +310,12 @@ A second domain with zero expense-specific logic in the engine:
 
 The private `@forma-language/semantic` package depends only on core. It owns
 the contract, equality, comparison, bounded generation and shrinking. A
-`SemanticRunner` supplies evaluation. The host owns checked execution,
+`SemanticRunner` supplies evaluation. The private `@forma-language/semantic-host` package owns checked execution,
 session-local revisions, candidate validation, inspection and review export.
-The SDK facade continues to expose the API through `@forma-language/forma/host`.
+Import `SemanticHost`, `SemanticJsonAbi` and `createSemanticRepl` from
+`@forma-language/forma/semantic`. The CLI loads the adapter on demand for
+`forma mcp --semantic` and `forma repl --semantic`. The default host depends
+on neither semantic package.
 
 `comparisonDigest` identifies experiment inputs. It cannot authenticate a
 client-supplied result. A successful host comparison saves a private snapshot
@@ -330,7 +333,7 @@ JSON ABI, MCP (memory and disk), and REPL. The expense oracle remains independen
 ```sh
 pnpm turbo build --filter=@forma-language/forma
 pnpm --filter @forma-language/semantic test
-pnpm --filter @forma-language/host exec vitest run semantic
+pnpm --filter @forma-language/semantic-host test
 node --test examples/semantic-repl/verify.mjs
 pnpm bench:validate
 ```

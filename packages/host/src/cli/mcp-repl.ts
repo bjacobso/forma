@@ -4,12 +4,13 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonAbi } from "../json-abi.js";
-import { createRepl } from "../repl.js";
+import { createRepl, type ReplCommands } from "../repl.js";
 
 const RUN_TIMEOUT_MS = 10_000;
 const ENTRY = "__repl";
 
-export const createNodeRepl = (abi: JsonAbi) => createRepl(abi, {
+export const createNodeRepl = (abi: JsonAbi, commands?: ReplCommands) => createRepl(abi, {
+  commands,
   run: runGenerated,
   runNote: `:run executes generated
 Effect code in a separate Node process with the permission model: it can read only

@@ -26,7 +26,7 @@ export function diagnosticCodes() {
   const preludeSrcDirs = readdirSync(resolve(root, "packages"), { withFileTypes: true })
     .filter(entry => entry.isDirectory() && entry.name.startsWith("prelude-"))
     .map(entry => `packages/${entry.name}/src`);
-  for (const directory of ["packages/core/src", "packages/host/src", "packages/semantic/src", ...preludeSrcDirs]) for (const path of files(resolve(root, directory))) {
+  for (const directory of ["packages/core/src", "packages/host/src", "packages/semantic/src", "packages/semantic-host/src", ...preludeSrcDirs]) for (const path of files(resolve(root, directory))) {
     if (!path.endsWith(".ts") || path.includes("/diagnostic/catalog")) continue;
     const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
     const visit = node => {

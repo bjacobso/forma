@@ -29,7 +29,7 @@ including symlink targets. It does not grant host capabilities to evaluated code
 Install `@forma-language/forma`, its `effect` peer dependency and the optional
 `@modelcontextprotocol/sdk@^1.32.2` peer in your project so the `forma`
 executable can start its MCP server (from a source checkout, use
-`node /absolute/path/to/forma/packages/host/dist/cli.mjs mcp` as the server command):
+`node /absolute/path/to/forma/packages/forma/dist/cli.mjs mcp` as the server command):
 
 ```sh
 npm install @forma-language/forma effect@4.1.1 @modelcontextprotocol/sdk@^1.32.2
@@ -56,10 +56,14 @@ cwd = "/absolute/path/to/project"
 ```
 
 For a source checkout, use `command = "node"` and
-`args = ["/absolute/path/to/forma/packages/host/dist/cli.mjs", "mcp"]` instead.
+`args = ["/absolute/path/to/forma/packages/forma/dist/cli.mjs", "mcp"]` instead.
 The server writes only MCP protocol messages to stdout.
 
 ## Tools
+
+The standard server offers 18 tools. Run `forma mcp --semantic` to add the
+seven `semantic_*` tools below and enable semantic commands in its REPL.
+For a configured client, append `"--semantic"` after `"mcp"` in the argument list.
 
 Every tool supplies a JSON input schema and returns `structuredContent` plus a
 short text summary. Failures set `isError` and return `ok: false` with diagnostics.
@@ -148,7 +152,7 @@ proposals without modifying disk files, branches, or live REPL state.
   module IDs and diagnostics are normalized so host-private absolute paths do
   not leak into `graphDigest` or responses.
 - **Per-connection session isolation & cleanup:** Each MCP connection owns its
-  own isolated `TsLanguageHost` session(s) for semantic tools (selected by the
+  own isolated `SemanticHost` session(s) for semantic tools (selected by the
   optional `session` key, defaulting to the connection's default session).
   Revision handles (`{ id, graphDigest, profileDigest }`) are server-resolved
   and strictly session-local: handles from another connection or session,
@@ -260,8 +264,8 @@ the diagnostics each rejected program expects.
 
 ### Semantic comparison commands
 
-The REPL also exposes the same pure behavioral comparison workflow as
-`:commands` backed by the host's semantic operations:
+Run `forma repl --semantic` for a line-oriented session, or use the REPL
+tool on `forma mcp --semantic`. Both support these commands.
 
 - `:pin [--json] [--as <alias>] [entryModuleId] [source | JSON]` — pins an
   immutable revision and binds a short session-local alias (`r1`, `base`, ...).

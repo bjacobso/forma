@@ -1,6 +1,6 @@
 # Semantic REPL & Behavioral Comparison (Public SDK Example)
 
-This example demonstrates the full RFC 0031 semantic REPL lifecycle (`pin` → `inspect` → `try` → `compare` → `distinguish` → `propose` → `discard` → `closeSession`) using **only** the public `@forma-language/forma` and `@forma-language/forma/host` package entrypoints—with zero repo-private `@forma-language/core` or relative source imports.
+This example demonstrates the full RFC 0031 semantic REPL lifecycle (`pin` → `inspect` → `try` → `compare` → `distinguish` → `propose` → `discard` → `closeSession`) using **only** the public `@forma-language/forma` and `@forma-language/forma/semantic` package entrypoints—with zero repo-private `@forma-language/core` or relative source imports.
 
 ## What it demonstrates
 
@@ -29,7 +29,7 @@ This example demonstrates the full RFC 0031 semantic REPL lifecycle (`pin` → `
 - `package.json`: standalone consumer manifest depending on `@forma-language/forma`.
 - `expense/policy.lisp` & `expense/observe.lisp`: expense approval policy (matching `trials/expense-rules/src/policy.lisp`) and pure observation wrapper.
 - `shipping/rules.lisp` & `shipping/quote.lisp`: second-domain shipping helper and quote module.
-- `expense-demo.mjs`: runnable SDK consumer importing only from `node:*`, `@forma-language/forma`, and `@forma-language/forma/host`.
+- `expense-demo.mjs`: runnable SDK consumer importing only from `node:*`, `@forma-language/forma`, and `@forma-language/forma/semantic`.
 - `verify.mjs`: `node:test` verification suite asserting public-import boundaries, counts, witnesses, withheld-case witness discovery, export-only review proposal validation & stale-base rejection, zero disk/branch writes, and clean teardown.
 
 ## Reproduction commands

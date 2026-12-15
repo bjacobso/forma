@@ -138,16 +138,28 @@ releases the session; operations after close reject with an error. Invalid
 
 ## Semantic REPL and behavioral comparison
 
-`@forma-language/forma/host` exports a browser-safe semantic comparison surface
+`@forma-language/forma/semantic` exports a browser-safe semantic comparison surface
 (zero `node:*` imports) for pinning immutable pure module graphs, inspecting
 definitions, forking in-memory candidate edits, comparing behavior on typed
 inputs, discovering bounded distinguishing witnesses, and building read-only
 review proposals.
 
+```ts
+import { SemanticHost, SemanticJsonAbi, createSemanticRepl } from "@forma-language/forma/semantic";
+
+const host = new SemanticHost();
+const abi = new SemanticJsonAbi(host);
+const repl = createSemanticRepl(abi);
+```
+
+`SemanticJsonAbi` limits every incoming JSON string to 2 MiB before parsing.
+Pass `{ maxRequestBytes }` as the second constructor argument to change it.
+The standard `JsonAbi` and `createDefaultLanguageHost()` keep their existing
+behavior and expose no semantic operations.
+
 ### Host API, witness discovery, and review proposals
 
-- **Session lifecycle on `TsLanguageHost` (and optional `LanguageHost` / JSON
-  ABI operations `semantic_pin`, `semantic_inspect`, `semantic_try`,
+- **Session lifecycle on `SemanticHost` (JSON ABI operations `semantic_pin`, `semantic_inspect`, `semantic_try`,
   `semantic_compare`, `semantic_distinguish`, `semantic_propose`,
   `semantic_discard`):**
   - `host.semanticPin({ sessionId, entryModuleId, modules, preludes?, label?, limits? })`
@@ -240,7 +252,8 @@ review proposals.
   owning session; foreign, evicted, or discarded handles fail closed with
   `semantic/unknown-revision`. Release handles with `semanticDiscard`, and
   always call `closeSession` (or `resetSession`) when done—both clear the
-  session's revision registry and session transaction store.
+  session's revision registry and comparison evidence. Reset preserves the
+  transaction snapshot.
 - **Limits (`SEMANTIC_DEFAULT_LIMITS` / `SEMANTIC_MAX_LIMITS`):** Caps are
   validated before allocation: `maxCases` (`64` / `512`), `steps` (`50_000` /
   `250_000`), `timeoutMs` (`2_000` / `10_000`), `maxExpansionSteps` (`10_000` /
