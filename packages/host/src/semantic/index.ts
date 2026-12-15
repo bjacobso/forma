@@ -19,7 +19,9 @@ import type {
   SemanticValidationIssue,
 } from "@forma-language/semantic";
 import { createSemanticRunner as bindRunner, type CapturedGraphResolver } from "./runner.js";
+import { createCandidate as buildCandidate, type CreateCandidateOptions } from "./candidates.js";
 
+import { inspectCapturedGraph as inspect, type SemanticInspectOptions } from "./inspect.js";
 
 // Only the SDK convenience functions construct hosts. The implementation
 // receives its execution environment explicitly from the owning session.
@@ -27,9 +29,29 @@ export function createSemanticRunner(host = new TsLanguageHost(), resolve?: Capt
   return bindRunner(host, resolve);
 }
 
+export function inspectCapturedGraph(
+  graph: CapturedGraph,
+  handle: SemanticRevisionHandle,
+  options?: SemanticInspectOptions,
+) {
+  return inspect(graph, handle, { ...options, host: options?.host ?? new TsLanguageHost() });
+}
+
+export function createCandidate(
+  store: Parameters<typeof buildCandidate>[0],
+  sessionId: string,
+  request: Parameters<typeof buildCandidate>[2],
+  options?: CreateCandidateOptions,
+) {
+  return buildCandidate(store, sessionId, request, { host: options?.host ?? new TsLanguageHost() });
+}
+
 export * from "@forma-language/semantic";
 export * from "./inputs.js";
 export * from "./runner.js";
+export * from "./revisions.js";
+export * from "./candidates.js";
+export * from "./inspect.js";
 
 export interface CapturedRevisionInput {
   readonly handle: SemanticRevisionHandle;
