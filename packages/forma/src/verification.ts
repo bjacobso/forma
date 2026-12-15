@@ -6,6 +6,12 @@ export {
   type RefinementOptions, type RefinementResult, type RefinementStatus,
   analyzeCoverage, type CoverageEdit, type CoverageMutation, type CoverageReport, type LawSample,
   elaborateSymbolicProgram, verifyWithBackends, smtBackend, createFiniteDomainSolverAdapter,
+  flattenModelToDottedPaths, SYMBOLIC_ABSENT, isSymbolicAbsent,
   emitLean, emitSmtLib2, type VerificationBackend, type VerificationEvidence, type VerificationReport,
-  type BackendAnswer, type SymbolicObligation, type SymbolicTerm, type SymbolicModel, type SmtSolverAdapter,
+  type VerifyWithBackendsOptions, type ElaborateSymbolicOptions, type FiniteDomainSolverOptions,
+  type BackendAnswer, type HonestVerdict, type VerificationBound, type MissingSemantics,
+  type SymbolicObligation, type SymbolicTerm, type SymbolicModel, type SymbolicWitness,
+  type WitnessFactValue, type SymbolicAbsentValue, type SymbolicStringLiteralUnionSort,
+  type SymbolicPresenceSort, type SymbolicPreludeInput, type SymbolicPreludeContributor,
+  type ContributedObligationSpec, type SmtSolverAdapter,
 } from "@forma-language/prelude-symbolic";
