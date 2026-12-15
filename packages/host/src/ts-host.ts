@@ -31,6 +31,7 @@ import * as Editor from "@forma-language/core/editor";
 import * as Engine from "@forma-language/core/engine";
 import * as LanguageSession from "@forma-language/core/session";
 import * as Source from "@forma-language/core/source";
+import type { FileSource } from "@forma-language/core/source";
 import * as Syntax from "@forma-language/core/syntax";
 import * as StoreQueries from "@forma-language/core/store-queries";
 import * as VM from "@forma-language/core/vm";
@@ -410,6 +411,7 @@ export class TsLanguageHost implements LanguageHost {
     const session = this.#requireSession(request.sessionId);
     if (request.projects) session.language.projects = request.projects;
     if (request.packages) session.language.packages = request.packages;
+    if (request.fileResolver) session.language.fileResolver = request.fileResolver;
     if (request.variables) {
       session.language.configurationEnv = session.language.configurationEnv.extend(
         variablesToBindings(request.variables),
@@ -598,9 +600,10 @@ export class TsLanguageHost implements LanguageHost {
   }
   async #moduleGraphUnlocated(request: ModuleGraphRequest): Promise<ModuleGraphResult> {
     try {
-      const graph = this.#moduleGraph(request),
-        session = this.#requireSession(request.sessionId),
-        checked = Modules.checkModuleGraph(
+      const session = this.#requireSession(request.sessionId);
+      const { graph, checked } = session.language.withFiles(() => {
+        const graph = this.#moduleGraph(request);
+        return { graph, checked: Modules.checkModuleGraph(
           graph,
           Engine.moduleCheckOptions({
             session: session.language,
@@ -608,7 +611,8 @@ export class TsLanguageHost implements LanguageHost {
             hostBuiltins: session.hostBuiltins,
             typePolicy: session.typePolicy,
           }),
-        );
+        ) };
+      }, request.sourceId);
       return {
         entry: graph.entry,
         interfaces: checked.interfaces,
@@ -641,15 +645,20 @@ export class TsLanguageHost implements LanguageHost {
     }
   }
 
-  async emit(request: import("./types.js").EmitRequest): Promise<Artifact.EmitResult> {
-    return Artifact.emit({ ...request, session: this.#requireSession(request.sessionId).language });
+  async emit(request: import("./types.js").EmitRequest): Promise<Artifact.EmitResult & { readonly assets?: readonly FileSource[] }> {
+    const session = this.#requireSession(request.sessionId).language;
+    const result = session.withFiles(() => Artifact.emit({ ...request, session }), request.sourceId);
+    return { ...result, assets: session.fileResolver ? session.assets : [] };
   }
-  async emitMany(request: import("./types.js").EmitRequest): Promise<ReturnType<typeof Artifact.emitMany>> {
-    return Artifact.emitMany({ ...request, session: this.#requireSession(request.sessionId).language });
+  async emitMany(request: import("./types.js").EmitRequest): Promise<ReturnType<typeof Artifact.emitMany> & { readonly assets?: readonly FileSource[] }> {
+    const session = this.#requireSession(request.sessionId).language;
+    const result = session.withFiles(() => Artifact.emitMany({ ...request, session }));
+    return { ...result, assets: session.fileResolver ? session.assets : [] };
   }
   async emitBackends(): Promise<ReturnType<typeof Artifact.emitBackends>> { return Artifact.emitBackends(); }
   async artifactSummary(request: import("./types.js").EmitRequest): Promise<ReturnType<typeof Artifact.artifactSummary>> {
-    return Artifact.artifactSummary({ ...request, session: this.#requireSession(request.sessionId).language });
+    const session = this.#requireSession(request.sessionId).language;
+    return session.withFiles(() => Artifact.artifactSummary({ ...request, session }), request.sourceId);
   }
 
   async parse(request: ParseRequest): Promise<ParseResult> {
@@ -672,12 +681,13 @@ export class TsLanguageHost implements LanguageHost {
   typecheckSync(request: TypecheckRequest): TypecheckResult {
     const session = request.sessionId ? this.#requireSession(request.sessionId) : undefined;
     const effectiveBuiltins = request.hostBuiltins ?? session?.hostBuiltins ?? [];
-    const result = Engine.typecheck({
+    const run = () => Engine.typecheck({
       ...request,
       session: session?.language,
       hostBuiltins: request.hostBuiltins ?? session?.hostBuiltins,
       typePolicy: request.typePolicy ?? session?.typePolicy,
     });
+    const result = session ? session.language.withFiles(run, request.sourceId) : run();
     const { sourceId, source } = this.#resolveSessionSource(session, request, "source");
     const manifest = source !== undefined
       ? this.#buildManifest(session, sourceId, source, effectiveBuiltins).manifest
@@ -1907,6 +1917,7 @@ export class TsLanguageHost implements LanguageHost {
       program: {
         sources,
         preludes,
+        ...(session.language.assets.length ? { assets: session.language.assets.map(({ id, sha256 }) => ({ id, sha256 })) } : {}),
         entry: sourceId,
       },
       builtins: descriptors.map((b) => ({ name: b.name, effect: b.handler.effect })),

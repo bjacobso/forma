@@ -12,7 +12,8 @@ import {
   type ModuleGraph,
   type ModuleResolver,
 } from "@forma-language/core/modules";
-import { nodeModuleResolver, readNodePackages } from "@forma-language/core/node";
+import { nodeFileResolver, nodeModuleResolver, projectRoot, readNodePackages, type NodeFileResolver } from "@forma-language/core/node";
+import { withFileResolver } from "@forma-language/core/source";
 import {
   extractMarkdownProgram,
   isMarkdownPath,
@@ -61,6 +62,8 @@ export interface CliModuleGraph {
   readonly graph: ModuleGraph;
   readonly packages: ReturnType<typeof readNodePackages>;
   readonly markdownPrograms: ReadonlyMap<string, ExtractedMarkdownProgram>;
+  /** Resolves `File` holes inside the entry's project and installed packages (RFC 0031). */
+  readonly fileResolver: NodeFileResolver;
 }
 
 /**
@@ -102,13 +105,15 @@ export function readCliModuleGraph(entryPath: string): CliModuleGraph {
   );
 
   const entryRaw = readFileSync(entryId, "utf8");
-  const graph = resolveModuleGraph(
+  const fileResolver = nodeFileResolver(projectRoot(entryId), packages);
+  // Resolving the graph runs form checks, so `File` holes resolve here too.
+  const { value: graph } = withFileResolver(fileResolver, () => resolveModuleGraph(
     { id: entryId, source: loadSource(entryId, entryRaw) },
     resolver,
     packages ? { packages: packages.table } : {},
-  );
+  ), entryId);
 
-  return { graph, packages, markdownPrograms };
+  return { graph, packages, markdownPrograms, fileResolver };
 }
 
 export function remapDiagnosticsForMarkdown<
