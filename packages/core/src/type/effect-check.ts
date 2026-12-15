@@ -9,7 +9,7 @@ import { toSExprMany } from "../reader/to-sexpr.js";
 import type { SExpr } from "../reader/types.js";
 import { expandEffectDeclarations, expandEffectLibrary } from "../mechanics/effect-library.js";
 import { desugarDirectEffectsForHm } from "../surface/effect.js";
-import { lowerOntologyOperations } from "../surface/ontology-effect.js";
+import { domainLowering } from "../surface/lowering.js";
 import type { Row, Type } from "./types.js";
 import { REmpty, RExtend, showType, TCon, TRow, tBool, tFloat, tInt, tNil, tStr } from "./types.js";
 import type { TypeEnv } from "./substitution.js";
@@ -226,7 +226,7 @@ export function checkEffectForms(
 ): CheckedEffectProgram {
   let exprs: readonly SExpr[];
   try {
-    exprs = desugarDirectEffectsForHm(expandEffectDeclarations(lowerOntologyOperations(authored)));
+    exprs = desugarDirectEffectsForHm(expandEffectDeclarations(domainLowering.effects(authored)));
   } catch (error) {
     const span = extractErrorSpan(error);
     return failResult("surface", [

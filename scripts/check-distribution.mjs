@@ -15,7 +15,7 @@ assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
 assert.deepEqual(Object.keys(manifest.exports).sort(), [
   ".", "engine", "reader", "modules", "diagnostic", "formatter",
   "editor-services", "analysis", "descriptor", "descriptor-codegen", "preludes", "mechanics", "http-api", "rpc", "cluster",
-  "effect-system", "semantic", "verification", "type", "email", "elm", "expander", "node", "host", "host/types", "host/json-abi",
+  "effect-system", "semantic", "semantic/verification", "verification", "type", "email", "elm", "expander", "node", "host", "host/types", "host/json-abi",
   "editor", "editor/codemirror", "editor/react", "language-server",
 ].map(key => key === "." ? key : `./${key}`).sort());
 // main at db3335f3, esbuild 0.28.1. Keep the default host within 1% of its

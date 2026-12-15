@@ -1,3 +1,4 @@
+import { installStandardEffectLibraries } from "@forma-language/effect-libraries";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,10 +19,6 @@ import {
   type SymbolIndex,
   type SymbolIndexCache,
 } from "@forma-language/core/editor";
-import { clusterExtension } from "@forma-language/prelude-cluster";
-import { httpApiExtension } from "@forma-language/prelude-http-api";
-import { rpcExtension } from "@forma-language/prelude-rpc";
-import { registerEffectLibrary } from "@forma-language/core/prelude-sdk";
 import {
   checkModuleGraph,
   ModuleError,
@@ -50,9 +47,7 @@ import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
 import { identifySyntax, indexSyntax, type SyntaxIndex } from "@forma-language/core/syntax";
 import { builtinScheme, showScheme } from "@forma-language/core/type";
 
-registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
-registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
-registerEffectLibrary("forma:effect/cluster", () => clusterExtension);
+installStandardEffectLibraries();
 
 const MODULE_DIRECTIVES = new Set(["import", "export", "export-from"]);
 const DELIMITER = /[\s()[\]{}"';`~@,]/;

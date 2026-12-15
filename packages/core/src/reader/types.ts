@@ -1,15 +1,18 @@
 import { Data } from "effect";
 
-/**
- * Source location for error reporting
- */
-export interface Loc {
-  readonly sourceId?: string;
-  readonly start: number;
-  readonly end: number;
-  readonly line: number;
-  readonly col: number;
-}
+import type * as Syntax from "@forma-language/surface-syntax";
+
+export type Loc = Syntax.Loc;
+export type SExpr = Syntax.SExpr;
+export type List = Syntax.List;
+export type Vector = Syntax.Vector;
+export type SMap = Syntax.SMap;
+export type SSet = Syntax.SSet;
+export type Sym = Syntax.Sym;
+export type Str = Syntax.Str;
+export type Num = Syntax.Num;
+export type Bool = Syntax.Bool;
+export type ErrorNode = Syntax.ErrorNode;
 
 /**
  * Span represents a range of bytes in source (simpler than Loc, no line/col)
@@ -34,69 +37,6 @@ export type TriviaKind = "whitespace" | "line-comment";
 export interface Trivia {
   readonly kind: TriviaKind;
   readonly text: string;
-  readonly loc: Loc;
-}
-
-/**
- * S-expression AST node types
- */
-export type SExpr = List | Vector | SMap | SSet | Sym | Str | Num | Bool | ErrorNode;
-
-export interface List {
-  readonly _tag: "List";
-  readonly items: readonly SExpr[];
-  readonly loc: Loc;
-}
-
-export interface Vector {
-  readonly _tag: "Vector";
-  readonly items: readonly SExpr[];
-  readonly loc: Loc;
-}
-
-export interface SMap {
-  readonly _tag: "Map";
-  readonly pairs: readonly (readonly [SExpr, SExpr])[];
-  readonly loc: Loc;
-}
-
-export interface SSet {
-  readonly _tag: "Set";
-  readonly items: readonly SExpr[];
-  readonly loc: Loc;
-}
-
-export interface Sym {
-  readonly _tag: "Sym";
-  readonly name: string;
-  readonly loc: Loc;
-}
-
-export interface Str {
-  readonly _tag: "Str";
-  readonly value: string;
-  readonly loc: Loc;
-}
-
-export interface Num {
-  readonly _tag: "Num";
-  readonly numericKind?: "int" | "float";
-  readonly value: number;
-  readonly loc: Loc;
-}
-
-export interface Bool {
-  readonly _tag: "Bool";
-  readonly value: boolean;
-  readonly loc: Loc;
-}
-
-/**
- * Error node for parse errors (used in error-recovering parser)
- */
-export interface ErrorNode {
-  readonly _tag: "Error";
-  readonly message: string;
   readonly loc: Loc;
 }
 

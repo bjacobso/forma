@@ -111,30 +111,27 @@ importers:
       '@forma-language/editor':
         specifier: workspace:*
         version: link:../../packages/editor
+      '@forma-language/effect-libraries':
+        specifier: workspace:*
+        version: link:../../packages/effect-libraries
       '@forma-language/host':
         specifier: workspace:*
         version: link:../../packages/host
-      '@forma-language/prelude-cluster':
-        specifier: workspace:*
-        version: link:../../packages/prelude-cluster
       '@forma-language/prelude-elm':
         specifier: workspace:*
         version: link:../../packages/prelude-elm
       '@forma-language/prelude-email':
         specifier: workspace:*
         version: link:../../packages/prelude-email
-      '@forma-language/prelude-http-api':
-        specifier: workspace:*
-        version: link:../../packages/prelude-http-api
       '@forma-language/prelude-metakit':
         specifier: workspace:*
         version: link:../../packages/prelude-metakit
-      '@forma-language/prelude-rpc':
-        specifier: workspace:*
-        version: link:../../packages/prelude-rpc
       '@forma-language/prelude-symbolic':
         specifier: workspace:*
         version: link:../../packages/prelude-symbolic
+      '@forma-language/semantic-host':
+        specifier: workspace:*
+        version: link:../../packages/semantic-host
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
@@ -189,6 +186,13 @@ importers:
         version: 4.130.0(@cloudflare/workers-types@5.20261101.1)
 
   packages/core:
+    dependencies:
+      '@forma-language/ontology-lowering':
+        specifier: workspace:*
+        version: link:../ontology-lowering
+      '@forma-language/surface-syntax':
+        specifier: workspace:*
+        version: link:../surface-syntax
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -270,6 +274,31 @@ importers:
         specifier: 5.0.4
         version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
 
+  packages/effect-libraries:
+    dependencies:
+      '@forma-language/core':
+        specifier: workspace:*
+        version: link:../core
+      '@forma-language/prelude-cluster':
+        specifier: workspace:*
+        version: link:../prelude-cluster
+      '@forma-language/prelude-http-api':
+        specifier: workspace:*
+        version: link:../prelude-http-api
+      '@forma-language/prelude-rpc':
+        specifier: workspace:*
+        version: link:../prelude-rpc
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
   packages/forma:
     dependencies:
       effect:
@@ -324,15 +353,9 @@ importers:
       '@forma-language/core':
         specifier: workspace:*
         version: link:../core
-      '@forma-language/prelude-cluster':
+      '@forma-language/effect-libraries':
         specifier: workspace:*
-        version: link:../prelude-cluster
-      '@forma-language/prelude-http-api':
-        specifier: workspace:*
-        version: link:../prelude-http-api
-      '@forma-language/prelude-rpc':
-        specifier: workspace:*
-        version: link:../prelude-rpc
+        version: link:../effect-libraries
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
@@ -355,15 +378,9 @@ importers:
       '@forma-language/core':
         specifier: workspace:*
         version: link:../core
-      '@forma-language/prelude-cluster':
+      '@forma-language/effect-libraries':
         specifier: workspace:*
-        version: link:../prelude-cluster
-      '@forma-language/prelude-http-api':
-        specifier: workspace:*
-        version: link:../prelude-http-api
-      '@forma-language/prelude-rpc':
-        specifier: workspace:*
-        version: link:../prelude-rpc
+        version: link:../effect-libraries
       vscode-languageserver:
         specifier: ^9.0.1
         version: 9.0.1
@@ -383,6 +400,19 @@ importers:
       vitest:
         specifier: 5.0.4
         version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/ontology-lowering:
+    dependencies:
+      '@forma-language/surface-syntax':
+        specifier: workspace:*
+        version: link:../surface-syntax
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
   packages/prelude-cluster:
     dependencies:
@@ -598,6 +628,9 @@ importers:
       '@forma-language/host':
         specifier: workspace:*
         version: link:../host
+      '@forma-language/prelude-symbolic':
+        specifier: workspace:*
+        version: link:../prelude-symbolic
       '@forma-language/semantic':
         specifier: workspace:*
         version: link:../semantic
@@ -617,6 +650,15 @@ importers:
       vitest:
         specifier: 5.0.4
         version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/surface-syntax:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
 packages:
 

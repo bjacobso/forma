@@ -12,6 +12,10 @@
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
     },
+    "./verification": {
+      "types": "./dist/verification.d.mts",
+      "import": "./dist/verification.mjs"
+    },
     "./cli": {
       "types": "./dist/cli.d.mts",
       "import": "./dist/cli.mjs"
@@ -25,6 +29,7 @@
   },
   "dependencies": {
     "@forma-language/core": "workspace:*",
+    "@forma-language/prelude-symbolic": "workspace:*",
     "@forma-language/semantic": "workspace:*",
     "@forma-language/host": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2"

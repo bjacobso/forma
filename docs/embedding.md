@@ -157,6 +157,43 @@ Pass `{ maxRequestBytes }` as the second constructor argument to change it.
 The standard `JsonAbi` and `createDefaultLanguageHost()` keep their existing
 behavior and expose no semantic operations.
 
+### Verify a pinned revision
+
+Use `@forma-language/forma/semantic/verification` to check the same laws on
+two pinned implementations. The <a href="/playground/read?example=verification" target="_self">expense explorer</a>
+runs a finite search in a browser worker. Node callers can also pass a Z3 or
+Lean backend from the verification SDK.
+
+```ts
+import { compareVerifiedRevisions } from "@forma-language/forma/semantic/verification";
+import { createFiniteDomainSolverAdapter, smtBackend } from "@forma-language/forma/verification";
+
+// Both handles belong to the same open SemanticHost session.
+const result = await compareVerifiedRevisions(host, {
+  sessionId, left: base, right: candidate,
+  laws: "(prove limit :vars {:n Int} :when (<= n 7500) :holds (not (needs-manager? n true)))",
+  backends: [smtBackend(createFiniteDomainSolverAdapter({ intBounds: { min: 7499, max: 7501 } }))],
+  observation: { moduleId: "policy.lisp", exportName: "needs-manager?" },
+  argumentsFor: (law, model) => law === "limit" && typeof model.n === "number"
+    ? [{ kind: "int", value: model.n }, { kind: "bool", value: true }] : undefined,
+});
+```
+
+`verifyRevision` checks one handle. Both functions require a self-contained
+module with definitions, types, signatures and exports. Named imports of
+`and`, `or` and `not` from `forma:kernel` are supported. Other dependencies,
+session preludes and custom execution settings are rejected. Supply only
+`prove` and `solve` forms as laws. The symbolic input preserves source offsets
+by blanking module directives before appending the laws.
+
+Each side returns its revision, law digest and verification report. Inspect
+diagnostics, bounds and individual verdicts. A bounded search covers only its
+window. The caller maps confirmed counterexamples to positional arguments.
+The host compares those cases and any supplied `cases` against both revisions.
+With no cases, `comparison` is undefined. A replay can agree on both sides
+when both policies share a defect. The comparison digest identifies that
+experiment and does not authenticate solver evidence.
+
 ### Host API, witness discovery, and review proposals
 
 - **Session lifecycle on `SemanticHost` (JSON ABI operations `semantic_pin`, `semantic_inspect`, `semantic_try`,

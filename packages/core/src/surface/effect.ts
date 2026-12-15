@@ -1,3 +1,5 @@
+import { head, name, sym, list, vector } from "@forma-language/surface-syntax";
+export { head, name, sym, list, vector };
 import { lowerMembers, moduleBindings, patternBindings } from "./members.js";
 /** The unified authoring surface lowers to the portable mechanics IR grammar.
  * Child nodes retain their author locations; quoted data is never rewritten.
@@ -7,11 +9,6 @@ import { expandEffectDeclarations } from "../mechanics/effect-library.js";
 import type { SExpr } from "../reader/types.js";
 import { surfaceError } from "./errors.js";
 
-export const head = (e: SExpr | undefined): string | undefined => e?._tag === "List" ? name(e.items[0]) : undefined;
-export const name = (e: SExpr | undefined): string | undefined => e?._tag === "Sym" ? e.name : undefined;
-export const sym = (e: SExpr, n: string): SExpr => ({ _tag: "Sym", name: n, loc: e.loc });
-export const list = (e: SExpr, items: readonly SExpr[]): SExpr => ({ _tag: "List", items, loc: e.loc });
-export const vector = (e: SExpr, items: readonly SExpr[]): SExpr => ({ _tag: "Vector", items, loc: e.loc });
 const call = (e: SExpr, n: string, ...args: SExpr[]): SExpr => list(e, [sym(e, n), ...args]);
 const literal = (e: SExpr): boolean => e._tag === "Str" || e._tag === "Num" || e._tag === "Bool" || name(e)?.startsWith(":") === true;
 const effectResult = (e: SExpr | undefined): SExpr | undefined => head(e) === "Effect" ? e : e?._tag === "List" && head(e) === "->" && head(e.items.at(-1)) === "Effect" ? e.items.at(-1) : undefined;

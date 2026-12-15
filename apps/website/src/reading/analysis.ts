@@ -1,3 +1,4 @@
+import { installStandardEffectLibraries } from "@forma-language/effect-libraries";
 /**
  * The reader's language services over a set of files. Each open file gets an
  * AnalysisWorkspace whose preludes are the bundled preludes followed by the
@@ -9,17 +10,11 @@ import { AnalysisWorkspace } from "@forma-language/core/analysis";
 import { formSlots } from "@forma-language/core/editor";
 import { defaultBuiltins } from "@forma-language/core/builtins";
 import { generateEffectSystem } from "@forma-language/core/effect-system";
-import { clusterExtension } from "@forma-language/prelude-cluster";
 import { generateElmProgram } from "@forma-language/prelude-elm";
 import { generateEmailProgram } from "@forma-language/prelude-email";
-import { httpApiExtension } from "@forma-language/prelude-http-api";
 import { preludeSource as metakitPreludeSource } from "@forma-language/prelude-metakit";
-import { rpcExtension } from "@forma-language/prelude-rpc";
-import { registerEffectLibrary } from "@forma-language/core/prelude-sdk";
 
-registerEffectLibrary("forma:effect/rpc", () => rpcExtension);
-registerEffectLibrary("forma:effect/http-api", () => httpApiExtension);
-registerEffectLibrary("forma:effect/cluster", () => clusterExtension);
+installStandardEffectLibraries();
 import { expandMacroOnce, expandProgramSync } from "@forma-language/core/expander";
 import { formatSExpr, formatSExprMany } from "@forma-language/core/formatter";
 import {

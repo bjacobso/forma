@@ -1,7 +1,4 @@
-import { surfaceError } from "./errors.js";
-import { stripTypeMetadata } from "./domain.js";
-import type { SExpr } from "../reader/types.js";
-import { head, name, list, sym, vector } from "./effect.js";
+import { head, name, sym, list, vector, type SExpr, type LoweringContext } from "@forma-language/surface-syntax";
 import { lowerActionProgram } from "./action.js";
 
 const call = (e: SExpr, op: string, ...args: SExpr[]): SExpr => list(e, [sym(e, op), ...args]);
@@ -12,8 +9,9 @@ const text = (e: SExpr, value: string): SExpr => ({ _tag: "Str", loc: e.loc, val
  * The service interface is derived from entity and relation declarations, so its
  * write methods retain their field types and ids retain their nominal identity.
  */
-export function lowerOntologyOperations(expressions: readonly SExpr[]): readonly SExpr[] {
-  const actions = lowerActionProgram(expressions);
+export function lowerOntologyOperations(expressions: readonly SExpr[], context: LoweringContext): readonly SExpr[] {
+  const { surfaceError, stripTypeMetadata } = context;
+  const actions = lowerActionProgram(expressions, context);
   if (!actions.some(e => head(e) === "__action")) return expressions;
   const normalizedBodies = new Map(actions.flatMap(e => head(e) === "__action" && e._tag === "List" ? [[name(e.items[1])!, e.items[5]!] as const] : []));
   const entities = new Map<string, Extract<SExpr, { _tag: "Map" }>>();

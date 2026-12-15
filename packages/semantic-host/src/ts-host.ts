@@ -2,7 +2,7 @@ import { TsLanguageHost } from "@forma-language/host/ts-host";
 import type { ResetSessionRequest, CloseSessionRequest } from "@forma-language/host/types";
 import * as Modules from "@forma-language/core/modules";
 import * as Editor from "@forma-language/core/editor";
-import { semanticReviewValidationDiagnostics } from "./abi-projections.js";
+import { decodeSemanticRevisionHandle, semanticReviewValidationDiagnostics } from "./abi-projections.js";
 import { semanticCapabilitiesFor } from "./host-contract.js";
 import { SessionEvidence } from "./semantic/evidence.js";
 import { compareRevisions, SemanticCompareError } from "@forma-language/semantic";
@@ -62,6 +62,19 @@ function semanticFailure(error: unknown) {
 export class SemanticHost extends TsLanguageHost {
   readonly #semanticRevisions = new SemanticRevisionStore();
   readonly #evidence = new Map<string, SessionEvidence>();
+
+  /** Read a digest-checked standalone module without exposing the revision store. */
+  standaloneRevision(sessionId: string, revision: import("@forma-language/semantic").SemanticRevisionHandle) {
+    const decoded = decodeSemanticRevisionHandle(revision);
+    if (!decoded.ok) throw new TypeError("Expected a complete semantic revision handle");
+    const { graph, handle } = this.#semanticRevisions.get(sessionId, decoded.value);
+    const entry = graph.modules[0];
+    if (!entry || graph.modules.length !== 1 || entry.moduleId !== graph.entryModuleId ||
+        entry.imports.length || graph.preludes.length || graph.projects?.length || graph.packages || graph.typePolicy) {
+      throw new Error("Verification requires a standalone module without imports, preludes or custom execution settings");
+    }
+    return { revision: { ...handle }, source: entry.source, sourceId: entry.moduleId };
+  }
 
   override async version() {
     const version = await super.version();

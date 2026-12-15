@@ -1,12 +1,9 @@
-import { surfaceError } from "./errors.js";
-import type { SExpr } from "../reader/types.js";
-import { patternBindings } from "./members.js";
-import { head, name, sym, list, vector } from "./effect.js";
+import { head, name, sym, list, vector, type SExpr, type LoweringContext } from "@forma-language/surface-syntax";
 
 interface ActionSignature { readonly inputs: readonly SExpr[]; readonly result: SExpr; readonly at: SExpr }
 
 /** Signatures identify ontology operations; definitions retain authored syntax in IR. */
-export function lowerActionProgram(expressions: readonly SExpr[], knownActions: ReadonlySet<string> = new Set()): readonly SExpr[] {
+export function lowerActionProgram(expressions: readonly SExpr[], { surfaceError, patternBindings }: LoweringContext, knownActions: ReadonlySet<string> = new Set()): readonly SExpr[] {
   const signatures = new Map<string, ActionSignature>();
   const entityFields = new Map<string, Extract<SExpr, {_tag: "Map"}>>();
   for (const e of expressions) {

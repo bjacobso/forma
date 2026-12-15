@@ -1,5 +1,5 @@
 import { isFloatLiteral } from "../reader/types.js";
-import { lowerOntologyOperations } from "../surface/ontology-effect.js";
+import { domainLowering } from "../surface/lowering.js";
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import type { Span } from "../diagnostic/diagnostic.js";
 import { diagnosticFromUnknown } from "../diagnostic/diagnostic.js";
@@ -33,8 +33,8 @@ export function mechanicsPackageableDeclarations(
   options: { readonly lowerOntology?: boolean } = {},
 ): MechanicsArtifactResult {
   try {
-    exprs = normalizeEffectProgram(options.lowerOntology === false ? exprs : lowerOntologyOperations(exprs), !normalized);
-    if (context) context = normalizeEffectProgram(options.lowerOntology === false ? context : lowerOntologyOperations(context), !normalized);
+    exprs = normalizeEffectProgram(options.lowerOntology === false ? exprs : domainLowering.effects(exprs), !normalized);
+    if (context) context = normalizeEffectProgram(options.lowerOntology === false ? context : domainLowering.effects(context), !normalized);
   } catch (error) {
     const diagnostic = diagnosticFromUnknown(error, "elaborate", sourceId);
     return { ok: false, diagnostics: [{

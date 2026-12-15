@@ -29,3 +29,34 @@
 .proof summary .counterexample, .proof .proof-witness { color:var(--rd-error); }
 .proof .proof-witness { background:var(--rd-error-soft); padding:12px; border-radius:8px; }
 @media (max-width:900px) { .proof-columns { grid-template-columns:1fr; } .proof pre { white-space:pre-wrap; overflow-wrap:anywhere; } .proof pre span { min-width:0; padding-left:44px; text-indent:-44px; } .proof i { text-indent:0; } }
+
+/* The live comparison stays separate from the recorded prover artifacts. */
+.proof .revision-explorer { margin-bottom:16px; }
+.proof .revision-explorer header { border-bottom:0; }
+.revision-explorer h3 { margin:5px 0 0; font-size:19px; letter-spacing:-.025em; line-height:1.3; }
+.revision-explorer header button { padding:10px 15px; border-radius:8px; background:var(--rd-accent); color:var(--rd-panel); }
+.revision-explorer header button:disabled { cursor:progress; opacity:.75; }
+.revision-flow { display:grid; gap:18px; grid-template-columns:minmax(0,1fr) minmax(285px,1.25fr) minmax(0,1fr); padding:0 20px; }
+.revision-flow button { text-align:left; border:1px solid var(--rd-line); border-radius:10px; padding:14px 16px; display:grid; gap:4px; }
+.revision-flow button:hover, .revision-flow button[aria-pressed=true] { border-color:var(--rd-accent); background:var(--rd-accent-soft); }
+.revision-flow button span:first-child { display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; align-items:center; font-weight:600; }
+.revision-flow button code { font:12px "IBM Plex Mono", monospace; color:var(--rd-muted); }
+.revision-flow b { font-size:24px; letter-spacing:-.04em; }
+.revision-window { display:grid; grid-template-columns:repeat(3,1fr); grid-area:1/2; align-self:center; }
+.revision-window div { display:grid; text-align:center; gap:8px; position:relative; }
+.revision-window div::before { content:""; height:2px; background:var(--rd-line); position:absolute; top:6px; width:100%; }
+.revision-window div::after { content:""; grid-row:1; justify-self:center; background:var(--rd-req); border:3px solid var(--rd-panel); width:14px; height:14px; border-radius:50%; position:relative; }
+.revision-window div[data-diff=true]::after { background:var(--rd-error); box-shadow:0 0 0 4px var(--rd-error-soft); }
+.revision-window strong { font:600 15px "IBM Plex Mono", monospace; }
+.revision-window div[data-diff=true] :is(strong,small) { color:var(--rd-error); }
+.revision-explorer p { font-size:14px; margin:14px 20px; }
+.revision-explorer details { padding:12px 20px; border-top:1px solid var(--rd-line); }
+.revision-explorer details p { margin:10px 0; }
+.revision-explorer dl div { display:grid; grid-template-columns:175px minmax(0,1fr); gap:5px; align-items:baseline; padding:6px 0; font-size:13px; }
+.revision-explorer dd { margin:0; overflow-wrap:anywhere; color:var(--rd-muted); }
+@media (max-width:900px) {
+  .revision-flow { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; padding:0 14px; }
+  .revision-window { grid-area:1/1/2/-1; padding:8px 0; }
+  .revision-flow button { padding:12px; font-size:14px; }
+  .revision-explorer dl div { grid-template-columns:minmax(0,1fr); }
+}

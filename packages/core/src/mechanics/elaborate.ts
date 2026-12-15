@@ -10,7 +10,7 @@ import type { PackageableDeclaration } from "../artifact/artifact.js";
 import { InferenceError } from "../diagnostic/errors.js";
 import { parse } from "../reader/parser.js";
 import { toSExprMany } from "../reader/to-sexpr.js";
-import { lowerOntologyOperations } from "../surface/ontology-effect.js";
+import { domainLowering } from "../surface/lowering.js";
 import { normalizeEffectProgram } from "../surface/effect.js";
 import type { SExpr } from "../reader/types.js";
 import { isMechanicsArtifactForm, mechanicsPackageableDeclarations, type MechanicsArtifactDiagnostic } from "./artifact.js";
@@ -172,7 +172,7 @@ export function elaborateEffectForms(
     catch (error) { surfaceErrors.push(surfaceDiagnostic(error, expression)); }
   }
   if (surfaceErrors.length) return {ok:false,declarations:[],diagnostics:surfaceErrors};
-  try { exprs = normalizeEffectProgram(lowerOntologyOperations(authored)); }
+  try { exprs = normalizeEffectProgram(domainLowering.effects(authored)); }
   catch (error) { return {ok:false, declarations:[], diagnostics:[surfaceDiagnostic(error, authored[0])]}; }
   const stray = effectProgramStrayForms(exprs);
   if (stray.length > 0) {
