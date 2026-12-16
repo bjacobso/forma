@@ -4,6 +4,7 @@ import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import type { KValue } from "../evaluator/types.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
 import type { SExpr } from "../reader/types.js";
+import { optionalType } from "../surface/type-alias.js";
 import { datum } from "../surface/datum.js";
 import { head, name, sym } from "../surface/effect.js";
 import type { FormDescriptor } from "./FormDescriptor.js";
@@ -159,6 +160,7 @@ interface TypeResolutionContext {
   readonly returnTypeOverrides?: Readonly<Record<string, string>> | undefined;
   readonly namedTypeMap: ReadonlyMap<string, string>;
   readonly typeDefs: ReadonlyMap<string, SExpr>;
+  readonly contractTypes?: ReadonlyMap<string, SExpr>;
   readonly genericDefs: ReadonlyMap<string, GenericTypeDef>;
   readonly helperDefs: ReadonlyMap<string, HelperFunctionDef>;
   readonly constantDefs: ReadonlyMap<string, SExpr>;
@@ -333,9 +335,12 @@ function irHoleTsType(
     return irHoleTsType(substituteTypeExpr(generic.body, subst), ctx, nextExpanding);
   }
   if (t._tag === "Map") {
-    const entries = t.pairs.map(
-      ([k, v]) => `readonly ${JSON.stringify(mapKey(k))}: ${irHoleTsType(v, ctx, expanding)}`,
-    );
+    // Projection omits nil Option fields. A required property whose value
+    // admits undefined would reject a projected child in a parent's input.
+    const entries = t.pairs.map(([k, v]) => {
+      const optional = optionalType(v, ctx.contractTypes ?? ctx.typeDefs);
+      return `readonly ${JSON.stringify(mapKey(k))}${optional ? "?" : ""}: ${irHoleTsType(v, ctx, expanding)}`;
+    });
     return `{ ${entries.join("; ")} }`;
   }
 
@@ -580,7 +585,7 @@ function buildVariantParams(
 function emitIRFormBuilder(
   descriptor: FormDescriptor,
   descriptors: readonly FormDescriptor[],
-  typeCtx: TypeResolutionContext,
+  shared: TypeResolutionContext,
   recursiveState: RecursiveHelperEmissionState,
   options: GenerateFormBuildersOptions,
   lines: string[],
@@ -588,6 +593,8 @@ function emitIRFormBuilder(
   collectAllErrors?: boolean,
 ): void {
   const spec = descriptor.surface!;
+  // Use the same alias table as wirePlan, including generic type functions.
+  const typeCtx = { ...shared, contractTypes: spec.types };
   const className = typeName(descriptor.name);
   const returnOverride = options.returnTypeOverrides?.[descriptor.name];
   const jsDoc = formatBuilderJsDoc(descriptor, true, validationHookNotes(descriptor));

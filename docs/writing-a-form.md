@@ -386,6 +386,12 @@ objects that have lost their original identity.
 ### Compare an SDK with source elaboration
 
 In IR mode a declared record field typed as `Option` is omitted when nil.
+Generated parent builders accept that same omission in nested records.
+For example, a child field `:label (Option String)` becomes an optional
+property in the parent's TypeScript input. You can pass the child builder's
+result directly, without adding `label: undefined`. Regenerate both builders
+together when upgrading the SDK generator.
+
 A nil inside opaque JSON becomes `null`. The distinction survives nested
 records, lists and tagged record unions. Prefer literal string tags for
 variants with overlapping keys. Ambiguous record shapes can raise an error
