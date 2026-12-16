@@ -736,4 +736,153 @@ describe("generateFormBuilders", () => {
       ).toBeGreaterThan(0);
     });
   });
+
+  describe("truthiness narrowing (TS2367) and automatic pure helper lowering", () => {
+    test("optional list defaults like (or yes []) pass strict TypeScript without TS2367", () => {
+      const source = `(type BranchIR {:kind "Branch" :key Symbol :yes (List String) :hasYes Bool})
+(form (branch key {:keys [yes]})
+  :types {:key (Declares BranchDecl) :yes (Option (List String))}
+  :ir BranchIR
+  {:kind "Branch"
+   :key key
+   :yes (or yes [])
+   :hasYes (not (not yes))})`;
+      const prelude = bootstrapFromSources([{ sourceId: "branch.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["branch"],
+        imports: [],
+        mode: "ir",
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(
+        typecheckTypeScript(
+          `${result.code}\nconst b1 = Branch.make("q1");\nconst b2 = Branch.make("q2", { yes: ["step-a", "step-b"] });`,
+        ),
+      ).toEqual([]);
+
+      const mod = executeGeneratedModule<{
+        Branch: { make: (key: string, opts?: { yes?: readonly string[] }) => unknown };
+      }>(result.code, ["Branch"]);
+
+      expect(mod.Branch.make("q1")).toEqual({
+        kind: "Branch",
+        key: "q1",
+        yes: [],
+        hasYes: false,
+      });
+      expect(mod.Branch.make("q2", { yes: ["step-a", "step-b"] })).toEqual({
+        kind: "Branch",
+        key: "q2",
+        yes: ["step-a", "step-b"],
+        hasYes: true,
+      });
+    });
+
+    test("automatically lowers reusable pure prelude helpers without handwritten adapters", () => {
+      const source = `(define default-version 1)
+(define field [kind key label opts]
+  (let [base {:kind kind :key (str key) :label label :version default-version}]
+    (if (some? opts) (merge base opts) base)))
+(define (field/translated kind key label)
+  "Translated field helper delegating to field."
+  (field kind key label {:translated true}))
+(define step (fn [id {:keys [title next]}]
+  (let [base {:id (str id) :title title}]
+    (if (some? next) (assoc base :next (str next)) base))))
+(define (flow->graph steps)
+  {:nodes (map (fn [s] (get s :id)) steps)
+   :count (count steps)})
+
+(type FieldIR {:kind String :key String :label String :version Int :translated Bool})
+(type StepIR {:id String :title String :next (Option String)})
+(type FlowIR {:kind "Flow" :key Symbol :graph {:nodes (List String) :count Int}})
+
+(form (text-field key {:keys [label]})
+  :types {:key (Declares FieldDecl) :label String}
+  :ir FieldIR
+  (field/translated "text" key label))
+
+(form (workflow-step id {:keys [title next]})
+  :types {:id (Declares StepDecl) :title String :next (Option String)}
+  :ir StepIR
+  (step id {:title title :next next}))
+
+(form (flow key {:keys [steps]})
+  :types {:key (Declares FlowDecl) :steps (List workflow-step)}
+  :ir FlowIR
+  {:kind "Flow" :key key :graph (flow->graph steps)})`;
+
+      const prelude = bootstrapFromSources([{ sourceId: "helpers.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["text-field", "workflow-step", "flow"],
+        imports: [],
+        mode: "ir",
+        sources: prelude.sourceInputs,
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(result.emittedForms).toEqual(["text-field", "workflow-step", "flow"]);
+      expect(result.skippedForms).toEqual([]);
+
+      const consumer = `
+        const tf = TextField.make("first_name", { label: "First name" });
+        const s1 = WorkflowStep.make("intro", { title: "Welcome", next: "sign" });
+        const s2 = WorkflowStep.make("sign", { title: "Sign" });
+        const fl = Flow.make("onboarding", { steps: [s1, s2] });
+      `;
+      expect(typecheckTypeScript(`${result.code}\n${consumer}`)).toEqual([]);
+
+      const mod = executeGeneratedModule<{
+        TextField: { make: (key: string, opts: { label: string }) => unknown };
+        WorkflowStep: { make: (id: string, opts: { title: string; next?: string }) => unknown };
+        Flow: { make: (key: string, opts: { steps: readonly unknown[] }) => unknown };
+      }>(result.code, ["TextField", "WorkflowStep", "Flow"]);
+
+      expect(mod.TextField.make("first_name", { label: "First name" })).toEqual({
+        kind: "text",
+        key: "first_name",
+        label: "First name",
+        version: 1,
+        translated: true,
+      });
+
+      const step1 = mod.WorkflowStep.make("intro", { title: "Welcome", next: "sign" });
+      const step2 = mod.WorkflowStep.make("sign", { title: "Sign" });
+      expect(step1).toEqual({ id: "intro", title: "Welcome", next: "sign" });
+      expect(step2).toEqual({ id: "sign", title: "Sign" });
+      expect("next" in (step2 as Record<string, unknown>)).toBe(false);
+
+      expect(mod.Flow.make("onboarding", { steps: [step1, step2] })).toEqual({
+        kind: "Flow",
+        key: "onboarding",
+        graph: { nodes: ["intro", "sign"], count: 2 },
+      });
+    });
+
+    test("reports recursive helpers cleanly instead of overflowing the stack", () => {
+      const source = `(define (spin x) (spin x))
+(type SpinIR {:value String})
+(form (spinner x)
+  :types {:x String}
+  :ir SpinIR
+  {:value (spin x)})`;
+      const prelude = bootstrapFromSources([{ sourceId: "rec.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["spinner"],
+        imports: [],
+        mode: "ir",
+        sources: prelude.sourceInputs,
+      });
+
+      expect(result.emittedForms).toEqual([]);
+      expect(result.skippedForms).toEqual(["spinner"]);
+      expect(result.diagnostics).toHaveLength(1);
+      expect(result.diagnostics[0]?.code).toBe("codegen/unsupported-lowering");
+      expect(result.diagnostics[0]?.message).toContain("recursive helper");
+    });
+  });
 });

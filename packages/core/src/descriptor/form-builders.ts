@@ -80,11 +80,16 @@ export interface GenerateFormBuildersOptions {
     | Readonly<Record<string, string>>
     | undefined;
   /**
-   * Optional Forma prelude sources defining `(type Name ...)` declarations.
-   * When a hole references a named type not listed in `namedTypes`, its definition
-   * is resolved from `typeSources` so literal unions and list refinements are preserved.
+   * Optional Forma prelude sources defining `(type Name ...)` declarations and
+   * pure `(define ...)` helper functions. Merged with `sources` when both are provided.
    */
   readonly typeSources?: readonly FormBuilderTypeSource[] | undefined;
+  /**
+   * Optional Forma prelude sources (e.g. `prelude.sourceInputs`). Supplies both
+   * `(type Name ...)` definitions for named type retention and pure `(define ...)`
+   * helper functions for automatic TypeScript lowering in `"ir"` mode.
+   */
+  readonly sources?: readonly FormBuilderTypeSource[] | undefined;
   /**
    * When `true`, throw {@link FormBuilderCodegenError} if any form contains an
    * unsupported lowering expression. When `false` (default), unsupported forms
@@ -127,12 +132,28 @@ interface GenericTypeDef {
   readonly body: SExpr;
 }
 
+interface HelperFunctionDef {
+  readonly name: string;
+  readonly fixedParams: readonly SExpr[];
+  readonly restParam?: string | undefined;
+  readonly body: SExpr;
+}
+
+interface CollectedPreludeDefinitions {
+  readonly typeDefs: ReadonlyMap<string, SExpr>;
+  readonly genericDefs: ReadonlyMap<string, GenericTypeDef>;
+  readonly helperDefs: ReadonlyMap<string, HelperFunctionDef>;
+  readonly constantDefs: ReadonlyMap<string, SExpr>;
+}
+
 interface TypeResolutionContext {
   readonly formNames: ReadonlySet<string>;
   readonly returnTypeOverrides?: Readonly<Record<string, string>> | undefined;
   readonly namedTypeMap: ReadonlyMap<string, string>;
   readonly typeDefs: ReadonlyMap<string, SExpr>;
   readonly genericDefs: ReadonlyMap<string, GenericTypeDef>;
+  readonly helperDefs: ReadonlyMap<string, HelperFunctionDef>;
+  readonly constantDefs: ReadonlyMap<string, SExpr>;
 }
 
 function spanFromLoc(loc: Loc | undefined): Span | undefined {
@@ -210,45 +231,128 @@ function buildNamedTypeMap(
   return map;
 }
 
-function collectTypeSources(
+function parseHelperParams(
+  rawParams: readonly SExpr[],
+): { readonly fixedParams: readonly SExpr[]; readonly restParam?: string | undefined } | undefined {
+  const fixedParams: SExpr[] = [];
+  for (let i = 0; i < rawParams.length; i++) {
+    const param = rawParams[i]!;
+    if (param._tag === "Sym" && param.name === "&") {
+      const restNode = rawParams[i + 1];
+      if (!restNode || restNode._tag !== "Sym" || i + 2 !== rawParams.length) {
+        return undefined;
+      }
+      return { fixedParams, restParam: restNode.name };
+    }
+    fixedParams.push(param);
+  }
+  return { fixedParams };
+}
+
+function collectPreludeDefinitions(
   sources: readonly FormBuilderTypeSource[] | undefined,
-): {
-  readonly typeDefs: ReadonlyMap<string, SExpr>;
-  readonly genericDefs: ReadonlyMap<string, GenericTypeDef>;
-} {
+): CollectedPreludeDefinitions {
   const typeDefs = new Map<string, SExpr>();
   const genericDefs = new Map<string, GenericTypeDef>();
+  const helperDefs = new Map<string, HelperFunctionDef>();
+  const constantDefs = new Map<string, SExpr>();
   if (!sources || sources.length === 0) {
-    return { typeDefs, genericDefs };
+    return { typeDefs, genericDefs, helperDefs, constantDefs };
   }
   for (const entry of sources) {
-    const sourceId = entry.sourceId ?? entry.id ?? "<type-source>";
+    const sourceId = entry.sourceId ?? entry.id ?? "<prelude-source>";
     const { redTree, errors } = parse(entry.source);
     if (errors.length > 0) continue;
     const exprs = toSExprMany(redTree, sourceId);
     for (const expr of exprs) {
       if (expr._tag !== "List" || expr.items.length < 3) continue;
-      if (head(expr) !== "type") continue;
-      const target = expr.items[1]!;
-      if (target._tag === "Sym") {
-        if (expr.items.length === 4 && expr.items[2]?._tag === "Vector") {
-          const params = expr.items[2].items
+      const op = head(expr);
+      if (op === "type") {
+        const target = expr.items[1]!;
+        if (target._tag === "Sym") {
+          if (expr.items.length === 4 && expr.items[2]?._tag === "Vector") {
+            const params = expr.items[2].items
+              .map((p) => (p._tag === "Sym" ? p.name : undefined))
+              .filter((p): p is string => Boolean(p));
+            genericDefs.set(target.name, { params, body: expr.items[3]! });
+          } else {
+            typeDefs.set(target.name, expr.items[2]!);
+          }
+        } else if (target._tag === "List" && target.items[0]?._tag === "Sym") {
+          const params = target.items
+            .slice(1)
             .map((p) => (p._tag === "Sym" ? p.name : undefined))
             .filter((p): p is string => Boolean(p));
-          genericDefs.set(target.name, { params, body: expr.items[3]! });
-        } else {
-          typeDefs.set(target.name, expr.items[2]!);
+          genericDefs.set(target.items[0].name, { params, body: expr.items[2]! });
         }
-      } else if (target._tag === "List" && target.items[0]?._tag === "Sym") {
-        const params = target.items
-          .slice(1)
-          .map((p) => (p._tag === "Sym" ? p.name : undefined))
-          .filter((p): p is string => Boolean(p));
-        genericDefs.set(target.items[0].name, { params, body: expr.items[2]! });
+        continue;
+      }
+
+      if (op === "define") {
+        const target = expr.items[1]!;
+        // (define (name p1 p2 ...) ["doc"] body)
+        if (target._tag === "List" && target.items[0]?._tag === "Sym") {
+          const helperName = target.items[0].name;
+          const parsedParams = parseHelperParams(target.items.slice(1));
+          const body = expr.items.length === 4 && expr.items[2]?._tag === "Str"
+            ? expr.items[3]!
+            : expr.items[2]!;
+          if (parsedParams && body) {
+            helperDefs.set(helperName, {
+              name: helperName,
+              fixedParams: parsedParams.fixedParams,
+              ...(parsedParams.restParam !== undefined ? { restParam: parsedParams.restParam } : {}),
+              body,
+            });
+          }
+          continue;
+        }
+        if (target._tag === "Sym") {
+          const helperName = target.name;
+          const restItems = expr.items.slice(2);
+          const effective =
+            restItems.length >= 2 && restItems[0]?._tag === "Str" ? restItems.slice(1) : restItems;
+          // (define name [p1 p2 ...] body)
+          if (effective.length === 2 && effective[0]?._tag === "Vector") {
+            const parsedParams = parseHelperParams(effective[0].items);
+            if (parsedParams) {
+              helperDefs.set(helperName, {
+                name: helperName,
+                fixedParams: parsedParams.fixedParams,
+                ...(parsedParams.restParam !== undefined ? { restParam: parsedParams.restParam } : {}),
+                body: effective[1]!,
+              });
+            }
+            continue;
+          }
+          // (define name (fn [p1 p2 ...] body))
+          if (
+            effective.length === 1 &&
+            effective[0]?._tag === "List" &&
+            head(effective[0]) === "fn" &&
+            effective[0].items.length === 3 &&
+            effective[0].items[1]?._tag === "Vector"
+          ) {
+            const parsedParams = parseHelperParams(effective[0].items[1].items);
+            if (parsedParams) {
+              helperDefs.set(helperName, {
+                name: helperName,
+                fixedParams: parsedParams.fixedParams,
+                ...(parsedParams.restParam !== undefined ? { restParam: parsedParams.restParam } : {}),
+                body: effective[0].items[2]!,
+              });
+            }
+            continue;
+          }
+          // (define name expr) pure constant
+          if (effective.length === 1) {
+            constantDefs.set(helperName, effective[0]!);
+          }
+        }
       }
     }
   }
-  return { typeDefs, genericDefs };
+  return { typeDefs, genericDefs, helperDefs, constantDefs };
 }
 
 function substituteTypeExpr(expr: SExpr, subst: ReadonlyMap<string, SExpr>): SExpr {
@@ -484,6 +588,8 @@ function projectIRCode(
   initialBindings: ReadonlyMap<string, string>,
   typeBindings: ReadonlyMap<string, string>,
   adapters: Readonly<Record<string, FormBuilderLoweringAdapter>> | undefined,
+  helperDefs: ReadonlyMap<string, HelperFunctionDef>,
+  constantDefs: ReadonlyMap<string, SExpr>,
   isTypePosition: boolean,
   asConst: boolean,
 ): string {
@@ -500,13 +606,14 @@ function projectIRCode(
     args: readonly SExpr[],
     bindings: ReadonlyMap<string, string>,
     currentTypeBindings: ReadonlyMap<string, string>,
+    activeHelpers: ReadonlySet<string>,
     inTypePos: boolean,
   ): string => {
     const ctx: FormBuilderLoweringContext = {
       formName,
       isTypePosition: inTypePos,
-      lower: (sub) => projectExpr(sub, bindings, currentTypeBindings, false, false),
-      lowerType: (sub) => projectExpr(sub, currentTypeBindings, currentTypeBindings, true, false),
+      lower: (sub) => projectExpr(sub, bindings, currentTypeBindings, activeHelpers, false, false),
+      lowerType: (sub) => projectExpr(sub, currentTypeBindings, currentTypeBindings, activeHelpers, true, false),
       bindings: inTypePos ? currentTypeBindings : bindings,
     };
     if (typeof adapter === "function") {
@@ -522,10 +629,135 @@ function projectIRCode(
     condExpr: SExpr,
     bindings: ReadonlyMap<string, string>,
     currentTypeBindings: ReadonlyMap<string, string>,
+    activeHelpers: ReadonlySet<string>,
   ): string => {
-    const lowered = projectExpr(condExpr, bindings, currentTypeBindings, false, false);
+    const lowered = projectExpr(condExpr, bindings, currentTypeBindings, activeHelpers, false, false);
     if (isBooleanProducing(condExpr)) return lowered;
-    return `((__c) => __c !== false && __c !== undefined && __c !== null)(${lowered})`;
+    return `((__c) => (__c as unknown) !== false && __c !== undefined && __c !== null)(${lowered})`;
+  };
+
+  const bindPatternValue = (
+    pattern: SExpr,
+    valExpr: string,
+    valType: string,
+    scopedBindings: Map<string, string>,
+    scopedTypeBindings: Map<string, string>,
+    statements: string[],
+    inTypePos: boolean,
+  ): void => {
+    if (pattern._tag === "Sym") {
+      if (!inTypePos) {
+        const local = allocateFreshLocal(pattern.name, usedNames);
+        statements.push(`const ${local} = ${valExpr};`);
+        scopedBindings.set(pattern.name, local);
+      } else {
+        scopedBindings.set(pattern.name, valType);
+      }
+      scopedTypeBindings.set(pattern.name, valType);
+      return;
+    }
+    if (
+      pattern._tag === "Map" &&
+      pattern.pairs.length === 1 &&
+      pattern.pairs[0]![0]._tag === "Sym" &&
+      pattern.pairs[0]![0].name === ":keys" &&
+      pattern.pairs[0]![1]._tag === "Vector"
+    ) {
+      if (!inTypePos) {
+        const tmp = allocateFreshLocal("bound", usedNames);
+        statements.push(`const ${tmp} = ${valExpr};`);
+        for (const keyNode of pattern.pairs[0]![1].items) {
+          if (keyNode._tag !== "Sym") fail(pattern, "destructured :keys entry must be a symbol");
+          const local = allocateFreshLocal(keyNode.name, usedNames);
+          statements.push(
+            `const ${local} = (${tmp})?.[${JSON.stringify(keyNode.name)}];`,
+          );
+          scopedBindings.set(keyNode.name, local);
+          scopedTypeBindings.set(keyNode.name, `(${valType})[${JSON.stringify(keyNode.name)}]`);
+        }
+      } else {
+        for (const keyNode of pattern.pairs[0]![1].items) {
+          if (keyNode._tag !== "Sym") fail(pattern, "destructured :keys entry must be a symbol");
+          const fieldType = `(${valType})[${JSON.stringify(keyNode.name)}]`;
+          scopedBindings.set(keyNode.name, fieldType);
+          scopedTypeBindings.set(keyNode.name, fieldType);
+        }
+      }
+      return;
+    }
+    fail(pattern, "unsupported binding pattern");
+  };
+
+  const invokeHelper = (
+    callExpr: SExpr,
+    helper: HelperFunctionDef,
+    args: readonly SExpr[],
+    bindings: ReadonlyMap<string, string>,
+    currentTypeBindings: ReadonlyMap<string, string>,
+    activeHelpers: ReadonlySet<string>,
+    inTypePos: boolean,
+    useAsConst: boolean,
+  ): string => {
+    if (activeHelpers.has(helper.name)) {
+      return fail(callExpr, `recursive helper "${helper.name}" cannot be inlined; supply an explicit adapter in options.adapters`);
+    }
+    const fixedCount = helper.fixedParams.length;
+    if (helper.restParam === undefined) {
+      if (args.length !== fixedCount) {
+        return fail(callExpr, `helper "${helper.name}" expects ${fixedCount} argument(s), got ${args.length}`);
+      }
+    } else if (args.length < fixedCount) {
+      return fail(callExpr, `helper "${helper.name}" expects at least ${fixedCount} argument(s), got ${args.length}`);
+    }
+
+    const nextActive = new Set(activeHelpers);
+    nextActive.add(helper.name);
+    const scopedBindings = new Map<string, string>();
+    const scopedTypeBindings = new Map<string, string>();
+    const statements: string[] = [];
+
+    for (let i = 0; i < fixedCount; i++) {
+      const argExpr = args[i]!;
+      const argType = projectExpr(argExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
+      const argVal = inTypePos
+        ? argType
+        : projectExpr(argExpr, bindings, currentTypeBindings, activeHelpers, false, false);
+      bindPatternValue(
+        helper.fixedParams[i]!,
+        argVal,
+        argType,
+        scopedBindings,
+        scopedTypeBindings,
+        statements,
+        inTypePos,
+      );
+    }
+
+    if (helper.restParam !== undefined) {
+      const restArgs = args.slice(fixedCount);
+      const restTypes = restArgs.map((a) =>
+        projectExpr(a, currentTypeBindings, currentTypeBindings, activeHelpers, true, false),
+      );
+      const restType = restTypes.length === 0 ? "readonly []" : `readonly [${restTypes.join(", ")}]`;
+      if (!inTypePos) {
+        const restVals = restArgs.map((a) =>
+          projectExpr(a, bindings, currentTypeBindings, activeHelpers, false, false),
+        );
+        const local = allocateFreshLocal(helper.restParam, usedNames);
+        statements.push(`const ${local} = [${restVals.join(", ")}];`);
+        scopedBindings.set(helper.restParam, local);
+      } else {
+        scopedBindings.set(helper.restParam, restType);
+      }
+      scopedTypeBindings.set(helper.restParam, restType);
+    }
+
+    if (inTypePos) {
+      return projectExpr(helper.body, scopedBindings, scopedTypeBindings, nextActive, true, false);
+    }
+    const loweredBody = projectExpr(helper.body, scopedBindings, scopedTypeBindings, nextActive, false, useAsConst);
+    if (statements.length === 0) return loweredBody;
+    return `(() => { ${statements.join(" ")} return ${loweredBody}; })()`;
   };
 
   const lowerLambdaParam = (
@@ -560,7 +792,7 @@ function projectIRCode(
       for (const keyNode of paramExpr.pairs[0]![1].items) {
         if (keyNode._tag !== "Sym") fail(paramExpr, "destructured :keys entry must be a symbol");
         const local = allocateFreshLocal(keyNode.name, usedNames);
-        stmts.push(`const ${local} = (${itemVar} as Record<string, unknown>)[${JSON.stringify(keyNode.name)}];`);
+        stmts.push(`const ${local} = (${itemVar})?.[${JSON.stringify(keyNode.name)}];`);
         innerBindings.set(keyNode.name, local);
         innerTypeBindings.set(keyNode.name, `(${itemTsType})[${JSON.stringify(keyNode.name)}]`);
       }
@@ -573,6 +805,7 @@ function projectIRCode(
     e: SExpr,
     bindings: ReadonlyMap<string, string>,
     currentTypeBindings: ReadonlyMap<string, string>,
+    activeHelpers: ReadonlySet<string>,
     inTypePos: boolean,
     useAsConst: boolean,
   ): string => {
@@ -580,6 +813,11 @@ function projectIRCode(
       if (bindings.has(e.name)) return bindings.get(e.name)!;
       if (e.name === "nil") return "undefined";
       if (e.name.startsWith(":")) return JSON.stringify(e.name.slice(1));
+      if (constantDefs.has(e.name) && !activeHelpers.has(e.name)) {
+        const nextActive = new Set(activeHelpers);
+        nextActive.add(e.name);
+        return projectExpr(constantDefs.get(e.name)!, new Map(), new Map(), nextActive, inTypePos, useAsConst);
+      }
       return fail(e, `unbound symbol "${e.name}"`);
     }
     if (e._tag === "Str" || e._tag === "Num" || e._tag === "Bool") {
@@ -589,15 +827,15 @@ function projectIRCode(
       if (inTypePos) {
         return e.items.length === 0
           ? "readonly []"
-          : `readonly [${e.items.map((item) => projectExpr(item, bindings, currentTypeBindings, true, false)).join(", ")}]`;
+          : `readonly [${e.items.map((item) => projectExpr(item, bindings, currentTypeBindings, activeHelpers, true, false)).join(", ")}]`;
       }
-      return `[${e.items.map((item) => projectExpr(item, bindings, currentTypeBindings, false, false)).join(", ")}]${useAsConst ? " as const" : ""}`;
+      return `[${e.items.map((item) => projectExpr(item, bindings, currentTypeBindings, activeHelpers, false, false)).join(", ")}]${useAsConst ? " as const" : ""}`;
     }
     if (e._tag === "Map") {
       const entries = e.pairs.map(([k, v]) => {
         const key = mapKey(k);
         if (!key) fail(k, "record keys must be static keywords or strings");
-        return `${inTypePos ? "readonly " : ""}${JSON.stringify(key)}: ${projectExpr(v, bindings, currentTypeBindings, inTypePos, false)}`;
+        return `${inTypePos ? "readonly " : ""}${JSON.stringify(key)}: ${projectExpr(v, bindings, currentTypeBindings, activeHelpers, inTypePos, false)}`;
       });
       return formatObject(entries, inTypePos, useAsConst);
     }
@@ -607,7 +845,7 @@ function projectIRCode(
       const args = e.items.slice(1);
 
       if (adapters && Object.prototype.hasOwnProperty.call(adapters, op)) {
-        return invokeAdapter(adapters[op]!, args, bindings, currentTypeBindings, inTypePos);
+        return invokeAdapter(adapters[op]!, args, bindings, currentTypeBindings, activeHelpers, inTypePos);
       }
 
       if (op === "let" && args.length >= 2 && args[0]?._tag === "Vector") {
@@ -622,61 +860,27 @@ function projectIRCode(
         for (let i = 0; i < pairItems.length; i += 2) {
           const lhs = pairItems[i]!;
           const rhs = pairItems[i + 1]!;
-          const rhsType = projectExpr(rhs, scopedTypeBindings, scopedTypeBindings, true, false);
-          if (lhs._tag === "Sym") {
-            if (!inTypePos) {
-              const rhsVal = projectExpr(rhs, scopedBindings, scopedTypeBindings, false, false);
-              const local = allocateFreshLocal(lhs.name, usedNames);
-              statements.push(`const ${local} = ${rhsVal};`);
-              scopedBindings.set(lhs.name, local);
-            } else {
-              scopedBindings.set(lhs.name, rhsType);
-            }
-            scopedTypeBindings.set(lhs.name, rhsType);
-          } else if (
-            lhs._tag === "Map" &&
-            lhs.pairs.length === 1 &&
-            lhs.pairs[0]![0]._tag === "Sym" &&
-            lhs.pairs[0]![0].name === ":keys" &&
-            lhs.pairs[0]![1]._tag === "Vector"
-          ) {
-            if (!inTypePos) {
-              const rhsVal = projectExpr(rhs, scopedBindings, scopedTypeBindings, false, false);
-              const tmp = allocateFreshLocal("bound", usedNames);
-              statements.push(`const ${tmp} = ${rhsVal};`);
-              for (const keyNode of lhs.pairs[0]![1].items) {
-                if (keyNode._tag !== "Sym") fail(lhs, "destructured :keys entry must be a symbol");
-                const local = allocateFreshLocal(keyNode.name, usedNames);
-                statements.push(`const ${local} = (${tmp} as Record<string, unknown>)[${JSON.stringify(keyNode.name)}];`);
-                scopedBindings.set(keyNode.name, local);
-                scopedTypeBindings.set(keyNode.name, `(${rhsType})[${JSON.stringify(keyNode.name)}]`);
-              }
-            } else {
-              for (const keyNode of lhs.pairs[0]![1].items) {
-                if (keyNode._tag !== "Sym") fail(lhs, "destructured :keys entry must be a symbol");
-                const fieldType = `(${rhsType})[${JSON.stringify(keyNode.name)}]`;
-                scopedBindings.set(keyNode.name, fieldType);
-                scopedTypeBindings.set(keyNode.name, fieldType);
-              }
-            }
-          } else {
-            return fail(lhs, "unsupported let binding pattern");
-          }
+          const rhsType = projectExpr(rhs, scopedTypeBindings, scopedTypeBindings, activeHelpers, true, false);
+          const rhsVal = inTypePos
+            ? rhsType
+            : projectExpr(rhs, scopedBindings, scopedTypeBindings, activeHelpers, false, false);
+          bindPatternValue(lhs, rhsVal, rhsType, scopedBindings, scopedTypeBindings, statements, inTypePos);
         }
 
         const bodyExpr = args[args.length - 1]!;
         if (inTypePos) {
-          return projectExpr(bodyExpr, scopedBindings, scopedTypeBindings, true, false);
+          return projectExpr(bodyExpr, scopedBindings, scopedTypeBindings, activeHelpers, true, false);
         }
-        const loweredBody = projectExpr(bodyExpr, scopedBindings, scopedTypeBindings, false, useAsConst);
+        const loweredBody = projectExpr(bodyExpr, scopedBindings, scopedTypeBindings, activeHelpers, false, useAsConst);
         return `(() => { ${statements.join(" ")} return ${loweredBody}; })()`;
       }
 
-      if (op === "map" && args.length === 2) {
+      if ((op === "map" || op === "mapcat") && args.length === 2) {
         const fnExpr = args[0]!;
         const collExpr = args[1]!;
-        const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, true, false);
+        const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
         const elemType = extractElementTsType(collType);
+        const jsMethod = op === "mapcat" ? "flatMap" : "map";
 
         if (
           fnExpr._tag === "List" &&
@@ -695,15 +899,15 @@ function projectIRCode(
             currentTypeBindings,
           );
           if (inTypePos) {
-            const bodyType = projectExpr(fnBody, innerTypeBindings, innerTypeBindings, true, false);
-            return `readonly (${bodyType})[]`;
+            const bodyType = projectExpr(fnBody, innerTypeBindings, innerTypeBindings, activeHelpers, true, false);
+            return op === "mapcat" ? `readonly (${extractElementTsType(bodyType)})[]` : `readonly (${bodyType})[]`;
           }
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, false, false);
-          const bodyVal = projectExpr(fnBody, innerBindings, innerTypeBindings, false, false);
+          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
+          const bodyVal = projectExpr(fnBody, innerBindings, innerTypeBindings, activeHelpers, false, false);
           if (preludeStatements.length > 0) {
-            return `(${collVal}).map((${paramName}) => { ${preludeStatements.join(" ")} return (${bodyVal}); })`;
+            return `(${collVal}).${jsMethod}((${paramName}) => { ${preludeStatements.join(" ")} return (${bodyVal}); })`;
           }
-          return `(${collVal}).map((${paramName}) => (${bodyVal}))`;
+          return `(${collVal}).${jsMethod}((${paramName}) => (${bodyVal}))`;
         }
 
         if (fnExpr._tag === "Sym" && adapters && Object.prototype.hasOwnProperty.call(adapters, fnExpr.name)) {
@@ -712,21 +916,59 @@ function projectIRCode(
             const itemSym: SExpr = { _tag: "Sym", name: "__item", loc: fnExpr.loc };
             const innerTypeBindings = new Map(currentTypeBindings);
             innerTypeBindings.set("__item", elemType);
-            const mappedType = invokeAdapter(adapter, [itemSym], innerTypeBindings, innerTypeBindings, true);
-            return `readonly (${mappedType})[]`;
+            const mappedType = invokeAdapter(adapter, [itemSym], innerTypeBindings, innerTypeBindings, activeHelpers, true);
+            return op === "mapcat" ? `readonly (${extractElementTsType(mappedType)})[]` : `readonly (${mappedType})[]`;
           }
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, false, false);
+          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
           const paramName = allocateFreshLocal("item", usedNames);
           const itemSym: SExpr = { _tag: "Sym", name: paramName, loc: fnExpr.loc };
           const innerBindings = new Map(bindings);
           innerBindings.set(paramName, paramName);
           const innerTypeBindings = new Map(currentTypeBindings);
           innerTypeBindings.set(paramName, elemType);
-          const mappedVal = invokeAdapter(adapter, [itemSym], innerBindings, innerTypeBindings, false);
-          return `(${collVal}).map((${paramName}) => (${mappedVal}))`;
+          const mappedVal = invokeAdapter(adapter, [itemSym], innerBindings, innerTypeBindings, activeHelpers, false);
+          return `(${collVal}).${jsMethod}((${paramName}) => (${mappedVal}))`;
         }
 
-        return fail(e, "map expects a single-argument (fn [x] ...) lambda or a registered adapter");
+        if (fnExpr._tag === "Sym" && helperDefs.has(fnExpr.name)) {
+          const helper = helperDefs.get(fnExpr.name)!;
+          if (inTypePos) {
+            const itemSym: SExpr = { _tag: "Sym", name: "__item", loc: fnExpr.loc };
+            const innerTypeBindings = new Map(currentTypeBindings);
+            innerTypeBindings.set("__item", elemType);
+            const mappedType = invokeHelper(
+              e,
+              helper,
+              [itemSym],
+              innerTypeBindings,
+              innerTypeBindings,
+              activeHelpers,
+              true,
+              false,
+            );
+            return op === "mapcat" ? `readonly (${extractElementTsType(mappedType)})[]` : `readonly (${mappedType})[]`;
+          }
+          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
+          const paramName = allocateFreshLocal("item", usedNames);
+          const itemSym: SExpr = { _tag: "Sym", name: paramName, loc: fnExpr.loc };
+          const innerBindings = new Map(bindings);
+          innerBindings.set(paramName, paramName);
+          const innerTypeBindings = new Map(currentTypeBindings);
+          innerTypeBindings.set(paramName, elemType);
+          const mappedVal = invokeHelper(
+            e,
+            helper,
+            [itemSym],
+            innerBindings,
+            innerTypeBindings,
+            activeHelpers,
+            false,
+            false,
+          );
+          return `(${collVal}).${jsMethod}((${paramName}) => (${mappedVal}))`;
+        }
+
+        return fail(e, `${op} expects a single-argument (fn [x] ...) lambda, pure helper, or registered adapter`);
       }
 
       if (op === "filter" && args.length === 2) {
@@ -739,7 +981,7 @@ function projectIRCode(
           fnExpr.items[1]?._tag === "Vector" &&
           fnExpr.items[1].items.length === 1
         ) {
-          const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, true, false);
+          const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
           const elemType = extractElementTsType(collType);
           if (inTypePos) return `readonly (${elemType})[]`;
           const paramExpr = fnExpr.items[1].items[0]!;
@@ -751,8 +993,8 @@ function projectIRCode(
             bindings,
             currentTypeBindings,
           );
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, false, false);
-          const predVal = lowerFormaTruthy(fnBody, innerBindings, innerTypeBindings);
+          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
+          const predVal = lowerFormaTruthy(fnBody, innerBindings, innerTypeBindings, activeHelpers);
           if (preludeStatements.length > 0) {
             return `(${collVal}).filter((${paramName}) => { ${preludeStatements.join(" ")} return ${predVal}; })`;
           }
@@ -761,19 +1003,122 @@ function projectIRCode(
         return fail(e, "filter expects a single-argument (fn [x] ...) predicate");
       }
 
+      if (op === "reduce" && args.length === 3) {
+        const fnExpr = args[0]!;
+        const initExpr = args[1]!;
+        const collExpr = args[2]!;
+        if (
+          fnExpr._tag === "List" &&
+          head(fnExpr) === "fn" &&
+          fnExpr.items.length === 3 &&
+          fnExpr.items[1]?._tag === "Vector" &&
+          fnExpr.items[1].items.length === 2
+        ) {
+          const initType = projectExpr(initExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
+          if (inTypePos) return initType;
+          const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
+          const elemType = extractElementTsType(collType);
+          const accParam = fnExpr.items[1].items[0]!;
+          const itemParam = fnExpr.items[1].items[1]!;
+          if (accParam._tag !== "Sym") return fail(accParam, "reduce accumulator parameter must be a symbol");
+          const accLocal = allocateFreshLocal(accParam.name, usedNames);
+          const { paramName, preludeStatements, innerBindings, innerTypeBindings } = lowerLambdaParam(
+            itemParam,
+            "item",
+            elemType,
+            bindings,
+            currentTypeBindings,
+          );
+          innerBindings.set(accParam.name, accLocal);
+          innerTypeBindings.set(accParam.name, initType);
+          const initVal = projectExpr(initExpr, bindings, currentTypeBindings, activeHelpers, false, false);
+          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
+          const bodyVal = projectExpr(fnExpr.items[2]!, innerBindings, innerTypeBindings, activeHelpers, false, false);
+          if (preludeStatements.length > 0) {
+            return `(${collVal}).reduce((${accLocal}, ${paramName}) => { ${preludeStatements.join(" ")} return (${bodyVal}); }, ${initVal})`;
+          }
+          return `(${collVal}).reduce((${accLocal}, ${paramName}) => (${bodyVal}), ${initVal})`;
+        }
+        return fail(e, "reduce expects (reduce (fn [acc x] ...) init coll)");
+      }
+
+      if (op === "apply" && args.length === 2 && args[0]?._tag === "Sym") {
+        const targetOp = args[0].name;
+        const collExpr = args[1]!;
+        if (targetOp === "merge") {
+          if (inTypePos) return "Record<string, unknown>";
+          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
+          return `Object.assign({}, ...(${collVal}))`;
+        }
+        if (targetOp === "concat") {
+          if (inTypePos) {
+            const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
+            return `readonly (${extractElementTsType(extractElementTsType(collType))})[]`;
+          }
+          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
+          return `(${collVal}).flat()`;
+        }
+        if (targetOp === "str") {
+          if (inTypePos) return "string";
+          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
+          return `(${collVal}).join("")`;
+        }
+      }
+
       if (op === "concat" && args.length >= 1) {
         if (inTypePos) {
           const elemTypes = args.map((a) =>
-            extractElementTsType(projectExpr(a, bindings, currentTypeBindings, true, false)),
+            extractElementTsType(projectExpr(a, bindings, currentTypeBindings, activeHelpers, true, false)),
           );
           return `readonly (${elemTypes.join(" | ")})[]`;
         }
-        return `[${args.map((a) => `...(${projectExpr(a, bindings, currentTypeBindings, false, false)})`).join(", ")}]`;
+        return `[${args.map((a) => `...(${projectExpr(a, bindings, currentTypeBindings, activeHelpers, false, false)})`).join(", ")}]`;
+      }
+
+      if (op === "first" && args.length === 1) {
+        if (inTypePos) {
+          const collType = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, true, false);
+          return `(${extractElementTsType(collType)}) | undefined`;
+        }
+        return `(${projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false)})[0]`;
+      }
+
+      if (op === "rest" && args.length === 1) {
+        if (inTypePos) {
+          const collType = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, true, false);
+          return `readonly (${extractElementTsType(collType)})[]`;
+        }
+        return `(${projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false)}).slice(1)`;
+      }
+
+      if (op === "count" && args.length === 1) {
+        if (inTypePos) return "number";
+        return `(${projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false)}).length`;
+      }
+
+      if (op === "empty?" && args.length === 1) {
+        if (inTypePos) return "boolean";
+        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
+        return `((${val}) === undefined || (${val}) === null || (${val}).length === 0)`;
+      }
+
+      if (op === "contains?" && args.length === 2) {
+        if (inTypePos) return "boolean";
+        const target = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
+        const key = mapKey(args[1]!);
+        const keyExpr = key ? JSON.stringify(key) : projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, false, false);
+        return `((${target}) != null && Object.prototype.hasOwnProperty.call(${target}, ${keyExpr}))`;
+      }
+
+      if ((op === "name" || op === "keyword") && args.length === 1) {
+        if (inTypePos) return "string";
+        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
+        return `String(${val}).replace(/^:/, "")`;
       }
 
       if (op === "assoc" && args.length >= 3 && (args.length - 1) % 2 === 0) {
         const baseExpr = args[0]!;
-        const base = projectExpr(baseExpr, bindings, currentTypeBindings, inTypePos, false);
+        const base = projectExpr(baseExpr, bindings, currentTypeBindings, activeHelpers, inTypePos, false);
         const keys: string[] = [];
         const entries: string[] = [];
         for (let i = 1; i < args.length; i += 2) {
@@ -782,7 +1127,7 @@ function projectIRCode(
           const key = mapKey(keyNode);
           if (!key) fail(keyNode, "assoc keys must be static keywords or strings");
           keys.push(JSON.stringify(key));
-          const val = projectExpr(valNode, bindings, currentTypeBindings, inTypePos, false);
+          const val = projectExpr(valNode, bindings, currentTypeBindings, activeHelpers, inTypePos, false);
           entries.push(`${inTypePos ? "readonly " : ""}${JSON.stringify(key)}: ${val}`);
         }
         if (inTypePos) {
@@ -791,8 +1136,23 @@ function projectIRCode(
         return `{ ...(${base}), ${entries.join(", ")} }${useAsConst ? " as const" : ""}`;
       }
 
+      if (op === "dissoc" && args.length >= 2) {
+        const base = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, inTypePos, false);
+        const keys: string[] = [];
+        for (const keyNode of args.slice(1)) {
+          const key = mapKey(keyNode);
+          if (!key) fail(keyNode, "dissoc keys must be static keywords or strings");
+          keys.push(JSON.stringify(key));
+        }
+        if (inTypePos) {
+          return `Omit<${base}, ${keys.join(" | ")}>`;
+        }
+        const destruct = keys.map((k, idx) => `${k}: __drop_${idx}`).join(", ");
+        return `((__m) => { const { ${destruct}, ...__rest } = __m as Record<string, unknown>; return __rest; })(${base})`;
+      }
+
       if (op === "merge" && args.length >= 1) {
-        const lowered = args.map((a) => projectExpr(a, bindings, currentTypeBindings, inTypePos, false));
+        const lowered = args.map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, inTypePos, false));
         if (inTypePos) {
           return `(${lowered.join(" & ")})`;
         }
@@ -801,34 +1161,34 @@ function projectIRCode(
 
       if (op === "some?" && args.length === 1) {
         if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, false, false);
+        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
         return `((${val}) !== undefined && (${val}) !== null)`;
       }
 
       if (op === "nil?" && args.length === 1) {
         if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, false, false);
+        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
         return `((${val}) === undefined || (${val}) === null)`;
       }
 
       if (op === "not" && args.length === 1) {
         if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, false, false);
-        return `((${val}) === false || (${val}) === undefined || (${val}) === null)`;
+        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
+        return `(((${val}) as unknown) === false || (${val}) === undefined || (${val}) === null)`;
       }
 
       if ((op === "=" || op === "!=") && args.length === 2) {
         if (inTypePos) return "boolean";
-        const left = projectExpr(args[0]!, bindings, currentTypeBindings, false, false);
-        const right = projectExpr(args[1]!, bindings, currentTypeBindings, false, false);
-        return `((${left}) ${op === "=" ? "===" : "!=="} (${right}))`;
+        const left = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
+        const right = projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, false, false);
+        return `(((${left}) as unknown) ${op === "=" ? "===" : "!=="} ((${right}) as unknown))`;
       }
 
       if (op === "or" && args.length >= 1) {
         if (inTypePos) {
-          if (args.length === 1) return projectExpr(args[0]!, bindings, currentTypeBindings, true, false);
+          if (args.length === 1) return projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, true, false);
           return args.reduceRight((acc, cur, idx) => {
-            const curType = projectExpr(cur, bindings, currentTypeBindings, true, false);
+            const curType = projectExpr(cur, bindings, currentTypeBindings, activeHelpers, true, false);
             if (idx === args.length - 1) return curType;
             return acc === "undefined"
               ? `${curType} | undefined`
@@ -836,44 +1196,44 @@ function projectIRCode(
           }, "");
         }
         return args.reduceRight((acc, cur, idx) => {
-          const curVal = projectExpr(cur, bindings, currentTypeBindings, false, false);
+          const curVal = projectExpr(cur, bindings, currentTypeBindings, activeHelpers, false, false);
           if (idx === args.length - 1) return curVal;
-          return `((__v) => (__v !== false && __v !== undefined && __v !== null ? __v : ${acc}))(${curVal})`;
+          return `((__v) => ((__v as unknown) !== false && __v !== undefined && __v !== null ? __v : ${acc}))(${curVal})`;
         }, "");
       }
 
       if (op === "and" && args.length >= 1) {
         if (inTypePos) {
-          if (args.length === 1) return projectExpr(args[0]!, bindings, currentTypeBindings, true, false);
-          const types = args.map((a) => projectExpr(a, bindings, currentTypeBindings, true, false));
+          if (args.length === 1) return projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, true, false);
+          const types = args.map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, true, false));
           return `(${types.join(" | ")})`;
         }
         return args.reduceRight((acc, cur, idx) => {
-          const curVal = projectExpr(cur, bindings, currentTypeBindings, false, false);
+          const curVal = projectExpr(cur, bindings, currentTypeBindings, activeHelpers, false, false);
           if (idx === args.length - 1) return curVal;
-          return `((__v) => (__v === false || __v === undefined || __v === null ? __v : ${acc}))(${curVal})`;
+          return `((__v) => ((__v as unknown) === false || __v === undefined || __v === null ? __v : ${acc}))(${curVal})`;
         }, "");
       }
 
       if (op === "if" && (args.length === 2 || args.length === 3)) {
-        const thenVal = projectExpr(args[1]!, bindings, currentTypeBindings, inTypePos, useAsConst);
+        const thenVal = projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, inTypePos, useAsConst);
         const elseVal =
           args.length === 3
-            ? projectExpr(args[2]!, bindings, currentTypeBindings, inTypePos, useAsConst)
+            ? projectExpr(args[2]!, bindings, currentTypeBindings, activeHelpers, inTypePos, useAsConst)
             : "undefined";
         if (inTypePos) {
           return `(${thenVal} | ${elseVal})`;
         }
-        const condVal = lowerFormaTruthy(args[0]!, bindings, currentTypeBindings);
+        const condVal = lowerFormaTruthy(args[0]!, bindings, currentTypeBindings, activeHelpers);
         return `(${condVal} ? ${thenVal} : ${elseVal})`;
       }
 
       if (op === "when" && args.length >= 2) {
-        const bodyVal = projectExpr(args[args.length - 1]!, bindings, currentTypeBindings, inTypePos, useAsConst);
+        const bodyVal = projectExpr(args[args.length - 1]!, bindings, currentTypeBindings, activeHelpers, inTypePos, useAsConst);
         if (inTypePos) {
           return `(${bodyVal} | undefined)`;
         }
-        const condVal = lowerFormaTruthy(args[0]!, bindings, currentTypeBindings);
+        const condVal = lowerFormaTruthy(args[0]!, bindings, currentTypeBindings, activeHelpers);
         return `(${condVal} ? ${bodyVal} : undefined)`;
       }
 
@@ -884,7 +1244,7 @@ function projectIRCode(
           for (let i = 0; i < args.length; i += 2) {
             const testExpr = args[i]!;
             if (testExpr._tag === "Sym" && testExpr.name === ":else") hasElse = true;
-            branchTypes.push(projectExpr(args[i + 1]!, bindings, currentTypeBindings, true, false));
+            branchTypes.push(projectExpr(args[i + 1]!, bindings, currentTypeBindings, activeHelpers, true, false));
           }
           if (!hasElse) branchTypes.push("undefined");
           return `(${branchTypes.join(" | ")})`;
@@ -892,11 +1252,11 @@ function projectIRCode(
         let exprCode = "undefined";
         for (let i = args.length - 2; i >= 0; i -= 2) {
           const testExpr = args[i]!;
-          const resultExpr = projectExpr(args[i + 1]!, bindings, currentTypeBindings, false, useAsConst);
+          const resultExpr = projectExpr(args[i + 1]!, bindings, currentTypeBindings, activeHelpers, false, useAsConst);
           if (testExpr._tag === "Sym" && testExpr.name === ":else") {
             exprCode = resultExpr;
           } else {
-            const condVal = lowerFormaTruthy(testExpr, bindings, currentTypeBindings);
+            const condVal = lowerFormaTruthy(testExpr, bindings, currentTypeBindings, activeHelpers);
             exprCode = `(${condVal} ? ${resultExpr} : ${exprCode})`;
           }
         }
@@ -904,20 +1264,20 @@ function projectIRCode(
       }
 
       if (op === "get" && (args.length === 2 || args.length === 3)) {
-        const target = projectExpr(args[0]!, bindings, currentTypeBindings, inTypePos, false);
+        const target = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, inTypePos, false);
         const key = mapKey(args[1]!);
         if (!key) fail(args[1]!, "get key must be a static keyword or string");
         if (inTypePos) {
           const propType = `(${target})[${JSON.stringify(key)}]`;
           if (args.length === 3) {
-            const fallbackType = projectExpr(args[2]!, bindings, currentTypeBindings, true, false);
+            const fallbackType = projectExpr(args[2]!, bindings, currentTypeBindings, activeHelpers, true, false);
             return `(Exclude<${propType}, undefined> | ${fallbackType})`;
           }
           return propType;
         }
         const access = `(${target})?.[${JSON.stringify(key)}]`;
         if (args.length === 3) {
-          const fallback = projectExpr(args[2]!, bindings, currentTypeBindings, false, false);
+          const fallback = projectExpr(args[2]!, bindings, currentTypeBindings, activeHelpers, false, false);
           return `(${access} ?? ${fallback})`;
         }
         return access;
@@ -925,16 +1285,29 @@ function projectIRCode(
 
       if (op === "str") {
         if (inTypePos) return "string";
-        return `[${args.map((a) => projectExpr(a, bindings, currentTypeBindings, false, false)).join(", ")}].join("")`;
+        return `[${args.map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, false, false)).join(", ")}].join("")`;
       }
 
       if (op === "list" || op === "vec") {
         if (inTypePos) {
           return args.length === 0
             ? "readonly []"
-            : `readonly [${args.map((a) => projectExpr(a, bindings, currentTypeBindings, true, false)).join(", ")}]`;
+            : `readonly [${args.map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, true, false)).join(", ")}]`;
         }
-        return `[${args.map((a) => projectExpr(a, bindings, currentTypeBindings, false, false)).join(", ")}]${useAsConst ? " as const" : ""}`;
+        return `[${args.map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, false, false)).join(", ")}]${useAsConst ? " as const" : ""}`;
+      }
+
+      if (helperDefs.has(op)) {
+        return invokeHelper(
+          e,
+          helperDefs.get(op)!,
+          args,
+          bindings,
+          currentTypeBindings,
+          activeHelpers,
+          inTypePos,
+          useAsConst,
+        );
       }
 
       return fail(e, `unsupported call "${op}"; supply an explicit adapter in options.adapters`);
@@ -942,7 +1315,7 @@ function projectIRCode(
     return fail(e, "unsupported expression");
   };
 
-  return projectExpr(spec.body, initialBindings, typeBindings, isTypePosition, asConst);
+  return projectExpr(spec.body, initialBindings, typeBindings, new Set(), isTypePosition, asConst);
 }
 
 function declaredKind(typeExpr: SExpr | undefined): string {
@@ -1146,7 +1519,16 @@ function emitIRFormBuilder(
   );
   const irTypeExpr =
     returnOverride ??
-    projectIRCode(descriptor, irTypeBindings, irTypeBindings, options.adapters, true, false);
+    projectIRCode(
+      descriptor,
+      irTypeBindings,
+      irTypeBindings,
+      options.adapters,
+      typeCtx.helperDefs,
+      typeCtx.constantDefs,
+      true,
+      false,
+    );
   lines.push(`export type ${className}IR = ${irTypeExpr};`, "");
 
   const repeatedInfo = analyzeRepeatedForm(descriptor, descriptors);
@@ -1167,6 +1549,8 @@ function emitIRFormBuilder(
       ]),
       irTypeBindings,
       options.adapters,
+      typeCtx.helperDefs,
+      typeCtx.constantDefs,
       false,
       !returnOverride,
     );
@@ -1212,6 +1596,8 @@ function emitIRFormBuilder(
       bindings as Map<string, string>,
       irTypeBindings,
       options.adapters,
+      typeCtx.helperDefs,
+      typeCtx.constantDefs,
       false,
       !returnOverride,
     );
@@ -1257,13 +1643,19 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
   if (mode === "ir") {
     const formNames = new Set(options.forms);
     const namedTypeMap = buildNamedTypeMap(options.namedTypes);
-    const { typeDefs, genericDefs } = collectTypeSources(options.typeSources);
+    const allSources = [
+      ...(options.typeSources ?? []),
+      ...(options.sources ?? []),
+    ];
+    const { typeDefs, genericDefs, helperDefs, constantDefs } = collectPreludeDefinitions(allSources);
     const typeCtx: TypeResolutionContext = {
       formNames,
       returnTypeOverrides: options.returnTypeOverrides,
       namedTypeMap,
       typeDefs,
       genericDefs,
+      helperDefs,
+      constantDefs,
     };
 
     for (const descriptor of descriptors) {
