@@ -2,7 +2,7 @@
 
 **Decision to make** — Which changes to Forma help an agent deliver correct business behavior with less time, context and rework? Keep two separate comparisons. Compare languages using the three file workflows. Compare interfaces while holding Forma fixed. Never pool the three Forma rows or select the best one after looking at results.
 
-The [approval pilot](results/approval-v1/README.md) and [replay scripts](README.md) exist today. Everything below beyond that one task is a proposed protocol. Preserve the existing Forma-only benchmark and its historical scores.
+The [approval pilot](results/approval-v1/README.md), [batching pilot](results/batching-v1/README.md) and [scripts](README.md) cover approval, ledger repair and expense change. Ledger and expense have deterministic controls. The remaining tasks, enforced isolation, randomized scheduling and statistical baseline are proposed. Preserve the existing Forma-only benchmark and its historical scores.
 
 ## 1. Freeze the treatments
 
