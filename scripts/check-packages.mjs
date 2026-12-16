@@ -122,12 +122,24 @@ try {
     try {
       await semantic.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL('./cli.mjs', import.meta.resolve('${name}'))), 'mcp', '--semantic'] }));
       const { tools } = await semantic.listTools();
-      assert.equal(tools.length, 25);
-      assert.equal(tools.filter(tool => tool.name.startsWith('semantic_')).length, 7);
+      assert.equal(tools.length, 27);
+      assert.equal(tools.filter(tool => tool.name.startsWith('semantic_')).length, 9);
       const pin = await semantic.callTool({ name: 'semantic_pin', arguments: {
         entryModuleId: 'n.lisp', modules: [{ sourceId: 'n.lisp', source: '(define n 42)' }],
       } });
       assert.equal(pin.structuredContent.ok, true);
+      const verification = await semantic.callTool({ name: 'semantic_verify', arguments: {
+        revision: pin.structuredContent.revision, min: 0, max: 1,
+        laws: '(prove identity :vars {:x Int} :holds (= x x))',
+      } });
+      assert.equal(verification.structuredContent.ok, true);
+      const experiment = await semantic.callTool({ name: 'semantic_experiment', arguments: {
+        source: '(let [a (pin [(: inc (-> Int Int)) (define inc [x] (+ x 1)) (export inc)])] [(compare a a "inc" [[1]])])',
+      } });
+      const { bundle } = experiment.structuredContent;
+      assert.equal(bundle.results[0].report.equal, 1);
+      const { replayExperiment } = await import('${name}/semantic');
+      assert.equal((await replayExperiment(bundle)).digest, bundle.digest);
     } finally { await semantic.close(); }
     const { createDefaultLanguageHost } = await import('${name}');
     const host = createDefaultLanguageHost();
