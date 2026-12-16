@@ -159,7 +159,7 @@ export function isSyntaxHole(type: SExpr): boolean {
   type = unwrap(type);
   return (
     ["Declares", "Refers", "Expr"].includes(head(type) ?? "") ||
-    ["Symbol", "Type", "Syntax", "RuntimeExpr", "File"].includes(name(type) ?? "") || head(type) === "File" ||
+    ["Symbol", "Type", "Syntax", "RuntimeExpr", "File"].includes(name(type) ?? "") || head(type) === "File" || head(type) === "Embedded" ||
     (head(type) === "List" &&
       type._tag === "List" &&
       isSyntaxHole(type.items[1]!))

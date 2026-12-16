@@ -471,6 +471,50 @@ importers:
         specifier: 5.0.4
         version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
 
+  packages/prelude-expr:
+    dependencies:
+      '@forma-language/core':
+        specifier: workspace:*
+        version: link:../core
+      effect-expr:
+        specifier: 0.2.0
+        version: 0.2.0(effect@4.2.1)
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/prelude-formula:
+    dependencies:
+      '@forma-language/core':
+        specifier: workspace:*
+        version: link:../core
+      effect-formula:
+        specifier: 0.2.0
+        version: 0.2.0(effect@4.2.1)
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
   packages/prelude-http-api:
     dependencies:
       '@forma-language/core':
@@ -483,6 +527,31 @@ importers:
       effect:
         specifier: 4.1.1
         version: 4.1.1
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.0.4
+        version: 5.0.4(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.5)(yaml@2.9.1))
+
+  packages/prelude-liquid:
+    dependencies:
+      '@forma-language/core':
+        specifier: workspace:*
+        version: link:../core
+      effect-liquid:
+        specifier: 0.2.0
+        version: 0.2.0(@effect/platform-node@4.1.1(effect@4.1.1)(redis@6.2.1))(effect@4.2.1)
+    devDependencies:
+      '@forma-language/host':
+        specifier: workspace:*
+        version: link:../host
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.13.3
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -2523,8 +2592,34 @@ packages:
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
+  effect-expr@0.2.0:
+    resolution: {integrity: sha512-NXbDvqr5rKFzEXw7JBs8qIFH+8ATBiCBmn6wNBo1Zd5uiDXaUwYZRe1L6hOEqmiRQnZhIbxWS4kGpDb98C0AJA==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      effect: ^4.2.0
+
+  effect-formula@0.2.0:
+    resolution: {integrity: sha512-nXfKdmcUQk1nhI2u+PFrVeES3w8U6yxR3F9c/xSnpjXkyPgA30Q11AfPrLIT9zwG3jbHV1O/w5D8yM7bsWi4Pg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      effect: ^4.2.0
+
+  effect-liquid@0.2.0:
+    resolution: {integrity: sha512-4gcy4QszTE4SAQPuxZ8LRD1F7Jm9LlQ2iRWhfjL+sCXCxkBCXVB8D76mntpSUgoM89LYgAelgPOFwsy+CU2vBw==}
+    engines: {node: '>=22.12.0'}
+    hasBin: true
+    peerDependencies:
+      '@effect/platform-node': ^4.2.0
+      effect: ^4.2.0
+    peerDependenciesMeta:
+      '@effect/platform-node':
+        optional: true
+
   effect@4.1.1:
     resolution: {integrity: sha512-XYu65BrcmNqu5i7PPvP4dqL+R5ma37zIsfuSPjcn78mog+6e5PkilNg7Xo+pBpjXJYlWEIpH4j91tMrfW05CMw==}
+
+  effect@4.2.1:
+    resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
 
   emoji-regex@10.6.0:
     resolution: {integrity: sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A==}
@@ -5237,7 +5332,23 @@ snapshots:
 
   ee-first@1.1.1: {}
 
+  effect-expr@0.2.0(effect@4.2.1):
+    dependencies:
+      effect: 4.2.1
+
+  effect-formula@0.2.0(effect@4.2.1):
+    dependencies:
+      effect: 4.2.1
+
+  effect-liquid@0.2.0(@effect/platform-node@4.1.1(effect@4.1.1)(redis@6.2.1))(effect@4.2.1):
+    dependencies:
+      effect: 4.2.1
+    optionalDependencies:
+      '@effect/platform-node': 4.1.1(effect@4.1.1)(redis@6.2.1)
+
   effect@4.1.1: {}
+
+  effect@4.2.1: {}
 
   emoji-regex@10.6.0: {}
 

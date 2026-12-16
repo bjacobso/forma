@@ -219,6 +219,7 @@ export const coreTypeNames = new Set([
   "RuntimeExpr",
   "File",
   "FileRef",
+  "Embedded",
   "Bytes",
   "Null",
   "DateTime",
