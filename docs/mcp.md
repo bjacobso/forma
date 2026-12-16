@@ -62,7 +62,7 @@ The server writes only MCP protocol messages to stdout.
 ## Tools
 
 The standard server offers 18 tools. Run `forma mcp --semantic` to add the
-seven `semantic_*` tools below and enable semantic commands in its REPL.
+nine `semantic_*` tools below and enable semantic commands in its REPL.
 For a configured client, append `"--semantic"` after `"mcp"` in the argument list.
 
 Every tool supplies a JSON input schema and returns `structuredContent` plus a
@@ -87,6 +87,8 @@ optional `sourceDigest`, `edits`, and optional `obligations`).
 | `semantic_compare` | `{ left, right, observation, cases, limits?, scope?, maxOutputBytes?, session? }` | `{ ok, report, truncated, diagnostics }`: lossless `SemanticCompareReport` with `status`, `equal`/`changed`/`unavailable` counts, deterministic `comparisonDigest`, and witnesses |
 | `semantic_distinguish` | `{ left, right, observation, argDomains, seedCases?, limits?, maxGeneratedCases?, shrink?, maxShrinkSteps?, maxOutputBytes?, session? }` | `{ ok, report, truncated, diagnostics }`: `SemanticDistinguishReport` with `smallestObservedWitness`, `extractedBoundaries`, `generatedCases`, and non-minimality/non-equivalence `disclaimer` |
 | `semantic_propose` | `{ base, candidate, evidence?, observation?, comparison?, cases?, distinguishingCaseId?, affectedRequirements?, proposedRequirementEdits?, requirementModuleIds?, capabilityChanges?, ownerQuestion?, ownerAnswer?, validateProposal?, maxOutputBytes?, session? }` | `{ ok, proposal?, validation, truncated?, diagnostics }`: **export-only** (`exportOnly: true`, zero disk/branch writes) `SemanticReviewProposal` in build mode, or revalidation result (`semantic/stale-proposal`, `semantic/altered-dependency`, `semantic/mismatched-evidence`, `semantic/requirement-rewrite-rejected`) when `validateProposal` is supplied |
+| `semantic_verify` | `{ revision, laws, min, max, session? }` | Per-backend verdicts and counterexamples for a pinned module |
+| `semantic_experiment` | `{ source }` or `{ bundle }` | Isolated experiment or replay with content-addressed evidence |
 | `semantic_discard` | `{ revision, session? }` | `{ ok, discarded, revision, diagnostics }`: releases a session-local revision handle |
 | `repl` | `{ input, session? }` | A code-mode session; see [REPL](#repl). The text content is the readable result |
 
@@ -127,9 +129,18 @@ source again before preparing the next script.
    `repairs` plans to `apply_repair` (which verifies `sourceDigest`, applies the
    edits, and rechecks the updated source).
 
+## Batch independent probes
+
+`run` checks before evaluating. A separate `check` is useful when you only
+want diagnostics. To test several inputs, put the calls in one final
+vector, for example `[(fee 9999) (fee 10000) (fee 10001)]`. The text reply
+includes the printed value up to 2,048 UTF-16 units. Read the full value
+from `structuredContent.printed`. In the REPL define the function once
+and send the vector in the same session.
+
 ## Semantic comparison
 
-The seven `semantic_*` tools (`semantic_pin`, `semantic_inspect`,
+The seven revision tools (`semantic_pin`, `semantic_inspect`,
 `semantic_try`, `semantic_compare`, `semantic_distinguish`, `semantic_propose`,
 and `semantic_discard`) let an agent inspect a pure module graph, fork isolated
 candidate edits in memory, compare their behavior on typed inputs, discover
@@ -181,6 +192,67 @@ proposals without modifying disk files, branches, or live REPL state.
   dependencies (`semantic/altered-dependency`), mismatched evidence
   (`semantic/mismatched-evidence`), or requirement/test rewrites
   (`semantic/requirement-rewrite-rejected`).
+
+### Verify, compare and replay
+
+Use `forma repl --semantic` or the `repl` tool on `forma mcp --semantic`.
+Send one command per request. A revision alias belongs to that REPL session.
+For direct MCP calls use the full revision from `semantic_pin` with the same
+MCP session name. The two registries are separate.
+
+```text
+:pin --as base policy.lisp (: fee (-> Int Int)) (define fee [x] (if (> x 10000) 1 0)) (export fee)
+:verify base 9999 10001 (prove free :vars {:x Int} :when (<= x 10000) :holds (= (fee x) 0))
+:checkpoint
+```
+
+The finite solver checks at most 4,096 combinations per obligation. Supply
+ordered safe integer bounds spanning at most 4,096 values and up to four
+`prove` or `solve` forms in 4,096 characters. The module must be standalone
+with no session preludes or custom execution settings. Named kernel imports
+of `and`, `or` and `not` are supported. Read each verdict, assumptions,
+bounds and diagnostics. A successful tool call can contain a refutation,
+an unknown result or a bounded check.
+
+For direct `:verify` or `semantic_verify`, the server operator can add
+installed provers by starting the local command with
+`FORMA_PROVERS=z3,lean forma mcp --semantic` or
+`FORMA_PROVERS=z3,lean forma repl --semantic`. This runs external binaries
+from the operator's PATH. Only enable this for trusted local projects.
+Requests cannot choose a binary. The integer window applies only to the
+finite solver. Inspect the backend on each verdict.
+
+Paste the entire checkpoint JSON after `:restore` in a fresh semantic REPL.
+This repins up to 16 standalone revisions, checks graph and profile digests
+and restores aliases with new handles. The checkpoint includes source.
+It omits pure REPL history, effects, candidate ancestry, proposals and
+transaction state. A nonempty alias registry rejects restore.
+
+For a complete experiment, supply the following expression as `source` to
+`semantic_experiment` or after `:experiment` in the REPL. Flatten this
+example onto one line for the terminal REPL.
+
+<<< @/../examples/semantic-repl/experiment.forma{lisp fragment}
+
+The two examples agree. Boundary search finds 10,000 and the candidate
+violates the law there. The result includes a digest, both graph identities,
+source, cases, verdicts and the observed witness. Send the returned
+`bundle` object back as the only field of `semantic_experiment`, or paste
+the JSON after `:experiment`. Replay rebuilds all revisions in a fresh
+session and recomputes the evidence. This checks reproducibility and
+integrity relative to the digest. It cannot authenticate the author.
+
+This small domain language uses Forma's reader and accepts only the
+operations shown. Bind up to eight names to text, vectors of source forms,
+`pin` or `try` results. Each replacement is a whole module. Request up
+to eight observations. Compare up to 32 rows of integers, booleans or
+strings. For `distinguish`, supply one domain per argument, either
+`(int min max)` for boundary extraction or a vector of finite values.
+Search generates up to 32 cases with at most eight shrinking steps.
+An unchanged sample does not establish global equivalence. Experiments always
+use the finite solver, even on a server with native provers. The source
+limit is 32,768 UTF-16 units and the serialized payload limit is 131,072.
+Review source before replay or sharing.
 
 ## REPL
 
@@ -262,7 +334,16 @@ diagnostic code, and names related entries when nothing has that name.
 `:example <name>` shows the Effect TypeScript conformance programs, including
 the diagnostics each rejected program expects.
 
-### Semantic comparison commands
+### Batch independent probes
+
+`run` checks before evaluating. A separate `check` is useful when you only
+want diagnostics. To test several inputs, put the calls in one final
+vector, for example `[(fee 9999) (fee 10000) (fee 10001)]`. The text reply
+includes the printed value up to 2,048 UTF-16 units. Read the full value
+from `structuredContent.printed`. In the REPL define the function once
+and send the vector in the same session.
+
+## Semantic comparison commands
 
 Run `forma repl --semantic` for a line-oriented session, or use the REPL
 tool on `forma mcp --semantic`. Both support these commands.

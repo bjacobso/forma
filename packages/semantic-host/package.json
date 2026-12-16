@@ -16,6 +16,10 @@
       "types": "./dist/verification.d.mts",
       "import": "./dist/verification.mjs"
     },
+    "./node": {
+      "types": "./dist/node.d.mts",
+      "import": "./dist/node.mjs"
+    },
     "./cli": {
       "types": "./dist/cli.d.mts",
       "import": "./dist/cli.mjs"
