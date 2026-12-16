@@ -1,8 +1,7 @@
-import type { Diagnostic, Span } from "../diagnostic/diagnostic.js";
+import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import type { KValue } from "../evaluator/types.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
-import { parse, toSExprMany } from "../reader/parser.js";
-import type { Loc, SExpr } from "../reader/types.js";
+import type { SExpr } from "../reader/types.js";
 import { datum } from "../surface/datum.js";
 import { head, name, sym } from "../surface/effect.js";
 import type { FormDescriptor } from "./FormDescriptor.js";
@@ -13,27 +12,26 @@ import {
   renderTypeScript,
   targetCode,
 } from "./form-emitter.js";
+import {
+  collectPreludeDefinitions,
+  createRecursiveHelperState,
+  mapKey,
+  projectIRCode,
+  UnsupportedLoweringError,
+  type FormBuilderLoweringAdapter,
+  type FormBuilderLoweringContext,
+  type FormBuilderTypeSource,
+  type GenericTypeDef,
+  type HelperFunctionDef,
+  type LoweringTrace,
+  type RecursiveHelperEmissionState,
+} from "./ir-lowering.js";
 
-export interface FormBuilderTypeSource {
-  readonly id?: string | undefined;
-  readonly sourceId?: string | undefined;
-  readonly source: string;
-}
-
-export interface FormBuilderLoweringContext {
-  readonly formName: string;
-  readonly isTypePosition: boolean;
-  readonly lower: (expr: SExpr) => string;
-  readonly lowerType: (expr: SExpr) => string;
-  readonly bindings: ReadonlyMap<string, string>;
-}
-
-export type FormBuilderLoweringAdapter =
-  | ((args: readonly SExpr[], ctx: FormBuilderLoweringContext) => string)
-  | {
-      readonly value: (args: readonly SExpr[], ctx: FormBuilderLoweringContext) => string;
-      readonly type?: ((args: readonly SExpr[], ctx: FormBuilderLoweringContext) => string) | undefined;
-    };
+export type {
+  FormBuilderLoweringAdapter,
+  FormBuilderLoweringContext,
+  FormBuilderTypeSource,
+} from "./ir-lowering.js";
 
 export interface GenerateFormBuildersOptions {
   readonly descriptors: readonly FormDescriptor[];
@@ -65,8 +63,8 @@ export interface GenerateFormBuildersOptions {
   /**
    * Explicit lowering adapters for prelude or host helper calls in `"ir"` mode
    * (e.g. `{ "expr->rule": { value: ([e], ctx) => `compileRule(${ctx.lower(e!)})`, type: () => "Rule" } }`).
-   * Helper calls without an adapter are reported as `codegen/unsupported-lowering`
-   * diagnostics and their builders are not emitted.
+   * Helper calls without an adapter or pure prelude definition are reported as
+   * `codegen/unsupported-lowering` diagnostics and their builders are not emitted.
    */
   readonly adapters?: Readonly<Record<string, FormBuilderLoweringAdapter>> | undefined;
   /**
@@ -97,6 +95,24 @@ export interface GenerateFormBuildersOptions {
    * in `diagnostics`.
    */
   readonly throwOnUnsupported?: boolean | undefined;
+  /**
+   * In `"ir"` mode, emit named `export interface <FormName>Options` input contracts
+   * alongside generated builder objects.
+   */
+  readonly emitOptionTypes?: boolean | undefined;
+  /**
+   * Naming convention for TypeScript options object properties in `"ir"` mode:
+   * - `"preserve"` (default): keep authored kebab-case keys (e.g. `"access-when"`).
+   * - `"camelCase"`: convert kebab-case keys to camelCase (e.g. `accessWhen`).
+   *   Detects and rejects key collisions with a diagnostic.
+   */
+  readonly optionKeyStyle?: "preserve" | "camelCase" | undefined;
+  /**
+   * In `"ir"` mode, when a form has an inline literal `(Union ...)` hole that generates
+   * variant-specific methods (e.g. `Account.free`, `Account.pro`), also emit a unified
+   * `make(variant, ...)` dispatcher method.
+   */
+  readonly emitUnifiedConstructors?: boolean | undefined;
 }
 
 export interface GenerateFormBuildersResult {
@@ -104,6 +120,25 @@ export interface GenerateFormBuildersResult {
   readonly diagnostics: readonly Diagnostic[];
   readonly emittedForms: readonly string[];
   readonly skippedForms: readonly string[];
+}
+
+export interface FormBuilderAnalysisEntry {
+  readonly form: string;
+  readonly supported: boolean;
+  readonly hasValidationHooks: boolean;
+  readonly validationHooks: readonly string[];
+  readonly requiredAdapters: readonly string[];
+  readonly usedAdapters: readonly string[];
+  readonly usedHelpers: readonly string[];
+  readonly diagnostics: readonly Diagnostic[];
+}
+
+export interface FormBuildersAnalysisReport {
+  readonly forms: readonly FormBuilderAnalysisEntry[];
+  readonly supported: readonly string[];
+  readonly unsupported: readonly string[];
+  readonly diagnostics: readonly Diagnostic[];
+  readonly requiredAdapters: readonly string[];
 }
 
 export class FormBuilderCodegenError extends Error {
@@ -117,35 +152,6 @@ export class FormBuilderCodegenError extends Error {
   }
 }
 
-class UnsupportedLoweringError extends Error {
-  readonly diagnostic: Diagnostic;
-
-  constructor(diagnostic: Diagnostic) {
-    super(diagnostic.message);
-    this.name = "UnsupportedLoweringError";
-    this.diagnostic = diagnostic;
-  }
-}
-
-interface GenericTypeDef {
-  readonly params: readonly string[];
-  readonly body: SExpr;
-}
-
-interface HelperFunctionDef {
-  readonly name: string;
-  readonly fixedParams: readonly SExpr[];
-  readonly restParam?: string | undefined;
-  readonly body: SExpr;
-}
-
-interface CollectedPreludeDefinitions {
-  readonly typeDefs: ReadonlyMap<string, SExpr>;
-  readonly genericDefs: ReadonlyMap<string, GenericTypeDef>;
-  readonly helperDefs: ReadonlyMap<string, HelperFunctionDef>;
-  readonly constantDefs: ReadonlyMap<string, SExpr>;
-}
-
 interface TypeResolutionContext {
   readonly formNames: ReadonlySet<string>;
   readonly returnTypeOverrides?: Readonly<Record<string, string>> | undefined;
@@ -154,64 +160,7 @@ interface TypeResolutionContext {
   readonly genericDefs: ReadonlyMap<string, GenericTypeDef>;
   readonly helperDefs: ReadonlyMap<string, HelperFunctionDef>;
   readonly constantDefs: ReadonlyMap<string, SExpr>;
-}
-
-function spanFromLoc(loc: Loc | undefined): Span | undefined {
-  if (!loc) return undefined;
-  return {
-    sourceId: loc.sourceId ?? "<prelude>",
-    startOffset: loc.start,
-    endOffset: loc.end,
-    ...(loc.line > 0 ? { startLine: loc.line } : {}),
-    ...(loc.col > 0 ? { startColumn: loc.col } : {}),
-  };
-}
-
-function previewSExpr(expr: SExpr, maxLen = 80): string {
-  const render = (e: SExpr): string => {
-    switch (e._tag) {
-      case "Sym":
-        return e.name;
-      case "Str":
-        return JSON.stringify(e.value);
-      case "Num":
-      case "Bool":
-        return String(e.value);
-      case "List":
-        return `(${e.items.map(render).join(" ")})`;
-      case "Vector":
-        return `[${e.items.map(render).join(" ")}]`;
-      case "Map":
-        return `{${e.pairs.map(([k, v]) => `${render(k)} ${render(v)}`).join(" ")}}`;
-      case "Set":
-        return `#{${e.items.map(render).join(" ")}}`;
-      case "Error":
-        return e.message;
-    }
-  };
-  const text = render(expr);
-  return text.length > maxLen ? `${text.slice(0, maxLen - 3)}...` : text;
-}
-
-function unsupportedLoweringDiagnostic(
-  formName: string,
-  expr: SExpr,
-  reason?: string,
-): Diagnostic {
-  const preview = previewSExpr(expr);
-  const span = spanFromLoc(expr.loc);
-  const suffix = reason ? ` (${reason})` : "";
-  return {
-    code: "codegen/unsupported-lowering",
-    severity: "error",
-    phase: "emit",
-    message: `Form "${formName}" contains unsupported expression "${preview}" for TypeScript builder lowering${suffix}.`,
-    ...(span ? { span } : {}),
-    details: {
-      form: formName,
-      expression: preview,
-    },
-  };
+  readonly recursiveHelpers: ReadonlySet<string>;
 }
 
 function buildNamedTypeMap(
@@ -229,130 +178,6 @@ function buildNamedTypeMap(
     }
   }
   return map;
-}
-
-function parseHelperParams(
-  rawParams: readonly SExpr[],
-): { readonly fixedParams: readonly SExpr[]; readonly restParam?: string | undefined } | undefined {
-  const fixedParams: SExpr[] = [];
-  for (let i = 0; i < rawParams.length; i++) {
-    const param = rawParams[i]!;
-    if (param._tag === "Sym" && param.name === "&") {
-      const restNode = rawParams[i + 1];
-      if (!restNode || restNode._tag !== "Sym" || i + 2 !== rawParams.length) {
-        return undefined;
-      }
-      return { fixedParams, restParam: restNode.name };
-    }
-    fixedParams.push(param);
-  }
-  return { fixedParams };
-}
-
-function collectPreludeDefinitions(
-  sources: readonly FormBuilderTypeSource[] | undefined,
-): CollectedPreludeDefinitions {
-  const typeDefs = new Map<string, SExpr>();
-  const genericDefs = new Map<string, GenericTypeDef>();
-  const helperDefs = new Map<string, HelperFunctionDef>();
-  const constantDefs = new Map<string, SExpr>();
-  if (!sources || sources.length === 0) {
-    return { typeDefs, genericDefs, helperDefs, constantDefs };
-  }
-  for (const entry of sources) {
-    const sourceId = entry.sourceId ?? entry.id ?? "<prelude-source>";
-    const { redTree, errors } = parse(entry.source);
-    if (errors.length > 0) continue;
-    const exprs = toSExprMany(redTree, sourceId);
-    for (const expr of exprs) {
-      if (expr._tag !== "List" || expr.items.length < 3) continue;
-      const op = head(expr);
-      if (op === "type") {
-        const target = expr.items[1]!;
-        if (target._tag === "Sym") {
-          if (expr.items.length === 4 && expr.items[2]?._tag === "Vector") {
-            const params = expr.items[2].items
-              .map((p) => (p._tag === "Sym" ? p.name : undefined))
-              .filter((p): p is string => Boolean(p));
-            genericDefs.set(target.name, { params, body: expr.items[3]! });
-          } else {
-            typeDefs.set(target.name, expr.items[2]!);
-          }
-        } else if (target._tag === "List" && target.items[0]?._tag === "Sym") {
-          const params = target.items
-            .slice(1)
-            .map((p) => (p._tag === "Sym" ? p.name : undefined))
-            .filter((p): p is string => Boolean(p));
-          genericDefs.set(target.items[0].name, { params, body: expr.items[2]! });
-        }
-        continue;
-      }
-
-      if (op === "define") {
-        const target = expr.items[1]!;
-        // (define (name p1 p2 ...) ["doc"] body)
-        if (target._tag === "List" && target.items[0]?._tag === "Sym") {
-          const helperName = target.items[0].name;
-          const parsedParams = parseHelperParams(target.items.slice(1));
-          const body = expr.items.length === 4 && expr.items[2]?._tag === "Str"
-            ? expr.items[3]!
-            : expr.items[2]!;
-          if (parsedParams && body) {
-            helperDefs.set(helperName, {
-              name: helperName,
-              fixedParams: parsedParams.fixedParams,
-              ...(parsedParams.restParam !== undefined ? { restParam: parsedParams.restParam } : {}),
-              body,
-            });
-          }
-          continue;
-        }
-        if (target._tag === "Sym") {
-          const helperName = target.name;
-          const restItems = expr.items.slice(2);
-          const effective =
-            restItems.length >= 2 && restItems[0]?._tag === "Str" ? restItems.slice(1) : restItems;
-          // (define name [p1 p2 ...] body)
-          if (effective.length === 2 && effective[0]?._tag === "Vector") {
-            const parsedParams = parseHelperParams(effective[0].items);
-            if (parsedParams) {
-              helperDefs.set(helperName, {
-                name: helperName,
-                fixedParams: parsedParams.fixedParams,
-                ...(parsedParams.restParam !== undefined ? { restParam: parsedParams.restParam } : {}),
-                body: effective[1]!,
-              });
-            }
-            continue;
-          }
-          // (define name (fn [p1 p2 ...] body))
-          if (
-            effective.length === 1 &&
-            effective[0]?._tag === "List" &&
-            head(effective[0]) === "fn" &&
-            effective[0].items.length === 3 &&
-            effective[0].items[1]?._tag === "Vector"
-          ) {
-            const parsedParams = parseHelperParams(effective[0].items[1].items);
-            if (parsedParams) {
-              helperDefs.set(helperName, {
-                name: helperName,
-                fixedParams: parsedParams.fixedParams,
-                ...(parsedParams.restParam !== undefined ? { restParam: parsedParams.restParam } : {}),
-                body: effective[0].items[2]!,
-              });
-            }
-            continue;
-          }
-          // (define name expr) pure constant
-          if (effective.length === 1) {
-            constantDefs.set(helperName, effective[0]!);
-          }
-        }
-      }
-    }
-  }
-  return { typeDefs, genericDefs, helperDefs, constantDefs };
 }
 
 function substituteTypeExpr(expr: SExpr, subst: ReadonlyMap<string, SExpr>): SExpr {
@@ -439,18 +264,6 @@ function formatBuilderJsDoc(
     ...bodyLines.map((line) => (line ? ` * ${line}` : " *")),
     " */",
   ];
-}
-
-function mapKey(k: SExpr): string {
-  return (name(k) ?? (k._tag === "Str" ? k.value : "")).replace(/^:/, "");
-}
-
-function formatObject(
-  entries: readonly string[],
-  isTypePosition: boolean,
-  asConst: boolean,
-): string {
-  return `{ ${entries.join(isTypePosition ? "; " : ", ")} }${!isTypePosition && asConst ? " as const" : ""}`;
 }
 
 function irHoleTsType(
@@ -552,772 +365,6 @@ function irHoleTsType(
   return "unknown";
 }
 
-const BOOLEAN_PRODUCING_OPS = new Set(["some?", "nil?", "not", "=", "!="]);
-
-function isBooleanProducing(expr: SExpr): boolean {
-  const op = head(expr);
-  return op !== undefined && BOOLEAN_PRODUCING_OPS.has(op);
-}
-
-function allocateFreshLocal(rawName: string, usedNames: Set<string>): string {
-  const base = camelIdentifier(rawName) || "_v";
-  if (!usedNames.has(base)) {
-    usedNames.add(base);
-    return base;
-  }
-  let index = 1;
-  while (usedNames.has(`${base}_${index}`)) {
-    index++;
-  }
-  const fresh = `${base}_${index}`;
-  usedNames.add(fresh);
-  return fresh;
-}
-
-function extractElementTsType(collectionType: string): string {
-  const trimmed = collectionType.trim();
-  const tupleMatch = /^readonly \[(.+),\s*\.\.\.\((.+)\)\[\]\]$/.exec(trimmed);
-  if (tupleMatch?.[2]) return tupleMatch[2];
-  const arrayMatch = /^readonly \((.+)\)\[\]$/.exec(trimmed);
-  if (arrayMatch?.[1]) return arrayMatch[1];
-  return `(${collectionType})[number]`;
-}
-
-function projectIRCode(
-  descriptor: FormDescriptor,
-  initialBindings: ReadonlyMap<string, string>,
-  typeBindings: ReadonlyMap<string, string>,
-  adapters: Readonly<Record<string, FormBuilderLoweringAdapter>> | undefined,
-  helperDefs: ReadonlyMap<string, HelperFunctionDef>,
-  constantDefs: ReadonlyMap<string, SExpr>,
-  isTypePosition: boolean,
-  asConst: boolean,
-): string {
-  const spec = descriptor.surface!;
-  const formName = descriptor.name;
-  const usedNames = new Set<string>(initialBindings.values());
-
-  function fail(expr: SExpr, reason?: string): never {
-    throw new UnsupportedLoweringError(unsupportedLoweringDiagnostic(formName, expr, reason));
-  }
-
-  const invokeAdapter = (
-    adapter: FormBuilderLoweringAdapter,
-    args: readonly SExpr[],
-    bindings: ReadonlyMap<string, string>,
-    currentTypeBindings: ReadonlyMap<string, string>,
-    activeHelpers: ReadonlySet<string>,
-    inTypePos: boolean,
-  ): string => {
-    const ctx: FormBuilderLoweringContext = {
-      formName,
-      isTypePosition: inTypePos,
-      lower: (sub) => projectExpr(sub, bindings, currentTypeBindings, activeHelpers, false, false),
-      lowerType: (sub) => projectExpr(sub, currentTypeBindings, currentTypeBindings, activeHelpers, true, false),
-      bindings: inTypePos ? currentTypeBindings : bindings,
-    };
-    if (typeof adapter === "function") {
-      return adapter(args, ctx);
-    }
-    if (inTypePos) {
-      return adapter.type ? adapter.type(args, ctx) : "unknown";
-    }
-    return adapter.value(args, ctx);
-  };
-
-  const lowerFormaTruthy = (
-    condExpr: SExpr,
-    bindings: ReadonlyMap<string, string>,
-    currentTypeBindings: ReadonlyMap<string, string>,
-    activeHelpers: ReadonlySet<string>,
-  ): string => {
-    const lowered = projectExpr(condExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-    if (isBooleanProducing(condExpr)) return lowered;
-    return `((__c) => (__c as unknown) !== false && __c !== undefined && __c !== null)(${lowered})`;
-  };
-
-  const bindPatternValue = (
-    pattern: SExpr,
-    valExpr: string,
-    valType: string,
-    scopedBindings: Map<string, string>,
-    scopedTypeBindings: Map<string, string>,
-    statements: string[],
-    inTypePos: boolean,
-  ): void => {
-    if (pattern._tag === "Sym") {
-      if (!inTypePos) {
-        const local = allocateFreshLocal(pattern.name, usedNames);
-        statements.push(`const ${local} = ${valExpr};`);
-        scopedBindings.set(pattern.name, local);
-      } else {
-        scopedBindings.set(pattern.name, valType);
-      }
-      scopedTypeBindings.set(pattern.name, valType);
-      return;
-    }
-    if (
-      pattern._tag === "Map" &&
-      pattern.pairs.length === 1 &&
-      pattern.pairs[0]![0]._tag === "Sym" &&
-      pattern.pairs[0]![0].name === ":keys" &&
-      pattern.pairs[0]![1]._tag === "Vector"
-    ) {
-      if (!inTypePos) {
-        const tmp = allocateFreshLocal("bound", usedNames);
-        statements.push(`const ${tmp} = ${valExpr};`);
-        for (const keyNode of pattern.pairs[0]![1].items) {
-          if (keyNode._tag !== "Sym") fail(pattern, "destructured :keys entry must be a symbol");
-          const local = allocateFreshLocal(keyNode.name, usedNames);
-          statements.push(
-            `const ${local} = (${tmp})?.[${JSON.stringify(keyNode.name)}];`,
-          );
-          scopedBindings.set(keyNode.name, local);
-          scopedTypeBindings.set(keyNode.name, `(${valType})[${JSON.stringify(keyNode.name)}]`);
-        }
-      } else {
-        for (const keyNode of pattern.pairs[0]![1].items) {
-          if (keyNode._tag !== "Sym") fail(pattern, "destructured :keys entry must be a symbol");
-          const fieldType = `(${valType})[${JSON.stringify(keyNode.name)}]`;
-          scopedBindings.set(keyNode.name, fieldType);
-          scopedTypeBindings.set(keyNode.name, fieldType);
-        }
-      }
-      return;
-    }
-    fail(pattern, "unsupported binding pattern");
-  };
-
-  const invokeHelper = (
-    callExpr: SExpr,
-    helper: HelperFunctionDef,
-    args: readonly SExpr[],
-    bindings: ReadonlyMap<string, string>,
-    currentTypeBindings: ReadonlyMap<string, string>,
-    activeHelpers: ReadonlySet<string>,
-    inTypePos: boolean,
-    useAsConst: boolean,
-  ): string => {
-    if (activeHelpers.has(helper.name)) {
-      return fail(callExpr, `recursive helper "${helper.name}" cannot be inlined; supply an explicit adapter in options.adapters`);
-    }
-    const fixedCount = helper.fixedParams.length;
-    if (helper.restParam === undefined) {
-      if (args.length !== fixedCount) {
-        return fail(callExpr, `helper "${helper.name}" expects ${fixedCount} argument(s), got ${args.length}`);
-      }
-    } else if (args.length < fixedCount) {
-      return fail(callExpr, `helper "${helper.name}" expects at least ${fixedCount} argument(s), got ${args.length}`);
-    }
-
-    const nextActive = new Set(activeHelpers);
-    nextActive.add(helper.name);
-    const scopedBindings = new Map<string, string>();
-    const scopedTypeBindings = new Map<string, string>();
-    const statements: string[] = [];
-
-    for (let i = 0; i < fixedCount; i++) {
-      const argExpr = args[i]!;
-      const argType = projectExpr(argExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
-      const argVal = inTypePos
-        ? argType
-        : projectExpr(argExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-      bindPatternValue(
-        helper.fixedParams[i]!,
-        argVal,
-        argType,
-        scopedBindings,
-        scopedTypeBindings,
-        statements,
-        inTypePos,
-      );
-    }
-
-    if (helper.restParam !== undefined) {
-      const restArgs = args.slice(fixedCount);
-      const restTypes = restArgs.map((a) =>
-        projectExpr(a, currentTypeBindings, currentTypeBindings, activeHelpers, true, false),
-      );
-      const restType = restTypes.length === 0 ? "readonly []" : `readonly [${restTypes.join(", ")}]`;
-      if (!inTypePos) {
-        const restVals = restArgs.map((a) =>
-          projectExpr(a, bindings, currentTypeBindings, activeHelpers, false, false),
-        );
-        const local = allocateFreshLocal(helper.restParam, usedNames);
-        statements.push(`const ${local} = [${restVals.join(", ")}];`);
-        scopedBindings.set(helper.restParam, local);
-      } else {
-        scopedBindings.set(helper.restParam, restType);
-      }
-      scopedTypeBindings.set(helper.restParam, restType);
-    }
-
-    if (inTypePos) {
-      return projectExpr(helper.body, scopedBindings, scopedTypeBindings, nextActive, true, false);
-    }
-    const loweredBody = projectExpr(helper.body, scopedBindings, scopedTypeBindings, nextActive, false, useAsConst);
-    if (statements.length === 0) return loweredBody;
-    return `(() => { ${statements.join(" ")} return ${loweredBody}; })()`;
-  };
-
-  const lowerLambdaParam = (
-    paramExpr: SExpr,
-    itemJsExpr: string,
-    itemTsType: string,
-    outerBindings: ReadonlyMap<string, string>,
-    outerTypeBindings: ReadonlyMap<string, string>,
-  ): {
-    readonly paramName: string;
-    readonly preludeStatements: readonly string[];
-    readonly innerBindings: Map<string, string>;
-    readonly innerTypeBindings: Map<string, string>;
-  } => {
-    const innerBindings = new Map(outerBindings);
-    const innerTypeBindings = new Map(outerTypeBindings);
-    if (paramExpr._tag === "Sym") {
-      const local = allocateFreshLocal(paramExpr.name, usedNames);
-      innerBindings.set(paramExpr.name, local);
-      innerTypeBindings.set(paramExpr.name, itemTsType);
-      return { paramName: local, preludeStatements: [], innerBindings, innerTypeBindings };
-    }
-    if (
-      paramExpr._tag === "Map" &&
-      paramExpr.pairs.length === 1 &&
-      paramExpr.pairs[0]![0]._tag === "Sym" &&
-      paramExpr.pairs[0]![0].name === ":keys" &&
-      paramExpr.pairs[0]![1]._tag === "Vector"
-    ) {
-      const itemVar = allocateFreshLocal(itemJsExpr, usedNames);
-      const stmts: string[] = [];
-      for (const keyNode of paramExpr.pairs[0]![1].items) {
-        if (keyNode._tag !== "Sym") fail(paramExpr, "destructured :keys entry must be a symbol");
-        const local = allocateFreshLocal(keyNode.name, usedNames);
-        stmts.push(`const ${local} = (${itemVar})?.[${JSON.stringify(keyNode.name)}];`);
-        innerBindings.set(keyNode.name, local);
-        innerTypeBindings.set(keyNode.name, `(${itemTsType})[${JSON.stringify(keyNode.name)}]`);
-      }
-      return { paramName: itemVar, preludeStatements: stmts, innerBindings, innerTypeBindings };
-    }
-    return fail(paramExpr, "unsupported lambda parameter pattern");
-  };
-
-  const projectExpr = (
-    e: SExpr,
-    bindings: ReadonlyMap<string, string>,
-    currentTypeBindings: ReadonlyMap<string, string>,
-    activeHelpers: ReadonlySet<string>,
-    inTypePos: boolean,
-    useAsConst: boolean,
-  ): string => {
-    if (e._tag === "Sym") {
-      if (bindings.has(e.name)) return bindings.get(e.name)!;
-      if (e.name === "nil") return "undefined";
-      if (e.name.startsWith(":")) return JSON.stringify(e.name.slice(1));
-      if (constantDefs.has(e.name) && !activeHelpers.has(e.name)) {
-        const nextActive = new Set(activeHelpers);
-        nextActive.add(e.name);
-        return projectExpr(constantDefs.get(e.name)!, new Map(), new Map(), nextActive, inTypePos, useAsConst);
-      }
-      return fail(e, `unbound symbol "${e.name}"`);
-    }
-    if (e._tag === "Str" || e._tag === "Num" || e._tag === "Bool") {
-      return JSON.stringify(e.value);
-    }
-    if (e._tag === "Vector") {
-      if (inTypePos) {
-        return e.items.length === 0
-          ? "readonly []"
-          : `readonly [${e.items.map((item) => projectExpr(item, bindings, currentTypeBindings, activeHelpers, true, false)).join(", ")}]`;
-      }
-      return `[${e.items.map((item) => projectExpr(item, bindings, currentTypeBindings, activeHelpers, false, false)).join(", ")}]${useAsConst ? " as const" : ""}`;
-    }
-    if (e._tag === "Map") {
-      const entries = e.pairs.map(([k, v]) => {
-        const key = mapKey(k);
-        if (!key) fail(k, "record keys must be static keywords or strings");
-        return `${inTypePos ? "readonly " : ""}${JSON.stringify(key)}: ${projectExpr(v, bindings, currentTypeBindings, activeHelpers, inTypePos, false)}`;
-      });
-      return formatObject(entries, inTypePos, useAsConst);
-    }
-    if (e._tag === "List") {
-      const op = head(e);
-      if (!op) return fail(e, "missing operator");
-      const args = e.items.slice(1);
-
-      if (adapters && Object.prototype.hasOwnProperty.call(adapters, op)) {
-        return invokeAdapter(adapters[op]!, args, bindings, currentTypeBindings, activeHelpers, inTypePos);
-      }
-
-      if (op === "let" && args.length >= 2 && args[0]?._tag === "Vector") {
-        const pairItems = args[0].items;
-        if (pairItems.length % 2 !== 0) {
-          return fail(args[0], "let bindings vector must have an even number of forms");
-        }
-        const scopedBindings = new Map(bindings);
-        const scopedTypeBindings = new Map(currentTypeBindings);
-        const statements: string[] = [];
-
-        for (let i = 0; i < pairItems.length; i += 2) {
-          const lhs = pairItems[i]!;
-          const rhs = pairItems[i + 1]!;
-          const rhsType = projectExpr(rhs, scopedTypeBindings, scopedTypeBindings, activeHelpers, true, false);
-          const rhsVal = inTypePos
-            ? rhsType
-            : projectExpr(rhs, scopedBindings, scopedTypeBindings, activeHelpers, false, false);
-          bindPatternValue(lhs, rhsVal, rhsType, scopedBindings, scopedTypeBindings, statements, inTypePos);
-        }
-
-        const bodyExpr = args[args.length - 1]!;
-        if (inTypePos) {
-          return projectExpr(bodyExpr, scopedBindings, scopedTypeBindings, activeHelpers, true, false);
-        }
-        const loweredBody = projectExpr(bodyExpr, scopedBindings, scopedTypeBindings, activeHelpers, false, useAsConst);
-        return `(() => { ${statements.join(" ")} return ${loweredBody}; })()`;
-      }
-
-      if ((op === "map" || op === "mapcat") && args.length === 2) {
-        const fnExpr = args[0]!;
-        const collExpr = args[1]!;
-        const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
-        const elemType = extractElementTsType(collType);
-        const jsMethod = op === "mapcat" ? "flatMap" : "map";
-
-        if (
-          fnExpr._tag === "List" &&
-          head(fnExpr) === "fn" &&
-          fnExpr.items.length === 3 &&
-          fnExpr.items[1]?._tag === "Vector" &&
-          fnExpr.items[1].items.length === 1
-        ) {
-          const paramExpr = fnExpr.items[1].items[0]!;
-          const fnBody = fnExpr.items[2]!;
-          const { paramName, preludeStatements, innerBindings, innerTypeBindings } = lowerLambdaParam(
-            paramExpr,
-            "item",
-            elemType,
-            bindings,
-            currentTypeBindings,
-          );
-          if (inTypePos) {
-            const bodyType = projectExpr(fnBody, innerTypeBindings, innerTypeBindings, activeHelpers, true, false);
-            return op === "mapcat" ? `readonly (${extractElementTsType(bodyType)})[]` : `readonly (${bodyType})[]`;
-          }
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-          const bodyVal = projectExpr(fnBody, innerBindings, innerTypeBindings, activeHelpers, false, false);
-          if (preludeStatements.length > 0) {
-            return `(${collVal}).${jsMethod}((${paramName}) => { ${preludeStatements.join(" ")} return (${bodyVal}); })`;
-          }
-          return `(${collVal}).${jsMethod}((${paramName}) => (${bodyVal}))`;
-        }
-
-        if (fnExpr._tag === "Sym" && adapters && Object.prototype.hasOwnProperty.call(adapters, fnExpr.name)) {
-          const adapter = adapters[fnExpr.name]!;
-          if (inTypePos) {
-            const itemSym: SExpr = { _tag: "Sym", name: "__item", loc: fnExpr.loc };
-            const innerTypeBindings = new Map(currentTypeBindings);
-            innerTypeBindings.set("__item", elemType);
-            const mappedType = invokeAdapter(adapter, [itemSym], innerTypeBindings, innerTypeBindings, activeHelpers, true);
-            return op === "mapcat" ? `readonly (${extractElementTsType(mappedType)})[]` : `readonly (${mappedType})[]`;
-          }
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-          const paramName = allocateFreshLocal("item", usedNames);
-          const itemSym: SExpr = { _tag: "Sym", name: paramName, loc: fnExpr.loc };
-          const innerBindings = new Map(bindings);
-          innerBindings.set(paramName, paramName);
-          const innerTypeBindings = new Map(currentTypeBindings);
-          innerTypeBindings.set(paramName, elemType);
-          const mappedVal = invokeAdapter(adapter, [itemSym], innerBindings, innerTypeBindings, activeHelpers, false);
-          return `(${collVal}).${jsMethod}((${paramName}) => (${mappedVal}))`;
-        }
-
-        if (fnExpr._tag === "Sym" && helperDefs.has(fnExpr.name)) {
-          const helper = helperDefs.get(fnExpr.name)!;
-          if (inTypePos) {
-            const itemSym: SExpr = { _tag: "Sym", name: "__item", loc: fnExpr.loc };
-            const innerTypeBindings = new Map(currentTypeBindings);
-            innerTypeBindings.set("__item", elemType);
-            const mappedType = invokeHelper(
-              e,
-              helper,
-              [itemSym],
-              innerTypeBindings,
-              innerTypeBindings,
-              activeHelpers,
-              true,
-              false,
-            );
-            return op === "mapcat" ? `readonly (${extractElementTsType(mappedType)})[]` : `readonly (${mappedType})[]`;
-          }
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-          const paramName = allocateFreshLocal("item", usedNames);
-          const itemSym: SExpr = { _tag: "Sym", name: paramName, loc: fnExpr.loc };
-          const innerBindings = new Map(bindings);
-          innerBindings.set(paramName, paramName);
-          const innerTypeBindings = new Map(currentTypeBindings);
-          innerTypeBindings.set(paramName, elemType);
-          const mappedVal = invokeHelper(
-            e,
-            helper,
-            [itemSym],
-            innerBindings,
-            innerTypeBindings,
-            activeHelpers,
-            false,
-            false,
-          );
-          return `(${collVal}).${jsMethod}((${paramName}) => (${mappedVal}))`;
-        }
-
-        return fail(e, `${op} expects a single-argument (fn [x] ...) lambda, pure helper, or registered adapter`);
-      }
-
-      if (op === "filter" && args.length === 2) {
-        const fnExpr = args[0]!;
-        const collExpr = args[1]!;
-        if (
-          fnExpr._tag === "List" &&
-          head(fnExpr) === "fn" &&
-          fnExpr.items.length === 3 &&
-          fnExpr.items[1]?._tag === "Vector" &&
-          fnExpr.items[1].items.length === 1
-        ) {
-          const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
-          const elemType = extractElementTsType(collType);
-          if (inTypePos) return `readonly (${elemType})[]`;
-          const paramExpr = fnExpr.items[1].items[0]!;
-          const fnBody = fnExpr.items[2]!;
-          const { paramName, preludeStatements, innerBindings, innerTypeBindings } = lowerLambdaParam(
-            paramExpr,
-            "item",
-            elemType,
-            bindings,
-            currentTypeBindings,
-          );
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-          const predVal = lowerFormaTruthy(fnBody, innerBindings, innerTypeBindings, activeHelpers);
-          if (preludeStatements.length > 0) {
-            return `(${collVal}).filter((${paramName}) => { ${preludeStatements.join(" ")} return ${predVal}; })`;
-          }
-          return `(${collVal}).filter((${paramName}) => ${predVal})`;
-        }
-        return fail(e, "filter expects a single-argument (fn [x] ...) predicate");
-      }
-
-      if (op === "reduce" && args.length === 3) {
-        const fnExpr = args[0]!;
-        const initExpr = args[1]!;
-        const collExpr = args[2]!;
-        if (
-          fnExpr._tag === "List" &&
-          head(fnExpr) === "fn" &&
-          fnExpr.items.length === 3 &&
-          fnExpr.items[1]?._tag === "Vector" &&
-          fnExpr.items[1].items.length === 2
-        ) {
-          const initType = projectExpr(initExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
-          if (inTypePos) return initType;
-          const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
-          const elemType = extractElementTsType(collType);
-          const accParam = fnExpr.items[1].items[0]!;
-          const itemParam = fnExpr.items[1].items[1]!;
-          if (accParam._tag !== "Sym") return fail(accParam, "reduce accumulator parameter must be a symbol");
-          const accLocal = allocateFreshLocal(accParam.name, usedNames);
-          const { paramName, preludeStatements, innerBindings, innerTypeBindings } = lowerLambdaParam(
-            itemParam,
-            "item",
-            elemType,
-            bindings,
-            currentTypeBindings,
-          );
-          innerBindings.set(accParam.name, accLocal);
-          innerTypeBindings.set(accParam.name, initType);
-          const initVal = projectExpr(initExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-          const bodyVal = projectExpr(fnExpr.items[2]!, innerBindings, innerTypeBindings, activeHelpers, false, false);
-          if (preludeStatements.length > 0) {
-            return `(${collVal}).reduce((${accLocal}, ${paramName}) => { ${preludeStatements.join(" ")} return (${bodyVal}); }, ${initVal})`;
-          }
-          return `(${collVal}).reduce((${accLocal}, ${paramName}) => (${bodyVal}), ${initVal})`;
-        }
-        return fail(e, "reduce expects (reduce (fn [acc x] ...) init coll)");
-      }
-
-      if (op === "apply" && args.length === 2 && args[0]?._tag === "Sym") {
-        const targetOp = args[0].name;
-        const collExpr = args[1]!;
-        if (targetOp === "merge") {
-          if (inTypePos) return "Record<string, unknown>";
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-          return `Object.assign({}, ...(${collVal}))`;
-        }
-        if (targetOp === "concat") {
-          if (inTypePos) {
-            const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, activeHelpers, true, false);
-            return `readonly (${extractElementTsType(extractElementTsType(collType))})[]`;
-          }
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-          return `(${collVal}).flat()`;
-        }
-        if (targetOp === "str") {
-          if (inTypePos) return "string";
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, false, false);
-          return `(${collVal}).join("")`;
-        }
-      }
-
-      if (op === "concat" && args.length >= 1) {
-        if (inTypePos) {
-          const elemTypes = args.map((a) =>
-            extractElementTsType(projectExpr(a, bindings, currentTypeBindings, activeHelpers, true, false)),
-          );
-          return `readonly (${elemTypes.join(" | ")})[]`;
-        }
-        return `[${args.map((a) => `...(${projectExpr(a, bindings, currentTypeBindings, activeHelpers, false, false)})`).join(", ")}]`;
-      }
-
-      if (op === "first" && args.length === 1) {
-        if (inTypePos) {
-          const collType = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, true, false);
-          return `(${extractElementTsType(collType)}) | undefined`;
-        }
-        return `(${projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false)})[0]`;
-      }
-
-      if (op === "rest" && args.length === 1) {
-        if (inTypePos) {
-          const collType = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, true, false);
-          return `readonly (${extractElementTsType(collType)})[]`;
-        }
-        return `(${projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false)}).slice(1)`;
-      }
-
-      if (op === "count" && args.length === 1) {
-        if (inTypePos) return "number";
-        return `(${projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false)}).length`;
-      }
-
-      if (op === "empty?" && args.length === 1) {
-        if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
-        return `((${val}) === undefined || (${val}) === null || (${val}).length === 0)`;
-      }
-
-      if (op === "contains?" && args.length === 2) {
-        if (inTypePos) return "boolean";
-        const target = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
-        const key = mapKey(args[1]!);
-        const keyExpr = key ? JSON.stringify(key) : projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, false, false);
-        return `((${target}) != null && Object.prototype.hasOwnProperty.call(${target}, ${keyExpr}))`;
-      }
-
-      if ((op === "name" || op === "keyword") && args.length === 1) {
-        if (inTypePos) return "string";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
-        return `String(${val}).replace(/^:/, "")`;
-      }
-
-      if (op === "assoc" && args.length >= 3 && (args.length - 1) % 2 === 0) {
-        const baseExpr = args[0]!;
-        const base = projectExpr(baseExpr, bindings, currentTypeBindings, activeHelpers, inTypePos, false);
-        const keys: string[] = [];
-        const entries: string[] = [];
-        for (let i = 1; i < args.length; i += 2) {
-          const keyNode = args[i]!;
-          const valNode = args[i + 1]!;
-          const key = mapKey(keyNode);
-          if (!key) fail(keyNode, "assoc keys must be static keywords or strings");
-          keys.push(JSON.stringify(key));
-          const val = projectExpr(valNode, bindings, currentTypeBindings, activeHelpers, inTypePos, false);
-          entries.push(`${inTypePos ? "readonly " : ""}${JSON.stringify(key)}: ${val}`);
-        }
-        if (inTypePos) {
-          return `(Omit<${base}, ${keys.join(" | ")}> & { ${entries.join("; ")} })`;
-        }
-        return `{ ...(${base}), ${entries.join(", ")} }${useAsConst ? " as const" : ""}`;
-      }
-
-      if (op === "dissoc" && args.length >= 2) {
-        const base = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, inTypePos, false);
-        const keys: string[] = [];
-        for (const keyNode of args.slice(1)) {
-          const key = mapKey(keyNode);
-          if (!key) fail(keyNode, "dissoc keys must be static keywords or strings");
-          keys.push(JSON.stringify(key));
-        }
-        if (inTypePos) {
-          return `Omit<${base}, ${keys.join(" | ")}>`;
-        }
-        const destruct = keys.map((k, idx) => `${k}: __drop_${idx}`).join(", ");
-        return `((__m) => { const { ${destruct}, ...__rest } = __m as Record<string, unknown>; return __rest; })(${base})`;
-      }
-
-      if (op === "merge" && args.length >= 1) {
-        const lowered = args.map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, inTypePos, false));
-        if (inTypePos) {
-          return `(${lowered.join(" & ")})`;
-        }
-        return `{ ${lowered.map((a) => `...(${a})`).join(", ")} }${useAsConst ? " as const" : ""}`;
-      }
-
-      if (op === "some?" && args.length === 1) {
-        if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
-        return `((${val}) !== undefined && (${val}) !== null)`;
-      }
-
-      if (op === "nil?" && args.length === 1) {
-        if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
-        return `((${val}) === undefined || (${val}) === null)`;
-      }
-
-      if (op === "not" && args.length === 1) {
-        if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
-        return `(((${val}) as unknown) === false || (${val}) === undefined || (${val}) === null)`;
-      }
-
-      if ((op === "=" || op === "!=") && args.length === 2) {
-        if (inTypePos) return "boolean";
-        const left = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, false, false);
-        const right = projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, false, false);
-        return `(((${left}) as unknown) ${op === "=" ? "===" : "!=="} ((${right}) as unknown))`;
-      }
-
-      if (op === "or" && args.length >= 1) {
-        if (inTypePos) {
-          if (args.length === 1) return projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, true, false);
-          return args.reduceRight((acc, cur, idx) => {
-            const curType = projectExpr(cur, bindings, currentTypeBindings, activeHelpers, true, false);
-            if (idx === args.length - 1) return curType;
-            return acc === "undefined"
-              ? `${curType} | undefined`
-              : `(Exclude<${curType}, false | undefined | null> | ${acc})`;
-          }, "");
-        }
-        return args.reduceRight((acc, cur, idx) => {
-          const curVal = projectExpr(cur, bindings, currentTypeBindings, activeHelpers, false, false);
-          if (idx === args.length - 1) return curVal;
-          return `((__v) => ((__v as unknown) !== false && __v !== undefined && __v !== null ? __v : ${acc}))(${curVal})`;
-        }, "");
-      }
-
-      if (op === "and" && args.length >= 1) {
-        if (inTypePos) {
-          if (args.length === 1) return projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, true, false);
-          const types = args.map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, true, false));
-          return `(${types.join(" | ")})`;
-        }
-        return args.reduceRight((acc, cur, idx) => {
-          const curVal = projectExpr(cur, bindings, currentTypeBindings, activeHelpers, false, false);
-          if (idx === args.length - 1) return curVal;
-          return `((__v) => ((__v as unknown) === false || __v === undefined || __v === null ? __v : ${acc}))(${curVal})`;
-        }, "");
-      }
-
-      if (op === "if" && (args.length === 2 || args.length === 3)) {
-        const thenVal = projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, inTypePos, useAsConst);
-        const elseVal =
-          args.length === 3
-            ? projectExpr(args[2]!, bindings, currentTypeBindings, activeHelpers, inTypePos, useAsConst)
-            : "undefined";
-        if (inTypePos) {
-          return `(${thenVal} | ${elseVal})`;
-        }
-        const condVal = lowerFormaTruthy(args[0]!, bindings, currentTypeBindings, activeHelpers);
-        return `(${condVal} ? ${thenVal} : ${elseVal})`;
-      }
-
-      if (op === "when" && args.length >= 2) {
-        const bodyVal = projectExpr(args[args.length - 1]!, bindings, currentTypeBindings, activeHelpers, inTypePos, useAsConst);
-        if (inTypePos) {
-          return `(${bodyVal} | undefined)`;
-        }
-        const condVal = lowerFormaTruthy(args[0]!, bindings, currentTypeBindings, activeHelpers);
-        return `(${condVal} ? ${bodyVal} : undefined)`;
-      }
-
-      if (op === "cond" && args.length >= 2 && args.length % 2 === 0) {
-        if (inTypePos) {
-          const branchTypes: string[] = [];
-          let hasElse = false;
-          for (let i = 0; i < args.length; i += 2) {
-            const testExpr = args[i]!;
-            if (testExpr._tag === "Sym" && testExpr.name === ":else") hasElse = true;
-            branchTypes.push(projectExpr(args[i + 1]!, bindings, currentTypeBindings, activeHelpers, true, false));
-          }
-          if (!hasElse) branchTypes.push("undefined");
-          return `(${branchTypes.join(" | ")})`;
-        }
-        let exprCode = "undefined";
-        for (let i = args.length - 2; i >= 0; i -= 2) {
-          const testExpr = args[i]!;
-          const resultExpr = projectExpr(args[i + 1]!, bindings, currentTypeBindings, activeHelpers, false, useAsConst);
-          if (testExpr._tag === "Sym" && testExpr.name === ":else") {
-            exprCode = resultExpr;
-          } else {
-            const condVal = lowerFormaTruthy(testExpr, bindings, currentTypeBindings, activeHelpers);
-            exprCode = `(${condVal} ? ${resultExpr} : ${exprCode})`;
-          }
-        }
-        return exprCode;
-      }
-
-      if (op === "get" && (args.length === 2 || args.length === 3)) {
-        const target = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, inTypePos, false);
-        const key = mapKey(args[1]!);
-        if (!key) fail(args[1]!, "get key must be a static keyword or string");
-        if (inTypePos) {
-          const propType = `(${target})[${JSON.stringify(key)}]`;
-          if (args.length === 3) {
-            const fallbackType = projectExpr(args[2]!, bindings, currentTypeBindings, activeHelpers, true, false);
-            return `(Exclude<${propType}, undefined> | ${fallbackType})`;
-          }
-          return propType;
-        }
-        const access = `(${target})?.[${JSON.stringify(key)}]`;
-        if (args.length === 3) {
-          const fallback = projectExpr(args[2]!, bindings, currentTypeBindings, activeHelpers, false, false);
-          return `(${access} ?? ${fallback})`;
-        }
-        return access;
-      }
-
-      if (op === "str") {
-        if (inTypePos) return "string";
-        return `[${args.map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, false, false)).join(", ")}].join("")`;
-      }
-
-      if (op === "list" || op === "vec") {
-        if (inTypePos) {
-          return args.length === 0
-            ? "readonly []"
-            : `readonly [${args.map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, true, false)).join(", ")}]`;
-        }
-        return `[${args.map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, false, false)).join(", ")}]${useAsConst ? " as const" : ""}`;
-      }
-
-      if (helperDefs.has(op)) {
-        return invokeHelper(
-          e,
-          helperDefs.get(op)!,
-          args,
-          bindings,
-          currentTypeBindings,
-          activeHelpers,
-          inTypePos,
-          useAsConst,
-        );
-      }
-
-      return fail(e, `unsupported call "${op}"; supply an explicit adapter in options.adapters`);
-    }
-    return fail(e, "unsupported expression");
-  };
-
-  return projectExpr(spec.body, initialBindings, typeBindings, new Set(), isTypePosition, asConst);
-}
-
 function declaredKind(typeExpr: SExpr | undefined): string {
   return typeExpr?._tag === "List" ? (name(typeExpr.items[1]) ?? "") : "";
 }
@@ -1329,6 +376,13 @@ function isHoleInOptionsMap(pattern: readonly SExpr[], hole: string): boolean {
       p.pairs[0]?.[1]._tag === "Vector" &&
       p.pairs[0][1].items.some((k) => name(k) === hole),
   );
+}
+
+function formatOptionPropertyName(
+  hole: string,
+  style: "preserve" | "camelCase" | undefined,
+): string {
+  return style === "camelCase" ? camelIdentifier(hole) : hole;
 }
 
 function analyzeRepeatedForm(
@@ -1449,6 +503,8 @@ function buildVariantParams(
   const generics: string[] = [];
   const params: string[] = [];
   const fields: string[] = [];
+  const namedOptionFields: string[] = [];
+  const seenOptionKeys = new Map<string, string>();
   const bindings = new Map<string, string | KValue>();
   let repeatedParam: string | undefined;
 
@@ -1473,16 +529,33 @@ function buildVariantParams(
     const inputOverride = lookup(options.inputTypeOverrides, hole);
     const refersObj = refersKind ? `{ readonly kind: ${JSON.stringify(refersKind)}; readonly name: ${generic} }` : undefined;
     const inputType = inputOverride ?? (refersObj ? (isIR ? `${generic} | ${refersObj}` : refersObj) : generic);
+    const concreteOptionType =
+      inputOverride ??
+      (refersKind ? `${constraint} | { readonly kind: ${JSON.stringify(refersKind)}; readonly name: ${constraint} }` : constraint);
 
+    let propName = hole;
     if (inOptions) {
-      fields.push(`readonly ${JSON.stringify(hole)}${optional ? "?" : ""}: (${inputType})${optional ? " | undefined" : ""}`);
+      propName = isIR ? formatOptionPropertyName(hole, options.optionKeyStyle) : hole;
+      const existingHole = seenOptionKeys.get(propName);
+      if (existingHole !== undefined && existingHole !== hole) {
+        throw new UnsupportedLoweringError({
+          code: "codegen/unsupported-lowering",
+          severity: "error",
+          phase: "emit",
+          message: `Form "${formName}" option keys "${existingHole}" and "${hole}" collide as "${propName}" under optionKeyStyle "${options.optionKeyStyle}".`,
+          details: { form: formName, expression: propName },
+        });
+      }
+      seenOptionKeys.set(propName, hole);
+      fields.push(`readonly ${JSON.stringify(propName)}${optional ? "?" : ""}: (${inputType})${optional ? " | undefined" : ""}`);
+      namedOptionFields.push(`  readonly ${JSON.stringify(propName)}${optional ? "?" : ""}: ${concreteOptionType}${optional ? " | undefined" : ""};`);
     } else if (isRepeatedHole) {
       repeatedParam = `${local}: ${inputType} = [] as unknown as ${inputType}`;
     } else {
       params.push(`${local}${isIR && optional ? "?" : ""}: ${inputType}${isIR && optional ? " | undefined" : ""}`);
     }
 
-    const access = inOptions ? `options${allOptionsOptional ? "?." : ""}[${JSON.stringify(hole)}]` : local;
+    const access = inOptions ? `options${allOptionsOptional ? "?." : ""}[${JSON.stringify(propName)}]` : local;
     if (isIR) {
       bindings.set(
         hole,
@@ -1499,15 +572,18 @@ function buildVariantParams(
 
   if (fields.length) params.push(`options${allOptionsOptional ? "?" : ""}: { ${fields.join("; ")} }`);
   if (repeatedParam) params.push(repeatedParam);
-  return { generics, params, bindings };
+  return { generics, params, bindings, namedOptionFields, allOptionsOptional };
 }
 
 function emitIRFormBuilder(
   descriptor: FormDescriptor,
   descriptors: readonly FormDescriptor[],
   typeCtx: TypeResolutionContext,
+  recursiveState: RecursiveHelperEmissionState,
   options: GenerateFormBuildersOptions,
   lines: string[],
+  trace?: LoweringTrace,
+  collectAllErrors?: boolean,
 ): void {
   const spec = descriptor.surface!;
   const className = typeName(descriptor.name);
@@ -1519,16 +595,20 @@ function emitIRFormBuilder(
   );
   const irTypeExpr =
     returnOverride ??
-    projectIRCode(
+    projectIRCode({
       descriptor,
-      irTypeBindings,
-      irTypeBindings,
-      options.adapters,
-      typeCtx.helperDefs,
-      typeCtx.constantDefs,
-      true,
-      false,
-    );
+      initialBindings: irTypeBindings,
+      typeBindings: irTypeBindings,
+      adapters: options.adapters,
+      helperDefs: typeCtx.helperDefs,
+      constantDefs: typeCtx.constantDefs,
+      recursiveHelpers: typeCtx.recursiveHelpers,
+      recursiveState,
+      isTypePosition: true,
+      asConst: false,
+      trace,
+      collectAllErrors,
+    });
   lines.push(`export type ${className}IR = ${irTypeExpr};`, "");
 
   const repeatedInfo = analyzeRepeatedForm(descriptor, descriptors);
@@ -1541,19 +621,28 @@ function emitIRFormBuilder(
       repeatedInfo.childDescriptor && analyzeRepeatedForm(repeatedInfo.childDescriptor, descriptors),
     );
     const childInputType = childIsBuilder ? `${childIRType} | { readonly ir: ${childIRType} }` : childIRType;
-    const irBody = projectIRCode(
+    const irBody = projectIRCode({
       descriptor,
-      new Map([
+      initialBindings: new Map([
         [repeatedInfo.id, "this.name"],
-        [repeatedInfo.childHole, childIsBuilder ? `this.children.map((child): ${childIRType} => ("ir" in child ? child.ir : child))` : "this.children"],
+        [
+          repeatedInfo.childHole,
+          childIsBuilder
+            ? `this.children.map((child): ${childIRType} => ("ir" in child ? child.ir : child))`
+            : "this.children",
+        ],
       ]),
-      irTypeBindings,
-      options.adapters,
-      typeCtx.helperDefs,
-      typeCtx.constantDefs,
-      false,
-      !returnOverride,
-    );
+      typeBindings: irTypeBindings,
+      adapters: options.adapters,
+      helperDefs: typeCtx.helperDefs,
+      constantDefs: typeCtx.constantDefs,
+      recursiveHelpers: typeCtx.recursiveHelpers,
+      recursiveState,
+      isTypePosition: false,
+      asConst: !returnOverride,
+      trace,
+      collectAllErrors,
+    });
     emitRepeatedBuilderClass(lines, {
       jsDoc,
       className,
@@ -1575,13 +664,17 @@ function emitIRFormBuilder(
   const repeatedHole = repeated >= 0 ? name(spec.pattern[repeated - 1]) : undefined;
   const { enumHole, variants } = resolveEnumVariants(descriptor, false);
 
-  lines.push(...jsDoc, `export const ${className} = {`);
+  const methodLines: string[] = [];
+  let emittedOptionsInterface = false;
+  const variantNames: string[] = [];
+
   for (const variant of variants) {
     const variantName = variant
       ? (variant._tag === "Str" ? variant.value : name(variant)?.replace(/^:/, ""))
       : "make";
     if (!variantName) throw new Error(`Builder ${descriptor.name} only supports keyword or string unions`);
-    const { generics, params, bindings } = buildVariantParams(
+    variantNames.push(variantName);
+    const { generics, params, bindings, namedOptionFields } = buildVariantParams(
       "ir",
       descriptor,
       variantName,
@@ -1590,22 +683,197 @@ function emitIRFormBuilder(
       typeCtx,
       repeatedHole,
     );
+    if (options.emitOptionTypes && !emittedOptionsInterface && namedOptionFields.length > 0) {
+      lines.push(`export interface ${className}Options {`, ...namedOptionFields, "}", "");
+      emittedOptionsInterface = true;
+    }
     if (variant && enumHole) bindings.set(enumHole[0], JSON.stringify(variantName));
-    const irBody = projectIRCode(
+    const irBody = projectIRCode({
       descriptor,
-      bindings as Map<string, string>,
-      irTypeBindings,
-      options.adapters,
-      typeCtx.helperDefs,
-      typeCtx.constantDefs,
-      false,
-      !returnOverride,
-    );
-    lines.push(
+      initialBindings: bindings as Map<string, string>,
+      typeBindings: irTypeBindings,
+      adapters: options.adapters,
+      helperDefs: typeCtx.helperDefs,
+      constantDefs: typeCtx.constantDefs,
+      recursiveHelpers: typeCtx.recursiveHelpers,
+      recursiveState,
+      isTypePosition: false,
+      asConst: !returnOverride,
+      trace,
+      collectAllErrors,
+    });
+    methodLines.push(
       `  ${camelIdentifier(variantName)}: ${generics.length ? `<${generics.join(", ")}>` : ""}(${params.join(", ")})${returnOverride ? `: ${returnOverride}` : ""} => (${irBody})${returnOverride ? ` as ${returnOverride}` : ""},`,
     );
   }
-  lines.push("};", "");
+
+  if (options.emitUnifiedConstructors && enumHole && variantNames.length > 1 && !variantNames.includes("make")) {
+    const { generics, params, bindings } = buildVariantParams(
+      "ir",
+      descriptor,
+      "make",
+      enumHole[0],
+      options,
+      typeCtx,
+      repeatedHole,
+    );
+    const variantUnion = variantNames.map((v) => JSON.stringify(v)).join(" | ");
+    const variantLocal = camelIdentifier(enumHole[0]);
+    const variantGeneric = typeName(enumHole[0]);
+    const unifiedGenerics = [`const ${variantGeneric} extends ${variantUnion}`, ...generics];
+    const unifiedParams = [`${variantLocal}: ${variantGeneric}`, ...params];
+    bindings.set(enumHole[0], variantLocal);
+    const irBody = projectIRCode({
+      descriptor,
+      initialBindings: bindings as Map<string, string>,
+      typeBindings: irTypeBindings,
+      adapters: options.adapters,
+      helperDefs: typeCtx.helperDefs,
+      constantDefs: typeCtx.constantDefs,
+      recursiveHelpers: typeCtx.recursiveHelpers,
+      recursiveState,
+      isTypePosition: false,
+      asConst: !returnOverride,
+      trace,
+      collectAllErrors,
+    });
+    methodLines.push(
+      `  make: <${unifiedGenerics.join(", ")}>(${unifiedParams.join(", ")})${returnOverride ? `: ${returnOverride}` : ""} => (${irBody})${returnOverride ? ` as ${returnOverride}` : ""},`,
+    );
+  }
+
+  lines.push(...jsDoc, `export const ${className} = {`, ...methodLines, "};", "");
+}
+
+function buildTypeResolutionContext(options: GenerateFormBuildersOptions): TypeResolutionContext {
+  const formNames = new Set(options.forms);
+  const namedTypeMap = buildNamedTypeMap(options.namedTypes);
+  const allSources = [
+    ...(options.typeSources ?? []),
+    ...(options.sources ?? []),
+  ];
+  const { typeDefs, genericDefs, helperDefs, constantDefs, recursiveHelpers } =
+    collectPreludeDefinitions(allSources);
+  return {
+    formNames,
+    returnTypeOverrides: options.returnTypeOverrides,
+    namedTypeMap,
+    typeDefs,
+    genericDefs,
+    helperDefs,
+    constantDefs,
+    recursiveHelpers,
+  };
+}
+
+/**
+ * Inspect builder generation capability across a set of forms without throwing,
+ * reporting multiple independent unsupported operations, helper dependency paths,
+ * required adapters, and validation hooks per form.
+ */
+export function analyzeFormBuilders(
+  options: Omit<GenerateFormBuildersOptions, "imports"> & { readonly imports?: readonly string[] | undefined },
+): FormBuildersAnalysisReport {
+  const fullOptions: GenerateFormBuildersOptions = {
+    ...options,
+    imports: options.imports ?? [],
+    mode: options.mode ?? "ir",
+  };
+  const typeCtx = buildTypeResolutionContext(fullOptions);
+  const formEntries: FormBuilderAnalysisEntry[] = [];
+  const supported: string[] = [];
+  const unsupported: string[] = [];
+  const allDiagnostics: Diagnostic[] = [];
+  const allRequiredAdapters = new Set<string>();
+
+  for (const formName of fullOptions.forms) {
+    const descriptor = fullOptions.descriptors.find((d) => d.name === formName);
+    const hooks = descriptor ? validationHookNotes(descriptor) : [];
+    if (!descriptor?.surface) {
+      const diag: Diagnostic = {
+        code: "codegen/unsupported-lowering",
+        severity: "error",
+        phase: "emit",
+        message: `Builder form "${formName}" needs a surface form definition.`,
+        details: { form: formName },
+      };
+      allDiagnostics.push(diag);
+      unsupported.push(formName);
+      formEntries.push({
+        form: formName,
+        supported: false,
+        hasValidationHooks: hooks.length > 0,
+        validationHooks: hooks,
+        requiredAdapters: [],
+        usedAdapters: [],
+        usedHelpers: [],
+        diagnostics: [diag],
+      });
+      continue;
+    }
+
+    const trace: LoweringTrace = {
+      diagnostics: [],
+      requiredAdapters: new Set(),
+      usedAdapters: new Set(),
+      usedHelpers: new Set(),
+    };
+    const recursiveState = createRecursiveHelperState();
+    const probeLines: string[] = [];
+    try {
+      emitIRFormBuilder(
+        descriptor,
+        fullOptions.descriptors,
+        typeCtx,
+        recursiveState,
+        fullOptions,
+        probeLines,
+        trace,
+        true,
+      );
+    } catch (error) {
+      if (error instanceof UnsupportedLoweringError) {
+        for (const d of error.diagnostics) {
+          if (!trace.diagnostics.some((x) => x.message === d.message)) {
+            trace.diagnostics.push(d);
+          }
+        }
+      } else {
+        trace.diagnostics.push({
+          code: "codegen/unsupported-lowering",
+          severity: "error",
+          phase: "emit",
+          message: error instanceof Error ? error.message : String(error),
+          details: { form: formName },
+        });
+      }
+    }
+
+    const isSupported = trace.diagnostics.length === 0;
+    if (isSupported) supported.push(formName);
+    else unsupported.push(formName);
+    for (const d of trace.diagnostics) allDiagnostics.push(d);
+    for (const req of trace.requiredAdapters) allRequiredAdapters.add(req);
+
+    formEntries.push({
+      form: formName,
+      supported: isSupported,
+      hasValidationHooks: hooks.length > 0,
+      validationHooks: hooks,
+      requiredAdapters: [...trace.requiredAdapters].sort(),
+      usedAdapters: [...trace.usedAdapters].sort(),
+      usedHelpers: [...trace.usedHelpers].sort(),
+      diagnostics: trace.diagnostics,
+    });
+  }
+
+  return {
+    forms: formEntries,
+    supported,
+    unsupported,
+    diagnostics: allDiagnostics,
+    requiredAdapters: [...allRequiredAdapters].sort(),
+  };
 }
 
 /** Derive builders from typed holes, direct record projections and emit hooks.
@@ -1635,37 +903,32 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
     }
     return descriptor;
   });
-  const lines = [...options.imports, ""];
+  const headerLines = [...options.imports, ""];
+  const bodyLines: string[] = [];
   const diagnostics: Diagnostic[] = [];
   const emittedForms: string[] = [];
   const skippedForms: string[] = [];
 
   if (mode === "ir") {
-    const formNames = new Set(options.forms);
-    const namedTypeMap = buildNamedTypeMap(options.namedTypes);
-    const allSources = [
-      ...(options.typeSources ?? []),
-      ...(options.sources ?? []),
-    ];
-    const { typeDefs, genericDefs, helperDefs, constantDefs } = collectPreludeDefinitions(allSources);
-    const typeCtx: TypeResolutionContext = {
-      formNames,
-      returnTypeOverrides: options.returnTypeOverrides,
-      namedTypeMap,
-      typeDefs,
-      genericDefs,
-      helperDefs,
-      constantDefs,
-    };
+    const typeCtx = buildTypeResolutionContext(options);
+    const recursiveState = createRecursiveHelperState();
 
     for (const descriptor of descriptors) {
       const formLines: string[] = [];
+      const snapshotHelperKeys = new Set(recursiveState.emittedCode.keys());
       try {
-        emitIRFormBuilder(descriptor, descriptors, typeCtx, options, formLines);
-        lines.push(...formLines);
+        emitIRFormBuilder(descriptor, descriptors, typeCtx, recursiveState, options, formLines);
+        bodyLines.push(...formLines);
         emittedForms.push(descriptor.name);
       } catch (error) {
         if (error instanceof UnsupportedLoweringError) {
+          // Roll back any recursive helper emitted solely for this failed form.
+          for (const key of [...recursiveState.emittedCode.keys()]) {
+            if (!snapshotHelperKeys.has(key)) {
+              recursiveState.emittedCode.delete(key);
+              recursiveState.emittedNames.delete(key);
+            }
+          }
           diagnostics.push(error.diagnostic);
           skippedForms.push(descriptor.name);
           continue;
@@ -1676,13 +939,19 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
     if (options.throwOnUnsupported && diagnostics.length > 0) {
       throw new FormBuilderCodegenError(diagnostics);
     }
+    const helperLines =
+      recursiveState.emittedCode.size > 0
+        ? [...recursiveState.emittedCode.values(), ""]
+        : [];
     return {
-      code: lines.join("\n"),
+      code: [...headerLines, ...helperLines, ...bodyLines].join("\n"),
       diagnostics,
       emittedForms,
       skippedForms,
     };
   }
+
+  const lines = headerLines;
   for (const descriptor of descriptors) {
     const spec = descriptor.surface!;
     const notes = allowChecked ? validationHookNotes(descriptor) : [];

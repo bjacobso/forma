@@ -24,10 +24,13 @@ export {
   type EmitFormTypeScriptOptions,
 } from "./descriptor/form-emitter.js";
 export {
+  analyzeFormBuilders,
   FormBuilderCodegenError,
   generateFormBuilders,
+  type FormBuilderAnalysisEntry,
   type FormBuilderLoweringAdapter,
   type FormBuilderLoweringContext,
+  type FormBuildersAnalysisReport,
   type FormBuilderTypeSource,
   type GenerateFormBuildersOptions,
   type GenerateFormBuildersResult,
