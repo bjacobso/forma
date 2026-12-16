@@ -1,9 +1,14 @@
 import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, copyFileSync, existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { tasks, taskPrompt, guidance } from "./tasks.mjs";
+const task = process.env.TASK || "approval";
+const variant = process.env.VARIANT || "plain";
+if (task !== "approval" && !Object.hasOwn(tasks, task)) throw Error("Unknown TASK");
+if (!["plain", "guided"].includes(variant)) throw Error("Unknown VARIANT");
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const cli = process.env.FORMA_CLI || join(root, "packages/forma/dist/cli.mjs");
 const tsc = process.env.TSC || join(root, "node_modules/.bin/tsc");
@@ -40,15 +45,21 @@ if (!out || !selection.length || selection.some((a) => !Object.hasOwn(arms, a)))
 }
 const dest = resolve(out);
 if (new Set(selection).size !== selection.length) throw Error("Use a fresh directory per repeat");
+const revision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+const agent = execFileSync("codex", ["--version"], { encoding: "utf8" }).trim();
 mkdirSync(dest);
 for (const arm of selection) {
   const [file, instructions, tools] = arms[arm];
   const dir = mkdtempSync(join(tmpdir(), "approval-"));
   const log = join(dest, arm);
   mkdirSync(log);
-  const prompt = [brief, "File " + file, file.endsWith(".lisp") ? forma : "", instructions]
-    .filter(Boolean)
-    .join("\n");
+  const ext = file.split(".")[1];
+  const startPrompt =
+    task === "approval"
+      ? [brief, "File " + file, file.endsWith(".lisp") ? forma : "", instructions].filter(Boolean).join("\n")
+      : taskPrompt(task, ext, instructions);
+  const prompt = variant === "plain" ? startPrompt : startPrompt + "\n" + guidance(ext, arm);
+  if (task === "ledger") writeFileSync(join(dir, file), tasks.ledger.starter[ext]);
   writeFileSync(join(log, "prompt.txt"), prompt);
   const args = [
     "exec",
@@ -94,7 +105,20 @@ for (const arm of selection) {
   writeFileSync(join(log, "events.jsonl"), run.stdout || "");
   writeFileSync(join(log, "stderr.txt"), run.stderr || "");
   if (existsSync(join(dir, file))) copyFileSync(join(dir, file), join(log, file));
-  const summary = { arm, model, elapsedMs, status: run.status, error: run.error?.code };
+  if (task !== "approval" && existsSync(join(dir, "answer.json")))
+    copyFileSync(join(dir, "answer.json"), join(log, "answer.json"));
+  const summary = {
+    revision,
+    agent,
+    node: process.version,
+    arm,
+    model,
+    task,
+    variant,
+    elapsedMs,
+    status: run.status,
+    error: run.error?.code,
+  };
   writeFileSync(join(log, "run.json"), JSON.stringify(summary));
   console.log(summary);
   if (run.status !== 0) {
