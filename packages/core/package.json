@@ -113,6 +113,10 @@
       "types": "./dist/EffectSystem.d.mts",
       "import": "./dist/EffectSystem.mjs"
     },
+    "./check-ir": {
+      "types": "./dist/CheckIR.d.mts",
+      "import": "./dist/CheckIR.mjs"
+    },
     "./descriptor": {
       "types": "./dist/Descriptor.d.mts",
       "import": "./dist/Descriptor.mjs"

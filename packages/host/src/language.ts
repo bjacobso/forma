@@ -1,3 +1,5 @@
+import type { FormDescriptor } from "@forma-language/core/descriptor";
+import { checkIR, type IRCheckRequest, type IRCheckResult } from "@forma-language/core/check-ir";
 import { emit as emitArtifact, type PackagedDeclaration } from "@forma-language/core/artifact";
 import { LanguageSession } from "@forma-language/core/session";
 import { normalizeModuleId } from "@forma-language/core/modules";
@@ -213,6 +215,8 @@ export interface LanguageEmitManyOptions {
 }
 
 export interface Language {
+  /** Check detached JSON against visible output contracts and explicit IR relations. */
+  checkIR(request: IRCheckRequest): IRCheckResult;
   check(source: string, options?: LanguageCheckOptions): Promise<LanguageCheckResult>;
   checkMany(sources: readonly LanguageBatchSource[]): Promise<LanguageBatchCheckResult>;
   run(source: string, options?: LanguageRunOptions): Promise<LanguageRunResult>;
@@ -315,6 +319,7 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
   const host = new TsLanguageHost();
   const baseCapabilities = new Map(Object.entries(options.capabilities ?? {}));
   let description: LanguageDescription;
+  const irForms = new Map<string, FormDescriptor | undefined>();
   let modulePrelude: string | undefined;
   let moduleBarrelSource: string | undefined;
   const moduleIds = new Set(modules.map(module => normalizeModuleId(module.id)));
@@ -463,7 +468,13 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
     }
     await withBundleSnapshotCache(async () => {
       await populateSession(sessionId, baseCapabilities, true);
-      description = await host.describe({ sessionId, ...(modulePrelude ? { sourceId: modulePrelude } : {}) });
+      description = await host.describe(
+        { sessionId, ...(modulePrelude ? { sourceId: modulePrelude } : {}) },
+        (name, descriptor) => {
+          // Ambiguous names must not shadow another contract or break source-only users.
+          irForms.set(name, irForms.has(name) ? undefined : descriptor);
+        },
+      );
       if (description.diagnostics.some(d => d.severity === "error")) throw new LanguageInitializationError(description.diagnostics);
       const diagnosticCatalog = normalizePreludeDiagnostics(bundle?.diagnostics);
       if (diagnosticCatalog !== undefined) {
@@ -628,6 +639,7 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
   };
   const language: Language = {
     check,
+    checkIR(request) { assertOpen(); return checkIR(request, irForms); },
     async checkMany(sources) {
       assertOpen();
       const files: LanguageBatchCheckFileResult[] = [];
