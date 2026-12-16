@@ -194,8 +194,9 @@ it("checks and copies assets in the memory CLI without using the local filesyste
   });
   mem.binaryFiles.set("/workspace/src/logo.png", png);
   const abi = new JsonAbi();
-  const failed = await file(abi, "typecheck", "src/missing.lisp", false, mem);
-  expect(failed.diagnostics.map(d => d.code)).toContain("file/not-found");
+  await expect(file(abi, "typecheck", "src/missing.lisp", false, mem)).rejects.toMatchObject({
+    diagnostics: expect.arrayContaining([expect.objectContaining({ code: "file/not-found" })]),
+  });
   await assetsCommand(abi, ["src/main.lisp", "--out", "out", "--json"], mem);
   expect(JSON.parse(mem.stdout()).ok, mem.stdout()).toBe(true);
   expect(mem.readFileBytes("out/src/logo.png")).toEqual(png);
