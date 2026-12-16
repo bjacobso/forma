@@ -3,6 +3,7 @@ import ts from "typescript";
 import { resolve } from "node:path";
 import { bootstrapFromSources } from "../src/descriptor/bootstrap.js";
 import {
+  analyzeFormBuilders,
   FormBuilderCodegenError,
   generateFormBuilders,
   type FormBuilderLoweringAdapter,
@@ -862,27 +863,383 @@ describe("generateFormBuilders", () => {
       });
     });
 
-    test("reports recursive helpers cleanly instead of overflowing the stack", () => {
-      const source = `(define (spin x) (spin x))
-(type SpinIR {:value String})
-(form (spinner x)
-  :types {:x String}
-  :ir SpinIR
-  {:value (spin x)})`;
-      const prelude = bootstrapFromSources([{ sourceId: "rec.lisp", source }]);
+    test("emits module-level TypeScript functions for recursive pure helpers without overflowing the stack", () => {
+      const source = `(define (join-all sep items)
+  (if (= (count items) 0) ""
+    (reduce (fn [acc item] (str acc sep item)) (first items) (rest items))))
+(define (formula/fn head)
+  (cond (= head "if") "IF" (= head "and") "AND" (= head "or") "OR" :else ""))
+(define (formula/cmp head)
+  (cond (= head "=") "=" (= head "!=") "<>" :else nil))
+(define (formula/lit v)
+  (cond
+    (nil? v) "null"
+    (boolean? v) (if v "true" "false")
+    (string? v) (str "\\"" (join-all "\\\\\\"" (split v "\\"")) "\\"")
+    :else (str v)))
+(define (formula/print e)
+  (if (list? e)
+    (let [head (str (first e)) args (rest e)]
+      (if (nil? (formula/cmp head))
+        (str (formula/fn head) "(" (join-all ", " (map formula/print args)) ")")
+        (str (formula/print (first args)) (formula/cmp head) (formula/print (nth args 1)))))
+    (if (symbol? e) (str e) (formula/lit e))))
+
+(type FormulaIR {:kind "Formula" :formula String})
+(form (computed-formula expr)
+  :types {:expr Any}
+  :ir FormulaIR
+  {:kind "Formula" :formula (str "=" (formula/print expr))})`;
+      const prelude = bootstrapFromSources([{ sourceId: "formula.lisp", source }]);
       const result = generateFormBuilders({
         descriptors: prelude.descriptions.list(),
-        forms: ["spinner"],
+        forms: ["computed-formula"],
         imports: [],
         mode: "ir",
         sources: prelude.sourceInputs,
       });
 
-      expect(result.emittedForms).toEqual([]);
-      expect(result.skippedForms).toEqual(["spinner"]);
-      expect(result.diagnostics).toHaveLength(1);
-      expect(result.diagnostics[0]?.code).toBe("codegen/unsupported-lowering");
-      expect(result.diagnostics[0]?.message).toContain("recursive helper");
+      expect(result.diagnostics).toEqual([]);
+      expect(result.emittedForms).toEqual(["computed-formula"]);
+      expect(result.code).toContain("function __formaHelper_formulaPrint(");
+      expect(typecheckTypeScript(result.code)).toEqual([]);
+
+      const mod = executeGeneratedModule<{
+        ComputedFormula: { make: (expr: unknown) => { kind: string; formula: string } };
+      }>(result.code, ["ComputedFormula"]);
+
+      expect(
+        mod.ComputedFormula.make(["if", ["=", "site", "warehouse"], true, false]),
+      ).toEqual({
+        kind: "Formula",
+        formula: "=IF(site=warehouse, true, false)",
+      });
+    });
+
+    test("emits recursive flow->graph helper with conj, concat, and branching yes/no traversal", () => {
+      const source = `(define (flow->graph from outlet steps)
+  (get
+    (reduce
+      (fn [acc s]
+        (if (get acc :done)
+          acc
+          (let [edge (if (nil? (get acc :outlet))
+                       {:from (get acc :from) :to (get s :name)}
+                       {:from (get acc :from) :to (get s :name) :branch (get acc :outlet)})
+                nodes (conj (get acc :nodes) (get s :node))
+                edges (conj (get acc :edges) edge)]
+            (if (= (get s :step) "branch")
+              (let [yes (flow->graph (get s :name) "yes" (get s :yes))
+                    no (flow->graph (get s :name) "no" (get s :no))]
+                {:done true :from (get s :name) :outlet nil
+                 :graph {:nodes (concat nodes (get yes :nodes) (get no :nodes))
+                         :edges (concat edges (get yes :edges) (get no :edges))}
+                 :nodes [] :edges []})
+              {:done false :from (get s :name) :outlet nil :nodes nodes :edges edges
+               :graph {:nodes nodes :edges edges}}))))
+      {:done false :from from :outlet outlet :nodes [] :edges [] :graph {:nodes [] :edges []}}
+      steps)
+    :graph))
+
+(type WorkflowIR {:kind "Workflow" :graph Any})
+(form (workflow start steps)
+  :types {:start String :steps (List Any)}
+  :ir WorkflowIR
+  {:kind "Workflow" :graph (flow->graph start nil steps)})`;
+      const prelude = bootstrapFromSources([{ sourceId: "flow.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["workflow"],
+        imports: [],
+        mode: "ir",
+        sources: prelude.sourceInputs,
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(typecheckTypeScript(result.code)).toEqual([]);
+
+      const mod = executeGeneratedModule<{
+        Workflow: { make: (start: string, steps: readonly unknown[]) => { kind: string; graph: { nodes: unknown[]; edges: unknown[] } } };
+      }>(result.code, ["Workflow"]);
+
+      const wf = mod.Workflow.make("trigger", [
+        {
+          step: "branch",
+          name: "check",
+          node: { type: "branch", name: "check" },
+          yes: [{ step: "node", name: "yes-task", node: { type: "action", name: "yes-task" }, yes: [], no: [] }],
+          no: [{ step: "node", name: "no-task", node: { type: "action", name: "no-task" }, yes: [], no: [] }],
+        },
+      ]);
+      expect(wf.graph.nodes).toEqual([
+        { type: "branch", name: "check" },
+        { type: "action", name: "yes-task" },
+        { type: "action", name: "no-task" },
+      ]);
+      expect(wf.graph.edges).toEqual([
+        { from: "trigger", to: "check" },
+        { from: "check", to: "yes-task", branch: "yes" },
+        { from: "check", to: "no-task", branch: "no" },
+      ]);
+    });
+  });
+
+  describe("meta/entries, record transformations, and literal preservation", () => {
+    test("lowers compact, choice/values, choice/labels, and dynamic record transforms while preserving falsy non-nil values", () => {
+      const source = `(define compact [record]
+  (reduce (fn [result [key value]]
+            (if (nil? value) result (assoc result key value)))
+    {} (meta/entries record)))
+(define choice/values [choices]
+  (map (fn [[value _]] (keyword/name value)) (meta/entries choices)))
+(define choice/labels [choices]
+  (reduce (fn [labels [value label]]
+            (assoc labels (keyword/name value) {:label label}))
+    {} (meta/entries choices)))
+
+(type FieldIR {:kind "Select" :options Any :values (List String) :labels Any})
+(form (select-field {:keys [flag count text items nested omitted choices]})
+  :types {:flag (Option Bool)
+          :count (Option Int)
+          :text (Option String)
+          :items (Option (List String))
+          :nested (Option (Record String))
+          :omitted (Option String)
+          :choices (Record String)}
+  :ir FieldIR
+  {:kind "Select"
+   :options (compact {:flag flag :count count :text text :items items :nested nested :omitted omitted})
+   :values (choice/values choices)
+   :labels (choice/labels choices)})`;
+      const prelude = bootstrapFromSources([{ sourceId: "records.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["select-field"],
+        imports: [],
+        mode: "ir",
+        sources: prelude.sourceInputs,
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(typecheckTypeScript(result.code)).toEqual([]);
+
+      const mod = executeGeneratedModule<{
+        SelectField: {
+          make: (opts: {
+            flag?: boolean;
+            count?: number;
+            text?: string;
+            items?: readonly string[];
+            nested?: Readonly<Record<string, string>>;
+            omitted?: string;
+            choices: Readonly<Record<string, string>>;
+          }) => { kind: string; options: Record<string, unknown>; values: string[]; labels: Record<string, { label: string }> };
+        };
+      }>(result.code, ["SelectField"]);
+
+      const out = mod.SelectField.make({
+        flag: false,
+        count: 0,
+        text: "",
+        items: [],
+        nested: {},
+        choices: { ca: "California", ny: "New York" },
+      });
+
+      // compact omits nil/undefined while preserving false, 0, "", [], {}
+      expect(out.options).toEqual({ flag: false, count: 0, text: "", items: [], nested: {} });
+      expect("omitted" in out.options).toBe(false);
+      expect(out.values).toEqual(["ca", "ny"]);
+      expect(out.labels).toEqual({
+        ca: { label: "California" },
+        ny: { label: "New York" },
+      });
+    });
+
+    test("preserves nested literal discriminants through helper bindings for discriminated union assignment", () => {
+      const source = `(define step [name node]
+  {:step "node"
+   :name (str name)
+   :node node
+   :yes []
+   :no []})
+
+(type StepIR {:step "node" :name String :node Any :yes (List Any) :no (List Any)})
+(form (create-task name form)
+  :types {:name Symbol :form (Refers FormDef)}
+  :ir StepIR
+  (step name
+    {:type "action"
+     :name (str name)
+     :action_type "create_task"
+     :action_params
+       {:params_type "create_task"
+        :form {:kind "form" :key (str form)}}}))`;
+      const prelude = bootstrapFromSources([{ sourceId: "steps.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["create-task"],
+        imports: [],
+        mode: "ir",
+        sources: prelude.sourceInputs,
+      });
+
+      expect(result.diagnostics).toEqual([]);
+
+      const positiveCheck = `
+        type ActionNode = {
+          readonly type: "action";
+          readonly action_type: "create_task";
+          readonly action_params: {
+            readonly params_type: "create_task";
+            readonly form: {
+              readonly kind: "form";
+              readonly key: string;
+            };
+          };
+        };
+        const built = CreateTask.make("assign", "demo.handbook");
+        const action: ActionNode = built.node;
+        const stepKind: "node" = built.step;
+      `;
+      expect(typecheckTypeScript(`${result.code}\n${positiveCheck}`)).toEqual([]);
+
+      // Negative test: wrong discriminant must fail strict TypeScript
+      const negativeCheck = `
+        type WrongNode = { readonly type: "branch" };
+        const built = CreateTask.make("assign", "demo.handbook");
+        const bad: WrongNode = built.node;
+      `;
+      expect(typecheckTypeScript(`${result.code}\n${negativeCheck}`).length).toBeGreaterThan(0);
+    });
+
+    test("supports unary builtins as first-class callbacks in map without leaking JS index args", () => {
+      const source = `(type MappedIR {:strings (List String) :names (List String)})
+(form (mapped {:keys [items keys]})
+  :types {:items (List String) :keys (List Symbol)}
+  :ir MappedIR
+  {:strings (map str items)
+   :names (map keyword/name keys)})`;
+      const prelude = bootstrapFromSources([{ sourceId: "callbacks.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["mapped"],
+        imports: [],
+        mode: "ir",
+        sources: prelude.sourceInputs,
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(typecheckTypeScript(result.code)).toEqual([]);
+
+      const mod = executeGeneratedModule<{
+        Mapped: { make: (opts: { items: readonly string[]; keys: readonly string[] }) => { strings: string[]; names: string[] } };
+      }>(result.code, ["Mapped"]);
+
+      expect(mod.Mapped.make({ items: ["a", "b"], keys: [":first", "second"] })).toEqual({
+        strings: ["a", "b"],
+        names: ["first", "second"],
+      });
+      expect(mod.Mapped.make({ items: [], keys: [] })).toEqual({
+        strings: [],
+        names: [],
+      });
+    });
+  });
+
+  describe("public contracts, camelCase options, unified constructors, and analyzeFormBuilders", () => {
+    test("emits named Options interfaces, camelCase option keys, and unified make constructors", () => {
+      const source = `(type GroupIR {:kind "Group" :key Symbol :tier String :accessWhen (Option String)})
+(form (group key tier {:keys [access-when share-with]})
+  :types {:key (Declares GroupDecl)
+          :tier (Union :free :pro)
+          :access-when (Option String)
+          :share-with (Option (List String))}
+  :ir GroupIR
+  {:kind "Group" :key key :tier tier :accessWhen access-when :shareWith (or share-with [])})`;
+      const prelude = bootstrapFromSources([{ sourceId: "contracts.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["group"],
+        imports: [],
+        mode: "ir",
+        emitOptionTypes: true,
+        optionKeyStyle: "camelCase",
+        emitUnifiedConstructors: true,
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(result.code).toContain("export interface GroupOptions");
+      expect(result.code).toContain('"accessWhen"');
+      expect(result.code).toContain('"shareWith"');
+      expect(result.code).toContain("  make: ");
+
+      const consumer = `
+        const opts: GroupOptions = { accessWhen: "ca", shareWith: ["ops"] };
+        const g1 = Group.pro("west", opts);
+        const g2 = Group.make("free", "east", { accessWhen: "ny" });
+      `;
+      expect(typecheckTypeScript(`${result.code}\n${consumer}`)).toEqual([]);
+
+      const mod = executeGeneratedModule<{
+        Group: {
+          pro: (key: string, opts?: { accessWhen?: string; shareWith?: readonly string[] }) => unknown;
+          make: (tier: "free" | "pro", key: string, opts?: { accessWhen?: string }) => unknown;
+        };
+      }>(result.code, ["Group"]);
+
+      expect(mod.Group.pro("west", { accessWhen: "ca", shareWith: ["ops"] })).toEqual({
+        kind: "Group",
+        key: "west",
+        tier: "pro",
+        accessWhen: "ca",
+        shareWith: ["ops"],
+      });
+      expect(mod.Group.make("free", "east", { accessWhen: "ny" })).toEqual({
+        kind: "Group",
+        key: "east",
+        tier: "free",
+        accessWhen: "ny",
+        shareWith: [],
+      });
+    });
+
+    test("analyzeFormBuilders reports supported forms, multiple unsupported ops, helper paths, and required adapters", () => {
+      const source = `(define (wrap-rule r) (expr->rule r))
+(type GoodIR {:kind "Good" :key Symbol})
+(type BadIR {:kind "Bad" :a Any :b Any})
+(form (good key)
+  :types {:key (Declares GoodDecl)}
+  :ir GoodIR
+  :check (fn [_] [])
+  {:kind "Good" :key key})
+(form (bad a b)
+  :types {:a Any :b Any}
+  :ir BadIR
+  {:kind "Bad" :a (wrap-rule a) :b (custom/op b)})`;
+      const prelude = bootstrapFromSources([{ sourceId: "analyze.lisp", source }]);
+      const report = analyzeFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["good", "bad"],
+        mode: "ir",
+        sources: prelude.sourceInputs,
+      });
+
+      expect(report.supported).toEqual(["good"]);
+      expect(report.unsupported).toEqual(["bad"]);
+      expect(report.requiredAdapters).toEqual(["custom/op", "expr->rule"]);
+
+      const goodEntry = report.forms.find((f) => f.form === "good")!;
+      expect(goodEntry.supported).toBe(true);
+      expect(goodEntry.hasValidationHooks).toBe(true);
+      expect(goodEntry.validationHooks).toEqual([":check"]);
+
+      const badEntry = report.forms.find((f) => f.form === "bad")!;
+      expect(badEntry.supported).toBe(false);
+      expect(badEntry.requiredAdapters).toEqual(["custom/op", "expr->rule"]);
+      expect(badEntry.usedHelpers).toEqual(["wrap-rule"]);
+      expect(badEntry.diagnostics.some((d) => d.message.includes("bad -> wrap-rule"))).toBe(true);
+      expect(badEntry.diagnostics.some((d) => d.message.includes("custom/op"))).toBe(true);
     });
   });
 });
