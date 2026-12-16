@@ -83,7 +83,7 @@ Pure evaluation has no host capabilities and a step limit.${unavailable ? "" : `
 /** The MCP tool definition, as plain JSON so this module needs no MCP SDK. */
 export const replTool = {
   name: "repl",
-  description: "Code-mode Forma REPL. Send Forma code to evaluate it in a persistent session, or a :command (start with :help). Sessions start domain-neutral: bring any domain vocabulary via :prelude <name> <src> (or :load <prelude.lisp>) and export declarations with :ir. Discover the language with :outline, :doc, :modules, :source and :examples; build Effect programs with :effect, :infer, :ts and :expand, and :run them where Effect execution is available (:help says whether it is).",
+  description: "Persistent Forma REPL. Define once, batch probes as [(f 1) (f 2)] in the same session. Send code or :help. Sessions start domain-neutral: bring any domain vocabulary via :prelude <name> <src> (or :load <prelude.lisp>) and export declarations with :ir. Discover the language with :outline, :doc, :modules, :source and :examples; build Effect programs with :effect, :infer, :ts and :expand, and :run them where Effect execution is available (:help says whether it is).",
   inputSchema: {
     type: "object",
     properties: {
