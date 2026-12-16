@@ -1,3 +1,5 @@
+import { enablePreludeCache } from "@forma-language/core/node";
+import { assetsCommand } from "./assets.js";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import type { JsonAbi } from "../json-abi.js";
@@ -8,6 +10,10 @@ import { preludeCheck } from "../prelude-check.js";
 import { located, printJson } from "./output.js";
 
 export async function machine(abi: JsonAbi, command: string, args: readonly string[]): Promise<boolean> {
+  if (command === "assets") {
+    enablePreludeCache();
+    return assetsCommand(abi, args);
+  }
   if (command === "request" && args.length <= 1) printJson(await abi.handleJson(args[0] ?? readFileSync(0, "utf8")));
   else if (command === "daemon" && args.length === 0) {
     for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) printJson(await abi.handleJson(line));
