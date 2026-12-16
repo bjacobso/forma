@@ -1,0 +1,286 @@
+[
+  {
+    "arm": "forma-repl",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 14899,
+    "status": 0,
+    "promptSha256": "b5bf4be02e70d7805ee0e744b9acbd1168225fbc42d8f5ed303ac6fd91fd8882",
+    "sourceSha256": "e5ce1db1c7330300d9fa8f0ac02e790695cf393e718a9b36ab743bddd7a34d87",
+    "usage": [
+      {
+        "input_tokens": 67679,
+        "cached_input_tokens": 50510,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 259,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 2,
+    "failedShellCommands": 0,
+    "mcp": [
+      {
+        "tool": "repl",
+        "status": "failed",
+        "argsSha256": "0189e216ff0d94cb5a5d29715890f867223e7254dbc833599436184a116f65d2"
+      },
+      {
+        "tool": "repl",
+        "status": "failed",
+        "argsSha256": "71710dfe093c44775877ee1034cd57d73b8646136cddbf7482b9576b656f19fc"
+      }
+    ]
+  },
+  {
+    "arm": "typescript",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 12867,
+    "status": 0,
+    "promptSha256": "321b313fa7eb7fe96a52f3969bd769ea91f00590d75bb5e93b27275653ef7c63",
+    "sourceSha256": "3f24233de2aad5c968f68e7595e59a85e36efcc3378ad713ae693858a4fc4810",
+    "usage": [
+      {
+        "input_tokens": 33384,
+        "cached_input_tokens": 16532,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 292,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 1,
+    "failedShellCommands": 0,
+    "mcp": []
+  },
+  {
+    "arm": "forma-cli",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 14968,
+    "status": 0,
+    "promptSha256": "05fa59068b9ef79924932aeedf54a13efe7b21e341da2874022674cfa97f682d",
+    "sourceSha256": "e5ce1db1c7330300d9fa8f0ac02e790695cf393e718a9b36ab743bddd7a34d87",
+    "usage": [
+      {
+        "input_tokens": 50309,
+        "cached_input_tokens": 33313,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 300,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 2,
+    "failedShellCommands": 0,
+    "mcp": []
+  },
+  {
+    "arm": "clojure",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 10614,
+    "status": 0,
+    "promptSha256": "6b9c385d0740defa7a504fcc74c087268c2ab6477c1aa99e444523e07707a96c",
+    "sourceSha256": "6ef36fe8bf227c95576762ea4471cf8879c93c228ac2454432982c4c6be5bbc7",
+    "usage": [
+      {
+        "input_tokens": 33326,
+        "cached_input_tokens": 16514,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 275,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 1,
+    "failedShellCommands": 0,
+    "mcp": []
+  },
+  {
+    "arm": "forma-mcp",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 14476,
+    "status": 0,
+    "promptSha256": "cba4ec5681a6c6cead05acecbefff529d02c3c2dcf280d9457f716fd1b7ecf30",
+    "sourceSha256": "e5ce1db1c7330300d9fa8f0ac02e790695cf393e718a9b36ab743bddd7a34d87",
+    "usage": [
+      {
+        "input_tokens": 67598,
+        "cached_input_tokens": 50424,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 301,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 1,
+    "failedShellCommands": 0,
+    "mcp": [
+      {
+        "tool": "check",
+        "status": "failed",
+        "argsSha256": "264b468a2b5c7907a0e911d9a137be5c07e4dc58bf654faf02ed22902b5c1a75"
+      },
+      {
+        "tool": "run",
+        "status": "failed",
+        "argsSha256": "29a53c28527f272e68a61619629fa0c57d9dc68bb939aa5e7baf63d9f641cbef"
+      },
+      {
+        "tool": "run",
+        "status": "failed",
+        "argsSha256": "2dfdccf1320e0416775e0c111c134784f3c9f9a86823c7421b2c814dee83f49a"
+      }
+    ]
+  },
+  {
+    "arm": "forma-repl",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 14447,
+    "status": 0,
+    "promptSha256": "b5bf4be02e70d7805ee0e744b9acbd1168225fbc42d8f5ed303ac6fd91fd8882",
+    "sourceSha256": "e5ce1db1c7330300d9fa8f0ac02e790695cf393e718a9b36ab743bddd7a34d87",
+    "usage": [
+      {
+        "input_tokens": 67731,
+        "cached_input_tokens": 50480,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 304,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 1,
+    "failedShellCommands": 0,
+    "mcp": [
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "8fcf6804ae80b88b7773533dc97221598e66b6206d7f199ab442e75dbb5eb165"
+      },
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "aa7a463dd200a0a9179bc9a079fdb136f4fe847001aa28f084b68a6b41c9b860"
+      },
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "2d11f259911d49fe066efd589fecc9c0d893df82f68378cbd08da0cdc30e8277"
+      },
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "a8856f2125f77e0b6f3eedc2958ce77f60560c747feb333f790a599ecee9e901"
+      },
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "f39500ca5b32fec74e4ce033d472bf26ab7c6d0ce32a28df8ebd9bd4165ae00e"
+      },
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "14e428e0079e49bfd87e7e4349fb9755b974234fe80005e8ca75e59e78a43c3e"
+      },
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "3ec3ad3bb6d733c9c5dc99a050604abd1264e185ea10bc38f7b4a869aaed5a77"
+      },
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "3c1a1707f7994a5021336bfdc8ab8adc912aec1eeb735ae6b4059b255e5eba51"
+      }
+    ]
+  },
+  {
+    "arm": "forma-mcp",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 22428,
+    "status": 0,
+    "promptSha256": "cba4ec5681a6c6cead05acecbefff529d02c3c2dcf280d9457f716fd1b7ecf30",
+    "sourceSha256": "e5ce1db1c7330300d9fa8f0ac02e790695cf393e718a9b36ab743bddd7a34d87",
+    "usage": [
+      {
+        "input_tokens": 102604,
+        "cached_input_tokens": 85142,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 423,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 1,
+    "failedShellCommands": 0,
+    "mcp": [
+      {
+        "tool": "check",
+        "status": "completed",
+        "argsSha256": "264b468a2b5c7907a0e911d9a137be5c07e4dc58bf654faf02ed22902b5c1a75"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "f6047822d7791451ce4a34994428814ea8e8261cc5f554118cfda139a1e1ff3f"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "29a53c28527f272e68a61619629fa0c57d9dc68bb939aa5e7baf63d9f641cbef"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "2dfdccf1320e0416775e0c111c134784f3c9f9a86823c7421b2c814dee83f49a"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "a4f161a1dc57d2e8d8d580b0682ab82f1c3e3daee9983f1b9cccfc5e6c405837"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "5aea005d14eb05d22f9abe76c9e71343e3a8dfb07ad375263109614af7021e86"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "18574b38b42c8806bb86b65fe02837c870bbba02cf8b13237f01773f8b50570b"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "975488449aa403f0dbb8efd552a864f7b668021dc05b78c6493eb079f6251078"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "29a53c28527f272e68a61619629fa0c57d9dc68bb939aa5e7baf63d9f641cbef"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "f6047822d7791451ce4a34994428814ea8e8261cc5f554118cfda139a1e1ff3f"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "2dfdccf1320e0416775e0c111c134784f3c9f9a86823c7421b2c814dee83f49a"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "a4f161a1dc57d2e8d8d580b0682ab82f1c3e3daee9983f1b9cccfc5e6c405837"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "5aea005d14eb05d22f9abe76c9e71343e3a8dfb07ad375263109614af7021e86"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "18574b38b42c8806bb86b65fe02837c870bbba02cf8b13237f01773f8b50570b"
+      },
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "975488449aa403f0dbb8efd552a864f7b668021dc05b78c6493eb079f6251078"
+      }
+    ]
+  }
+]
