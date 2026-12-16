@@ -1,0 +1,37 @@
+# Cold-agent language comparison
+
+[First live results](results/approval-v1/README.md) · [Protocol and implementation plan](protocol.md) · [Existing Forma authoring benchmark](../agent/README.md)
+
+One agent session writes one small expense policy in a fresh directory. All five arms deliver a file. Three use normal language tooling. The Forma MCP arms use either a persistent REPL or separate check and run calls to develop the file. This measures the workflow of producing a reusable artifact. A REPL-only conversation with no file would need a different grader.
+
+## Replay the checked-in submissions offline
+
+Use Node 24, pnpm 10.20, a JDK and the Clojure CLI. Run from the repo root. The first setup may download dependencies. The grader executes source code and must only receive files you have reviewed or isolated.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm turbo build --filter=@forma-language/forma
+clojure -Srepro -M -e '(println (clojure-version))'
+node bench/compare/score.mjs bench/compare/results/approval-v1/*.ts \
+  bench/compare/results/approval-v1/*.clj bench/compare/results/approval-v1/*.lisp
+```
+
+Expect 48/48 for each file. This reruns the oracle against your current build. It cannot reproduce model timing or tool choices. Set absolute `FORMA_CLI` (JS entry) and `TSC` (executable) paths to use other builds.
+
+## Collect new live trials
+
+This step consumes Codex usage. Use an authenticated Codex CLI with the options in [pilot.mjs](pilot.mjs), a POSIX shell and a trusted Forma build with its MCP SDK installed. The pilot used Codex CLI 0.177.1. Set `MODEL` explicitly when comparing model versions. Use a new output directory for every block.
+
+```sh
+mkdir -p .context
+out="$PWD/.context/approval-$(date -u +%Y%m%dT%H%M%SZ)"
+MODEL=gpt-6.3-astra node bench/compare/pilot.mjs "$out" \
+  forma-repl typescript forma-cli clojure forma-mcp
+node bench/compare/summarize.mjs "$out"/*/ > "$out/summary.json"
+```
+
+Inspect each prompt, submission, stderr and event stream before grading. Confirm that the agent used the assigned interface, received successful results, tested boundaries and stayed in scope. A zero exit status alone missed two blocked MCP sessions in the pilot. After reviewing the files run `node bench/compare/score.mjs "$out"/*/policy.*`. Check for missing files separately. The grader exits nonzero for mismatches or evaluation failures.
+
+The runner starts a fresh workspace-write session per arm, ignores user config and preapproves only the named Forma MCP tools for that arm. It requests a 180-second process timeout and stops the block on process failure. The shell restrictions in the prompt are advisory. Workspace-write permits reads outside the task. Use a disposable environment with no unrelated credentials or source for untrusted runs. Raw logs and temporary workspaces can contain private information. Keep them local and remove them after review. The summarizer emits counts, usage and hashes, never the transcript. Inspect summaries before sharing.
+
+The five arm names are also the order arguments. For a single fresh REPL session pass just `forma-repl`. Existing `bench/agent` CLI repair metrics and historical scores stay separate.
