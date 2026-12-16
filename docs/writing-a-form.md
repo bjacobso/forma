@@ -319,6 +319,97 @@ order:
   builders directly without `:emit` hooks, optionally mapping form names to
   generated schema types via `returnTypeOverrides`.
 
+#### Preserving inputs in native TypeScript builders
+
+IR builders construct data. Run the normal elaboration, validation and
+verification steps separately. `analyzeFormBuilders` checks lowering support.
+It cannot prove that a consumer supplied an equivalent representation or that
+its own TypeScript declarations match the generated SDK.
+
+For syntax traversed by a pure helper, use `Symbol.for(name)` for symbols,
+plain strings for string literals and arrays for lists. For example,
+`(= item.status "ready")` becomes:
+
+```ts
+const expression = [Symbol.for("="), Symbol.for("item.status"), "ready"]
+```
+
+This distinction lets `symbol?`, `string?` and `str` preserve quoted text
+and identify references. A named `Symbol` parameter still accepts a string.
+JavaScript symbols do not survive JSON serialization. Convert wire data at
+the boundary or supply a lowering adapter for your own syntax representation.
+
+Ordinary records work for most inputs. JavaScript moves array-index keys
+ahead of other properties, so a plain object cannot tell us whether
+`"10"` or `"2"` was written first. For ordered choices, use the helper
+exported by the generated module that consumes the record:
+
+```ts
+import { formaOrderedRecord } from "./generated.js"
+
+const choices = formaOrderedRecord([["10", "Ten"], ["2", "Two"]])
+```
+
+Pass the result directly. The module remembers order by object identity.
+Copying the object, serializing it or passing it to another generated module
+loses that metadata. When an operation needs key order, a multi-key plain
+object containing an array-index key raises an explicit error. Generated
+record literals and updates retain order during construction. Output is
+ordinary data, with no metadata added to the serialized IR.
+
+Test consumer assignments alongside compilation of the generated module:
+
+```ts
+import { Item, type ItemIR } from "./generated.js"
+
+declare const args: Parameters<typeof Item.make>
+const item: ItemIR = Item.make(...args) // compile-only fixture
+```
+
+If a prelude constrains the shape of syntax or depends on record order, narrow
+the corresponding holes with `typeOverrides`. For example, a DSL that only
+allows comparisons between a reference and literal text can require symbols
+in the operator and reference positions. Modules that emit `formaOrderedRecord`
+also export its opaque result type.
+
+```ts
+const typeOverrides = {
+  "entry.expression": "readonly [symbol, symbol, string]",
+  "entry.fields": "FormaOrderedRecord<string>",
+}
+```
+
+Generic `Syntax` still accepts literal strings. These constraints apply only
+to the chosen SDK. Keep the runtime order check for JavaScript callers and
+objects that have lost their original identity.
+
+### Compare an SDK with source elaboration
+
+In IR mode a declared record field typed as `Option` is omitted when nil.
+A nil inside opaque JSON becomes `null`. The distinction survives nested
+records, lists and tagged record unions. Prefer literal string tags for
+variants with overlapping keys. Ambiguous record shapes can raise an error
+during projection. Builders still require separate contract validation.
+
+In Node tests, run the generated builder against the same example you
+elaborate. Given a bootstrapped prelude and its generated SDK, use:
+
+```ts
+import { assertBuilderParity } from "@forma-language/forma/node"
+import { Event } from "./generated.js"
+
+assertBuilderParity(prelude, {
+  formName: "event",
+  source: '(event "x" :tags ["created"])',
+  build: () => Event.make("x", { tags: ["created"] }),
+})
+```
+
+The assertion checks successful elaboration, the form name and the entire
+payload before serialization. For source containing setup declarations,
+supply a zero-based `declarationIndex`. Include cases for omitted, empty
+and false values. Each test establishes parity only for that input.
+
 ### Declarative `:emit` imports
 
 A prelude package can declare the TypeScript/Effect imports referenced by its

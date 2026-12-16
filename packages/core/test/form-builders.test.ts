@@ -1,3 +1,4 @@
+import { assertBuilderParity } from "../src/node/builder-parity.js";
 import { describe, expect, test } from "vitest";
 import ts from "typescript";
 import { resolve } from "node:path";
@@ -529,7 +530,8 @@ describe("generateFormBuilders", () => {
     });
 
     test("lowers assoc and optional branches distinguishing omitted undefined from false", () => {
-      const source = `(type SettingIR {:kind "Setting" :key Symbol :enabled (Option Bool) :note (Option String)})
+      const source = `(define some? [x] (not (nil? x)))
+(type SettingIR {:kind "Setting" :key Symbol :enabled (Option Bool) :note (Option String)})
 (form (setting key {:keys [enabled note]})
   :types {:key (Declares SettingDecl) :enabled (Option Bool) :note (Option String)}
   :ir SettingIR
@@ -566,7 +568,9 @@ describe("generateFormBuilders", () => {
       expect(explicitFalse["enabled"]).toBe(false);
 
       const withBoth = mod.Setting.make("s3", { enabled: true, note: "" });
-      expect(withBoth).toEqual({ kind: "Setting", key: "s3", enabled: true, note: "" });
+      assertBuilderParity(prelude, { formName: "setting", source: "(setting s1)", build: () => omitted });
+      assertBuilderParity(prelude, { formName: "setting", source: "(setting s2 :enabled false)", build: () => explicitFalse });
+      assertBuilderParity(prelude, { formName: "setting", source: '(setting s3 :enabled true :note "")', build: () => withBoth });
     });
 
     test("supports explicit lowering adapters for domain helpers such as expr->rule", () => {
@@ -909,10 +913,10 @@ describe("generateFormBuilders", () => {
       }>(result.code, ["ComputedFormula"]);
 
       expect(
-        mod.ComputedFormula.make(["if", ["=", "site", "warehouse"], true, false]),
+        mod.ComputedFormula.make([Symbol.for("if"), [Symbol.for("="), Symbol.for("site"), "warehouse"], true, false]),
       ).toEqual({
         kind: "Formula",
-        formula: "=IF(site=warehouse, true, false)",
+        formula: '=IF(site="warehouse", true, false)',
       });
     });
 
@@ -981,6 +985,200 @@ describe("generateFormBuilders", () => {
         { from: "check", to: "yes-task", branch: "yes" },
         { from: "check", to: "no-task", branch: "no" },
       ]);
+    });
+  });
+
+  describe("whole payload parity", () => {
+    const source = `
+(type EventIR {:key String :note (Option String) :extra Json :matched Bool})
+(form (event key {:keys [tags note]})
+  :types {:key String :tags (List String) :note (Option String)}
+  :ir EventIR
+  {:key key :note note :extra {:present false :raw note}
+   :matched (contains? tags "created")})`;
+    const prelude = bootstrapFromSources([{ sourceId: "event.lisp", source }]);
+
+    test("checks the selected declaration before serialization", () => {
+      const code = generateFormBuilders({
+        descriptors: prelude.descriptions.list(), forms: ["event"], mode: "ir", imports: [],
+      }).code;
+      const { Event } = executeGeneratedModule<{
+        Event: { make(key: string, options: { tags: string[]; note?: string }): unknown };
+      }>(code, ["Event"]);
+      const omitted = '(event "x" :tags ["created"])';
+      assertBuilderParity(prelude, { formName: "event", source: omitted,
+        build: () => Event.make("x", { tags: ["created"] }) });
+      assertBuilderParity(prelude, { formName: "event", source: omitted + ' (event "y" :tags [] :note "")',
+        declarationIndex: 1, build: () => Event.make("y", { tags: [], note: "" }) });
+      expect(typecheckTypeScript(`${code}
+        const result: EventIR = Event.make("x", { tags: ["created"] });
+        const absent: null = Event.make("x", { tags: [] }).extra.raw;
+        const present: "hi" | null = Event.make("x", { tags: [], note: "hi" }).extra.raw;
+      `)).toEqual([]);
+    });
+
+    test("projects nested optionals through a tagged union and recursive lists", () => {
+      const source = `
+(type Tree {:items (List (Union {:kind "raw" :note Json} {:kind "typed" :note (Option String)}))
+            :children (List Tree)})
+(form (tree label) :types {:label String} :ir Tree
+  {:items [{:kind "raw" :note nil} {:kind "typed" :note nil}]
+   :children [{:items [{:kind "typed" :note label}] :children []}]})`;
+      const prelude = bootstrapFromSources([{ sourceId: "tree.lisp", source }]);
+      const { code } = generateFormBuilders({
+        descriptors: prelude.descriptions.list(), forms: ["tree"], mode: "ir", imports: [],
+      });
+      const { Tree } = executeGeneratedModule<{ Tree: { make(label: string): unknown } }>(code, ["Tree"]);
+      assertBuilderParity(prelude, {
+        formName: "tree", source: '(tree "")', build: () => Tree.make(""),
+      });
+      expect(typecheckTypeScript(`${code}
+        const raw: null = Tree.make("").items[0].note;
+        const typed: undefined = Tree.make("").items[1].note;
+      `)).toEqual([]);
+    });
+
+    test("contains? uses structural list membership, substrings and own record keys", () => {
+      const source = `
+(type MatchesIR {:item Bool :index Bool :substring Bool :own Bool :inherited Bool})
+(form (matches label) :types {:label String} :ir MatchesIR
+  {:item (contains? [{:a 1 :b label}] {:b label :a 1})
+   :index (contains? ["a"] 0)
+   :substring (contains? label "bc")
+   :own (contains? {:ok false} :ok)
+   :inherited (contains? {} "constructor")})`;
+      const prelude = bootstrapFromSources([{ sourceId: "matches.lisp", source }]);
+      const { code } = generateFormBuilders({
+        descriptors: prelude.descriptions.list(), forms: ["matches"], mode: "ir", imports: [],
+      });
+      const { Matches } = executeGeneratedModule<{ Matches: { make(label: string): unknown } }>(code, ["Matches"]);
+      assertBuilderParity(prelude, {
+        formName: "matches", source: '(matches "abc")', build: () => Matches.make("abc"),
+      });
+      expect(typecheckTypeScript(code)).toEqual([]);
+    });
+
+    test("rejects missing and undefined mismatches even if JSON serialization hides them", () => {
+      const example = {
+        formName: "event", source: '(event "x" :tags [])',
+        build: () => ({ key: "x", note: undefined, extra: { present: false, raw: null }, matched: false }),
+      };
+      expect(() => assertBuilderParity(prelude, example)).toThrow(/undefined/);
+      expect(() => assertBuilderParity(prelude, { ...example, formName: "other" })).toThrow(/other/);
+      expect(() => assertBuilderParity(prelude, { ...example, source: example.source.repeat(2) })).toThrow(/declarationIndex/);
+    });
+  });
+
+  describe("IR fidelity", () => {
+    function generate(source: string, forms: string[]) {
+      const sources = [{ sourceId: "fidelity.lisp", source }];
+      const prelude = bootstrapFromSources(sources);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(), forms, mode: "ir", imports: [],
+        typeSources: sources, throwOnUnsupported: true,
+      });
+      expect(result.diagnostics).toEqual([]);
+      return { code: result.code, prelude };
+    }
+
+    test("a copied helper result and callback records satisfy the public contract", () => {
+      const { code, prelude } = generate(`(define item [v] {:kind "item" :value v})
+(define base [visible] {:enabled (or false false)
+                         :rule (if visible {:effect "SHOW"} nil)})
+(type ViewIR {:rule Any :enabled Bool :items Any})
+(form (view visible names) :types {:visible Bool :names (List String)} :ir ViewIR
+  (assoc (base visible) :items (map item names)))`, ["view"]);
+      expect(typecheckTypeScript(`${code}
+        declare const args: Parameters<typeof View.make>;
+        const view: ViewIR = View.make(...args);
+        const check: {readonly enabled: false; readonly rule: {effect: "SHOW"} | null;
+          readonly items: readonly {kind: "item"; value: string}[]} = View.make(true, ["a"]);
+        // @ts-expect-error wrong discriminant
+        const wrong: "HIDE" = View.make(true, []).rule!.effect;
+      `)).toEqual([]);
+      const { View } = executeGeneratedModule<{ View: { make(flag: boolean, names: string[]): unknown } }>(code, ["View"]);
+      assertBuilderParity(prelude, { formName: "view", source: '(view true ["a" "b"])', build: () => View.make(true, ["a", "b"]) });
+    });
+
+    test("syntax symbols and literal strings agree with elaboration under recursion", () => {
+      const {code, prelude} = generate(`(define print/value [x]
+  (if (list? x) (str (first x) "(" (print/value (nth x 1)) ")")
+    (if (symbol? x) (str x) (str "'" x "'"))))
+(define deps [x]
+  (if (list? x) (deps (nth x 1)) (if (symbol? x) [(str x)] [])))
+(type RenderIR {:text String :deps (List String)})
+(form (render expr) :types {:expr Syntax} :ir RenderIR
+  {:text (print/value expr) :deps (deps expr)})`, ["render"]);
+      expect(typecheckTypeScript(code)).toEqual([]);
+      const { Render } = executeGeneratedModule<{ Render: { make(x: unknown): unknown } }>(code, ["Render"]);
+      for (const [source, input] of [
+        ['(render (format "name"))', [Symbol.for("format"), "name"]],
+        ['(render (format name))', [Symbol.for("format"), Symbol.for("name")]],
+      ] as const) {
+        assertBuilderParity(prelude, { formName: "render", source, build: () => Render.make(input) });
+      }
+    });
+
+    test("a prelude SDK can require ordered records and symbol positions", () => {
+      const source = `(type EntryIR {:keys (List String) :op String})
+(form (entry fields expression) :types {:fields (Record String) :expression Syntax} :ir EntryIR
+  {:keys (keys fields) :op (str (first expression))})`;
+      const prelude = bootstrapFromSources([{ sourceId: "entry.lisp", source }]);
+      const { code } = generateFormBuilders({
+        descriptors: prelude.descriptions.list(), forms: ["entry"], mode: "ir", imports: [],
+        typeOverrides: {
+          "entry.expression": "readonly [symbol, symbol, string]",
+          "entry.fields": "FormaOrderedRecord<string>",
+        },
+      });
+      expect(typecheckTypeScript(`${code}
+        const fields = formaOrderedRecord([["2", "two"], ["1", "one"]]);
+        Entry.make(fields, [Symbol.for("="), Symbol.for("field"), "ready"]);
+        // @ts-expect-error the reference must be a symbol
+        Entry.make(fields, [Symbol.for("="), "field", "ready"]);
+        // @ts-expect-error ordinary records have no source order evidence
+        Entry.make({"2":"two"}, [Symbol.for("="), Symbol.for("field"), "ready"]);
+      `)).toEqual([]);
+    });
+
+    test("orders numeric keys, keeps special own fields and refuses ambiguous inputs", () => {
+      const { code } = generate(`(type KeysIR {:keys Any :values Any :entries Any :record Any :missing Any})
+(form (inspect-keys fields) :types {:fields (Record String)} :ir KeysIR
+  (let [updated (assoc fields "10" "changed" "1" "one")]
+    {:keys (keys (dissoc updated "1")) :values (vals updated)
+     :entries (meta/entries {"10" "ten" "2" "two"})
+     :record (assoc {"__proto__" "first" "" "empty"} "__proto__" "second" ":x" "colon")
+     :missing (get fields "constructor" "absent")}))`, ["inspect-keys"]);
+      expect(typecheckTypeScript(`${code}
+        const result: InspectKeysIR = InspectKeys.make(formaOrderedRecord([["10", "ten"], ["2", "two"]]));
+        const updated = InspectKeys.make({}).record;
+        const overwritten: "second" = updated["__proto__"];
+        const usable: typeof updated["__proto__"] = "second";
+      `)).toEqual([]);
+      const { InspectKeys, formaOrderedRecord } = executeGeneratedModule<{
+        InspectKeys: { make(fields: Record<string, string>): Record<string, unknown> };
+        formaOrderedRecord(entries: string[][]): Record<string, string>;
+      }>(code, ["InspectKeys", "formaOrderedRecord"]);
+      const input = formaOrderedRecord([["10", "ten"], ["2", "two"]]);
+      expect(InspectKeys.make(input)).toStrictEqual({
+        keys: ["10", "2"], values: ["changed", "two", "one"],
+        entries: [["10", "ten"], ["2", "two"]],
+        record: { ["__proto__"]: "second", "": "empty", ":x": "colon" }, missing: "absent",
+      });
+      expect(input["10"]).toBe("ten");
+      expect(() => InspectKeys.make({ "10": "ten", "2": "two" })).toThrow(/formaOrderedRecord/);
+    });
+
+    test("allocates distinct stable names for recursive helpers with identical camel case", () => {
+      const source = `(define walk/a [x] (if (nil? x) "a" (walk/a nil)))
+(define walk-a [x] (if (nil? x) "b" (walk-a nil)))
+(type WalkIR {:out String})
+(form (walk x) :types {:x String} :ir WalkIR {:out (str (walk/a x) (walk-a x))})`;
+      const { code, prelude } = generate(source, ["walk"]);
+      expect(generate(source, ["walk"]).code).toBe(code);
+      expect(typecheckTypeScript(code)).toEqual([]);
+      const { Walk } = executeGeneratedModule<{Walk: {make(x: string): unknown}}>(code, ["Walk"]);
+      assertBuilderParity(prelude, { formName: "walk", source: '(walk "start")', build: () => Walk.make("start") });
     });
   });
 

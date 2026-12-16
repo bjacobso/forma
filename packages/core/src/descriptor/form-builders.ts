@@ -1,3 +1,5 @@
+import { wirePlan } from "./builder-wire.js";
+import { builderRuntime } from "./builder-runtime.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import type { KValue } from "../evaluator/types.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
@@ -609,7 +611,15 @@ function emitIRFormBuilder(
       trace,
       collectAllErrors,
     });
-  lines.push(`export type ${className}IR = ${irTypeExpr};`, "");
+  const plan = spec.ir && wirePlan(spec.ir, spec.types);
+  const planName = `__wire${className}`;
+  if (plan) {
+    recursiveState.runtime.add("wire");
+    lines.push(`const ${planName} = ${JSON.stringify(plan)} as const;`);
+  }
+  const project = (expr: string) => plan ? `__formaProject(${expr}, ${planName})` : expr;
+  const output = plan && !returnOverride ? `__FormaWire<${irTypeExpr}, typeof ${planName}>` : irTypeExpr;
+  lines.push(`export type ${className}IR = ${output};`, "");
 
   const repeatedInfo = analyzeRepeatedForm(descriptor, descriptors);
   if (repeatedInfo) {
@@ -650,8 +660,8 @@ function emitIRFormBuilder(
       childrenType: `(${childInputType})`,
       declaration: repeatedInfo.declaration,
       irGetter: returnOverride
-        ? `  get ir(): ${returnOverride} { return (${irBody}) as ${returnOverride}; }`
-        : `  get ir() { return ${irBody}; }`,
+        ? `  get ir(): ${returnOverride} { return (${project(irBody)}) as ${returnOverride}; }`
+        : `  get ir() { return ${project(irBody)}; }`,
       factoryJsDoc: jsDoc,
       factoryBody: [
         `  make: <const Name extends string, const Children extends readonly (${childInputType})[] = readonly []>(name: Name, children: Children = [] as unknown as Children) => new ${className}Builder<Name, Children>(name, children),`,
@@ -703,7 +713,7 @@ function emitIRFormBuilder(
       collectAllErrors,
     });
     methodLines.push(
-      `  ${camelIdentifier(variantName)}: ${generics.length ? `<${generics.join(", ")}>` : ""}(${params.join(", ")})${returnOverride ? `: ${returnOverride}` : ""} => (${irBody})${returnOverride ? ` as ${returnOverride}` : ""},`,
+      `  ${camelIdentifier(variantName)}: ${generics.length ? `<${generics.join(", ")}>` : ""}(${params.join(", ")})${returnOverride ? `: ${returnOverride}` : ""} => (${project(irBody)})${returnOverride ? ` as ${returnOverride}` : ""},`,
     );
   }
 
@@ -738,7 +748,7 @@ function emitIRFormBuilder(
       collectAllErrors,
     });
     methodLines.push(
-      `  make: <${unifiedGenerics.join(", ")}>(${unifiedParams.join(", ")})${returnOverride ? `: ${returnOverride}` : ""} => (${irBody})${returnOverride ? ` as ${returnOverride}` : ""},`,
+      `  make: <${unifiedGenerics.join(", ")}>(${unifiedParams.join(", ")})${returnOverride ? `: ${returnOverride}` : ""} => (${project(irBody)})${returnOverride ? ` as ${returnOverride}` : ""},`,
     );
   }
 
@@ -911,24 +921,23 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
 
   if (mode === "ir") {
     const typeCtx = buildTypeResolutionContext(options);
-    const recursiveState = createRecursiveHelperState();
+    let recursiveState = createRecursiveHelperState();
 
     for (const descriptor of descriptors) {
       const formLines: string[] = [];
-      const snapshotHelperKeys = new Set(recursiveState.emittedCode.keys());
+      // Only commit helper reservations and runtime dependencies for successful forms.
+      const next = {
+        emittedNames: new Map(recursiveState.emittedNames),
+        emittedCode: new Map(recursiveState.emittedCode),
+        runtime: new Set(recursiveState.runtime),
+      };
       try {
-        emitIRFormBuilder(descriptor, descriptors, typeCtx, recursiveState, options, formLines);
+        emitIRFormBuilder(descriptor, descriptors, typeCtx, next, options, formLines);
+        recursiveState = next;
         bodyLines.push(...formLines);
         emittedForms.push(descriptor.name);
       } catch (error) {
         if (error instanceof UnsupportedLoweringError) {
-          // Roll back any recursive helper emitted solely for this failed form.
-          for (const key of [...recursiveState.emittedCode.keys()]) {
-            if (!snapshotHelperKeys.has(key)) {
-              recursiveState.emittedCode.delete(key);
-              recursiveState.emittedNames.delete(key);
-            }
-          }
           diagnostics.push(error.diagnostic);
           skippedForms.push(descriptor.name);
           continue;
@@ -939,6 +948,7 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
     if (options.throwOnUnsupported && diagnostics.length > 0) {
       throw new FormBuilderCodegenError(diagnostics);
     }
+    headerLines.push(...builderRuntime(recursiveState.runtime));
     const helperLines =
       recursiveState.emittedCode.size > 0
         ? [...recursiveState.emittedCode.values(), ""]

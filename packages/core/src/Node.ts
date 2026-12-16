@@ -222,3 +222,4 @@ export {
   type PreludeBundleModuleFormat,
   type RenderPreludeBundleOptions,
 } from "./node/bundle-prelude.js";
+export { assertBuilderParity, type BuilderParityCase } from "./node/builder-parity.js";
