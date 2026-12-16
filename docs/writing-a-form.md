@@ -366,6 +366,50 @@ declare const args: Parameters<typeof Item.make>
 const item: ItemIR = Item.make(...args) // compile-only fixture
 ```
 
+If a prelude constrains the shape of syntax or depends on record order, narrow
+the corresponding holes with `typeOverrides`. For example, a DSL that only
+allows comparisons between a reference and literal text can require symbols
+in the operator and reference positions. Modules that emit `formaOrderedRecord`
+also export its opaque result type.
+
+```ts
+const typeOverrides = {
+  "entry.expression": "readonly [symbol, symbol, string]",
+  "entry.fields": "FormaOrderedRecord<string>",
+}
+```
+
+Generic `Syntax` still accepts literal strings. These constraints apply only
+to the chosen SDK. Keep the runtime order check for JavaScript callers and
+objects that have lost their original identity.
+
+### Compare an SDK with source elaboration
+
+In IR mode a declared record field typed as `Option` is omitted when nil.
+A nil inside opaque JSON becomes `null`. The distinction survives nested
+records, lists and tagged record unions. Prefer literal string tags for
+variants with overlapping keys. Ambiguous record shapes can raise an error
+during projection. Builders still require separate contract validation.
+
+In Node tests, run the generated builder against the same example you
+elaborate. Given a bootstrapped prelude and its generated SDK, use:
+
+```ts
+import { assertBuilderParity } from "@forma-language/forma/node"
+import { Event } from "./generated.js"
+
+assertBuilderParity(prelude, {
+  formName: "event",
+  source: '(event "x" :tags ["created"])',
+  build: () => Event.make("x", { tags: ["created"] }),
+})
+```
+
+The assertion checks successful elaboration, the form name and the entire
+payload before serialization. For source containing setup declarations,
+supply a zero-based `declarationIndex`. Include cases for omitted, empty
+and false values. Each test establishes parity only for that input.
+
 ### Declarative `:emit` imports
 
 A prelude package can declare the TypeScript/Effect imports referenced by its

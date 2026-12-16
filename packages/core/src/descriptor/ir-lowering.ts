@@ -61,7 +61,7 @@ export class UnsupportedLoweringError extends Error {
 export interface RecursiveHelperEmissionState {
   readonly emittedCode: Map<string, string>;
   readonly emittedNames: Map<string, string>;
-  readonly runtime: Set<"keys" | "entries" | "merge" | "str" | "remember">;
+  readonly runtime: Set<"keys" | "entries" | "merge" | "str" | "remember" | "contains" | "wire">;
 }
 
 export interface LoweringTrace {
@@ -1497,8 +1497,9 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       if (op === "contains?" && args.length === 2) {
         if (inTypePos) return "boolean";
         const target = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
-        const key = isStaticKeyExpr(args[1]!) ? JSON.stringify(mapKey(args[1]!)) : `String(${projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams)})`;
-        return `((${target}) != null && Object.prototype.hasOwnProperty.call(${target}, ${key}))`;
+        const key = projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        recursiveState.runtime.add("contains");
+        return `__formaContains(${target}, ${key})`;
       }
 
       if (op === "list?" && args.length === 1) {
