@@ -101,7 +101,16 @@ function ensureStaticCliBuilt() {
  */
 async function bundleStaticCliCjs(entryPath, outDir) {
   const { build } = await import("tsdown");
+  const version = JSON.parse(readFileSync(resolve(REPO_ROOT, "packages/forma/package.json"), "utf8")).version;
   await build({
+    plugins: [{
+      name: "distribution-version",
+      transform(code, id) {
+        if (id.endsWith("/packages/core/dist/package.mjs")) {
+          return code.replace(/(?:const|var) version = "[^"]+"/, `var version = ${JSON.stringify(version)}`);
+        }
+      },
+    }],
     entry: { "cli-static": entryPath },
     outDir,
     format: "cjs",

@@ -13,11 +13,11 @@ Today, installing `forma` requires Node.js >= 22.19 and an npm/pnpm install that
 
 This RFC introduces:
 
-1. **`packages/host/src/cli-static.ts`**: a static-import CLI entry point with zero dynamic `import()` calls to optional peer packages (`@modelcontextprotocol/sdk`, `vscode-languageserver`). All core CLI commands (`check`, `run`, `test`, `fmt`, `repl`, `describe`, `explain`, `prelude check`, `bundle-prelude`, `schema`, `store`, `file`, `request`, `daemon`, `abi-schema`, `add`/`update`/`verify`/`vendor`, `version`, `help`) work identically; invoking `mcp` or `lsp` prints an actionable message directing users to the npm distribution with the required peer package.
+1. **`packages/host/src/cli-static.ts`** uses the same dispatcher as the npm CLI in `cli-dispatch.ts`. Only the npm entry loads the optional MCP server. Standalone help omits MCP and LSP. Calling `mcp`, `lsp`, or `repl --semantic` prints npm installation instructions and exits with status 1. The SEA build embeds the public Forma package version.
 2. **`scripts/build-binary.mjs`**: a zero-new-dependency build script supporting `--target auto|node-sea|perry` and `--out <path>`:
    - `--target node-sea` (default for `auto`): bundles `packages/host/dist/cli-static.mjs` into a single CJS file via the repository's existing `tsdown` bundler, generates a Node 24 SEA blob with `useCodeCache: true`, and injects it into a copy of `process.execPath` (using a self-contained Mach-O 64-bit `NODE_SEA` segment injector + ad-hoc `codesign` on macOS, or `postject`/`objcopy` on Linux).
    - `--target perry` (experimental): compiles `packages/host/dist/cli-static.mjs` ahead-of-time via Perry (`perry compile`).
-3. **`scripts/build-binary.test.mjs`**: an end-to-end `node:test` suite that builds the standalone binary into a temp directory and exercises `version`, `help`, `check`, `run`, `test`, `fmt`, `explain`, `describe`, and optional-peer errors (`mcp`, `lsp`) from a separate empty working directory with **zero `node_modules/`**.
+3. **`scripts/build-binary.test.mjs`**: an end-to-end `node:test` suite that builds the standalone binary into a temp directory and exercises `version`, `help`, `check`, `run`, `test`, `fmt`, `explain`, `describe`, and npm-only command errors (`mcp`, `lsp`, `repl --semantic`) from a separate empty working directory with **zero `node_modules/`**.
 
 ## Wave 0: Falsifiable Perry AOT Probe
 
@@ -164,7 +164,7 @@ Node 24.14.1 ships `--experimental-sea-config` to produce the SEA blob, while bl
 ## Claims Not Established
 
 1. **Full CLI compilation under Perry**: Wave 0 verified `effect@4.1.1` (`Effect.gen`) and `@forma-language/core` (`Engine.parse`, `Engine.typecheck`, `Engine.evaluate`) under Perry v0.5.1665. Compiling the full `packages/host/dist/cli-static.mjs` (including `node:fs`, `node:readline`, `node:zlib`, store transactions, and all CLI subcommands) through Perry was **not** run in this PR due to the ~8+ minute per-compile cost; `--target perry` is therefore explicitly marked experimental.
-2. **Linux and Windows CI verification**: The Node 24 SEA build and 9-test zero-`node_modules` smoke suite were verified on **macOS arm64** only. The Linux ELF (`postject`/`objcopy`) path is implemented but not yet exercised on a Linux runner, and Windows PE injection is not implemented in `build-binary.mjs`.
+2. **Linux and Windows CI verification**: The Node 24 SEA build and 10-test zero-`node_modules` smoke suite were verified on **macOS arm64** only. The Linux ELF (`postject`/`objcopy`) path is implemented but not yet exercised on a Linux runner, and Windows PE injection is not implemented in `build-binary.mjs`.
 3. **Code-signing and notarization for distribution**: Ad-hoc `codesign --sign -` runs locally on macOS arm64, but public macOS distribution (Homebrew / GitHub Releases) requires Developer ID signing and Apple notarization, which are out of scope for this RFC.
 4. **Cross-architecture binary size reduction**: Node 24 SEA embeds the full Node 24 binary (~114 MiB before the 3.4 MiB bundle + V8 code cache). Stripping unused Node subsystems or adopting Node 25.5+'s built-in `--build-sea` flag was not tested.
 5. **REPL and store subcommands in the smoke suite**: `scripts/build-binary.test.mjs` verifies `version`, `help`, `check`, `run`, `test`, `fmt`, `explain`, `describe`, `mcp`, and `lsp`; interactive `repl`, `daemon`, `bundle-prelude`, `prelude check`, `schema`, and `store` are wired into `cli-static.ts` via the same shared modules as `cli.ts` but are not individually asserted in `build-binary.test.mjs`.

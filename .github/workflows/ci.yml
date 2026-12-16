@@ -161,3 +161,20 @@ jobs:
       - run: pnpm pack:check
       - run: pnpm check:tarball
       - run: pnpm check:examples
+
+  standalone:
+    name: Standalone CLI on macOS
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/install
+      - run: pnpm turbo build --filter=@forma-language/host
+      - run: node --test scripts/build-binary.test.mjs

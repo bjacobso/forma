@@ -38,12 +38,15 @@ describe("standalone native CLI binary (node-sea)", () => {
     assert.equal(res.status, 0, res.stderr);
     const parsed = JSON.parse(res.stdout);
     assert.equal(parsed.ok, true);
+    const manifest = JSON.parse(readFileSync(new URL("../packages/forma/package.json", import.meta.url), "utf8"));
+    assert.equal(parsed.value.engineVersion, manifest.version);
     assert.equal(parsed.value.engine, "forma-typescript");
   });
 
   it("prints usage help", () => {
     const res = runForma(["help"]);
     assert.equal(res.status, 0, res.stderr);
+    assert.doesNotMatch(res.stdout, /^  (mcp|lsp)\s/m);
     assert.match(res.stdout, /Usage: forma <command>/);
   });
 
@@ -115,6 +118,12 @@ describe("standalone native CLI binary (node-sea)", () => {
     assert.ok(Array.isArray(parsed.functions));
     assert.ok(Array.isArray(parsed.types));
     assert.deepEqual(parsed.diagnostics, []);
+  });
+
+  it("directs semantic REPL users to the npm distribution", () => {
+    const res = runForma(["repl", "--semantic"]);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /npm install @forma-language\/forma/);
   });
 
   it("reports a clear message for optional-peer commands (mcp, lsp)", () => {
