@@ -1,5 +1,18 @@
 # @forma-language/forma
 
+## 0.14.0
+
+### Minor Changes
+
+- 6925e25: Batch independent probes in the REPL or MCP run tool. The opt-in semantic server now verifies pinned laws and runs portable experiments. The semantic REPL can also checkpoint and restore standalone revisions. Native Lean and Z3 verification requires explicit operator configuration.
+- 6e692c6: Harden `generateFormBuilders` (`@forma-language/forma/descriptor-codegen`) for prelude-driven TypeScript DSL generation:
+  - Report unsupported lowering expressions with `codegen/unsupported-lowering` (including form name and authored source span) and decline to emit broken builders instead of silently emitting `undefined` or raw symbol strings (`throwOnUnsupported: true` throws `FormBuilderCodegenError`).
+  - Lower lexical `let` bindings, `map` / `mapcat` / `filter` / `reduce`, `assoc` / `dissoc` / `merge`, `get`, and Forma truthiness/presence operators (`some?`, `nil?`, `not`, `or`, `and`, `if`, `when`, `cond`) without TypeScript `TS2367` errors on optional non-boolean values (such as `(or yes [])`) while distinguishing omitted `undefined` from `false`.
+  - Automatically lower reusable pure `(define ...)` prelude helper functions and constants supplied via `sources` / `typeSources`, with cycle detection for recursive helpers and explicit `adapters` overrides for domain helpers such as `expr->rule`.
+  - Retain named types (`namedTypes`, `typeSources`), literal unions, and list cardinality refinements (`:min-length 1` / `NonEmptyList` -> non-empty readonly tuples).
+  - Complete migration of remaining host CLI commands onto the zero-dependency Effect 4 `CliRuntime` service and replace `node:crypto` in the language server with pure TypeScript SHA-256.
+- a8fee5e: Add `File` holes for PDFs and images (RFC 0035). A form hole typed `File` takes a path relative to the authoring file; with a file resolver (`fileResolver` on `createLanguage`, `nodeFileResolver` in the CLI, or `memoryFileResolver`), the checker reports missing files, paths outside the project, and media types detected from content, and projects a `FileRef` record with the file's id, SHA-256, size, and media type. `emitMany` results list resolved files as `assets`, journals record their digests, and `forma assets <entry> --out <dir>` copies them with an `assets.json` manifest. Files inside installed Forma packages resolve too.
+
 ## 0.13.0
 
 ### Minor Changes
