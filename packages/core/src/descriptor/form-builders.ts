@@ -376,7 +376,7 @@ function declaredKind(typeExpr: SExpr | undefined): string {
   return typeExpr?._tag === "List" ? (name(typeExpr.items[1]) ?? "") : "";
 }
 
-function isHoleInOptionsMap(pattern: readonly SExpr[], hole: string): boolean {
+export function isHoleInOptionsMap(pattern: readonly SExpr[], hole: string): boolean {
   return pattern.some(
     (p) =>
       p._tag === "Map" &&
@@ -385,7 +385,7 @@ function isHoleInOptionsMap(pattern: readonly SExpr[], hole: string): boolean {
   );
 }
 
-function formatOptionPropertyName(
+export function formatOptionPropertyName(
   hole: string,
   style: "preserve" | "camelCase" | undefined,
 ): string {
@@ -448,7 +448,7 @@ function emitRepeatedBuilderClass(
   );
 }
 
-function resolveEnumVariants(descriptor: FormDescriptor, strictSingleUnion: boolean) {
+export function resolveEnumVariants(descriptor: FormDescriptor, strictSingleUnion: boolean) {
   const enums = [...descriptor.surface!.holes].filter(([, t]) => head(t) === "Union");
   if (strictSingleUnion && enums.length > 1) {
     throw new Error(`Builder ${descriptor.name} supports one literal union hole`);
@@ -478,6 +478,21 @@ function emitModeHoleType(t: SExpr, forArgConstraint: boolean): string | undefin
   return undefined;
 }
 
+export function orderedBuilderHoles(
+  spec: NonNullable<FormDescriptor["surface"]>,
+  enumHoleName?: string,
+  repeatedHole?: string,
+) {
+  // Required type parameters must precede defaulted optional/repeated parameters.
+  return [...spec.holes]
+    .filter(([n]) => n !== enumHoleName)
+    .sort(
+      (a, b) =>
+        Number(head(a[1]) === "Option" || head(a[1]) === "Optional" || a[0] === repeatedHole) -
+        Number(head(b[1]) === "Option" || head(b[1]) === "Optional" || b[0] === repeatedHole),
+    );
+}
+
 function buildVariantParams(
   mode: "ir" | "emit",
   descriptor: FormDescriptor,
@@ -492,14 +507,7 @@ function buildVariantParams(
   const formName = descriptor.name;
   const lookup = (map: Readonly<Record<string, string>> | undefined, hole: string) =>
     map?.[`${formName}.${variantName}.${hole}`] ?? (isIR ? map?.[`${formName}.${hole}`] : undefined);
-  // Required type parameters must precede defaulted optional/repeated parameters.
-  const holes = [...spec.holes]
-    .filter(([n]) => n !== enumHoleName)
-    .sort(
-      (a, b) =>
-        Number(head(a[1]) === "Option" || head(a[1]) === "Optional" || a[0] === repeatedHole) -
-        Number(head(b[1]) === "Option" || head(b[1]) === "Optional" || b[0] === repeatedHole),
-    );
+  const holes = orderedBuilderHoles(spec, enumHoleName, repeatedHole);
   const allOptionsOptional =
     isIR &&
     holes.every(

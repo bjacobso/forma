@@ -1,3 +1,4 @@
+import { generateBuilderParityCases } from "../src/node/builder-examples.js";
 import { assertBuilderParity } from "../src/node/builder-parity.js";
 import { describe, expect, test } from "vitest";
 import ts from "typescript";
@@ -1079,6 +1080,29 @@ describe("generateFormBuilders", () => {
       }
     }
     expect(typecheckTypeScript([code, ...checks].join("\n"))).toEqual([]);
+  });
+
+  test("runs declared examples and single-slot variants against a compiled SDK", () => {
+    const source = `
+(type DeviceIR {:mode String :enabled (Option Bool) :name String})
+(form (device name {:keys [mode is-enabled]})
+  :examples [[(device "demo" :mode "auto")]]
+  :types {:name String :mode (Union "auto" "manual") :is-enabled (Option Bool)}
+  :ir DeviceIR
+  {:mode mode :enabled is-enabled :name name})`;
+    const prelude = bootstrapFromSources([{ sourceId: "device.lisp", source }]);
+    const { code } = generateFormBuilders({
+      descriptors: prelude.descriptions.list(), forms: ["device"], mode: "ir",
+      imports: [], optionKeyStyle: "camelCase", throwOnUnsupported: true,
+    });
+    const { Device } = executeGeneratedModule<{ Device: object }>(code, ["Device"]);
+    const cases = generateBuilderParityCases(prelude, {
+      formName: "device", builder: Device, optionKeyStyle: "camelCase",
+    });
+    expect(cases.map(c => c.variation)).toEqual([
+      "original", 'mode: "manual"', "is-enabled: false", "is-enabled: true",
+    ]);
+    for (const c of cases) assertBuilderParity(prelude, c);
   });
 
   describe("whole payload parity", () => {
