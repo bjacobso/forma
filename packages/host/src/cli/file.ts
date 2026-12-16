@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { Cause, Effect, Exit } from "effect";
 import type { NodePackages } from "@forma-language/core/node";
 import { moduleMechanicsDeclarations, type ModuleGraph } from "@forma-language/core/modules";
 import { isKFloat, isKKeyword, isKSymbol, mapKeyValue, type KValue } from "@forma-language/core/evaluator";
@@ -6,7 +6,8 @@ import { JsonAbi, type JsonResponse } from "../json-abi.js";
 import { authorNames } from "@forma-language/core/diagnostic";
 import { parseJournalJsonl, serializeJournalJsonl, type HostCallJournal, type JournalRequest } from "../journal.js";
 import type { EvaluationState } from "../types.js";
-import { readCliModuleGraph, remapDiagnosticsForMarkdown, remapResponseForMarkdown } from "./markdown.js";
+import { readCliModuleGraphEffect, remapDiagnosticsForMarkdown, remapResponseForMarkdown } from "./markdown.js";
+import { CliRuntime, NodeCliLayer, runCliEffect, type CliLayerInput } from "./runtime.js";
 
 /** Plain JSON for elaborated IR: records become objects keyed without the leading ':'. */
 function plain(value: KValue): unknown {
@@ -43,82 +44,114 @@ export interface FileRunOptions {
   readonly allowProgramMismatch?: boolean | undefined;
 }
 
+export function fileEffect(
+  abi: JsonAbi,
+  operation: string,
+  path: string,
+  uncheckedOrOptions: boolean | FileRunOptions = false,
+): Effect.Effect<JsonResponse, Error, CliRuntime> {
+  return Effect.gen(function* () {
+    const runtime = yield* CliRuntime;
+    const options: FileRunOptions =
+      typeof uncheckedOrOptions === "boolean" ? { unchecked: uncheckedOrOptions } : uncheckedOrOptions;
+    const unchecked = options.unchecked === true;
+    let replayJournal: HostCallJournal | undefined;
+    if (operation === "evaluate" && options.replayPath !== undefined) {
+      const replayExit = yield* Effect.exit(
+        runtime.fs.readFileString(runtime.path.resolve(runtime.cwd(), options.replayPath)).pipe(
+          Effect.flatMap((text) =>
+            Effect.try({
+              try: () => parseJournalJsonl(text),
+              catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+            }),
+          ),
+        ),
+      );
+      if (Exit.isFailure(replayExit)) {
+        const error = Cause.squash(replayExit.cause);
+        return {
+          ok: false,
+          diagnostics: [
+            {
+              code: "journal/invalid",
+              severity: "error",
+              message: error instanceof Error ? error.message : String(error),
+              phase: "evaluate",
+            },
+          ],
+        };
+      }
+      replayJournal = replayExit.value;
+    }
+    const { graph, packages, markdownPrograms } = yield* readCliModuleGraphEffect(path);
+    const response = yield* Effect.tryPromise({
+      try: () =>
+        withFileSession(abi, graph, packages, async (sessionId) => {
+          const request = { sessionId, sourceId: graph.entry };
+          if (operation === "typecheck") return await abi.handleJson(JSON.stringify({ op: "typecheck", ...request }));
+          if (operation === "evaluate") {
+            if (replayJournal && replayJournal.header.builtins.length > 0) {
+              await abi.host.configureSession({
+                sessionId,
+                hostBuiltins: replayJournal.header.builtins.map((b) => ({
+                  name: b.name,
+                  arity: { min: 0 },
+                  typeScheme: { kind: "variadic-function", params: [], rest: { kind: "any" }, result: { kind: "any" } },
+                  handler: { kind: "host-effect", effect: b.effect },
+                })),
+              });
+            }
+            // Evaluation does not typecheck by itself; an ill-typed program is not run.
+            if (!unchecked) {
+              const checked = await abi.handleJson(JSON.stringify({ op: "typecheck", ...request }));
+              if (!checked.ok) return checked;
+            }
+            const journal: JournalRequest | undefined = replayJournal
+              ? {
+                  mode: "replay",
+                  journal: replayJournal,
+                  ...(options.allowProgramMismatch ? { allowProgramMismatch: true } : {}),
+                  ...(options.recordPath ? { record: true } : {}),
+                }
+              : options.recordPath
+                ? { mode: "record" }
+                : undefined;
+            return await abi.handleJson(
+              JSON.stringify({ op: "evaluateInSession", ...request, ...(journal ? { journal } : {}) }),
+            );
+          }
+          if (operation === "interface") return await abi.handleJson(JSON.stringify({ op: "moduleGraph", ...request }));
+          const result = moduleMechanicsDeclarations(graph);
+          const diagnostics = remapDiagnosticsForMarkdown(result.diagnostics, markdownPrograms);
+          const ok = !diagnostics.some((d) => d.severity === "error");
+          return { ok, value: ok ? [...result.declarations, ...formApplications(graph)] : result.declarations, diagnostics };
+        }),
+      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+    });
+    if (
+      operation === "evaluate" &&
+      options.recordPath &&
+      response.value &&
+      typeof response.value === "object"
+    ) {
+      const state = response.value as EvaluationState;
+      if ((state.status === "completed" || state.status === "failed") && state.journal) {
+        const recordTarget = runtime.path.resolve(runtime.cwd(), options.recordPath);
+        yield* runtime.fs.writeFileString(recordTarget, serializeJournalJsonl(state.journal));
+      }
+    }
+    return remapResponseForMarkdown(response, markdownPrograms);
+  });
+}
+
 export async function file(
   abi: JsonAbi,
   operation: string,
   path: string,
   uncheckedOrOptions: boolean | FileRunOptions = false,
+  layer: CliLayerInput = NodeCliLayer,
 ): Promise<JsonResponse> {
-  const options: FileRunOptions =
-    typeof uncheckedOrOptions === "boolean" ? { unchecked: uncheckedOrOptions } : uncheckedOrOptions;
-  const unchecked = options.unchecked === true;
-  let replayJournal: HostCallJournal | undefined;
-  if (operation === "evaluate" && options.replayPath !== undefined) {
-    try {
-      replayJournal = parseJournalJsonl(readFileSync(options.replayPath, "utf8"));
-    } catch (error) {
-      return {
-        ok: false,
-        diagnostics: [
-          {
-            code: "journal/invalid",
-            severity: "error",
-            message: error instanceof Error ? error.message : String(error),
-            phase: "evaluate",
-          },
-        ],
-      };
-    }
-  }
-  const { graph, packages, markdownPrograms } = readCliModuleGraph(path);
-  const response = await withFileSession(abi, graph, packages, async (sessionId) => {
-    const request = { sessionId, sourceId: graph.entry };
-    if (operation === "typecheck") return await abi.handleJson(JSON.stringify({ op: "typecheck", ...request }));
-    if (operation === "evaluate") {
-      if (replayJournal && replayJournal.header.builtins.length > 0) {
-        await abi.host.configureSession({
-          sessionId,
-          hostBuiltins: replayJournal.header.builtins.map((b) => ({
-            name: b.name,
-            arity: { min: 0 },
-            typeScheme: { kind: "variadic-function", params: [], rest: { kind: "any" }, result: { kind: "any" } },
-            handler: { kind: "host-effect", effect: b.effect },
-          })),
-        });
-      }
-      // Evaluation does not typecheck by itself; an ill-typed program is not run.
-      if (!unchecked) {
-        const checked = await abi.handleJson(JSON.stringify({ op: "typecheck", ...request }));
-        if (!checked.ok) return checked;
-      }
-      const journal: JournalRequest | undefined = replayJournal
-        ? {
-            mode: "replay",
-            journal: replayJournal,
-            ...(options.allowProgramMismatch ? { allowProgramMismatch: true } : {}),
-            ...(options.recordPath ? { record: true } : {}),
-          }
-        : options.recordPath
-          ? { mode: "record" }
-          : undefined;
-      const evalResponse = await abi.handleJson(
-        JSON.stringify({ op: "evaluateInSession", ...request, ...(journal ? { journal } : {}) }),
-      );
-      if (options.recordPath && evalResponse.value && typeof evalResponse.value === "object") {
-        const state = evalResponse.value as EvaluationState;
-        if ((state.status === "completed" || state.status === "failed") && state.journal) {
-          writeFileSync(options.recordPath, serializeJournalJsonl(state.journal), "utf8");
-        }
-      }
-      return evalResponse;
-    }
-    if (operation === "interface") return await abi.handleJson(JSON.stringify({ op: "moduleGraph", ...request }));
-    const result = moduleMechanicsDeclarations(graph);
-    const diagnostics = remapDiagnosticsForMarkdown(result.diagnostics, markdownPrograms);
-    const ok = !diagnostics.some(d => d.severity === "error");
-    return { ok, value: ok ? [...result.declarations, ...formApplications(graph)] : result.declarations, diagnostics };
-  });
-  return remapResponseForMarkdown(response, markdownPrograms);
+  return runCliEffect(fileEffect(abi, operation, path, uncheckedOrOptions), layer);
 }
 
 /** Share module loading and guaranteed session cleanup across CLI transports. */

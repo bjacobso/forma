@@ -6,10 +6,15 @@
  */
 import { Effect } from "effect";
 import { describe as suite, expect, it } from "vitest";
+import { PRELUDE_BUNDLE_FORMAT } from "@forma-language/core/preludes";
 import { JsonAbi } from "../src/json-abi.js";
+import { preludeCheck, preludeCheckEffect } from "../src/prelude-check.js";
+import { bundlePreludeCommandEffect } from "../src/cli/bundle-prelude.js";
 import { describe, describeEffect } from "../src/cli/describe.js";
 import { explainCommand, explainCommandEffect } from "../src/cli/explain.js";
+import { file, fileEffect } from "../src/cli/file.js";
 import { formatFiles, formatFilesEffect } from "../src/cli/format.js";
+import { findMcpProjectRoot, hasPackageJsonForma } from "../src/cli/mcp.js";
 import {
   CliFs,
   CliRuntime,
@@ -20,6 +25,7 @@ import {
   runCliEffectSync,
 } from "../src/cli/runtime.js";
 import { schemaBuild, schemaBuildEffect } from "../src/cli/schema.js";
+import { testFiles, testFilesEffect } from "../src/cli/test.js";
 
 const SAMPLE_PRELUDE = `(type RungIR {:kind "Rung" :level Int :reps Int})
 (type rung RungIR)
@@ -282,6 +288,213 @@ suite("CLI Effect 4 runtime services (in-memory, zero temp dirs)", () => {
       // Invalid options fail cleanly with original Error
       expect(() => schemaBuild(["--unknown"], mem)).toThrow("Unknown schema option --unknown");
       expect(() => schemaBuild(["types.lisp"], mem)).toThrow("schema requires sources and --out <dir>");
+    });
+  });
+
+  suite("preludeCheck", () => {
+    it("checks preludes, validates catalogs, and writes references purely in memory", () => {
+      const mem = makeMemoryCliLayer({
+        "dose.lisp": SAMPLE_PRELUDE,
+        "diagnostics.json": JSON.stringify([
+          {
+            code: "dose/min-level",
+            summary: "Rung level too low",
+            explanation: "Rung levels must be at least 1.",
+            stability: "stable",
+          },
+        ]),
+      });
+
+      const result = runCliEffectSync(
+        preludeCheckEffect(["dose.lisp", "--catalog", "diagnostics.json", "--out", "docs/ref.md"]),
+        mem,
+      );
+      expect(result.ok).toBe(true);
+      expect(result.value).toMatchObject({
+        forms: 1,
+        examples: 1,
+        rejects: 1,
+        referencePath: "/workspace/docs/ref.md",
+      });
+      expect(mem.readFile("docs/ref.md")).toContain("rung");
+
+      // Missing catalog returns catalog/invalid-json cleanly without throwing
+      const missingCatalog = preludeCheck(["dose.lisp", "--catalog", "missing.json"], mem);
+      expect(missingCatalog.ok).toBe(false);
+      expect(missingCatalog.diagnostics[0]?.code).toBe("catalog/invalid-json");
+    });
+  });
+
+  suite("file", () => {
+    it("typechecks, evaluates, and records/replays journals purely in memory", async () => {
+      const abi = new JsonAbi();
+      const mem = makeMemoryCliLayer({
+        "math.lisp": "(export inc)\n(: inc (-> Int Int))\n(define inc [x] (+ x 1))\n",
+        "app.lisp": '(import "./math.lisp" [inc])\n(inc 41)\n',
+        "doc.forma.md": "# Demo\n\n```forma\n(+ 20 22)\n```\n",
+      });
+
+      const checked = await runCliEffect(fileEffect(abi, "typecheck", "app.lisp"), mem);
+      expect(checked.ok).toBe(true);
+
+      const evaluated = await file(abi, "evaluate", "app.lisp", { recordPath: "run.jsonl" }, mem);
+      expect(evaluated.ok).toBe(true);
+      expect((evaluated.value as { result?: { value?: unknown } })?.result?.value).toEqual({
+        kind: "int",
+        value: 42,
+      });
+      expect(mem.readFile("run.jsonl")).toBeDefined();
+
+      const replayed = await file(abi, "evaluate", "app.lisp", { replayPath: "run.jsonl" }, mem);
+      expect(replayed.ok).toBe(true);
+      expect((replayed.value as { result?: { value?: unknown } })?.result?.value).toEqual({
+        kind: "int",
+        value: 42,
+      });
+
+      const mdEval = await file(abi, "evaluate", "doc.forma.md", false, mem);
+      expect(mdEval.ok).toBe(true);
+      expect((mdEval.value as { result?: { value?: unknown } })?.result?.value).toEqual({
+        kind: "int",
+        value: 42,
+      });
+    });
+  });
+
+  suite("bundle-prelude", () => {
+    it("writes and checks json and binary json.gz prelude bundles purely in memory", () => {
+      const fakeBundle = {
+        format: PRELUDE_BUNDLE_FORMAT,
+        name: "dose-test",
+        version: "0.1.0",
+        digest: "sha256:deadbeef",
+        preludes: [{ id: "dose.lisp", source: SAMPLE_PRELUDE }],
+      };
+      const mem = makeMemoryCliLayer({});
+
+      // Check missing bundle
+      expect(
+        runCliEffectSync(
+          bundlePreludeCommandEffect(["--out", "dist/bundle.json", "--check", "--json"], {
+            buildBundle: () => fakeBundle,
+          }),
+          mem,
+        ),
+      ).toBe(true);
+      expect(mem.exitCode()).toBe(1);
+      expect(JSON.parse(mem.stdout())).toMatchObject({
+        ok: false,
+        diagnostics: [{ code: "bundle/check-missing" }],
+      });
+
+      // Write JSON bundle in memory, then verify --check passes
+      mem.resetOutput();
+      expect(
+        runCliEffectSync(
+          bundlePreludeCommandEffect(["--out", "dist/bundle.json", "--json"], {
+            buildBundle: () => fakeBundle,
+          }),
+          mem,
+        ),
+      ).toBe(true);
+      expect(mem.exitCode()).toBe(0);
+      expect(mem.readFile("dist/bundle.json")).toContain("dose-test");
+
+      mem.resetOutput();
+      expect(
+        runCliEffectSync(
+          bundlePreludeCommandEffect(["--out", "dist/bundle.json", "--check", "--json"], {
+            buildBundle: () => fakeBundle,
+          }),
+          mem,
+        ),
+      ).toBe(true);
+      expect(mem.exitCode()).toBe(0);
+      expect(JSON.parse(mem.stdout())).toMatchObject({
+        ok: true,
+        value: { upToDate: true, format: "json" },
+      });
+
+      // Write binary .json.gz bundle in memory, then verify --check passes
+      mem.resetOutput();
+      expect(
+        runCliEffectSync(
+          bundlePreludeCommandEffect(["--out", "dist/bundle.json.gz", "--json"], {
+            buildBundle: () => fakeBundle,
+          }),
+          mem,
+        ),
+      ).toBe(true);
+      expect(mem.exitCode()).toBe(0);
+      expect(mem.readFileBytes("dist/bundle.json.gz")?.byteLength).toBeGreaterThan(0);
+
+      mem.resetOutput();
+      expect(
+        runCliEffectSync(
+          bundlePreludeCommandEffect(["--out", "dist/bundle.json.gz", "--check", "--json"], {
+            buildBundle: () => fakeBundle,
+          }),
+          mem,
+        ),
+      ).toBe(true);
+      expect(mem.exitCode()).toBe(0);
+      expect(JSON.parse(mem.stdout())).toMatchObject({
+        ok: true,
+        value: { upToDate: true, format: "json.gz", compressed: true },
+      });
+    });
+  });
+
+  suite("test runner & mcp helpers", () => {
+    it("discovers and runs .lisp and literate .forma.md tests with --prelude purely in memory", async () => {
+      const mem = makeMemoryCliLayer({
+        "dose.lisp": SAMPLE_PRELUDE,
+        "test/math.lisp": [
+          '(import "forma:test" [test is=])',
+          '(test "adds numbers" (is= (+ 20 22) 42))',
+        ].join("\n"),
+        "test/literate.forma.md": [
+          "# Literate Test",
+          "",
+          "```forma",
+          '(import "forma:test" [test is=])',
+          '(test "md test passes" (is= (* 6 7) 42))',
+          "```",
+          "",
+        ].join("\n"),
+      });
+
+      const ran = await runCliEffect(
+        testFilesEffect(["test", "--prelude", "dose.lisp", "--json"]),
+        mem,
+      );
+      expect(ran).toBe(true);
+      expect(mem.exitCode()).toBe(0);
+      const report = JSON.parse(mem.stdout()) as {
+        ok: boolean;
+        results: readonly { name: string; status: string }[];
+      };
+      expect(report.ok).toBe(true);
+      expect(report.results).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: "adds numbers", status: "passed" }),
+          expect.objectContaining({ name: "md test passes", status: "passed" }),
+        ]),
+      );
+
+      // Usage error returns false
+      expect(await testFiles(["--unknown-flag"], mem)).toBe(false);
+    });
+
+    it("resolves MCP project roots purely through CliRuntime", () => {
+      const mem = makeMemoryCliLayer({
+        "package.json": JSON.stringify({ name: "demo", forma: { name: "demo" } }),
+        "src/app.lisp": "(+ 1 2)\n",
+      });
+      expect(hasPackageJsonForma("/workspace", mem.runtime)).toBe(true);
+      expect(findMcpProjectRoot("/workspace/src/app.lisp", "/workspace", (p) => p, mem.runtime)).toBe(
+        "/workspace",
+      );
     });
   });
 });

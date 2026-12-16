@@ -1,5 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { Effect, Exit } from "effect";
 import { checkPrelude } from "@forma-language/core/preludes";
 import {
   DiagnosticCatalog,
@@ -7,6 +6,12 @@ import {
   type DiagnosticCatalogEntry,
 } from "@forma-language/core/diagnostic";
 import type { JsonResponse } from "./json-abi.js";
+import {
+  CliRuntime,
+  NodeCliLayer,
+  runCliEffectSync,
+  type CliLayerInput,
+} from "./cli/runtime.js";
 
 const ALLOWED_CATALOG_STABILITIES: ReadonlySet<string> = new Set([
   "stable",
@@ -136,59 +141,103 @@ export function parseConsumerCatalogJson(
   return { ok: true, catalog };
 }
 
-export function preludeCheck(args: readonly string[]): JsonResponse {
-  const paths: string[] = [], dependencies: string[] = [];
-  let out: string | undefined, catalogPath: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (["--out","--catalog","--dependency"].includes(arg)) {
-      const value = args[++i];
-      if (!value || value.startsWith("--")) throw new Error(`${arg} needs a path`);
-      if (arg === "--out") out = value;
-      else if (arg === "--catalog") catalogPath = value;
-      else dependencies.push(value);
-    } else if (arg.startsWith("-")) throw new Error(`Unknown prelude check option ${arg}`);
-    else paths.push(arg);
-  }
-  if (!paths.length) throw new Error("prelude check requires at least one source");
-
-  let catalog: DiagnosticCatalog | undefined;
-  if (catalogPath) {
-    const resolvedCatalogPath = resolve(catalogPath);
-    let rawCatalog: string;
-    try {
-      rawCatalog = readFileSync(resolvedCatalogPath, "utf8");
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      return {
-        ok: false,
-        diagnostics: [
-          {
-            code: "catalog/invalid-json",
-            severity: "error",
-            message: `Could not read catalog '${resolvedCatalogPath}': ${reason}`,
-            span: { sourceId: resolvedCatalogPath, startOffset: 0, endOffset: 0 },
-          },
-        ],
-      };
+export function preludeCheckEffect(
+  args: readonly string[],
+): Effect.Effect<JsonResponse, Error, CliRuntime> {
+  return Effect.gen(function* () {
+    const runtime = yield* CliRuntime;
+    const paths: string[] = [];
+    const dependencies: string[] = [];
+    let out: string | undefined;
+    let catalogPath: string | undefined;
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i]!;
+      if (["--out", "--catalog", "--dependency"].includes(arg)) {
+        const value = args[++i];
+        if (!value || value.startsWith("--")) {
+          return yield* Effect.fail(new Error(`${arg} needs a path`));
+        }
+        if (arg === "--out") out = value;
+        else if (arg === "--catalog") catalogPath = value;
+        else dependencies.push(value);
+      } else if (arg.startsWith("-")) {
+        return yield* Effect.fail(new Error(`Unknown prelude check option ${arg}`));
+      } else {
+        paths.push(arg);
+      }
     }
-    const parsedCatalog = parseConsumerCatalogJson(rawCatalog, resolvedCatalogPath);
-    if (!parsedCatalog.ok) {
-      return { ok: false, diagnostics: [...parsedCatalog.diagnostics] };
+    if (!paths.length) {
+      return yield* Effect.fail(new Error("prelude check requires at least one source"));
     }
-    catalog = parsedCatalog.catalog;
-  }
 
-  const read = (path: string) => ({sourceId:resolve(path),source:readFileSync(path,"utf8")});
-  const result = checkPrelude(
-    paths.map(read),
-    catalog
-      ? { dependencies: dependencies.map(read), catalog, enforceCatalogCoverage: true }
-      : { dependencies: dependencies.map(read) },
-  );
-  if (result.ok && out) {
-    mkdirSync(dirname(resolve(out)),{recursive:true});
-    writeFileSync(out,result.reference);
-  }
-  return {ok:result.ok,value:{forms:result.forms,examples:result.examples,rejects:result.rejects,...out ? {referencePath:resolve(out)} : {reference:result.reference}},diagnostics:[...result.diagnostics]};
+    let catalog: DiagnosticCatalog | undefined;
+    if (catalogPath) {
+      const resolvedCatalogPath = runtime.path.resolve(runtime.cwd(), catalogPath);
+      const readExit = yield* Effect.exit(runtime.fs.readFileString(resolvedCatalogPath));
+      if (Exit.isFailure(readExit)) {
+        const reason = String(readExit.cause);
+        return {
+          ok: false,
+          diagnostics: [
+            {
+              code: "catalog/invalid-json",
+              severity: "error",
+              message: `Could not read catalog '${resolvedCatalogPath}': ${reason}`,
+              span: { sourceId: resolvedCatalogPath, startOffset: 0, endOffset: 0 },
+            },
+          ],
+        };
+      }
+      const parsedCatalog = parseConsumerCatalogJson(readExit.value, resolvedCatalogPath);
+      if (!parsedCatalog.ok) {
+        return { ok: false, diagnostics: [...parsedCatalog.diagnostics] };
+      }
+      catalog = parsedCatalog.catalog;
+    }
+
+    const readSource = (filePath: string) =>
+      Effect.gen(function* () {
+        const sourceId = runtime.path.resolve(runtime.cwd(), filePath);
+        const source = yield* runtime.fs.readFileString(sourceId);
+        return { sourceId, source };
+      });
+
+    const sourceEntries: { sourceId: string; source: string }[] = [];
+    for (const filePath of paths) {
+      sourceEntries.push(yield* readSource(filePath));
+    }
+    const depEntries: { sourceId: string; source: string }[] = [];
+    for (const depPath of dependencies) {
+      depEntries.push(yield* readSource(depPath));
+    }
+
+    const result = checkPrelude(
+      sourceEntries,
+      catalog
+        ? { dependencies: depEntries, catalog, enforceCatalogCoverage: true }
+        : { dependencies: depEntries },
+    );
+    const resolvedOut = out ? runtime.path.resolve(runtime.cwd(), out) : undefined;
+    if (result.ok && resolvedOut) {
+      yield* runtime.fs.mkdir(runtime.path.dirname(resolvedOut), { recursive: true });
+      yield* runtime.fs.writeFileString(resolvedOut, result.reference);
+    }
+    return {
+      ok: result.ok,
+      value: {
+        forms: result.forms,
+        examples: result.examples,
+        rejects: result.rejects,
+        ...(resolvedOut ? { referencePath: resolvedOut } : { reference: result.reference }),
+      },
+      diagnostics: [...result.diagnostics],
+    };
+  });
+}
+
+export function preludeCheck(
+  args: readonly string[],
+  layer: CliLayerInput = NodeCliLayer,
+): JsonResponse {
+  return runCliEffectSync(preludeCheckEffect(args), layer);
 }
