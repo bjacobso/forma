@@ -2,7 +2,13 @@ import { describe, expect, test } from "vitest";
 import ts from "typescript";
 import { resolve } from "node:path";
 import { bootstrapFromSources } from "../src/descriptor/bootstrap.js";
-import { generateFormBuilders } from "../src/descriptor/form-builders.js";
+import {
+  FormBuilderCodegenError,
+  generateFormBuilders,
+  type FormBuilderLoweringAdapter,
+} from "../src/descriptor/form-builders.js";
+import { generateTypeSchemas } from "../src/descriptor/type-to-schema.js";
+import { hashSourceText } from "../src/Source.js";
 
 function typecheckTypeScript(source: string, fileName = "test/__form_builders_check__.ts"): readonly string[] {
   const file = resolve(fileName);
@@ -218,9 +224,15 @@ describe("generateFormBuilders", () => {
         {:kind "Checklist" :name name :title title :items item})
     `;
 
+    const makePolicyAdapter: FormBuilderLoweringAdapter = {
+      value: ([nameExpr, accountExpr, descExpr], ctx) =>
+        `({ "kind": "Policy", "name": ${ctx.lower(nameExpr!)}, "account": ${ctx.lower(accountExpr!)}, "description": ${ctx.lower(descExpr!)} })`,
+      type: () => "PolicyResource",
+    };
+
     test("generates strictly-typed TypeScript builders with docstrings, validation remarks, and returnTypeOverrides", () => {
       const prelude = bootstrapFromSources("", onboardingPreludeSource);
-      const { code } = generateFormBuilders({
+      const result = generateFormBuilders({
         descriptors: prelude.descriptions.list(),
         forms: ["account", "policy", "field", "section", "onboarding-form", "checklist"],
         imports: [
@@ -230,7 +242,13 @@ describe("generateFormBuilders", () => {
         returnTypeOverrides: {
           policy: "PolicyResource",
         },
+        adapters: {
+          "make-policy-ir": makePolicyAdapter,
+        },
       });
+      const { code } = result;
+      expect(result.diagnostics).toEqual([]);
+      expect(result.skippedForms).toEqual([]);
 
       // Docstrings and validation-time hook remarks
       expect(code).toContain("Declares an onboarded tenant account.");
@@ -283,7 +301,7 @@ describe("generateFormBuilders", () => {
 
     test("executes generated builders at runtime and produces expected IR records", () => {
       const prelude = bootstrapFromSources("", onboardingPreludeSource);
-      const { code } = generateFormBuilders({
+      const { code, diagnostics } = generateFormBuilders({
         descriptors: prelude.descriptions.list(),
         forms: ["account", "policy", "field", "section", "onboarding-form", "checklist"],
         imports: [
@@ -293,7 +311,11 @@ describe("generateFormBuilders", () => {
         returnTypeOverrides: {
           policy: "PolicyResource",
         },
+        adapters: {
+          "make-policy-ir": makePolicyAdapter,
+        },
       });
+      expect(diagnostics).toEqual([]);
 
       const mod = executeGeneratedModule<{
         Account: {
@@ -406,6 +428,312 @@ describe("generateFormBuilders", () => {
         title: undefined,
         items: [],
       });
+    });
+  });
+
+  describe("unsupported lowering diagnostics and regression fixtures", () => {
+    test("declines to emit builders with unsupported helper calls and reports form name + source span", () => {
+      const source = `(type RuleIR {:kind "Rule" :key Symbol :rule Json})
+(type GoodIR {:kind "Good" :key Symbol})
+(form (good key)
+  :types {:key (Declares GoodDecl)}
+  :ir GoodIR
+  {:kind "Good" :key key})
+(form (guarded key {:keys [when]})
+  :types {:key (Declares RuleDecl) :when Any}
+  :ir RuleIR
+  {:kind "Rule" :key key :rule (expr->rule when)})
+(form (loopy key)
+  :types {:key Symbol}
+  :ir GoodIR
+  (loop [x key] {:kind "Good" :key x}))`;
+      const prelude = bootstrapFromSources([{ sourceId: "rules.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["good", "guarded", "loopy"],
+        imports: [],
+        mode: "ir",
+      });
+
+      expect(result.emittedForms).toEqual(["good"]);
+      expect(result.skippedForms).toEqual(["guarded", "loopy"]);
+      expect(result.code).toContain("export const Good = {");
+      expect(result.code).not.toContain("export const Guarded = {");
+      expect(result.code).not.toContain("export const Loopy = {");
+
+      expect(result.diagnostics).toHaveLength(2);
+      const [guardedDiag, loopyDiag] = result.diagnostics;
+      expect(guardedDiag?.code).toBe("codegen/unsupported-lowering");
+      expect(guardedDiag?.message).toContain("guarded");
+      expect(guardedDiag?.message).toContain("expr->rule");
+      expect(guardedDiag?.span?.sourceId).toBe("rules.lisp");
+      expect(guardedDiag?.span?.startLine).toBeGreaterThan(0);
+
+      expect(loopyDiag?.code).toBe("codegen/unsupported-lowering");
+      expect(loopyDiag?.message).toContain("loopy");
+      expect(loopyDiag?.message).toContain("loop");
+      expect(loopyDiag?.span?.sourceId).toBe("rules.lisp");
+
+      expect(() =>
+        generateFormBuilders({
+          descriptors: prelude.descriptions.list(),
+          forms: ["guarded"],
+          imports: [],
+          mode: "ir",
+          throwOnUnsupported: true,
+        }),
+      ).toThrow(FormBuilderCodegenError);
+    });
+
+    test("lowers rows (map over lambda) and box (let binding) regression fixtures accurately", () => {
+      const source = `(type Row {:key String})
+(type ListIR {:rows (List Row)})
+(form (rows key {:keys [names]})
+  :types {:key Symbol :names (List Symbol)}
+  :ir ListIR
+  {:rows (map (fn [n] {:key (str n)}) names)})
+(type Box {:item Row})
+(form (box key)
+  :types {:key Symbol}
+  :ir Box
+  (let [base {:key (str key)}] {:item base}))`;
+      const prelude = bootstrapFromSources([{ sourceId: "demo.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["rows", "box"],
+        imports: [],
+        mode: "ir",
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(result.emittedForms).toEqual(["rows", "box"]);
+      expect(result.skippedForms).toEqual([]);
+
+      const tsErrors = typecheckTypeScript(
+        `${result.code}\nconst r = Rows.make("demo", { names: ["a"] });\nconst b = Box.make("a");\nconst k: string = b.item.key;`,
+      );
+      expect(tsErrors).toEqual([]);
+
+      const mod = executeGeneratedModule<{
+        Rows: { make: (key: string, opts: { names: readonly string[] }) => unknown };
+        Box: { make: (key: string) => unknown };
+      }>(result.code, ["Rows", "Box"]);
+
+      expect(mod.Rows.make("demo", { names: ["a"] })).toEqual({
+        rows: [{ key: "a" }],
+      });
+      expect(mod.Box.make("a")).toEqual({
+        item: { key: "a" },
+      });
+    });
+
+    test("lowers assoc and optional branches distinguishing omitted undefined from false", () => {
+      const source = `(type SettingIR {:kind "Setting" :key Symbol :enabled (Option Bool) :note (Option String)})
+(form (setting key {:keys [enabled note]})
+  :types {:key (Declares SettingDecl) :enabled (Option Bool) :note (Option String)}
+  :ir SettingIR
+  (let [base {:kind "Setting" :key key}
+        with-enabled (if (some? enabled) (assoc base :enabled enabled) base)]
+    (if (some? note) (assoc with-enabled :note note) with-enabled)))`;
+      const prelude = bootstrapFromSources([{ sourceId: "settings.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["setting"],
+        imports: [],
+        mode: "ir",
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(
+        typecheckTypeScript(
+          `${result.code}\nSetting.make("s1");\nSetting.make("s2", { enabled: false });\nSetting.make("s3", { enabled: true, note: "hi" });`,
+        ),
+      ).toEqual([]);
+
+      const mod = executeGeneratedModule<{
+        Setting: { make: (key: string, opts?: { enabled?: boolean; note?: string }) => Record<string, unknown> };
+      }>(result.code, ["Setting"]);
+
+      const omitted = mod.Setting.make("s1");
+      expect(omitted).toEqual({ kind: "Setting", key: "s1" });
+      expect("enabled" in omitted).toBe(false);
+      expect("note" in omitted).toBe(false);
+
+      const explicitFalse = mod.Setting.make("s2", { enabled: false });
+      expect(explicitFalse).toEqual({ kind: "Setting", key: "s2", enabled: false });
+      expect("enabled" in explicitFalse).toBe(true);
+      expect(explicitFalse["enabled"]).toBe(false);
+
+      const withBoth = mod.Setting.make("s3", { enabled: true, note: "" });
+      expect(withBoth).toEqual({ kind: "Setting", key: "s3", enabled: true, note: "" });
+    });
+
+    test("supports explicit lowering adapters for domain helpers such as expr->rule", () => {
+      const source = `(type Rule {:op String :expr String})
+(type AccessIR {:kind "Access" :key Symbol :rule Rule})
+(form (access key {:keys [when]})
+  :types {:key (Declares AccessDecl) :when String}
+  :ir AccessIR
+  {:kind "Access" :key key :rule (expr->rule when)})`;
+      const prelude = bootstrapFromSources([{ sourceId: "access.lisp", source }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["access"],
+        imports: [
+          'export interface Rule { readonly op: "expr"; readonly expr: string }',
+          'function compileRule(expr: string): Rule { return { op: "expr", expr }; }',
+        ],
+        mode: "ir",
+        adapters: {
+          "expr->rule": {
+            value: ([expr], ctx) => `compileRule(${ctx.lower(expr!)})`,
+            type: () => "Rule",
+          },
+        },
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(
+        typecheckTypeScript(
+          `${result.code}\nconst a = Access.make("demo.team", { when: "region == west" });\nconst op: "expr" = a.rule.op;`,
+        ),
+      ).toEqual([]);
+
+      const mod = executeGeneratedModule<{
+        Access: { make: (key: string, opts: { when: string }) => unknown };
+      }>(result.code, ["Access"]);
+      expect(mod.Access.make("demo.team", { when: "region == west" })).toEqual({
+        kind: "Access",
+        key: "demo.team",
+        rule: { op: "expr", expr: "region == west" },
+      });
+    });
+  });
+
+  describe("named types and refinements retention", () => {
+    const settingsPrelude = `
+      (type DestinationAuth (Union "oauth-client-credentials" "api-key" "none"))
+      (type EventName (Union "placement.created" "placement.updated" "employee.created"))
+      (type DestinationIR {:kind "destination" :key Symbol :auth DestinationAuth})
+      (type WebhookIR {:kind "webhook" :key Symbol :destination Symbol :events (List EventName :min-length 1)})
+
+      (form (destination key {:keys [auth]})
+        "Declares an outbound webhook destination."
+        :types {:key (Declares DestinationDecl)
+                :auth DestinationAuth}
+        :ir DestinationIR
+        {:kind "destination" :key key :auth auth})
+
+      (form (webhook key {:keys [destination events]})
+        "Subscribes a destination to one or more lifecycle events."
+        :types {:key (Declares WebhookDecl)
+                :destination (Refers DestinationDecl)
+                :events (List EventName :min-length 1)}
+        :ir WebhookIR
+        {:kind "webhook" :key key :destination destination :events events})
+    `;
+
+    test("retains named types and non-empty list cardinality when namedTypes is supplied", () => {
+      const prelude = bootstrapFromSources([{ sourceId: "settings.lisp", source: settingsPrelude }]);
+      const schemas = generateTypeSchemas({
+        sources: [{ id: "settings.lisp", source: settingsPrelude }],
+      });
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["destination", "webhook"],
+        imports: [
+          'export type DestinationAuth = "oauth-client-credentials" | "api-key" | "none";',
+          'export type EventName = "placement.created" | "placement.updated" | "employee.created";',
+        ],
+        mode: "ir",
+        namedTypes: schemas.typeNames,
+        typeSources: prelude.sourceInputs,
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(result.code).toContain("extends DestinationAuth");
+      expect(result.code).toContain("readonly [EventName, ...(EventName)[]]");
+      expect(result.code).not.toContain("extends unknown");
+
+      // Valid inputs pass strict typechecking
+      const validUsage = `
+        const d = Destination.make("demo.payroll", { auth: "oauth-client-credentials" });
+        const w = Webhook.make("demo.feed", { destination: "demo.payroll", events: ["placement.created"] });
+      `;
+      expect(typecheckTypeScript(`${result.code}\n${validUsage}`)).toEqual([]);
+
+      // Malformed auth literal fails typecheck
+      expect(
+        typecheckTypeScript(
+          `${result.code}\nDestination.make("demo.payroll", { auth: "basic-auth" });`,
+        ).length,
+      ).toBeGreaterThan(0);
+
+      // Empty events list violates :min-length 1 and fails typecheck
+      expect(
+        typecheckTypeScript(
+          `${result.code}\nWebhook.make("demo.feed", { destination: "demo.payroll", events: [] });`,
+        ).length,
+      ).toBeGreaterThan(0);
+
+      // Invalid event name fails typecheck
+      expect(
+        typecheckTypeScript(
+          `${result.code}\nWebhook.make("demo.feed", { destination: "demo.payroll", events: ["invalid.event"] });`,
+        ).length,
+      ).toBeGreaterThan(0);
+
+      // Runtime output digest matches canonical JSON payload
+      const mod = executeGeneratedModule<{
+        Destination: { make: (key: string, opts: { auth: string }) => unknown };
+        Webhook: { make: (key: string, opts: { destination: string; events: readonly string[] }) => unknown };
+      }>(result.code, ["Destination", "Webhook"]);
+
+      const destIr = mod.Destination.make("demo.payroll", { auth: "oauth-client-credentials" });
+      const hookIr = mod.Webhook.make("demo.feed", {
+        destination: "demo.payroll",
+        events: ["placement.created"],
+      });
+      expect(hashSourceText(JSON.stringify(destIr))).toBe(
+        hashSourceText(
+          JSON.stringify({ kind: "destination", key: "demo.payroll", auth: "oauth-client-credentials" }),
+        ),
+      );
+      expect(hashSourceText(JSON.stringify(hookIr))).toBe(
+        hashSourceText(
+          JSON.stringify({
+            kind: "webhook",
+            key: "demo.feed",
+            destination: "demo.payroll",
+            events: ["placement.created"],
+          }),
+        ),
+      );
+    });
+
+    test("expands named types from typeSources even without namedTypes", () => {
+      const prelude = bootstrapFromSources([{ sourceId: "settings.lisp", source: settingsPrelude }]);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(),
+        forms: ["destination"],
+        imports: [],
+        mode: "ir",
+        typeSources: prelude.sourceInputs,
+      });
+
+      expect(result.diagnostics).toEqual([]);
+      expect(result.code).toContain('"oauth-client-credentials" | "api-key" | "none"');
+      expect(result.code).not.toContain("extends unknown");
+      expect(
+        typecheckTypeScript(
+          `${result.code}\nDestination.make("demo.payroll", { auth: "api-key" });`,
+        ),
+      ).toEqual([]);
+      expect(
+        typecheckTypeScript(
+          `${result.code}\nDestination.make("demo.payroll", { auth: "bogus" });`,
+        ).length,
+      ).toBeGreaterThan(0);
     });
   });
 });
