@@ -1,3 +1,4 @@
+import { declarationHoleValues } from "../surface/file-hole.js";
 import { resolveTypeAlias } from "../surface/type-alias.js";
 import { authorNames, failureLocation, type Diagnostic } from "../diagnostic/diagnostic.js";
 import { irContractId } from "../artifact/contract-identity.js";
@@ -158,7 +159,7 @@ export function isSyntaxHole(type: SExpr): boolean {
   type = unwrap(type);
   return (
     ["Declares", "Refers", "Expr"].includes(head(type) ?? "") ||
-    ["Symbol", "Type", "Syntax", "RuntimeExpr"].includes(name(type) ?? "") ||
+    ["Symbol", "Type", "Syntax", "RuntimeExpr", "File"].includes(name(type) ?? "") || head(type) === "File" ||
     (head(type) === "List" &&
       type._tag === "List" &&
       isSyntaxHole(type.items[1]!))
@@ -319,6 +320,14 @@ export function prepareCompileTimeModule(
         collectSymbols(type).forEach(copyType);
       };
       copyType(binding.symbol);
+      // `declaration-hole` reads an imported declaration's authored holes from its module.
+      const application = binding.declaration && ownerOf(binding.identity)?.expressions.find(e => {
+        const surface = owner.forms.get(head(e) ?? "")?.descriptor.surface;
+        return surface && [...surface.holes].some(([hole, type]) => head(unwrap(type)) === "Declares" && [binding.identity.declaration, binding.symbol].includes(name(matchFormSyntax(surface, e).get(hole)) ?? ""));
+      });
+      const applicationSurface = application ? owner.forms.get(head(application)!)!.descriptor.surface! : undefined;
+      if (application && applicationSurface)
+        semantic.setFact("declaration-hole-values", binding.symbol, declarationHoleValues(applicationSurface.holes, matchFormSyntax(applicationSurface, application)));
       const sourceOrigins = owner.origins.get(binding.symbol);
       if (sourceOrigins) origins.set(binding.symbol, sourceOrigins);
     }
@@ -498,7 +507,11 @@ export function prepareCompileTimeModule(
     for (const [hole, type] of form.descriptor.surface.holes)
       if (head(unwrap(type)) === "Declares") {
         const node = holes.get(hole);
-        if (node?._tag === "Sym") applications.set(node.name, expression);
+        if (node?._tag === "Sym") {
+          applications.set(node.name, expression);
+          // `declaration-hole` reads authored holes of declarations, as in preludes.
+          semantic.setFact("declaration-hole-values", node.name, declarationHoleValues(form.descriptor.surface.holes, holes));
+        }
       }
   }
   for (const symbol of [

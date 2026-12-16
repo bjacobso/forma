@@ -13,6 +13,7 @@ import { KKeyword, KSymbol, mapKey, mapKeyValue, isKKeyword, isKSymbol } from ".
 import { Effect, Layer, Ref } from "effect";
 import type { Loc, SExpr } from "../reader/types.js";
 import { parse } from "../reader/parser.js";
+import { toSExprMany } from "../reader/to-sexpr.js";
 import { authorNames, failureLocation, type DiagnosticTextEdit } from "../diagnostic/diagnostic.js";
 import { closestName } from "../diagnostic/closest-name.js";
 import type { FormDescriptor, FormReject, IdentifierSpec, SlotSpec, DescriptorExtensionValue } from "../descriptor/FormDescriptor.js";
@@ -32,6 +33,7 @@ import type { Diagnostic, HookRepair } from "../descriptor/ElaborationHook.js";
 import { head, name, sym, list } from "./effect.js";
 import { contractErrors, typeDescriptor, normalizeContractValue } from "./contract.js";
 import { resolveTypeAlias } from "./type-alias.js";
+import { FILE_REF_TYPE, isFileHole, resolveFileHole } from "./file-hole.js";
 import type { FormDescriptorRegistry } from "../descriptor/FormDescriptorRegistry.js";
 import { SimpleSemanticEnvironment } from "../descriptor/SemanticEnvironment.js";
 import { toJsonValue } from "../descriptor/elaborate.js";
@@ -209,8 +211,14 @@ function missingCheckHoles(check: SExpr, spec: UnifiedForm): readonly string[] {
   }))].filter(key => !spec.holes.has(key));
 }
 
+// RFC 0035: `FileRef` is the built-in record a `File` hole projects; an author type of that name wins.
+// Parsed on first use: this module and file-hole.ts load in a cycle.
+let fileRefType: SExpr | undefined;
+const withFileRef = (types: ReadonlyMap<string, SExpr>): ReadonlyMap<string, SExpr> =>
+  types.has("FileRef") ? types : new Map([...types, ["FileRef", fileRefType ??= toSExprMany(parse(FILE_REF_TYPE).redTree)[0]!]]);
+
 export function parseUnifiedForm(e: SExpr, types: ReadonlyMap<string, SExpr> = new Map(), helpers: readonly SExpr[] = []): FormDescriptor | undefined {
-  try { return parseUnifiedFormInner(e, types, helpers); }
+  try { return parseUnifiedFormInner(e, withFileRef(types), helpers); }
   catch (error) {
     if (error instanceof Error) Object.assign(error, {
       ...(!("loc" in error) ? { loc: e.loc } : {}),
@@ -493,7 +501,7 @@ function validLiteral(e: SExpr, type: SExpr, types: ReadonlyMap<string,SExpr> = 
   const h = head(t);
   if (h === "Declares" && t._tag === "List" && name(t.items[2]) === "String") return e._tag === "Str";
   if (h === "Declares" || h === "Refers" || name(t) === "Symbol") return e._tag === "Sym" && !e.name.startsWith(":");
-  if (name(t) === "String") return e._tag === "Str";
+  if (name(t) === "String" || h === "File" || name(t) === "File") return e._tag === "Str";
   if (name(t) === "Int") return e._tag === "Num" && e.numericKind !== "float" && Number.isSafeInteger(e.value);
   if (name(t) === "Float") return e._tag === "Num";
   if (name(t) === "Bool") return e._tag === "Bool";
@@ -584,9 +592,18 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
     let env = (linked?.environment() ?? Env.empty()).extend({});
     const converted = new Map<string,KValue>();
     const childDiagnostics: Diagnostic[] = [];
+    const fileDiagnostics = new Map<string, readonly Diagnostic[]>();
     for (const [n,t] of spec.holes) {
       const e = values.get(n);
       const u = unwrapOption(t);
+      if (e && isFileHole(u) && e._tag === "Str") {
+        // RFC 0035: paths resolve from the file that wrote them, like imports.
+        const resolved = resolveFileHole(e, u, e.loc.sourceId, n);
+        fileDiagnostics.set(n, resolved.diagnostics);
+        const value = datum(resolved.ref);
+        converted.set(`:${n}`,value); env = env.bind(n,value);
+        continue;
+      }
       const childSyntax = linked && (registry?.getChildForms(descriptor.name,n).length ?? 0) > 0 &&
         (head(u) === "List" ? e?._tag === "Vector" : e?._tag === "List");
       let value: KValue = e ? linked && !childSyntax ? linked.evaluateHole(e, u) : datum(e) : null;
@@ -641,8 +658,8 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
       },
       "declaration-hole": args => {
         const holes=input.semanticEnv.getFact("declaration-hole-values",String(args[0]));
-        const syntax=holes instanceof Map ? holes.get(String(args[1]).replace(/^:/,"")) : undefined;
-        return Effect.succeed(syntax ? datum(syntax as SExpr) : null);
+        const syntax=holes instanceof Map ? holes.get(String(args[1]).replace(/^:/,"")) as SExpr | undefined : undefined;
+        return Effect.succeed(syntax ? datum(syntax) : null);
       },
       "type/kind": args => {
         const n=String(args[0]);
@@ -756,7 +773,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
       for (const [n, e] of values) {
         const t = spec.holes.get(n)!;
         const u = unwrapOption(t);
-        const syntaxHole = ["Declares","Refers","Expr"].includes(head(u) ?? "") || ["Symbol","Type","Syntax","RuntimeExpr"].includes(name(u) ?? "");
+        const syntaxHole = ["Declares","Refers","Expr"].includes(head(u) ?? "") || ["Symbol","Type","Syntax","RuntimeExpr"].includes(name(u) ?? "") || isFileHole(u);
         const childHole = name(u) !== undefined && /^[a-z]/.test(name(u)!) && !spec.types.has(name(u)!);
         const literal = !syntaxHole && !childHole && (e._tag === "Str" || e._tag === "Num" || e._tag === "Bool");
         const problems = linked && !syntaxHole ? contractErrors(converted.get(`:${n}`)!,holeValueContract(t,spec.types),spec.types,n)
@@ -764,6 +781,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
           : literal ? contractErrors(datum(e),t,spec.types,n) : [];
         const holeDetails = { form: descriptor.name, hole: n, expected: formatSExprMany([t]).trim(), actual: formatSExprMany([e]).trim(), ...(name(e) ? { name: name(e)! } : {}), ...(enumMembers(u,spec.types) ? { candidates: enumMembers(u,spec.types)! } : {}) };
         for (const message of problems) diagnostics.push({severity:"error",message,loc:e.loc,details:holeDetails,help:`Use a value matching the declared type of ${n}.`});
+        diagnostics.push(...fileDiagnostics.get(n) ?? []);
         if (n === "layout" && registry) {
           const keys = (hole: string) => new Set(values.get(hole)?._tag === "Map" ? (values.get(hole) as Extract<SExpr,{_tag:"Map"}>).pairs.flatMap(([key])=>fieldName(key) ?? []) : []);
           const state=values.get("state");

@@ -7,6 +7,7 @@ import {
   type Source,
   type SourceInput,
 } from "../source/source.js";
+import { withFileResolver, type FileResolver, type FileSource } from "../source/files.js";
 
 export type SessionSourceKind = "source" | "prelude";
 
@@ -33,6 +34,8 @@ export interface SessionInfo {
   readonly preludeFingerprint: string;
   readonly preludes: readonly SessionSourceSummary[];
   readonly sources: readonly SessionSourceSummary[];
+  /** Files resolved by the latest check or emit (RFC 0035), sorted by id. */
+  readonly assets: readonly FileSource[];
 }
 
 export interface LanguageSessionOptions {
@@ -40,6 +43,7 @@ export interface LanguageSessionOptions {
   readonly env?: Env | undefined;
   readonly projects?: import("../modules/graph.js").ModuleCoreOptions["projects"];
   readonly packages?: import("../modules/packages.js").PackageTable | undefined;
+  readonly fileResolver?: FileResolver | undefined;
 }
 
 export class LanguageSession {
@@ -52,6 +56,10 @@ export class LanguageSession {
   >;
   /** Installed packages that bare imports resolve through (RFC 0020). */
   packages: import("../modules/packages.js").PackageTable | undefined;
+  /** Answers `File` holes (RFC 0035); without one, file paths are not checked. */
+  fileResolver: FileResolver | undefined;
+  /** Files resolved by the latest check or emit; part of the program's identity. */
+  assets: readonly FileSource[] = [];
 
   readonly preludes = new Map<string, SessionSourceRecord>();
   readonly sources = new Map<string, SessionSourceRecord>();
@@ -66,6 +74,7 @@ export class LanguageSession {
     this.configurationEnv = this.env;
     this.projects = options.projects ?? [];
     this.packages = options.packages;
+    this.fileResolver = options.fileResolver;
   }
 
   rememberSource(input: SessionSourceInput): SessionSourceRecord {
@@ -138,6 +147,7 @@ export class LanguageSession {
       preludeFingerprint: this.preludeFingerprint(),
       preludes: summarizeRecords(this.preludes),
       sources: summarizeRecords(this.sources),
+      assets: this.assets,
     };
   }
 
@@ -165,6 +175,7 @@ export class LanguageSession {
       env: this.env,
       projects: this.projects,
       packages: this.packages,
+      fileResolver: this.fileResolver,
     });
     cloned.configurationEnv = this.configurationEnv;
     cloned.scope = this.scope;
@@ -178,6 +189,14 @@ export class LanguageSession {
     return cloned;
   }
 
+  /** Run synchronous checking or emitting with this session's file resolver, recording the files it resolved. */
+  withFiles<T>(work: () => T, importerId?: string): T {
+    if (!this.fileResolver) return work();
+    const { value, files } = withFileResolver(this.fileResolver, work, importerId);
+    this.assets = files;
+    return value;
+  }
+
   reset(): void {
     this.preludes.clear();
     this.sources.clear();
@@ -187,6 +206,8 @@ export class LanguageSession {
     this.configurationEnv = this.env;
     this.projects = [];
     this.packages = undefined;
+    this.fileResolver = undefined;
+    this.assets = [];
     this.scope = emptyScope;
     this.#nextSourceOrder = 0;
   }

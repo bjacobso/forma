@@ -1,3 +1,4 @@
+import { declarationHoleValues } from "../surface/file-hole.js";
 import { diagnosticLocator, spanLocator, type LocatedSpan } from "../diagnostic/locations.js";
 import { hashSourceText } from "../source/source.js";
 import { isKFloat } from "../evaluator/types.js";
@@ -267,7 +268,7 @@ export function elaborateSources(
           }
           if (form.descriptor.surface) {
             const holes = matchFormSyntax(form.descriptor.surface,form.rawExpr);
-            semanticEnv.setFact("declaration-hole-values",name,new Map(holes));
+            semanticEnv.setFact("declaration-hole-values",name,declarationHoleValues(form.descriptor.surface.holes,holes));
             const fields = new Map<string,unknown>();
             for (const [hole,t] of form.descriptor.surface.holes) {
               if (head(t)==="Record" && t._tag==="List" && surfaceName(t.items[1])==="Type") {

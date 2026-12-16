@@ -1,3 +1,4 @@
+import { declarationHoleValues } from "../surface/file-hole.js";
 import { numericDatum } from "../evaluator/types.js";
 /** Descriptor rules run in the active HM context, including lexical bindings and substitutions. */
 import { Effect, Ref } from "effect";
@@ -96,7 +97,7 @@ export function descriptorApplication(
         const name = syntaxName(holes.get(identifier.name));
         if (!name) continue;
         semanticEnv.declareGlobal(name,descriptor.name,descriptor.resultType.kind === "constant" ? TCon(descriptor.resultType.type) : undefined);
-        semanticEnv.setFact("declaration-hole-values",name,new Map(holes));
+        semanticEnv.setFact("declaration-hole-values",name,declarationHoleValues(descriptor.surface.holes,holes));
         for (const [hole,type] of descriptor.surface.holes) {
           const record=holes.get(hole);
           if (head(type) === "Record" && type._tag === "List" && syntaxName(type.items[1]) === "Type" && record?._tag === "Map")

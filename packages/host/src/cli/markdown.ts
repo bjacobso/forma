@@ -13,7 +13,8 @@ import {
   type ModuleGraph,
   type ModuleResolver,
 } from "@forma-language/core/modules";
-import { nodeModuleResolver, readNodePackages } from "@forma-language/core/node";
+import { nodeFileResolver, nodeModuleResolver, projectRoot, readNodePackages, type NodeFileResolver } from "@forma-language/core/node";
+import { fileSource, withFileResolver, type FileResolver } from "@forma-language/core/source";
 import {
   extractMarkdownProgram,
   isMarkdownPath,
@@ -63,6 +64,8 @@ export interface CliModuleGraph {
   readonly graph: ModuleGraph;
   readonly packages: ReturnType<typeof readNodePackages>;
   readonly markdownPrograms: ReadonlyMap<string, ExtractedMarkdownProgram>;
+  /** Resolves `File` holes inside the entry's project and installed packages (RFC 0035); absent without a filesystem. */
+  readonly fileResolver?: NodeFileResolver | undefined;
 }
 
 /**
@@ -104,13 +107,15 @@ export function readCliModuleGraph(entryPath: string): CliModuleGraph {
   );
 
   const entryRaw = readFileSync(entryId, "utf8");
-  const graph = resolveModuleGraph(
+  const fileResolver = nodeFileResolver(projectRoot(entryId), packages);
+  // Resolving the graph runs form checks, so `File` holes resolve here too.
+  const { value: graph } = withFileResolver(fileResolver, () => resolveModuleGraph(
     { id: entryId, source: loadSource(entryId, entryRaw) },
     resolver,
     packages ? { packages: packages.table } : {},
-  );
+  ), entryId);
 
-  return { graph, packages, markdownPrograms };
+  return { graph, packages, markdownPrograms, fileResolver };
 }
 
 /**
@@ -173,11 +178,25 @@ export function readCliModuleGraphEffect(
       },
     );
 
+    // Memory hosts have no package roots. Keep IDs relative to their virtual cwd.
+    const paths = new Map<string, string>();
+    const resolveFile: FileResolver = (specifier, importer) => {
+      const path = runtime.path.resolve(runtime.path.dirname(importer), specifier);
+      const id = runtime.path.relative(runtime.cwd(), path);
+      if (id === ".." || id.startsWith("../")) return { error: "outside-project", message: "Outside the workspace." };
+      const bytes = Effect.runSyncExit(runtime.fs.readFileBytes(path));
+      if (Exit.isFailure(bytes)) return undefined;
+      paths.set(id, path);
+      return fileSource(id, bytes.value);
+    };
+    const fileResolver = Object.assign(resolveFile, { pathOf: (id: string) => paths.get(id) });
     const graph = yield* Effect.try({
-      try: () => resolveModuleGraph({ id: entryId, source: loadSource(entryId, entryRaw) }, resolver, {}),
+      try: () => withFileResolver(fileResolver, () => resolveModuleGraph(
+        { id: entryId, source: loadSource(entryId, entryRaw) }, resolver, {},
+      ), entryId).value,
       catch: (error) => (error instanceof Error ? error : new Error(String(error))),
     });
-    return { graph, packages: undefined, markdownPrograms };
+    return { graph, packages: undefined, markdownPrograms, fileResolver };
   });
 }
 

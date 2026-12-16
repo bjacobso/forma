@@ -17,6 +17,8 @@ Human commands:
   store <init|status|branches|query|diff|export|import> ...
                                       Manage the content-addressed transactional store (.forma/store/).
                                       export supports --format lisp|md.
+  assets <entry.lisp|entry.md> --out <dir> [--json]
+                                      Check, then copy the files its File holes name, with assets.json.
   bundle-prelude --out <file> [--format ts|mjs|json|json.gz] [--prelude <path>]... [--module <path>]...
                  [--diagnostics <path>] [--name <name>] [--version <ver>] [--dir <dir>]
                  [--compress] [--unified] [--check] [--no-snapshot] [--json]
