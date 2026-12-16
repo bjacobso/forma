@@ -1,5 +1,23 @@
 # @forma-language/forma
 
+## 0.15.0
+
+### Minor Changes
+
+- 6ceec15: Add experimental `createLanguage().checkIR` for detached JSON declarations. Check visible forms' output contracts and optional batch identities, references and distinct fields. The result reports skipped source hooks and does not grant verification evidence.
+- 3084ea9: Complete native TypeScript builder generation for real-world Forma preludes (`@forma-language/forma/descriptor-codegen`):
+  - Lower `meta/entries`, `keys`, `vals`, `keyword/name`, tuple destructuring (`[key value]` / `[value _]`), computed keys in `assoc`, and typed `reduce` record accumulators (including `compact` omitting `nil` while preserving `false`, `0`, `""`, `[]`, `{}`).
+  - Preserve nested literal discriminants through helper and `let` intermediate bindings (`as const`), allowing generated builder outputs to assign directly to independently declared discriminated unions under `strict: true`.
+  - Lower `conj`, `nth`, `split`, and type predicates (`list?`, `string?`, `number?`, `boolean?`, `symbol?`), plus unary builtins as first-class callbacks in `map`, `mapcat`, and `filter` (e.g. `(map str xs)`) without leaking JavaScript callback index arguments.
+  - Emit deduplicated module-level private TypeScript functions for recursive pure prelude helpers (such as `formula/print` and `flow->graph`).
+  - Add optional `emitOptionTypes`, `optionKeyStyle: "camelCase"` (with collision detection), and `emitUnifiedConstructors` to `GenerateFormBuildersOptions`, plus the new `analyzeFormBuilders` capability analysis API.
+
+### Patch Changes
+
+- b2e7c5a: Fix TypeScript IR builder inference through callbacks, helper bindings and record updates. Preserve special record keys and distinguish recursive helpers with colliding names. Use `Symbol.for(name)` for symbols inside syntax trees and the generated `formaOrderedRecord` helper for ordered numeric keys. Ambiguous numeric-key order now raises an error instead of silently reordering data.
+  
+  Align generated IR with elaboration for optional fields, JSON nulls and collection membership. Add `assertBuilderParity` to the Node entry point for exact comparison against source examples. SDKs can require ordered inputs with `FormaOrderedRecord<V>`.
+
 ## 0.14.0
 
 ### Minor Changes
