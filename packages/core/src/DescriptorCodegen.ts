@@ -11,7 +11,15 @@ export {
   type DeclarativeImports,
   type EmitFormTypeScriptOptions,
 } from "./descriptor/form-emitter.js";
-export { generateFormBuilders, type GenerateFormBuildersOptions } from "./descriptor/form-builders.js";
+export {
+  FormBuilderCodegenError,
+  generateFormBuilders,
+  type FormBuilderLoweringAdapter,
+  type FormBuilderLoweringContext,
+  type FormBuilderTypeSource,
+  type GenerateFormBuildersOptions,
+  type GenerateFormBuildersResult,
+} from "./descriptor/form-builders.js";
 export {
   emitFormLisp,
   printFormSExpr,
