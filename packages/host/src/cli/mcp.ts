@@ -1,6 +1,4 @@
 /** Agent-oriented stdio tools. stdout belongs exclusively to the MCP transport. */
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from "@modelcontextprotocol/sdk/types.js";
@@ -10,13 +8,20 @@ import { applyRepairPlan, computeSourceDigest, diagnosticCatalog, diagnosticFrom
 import { formatLispSource } from "@forma-language/core/formatter";
 import { ModuleError, resolveModuleGraph } from "@forma-language/core/modules";
 import { nodeModuleResolver, readFormaManifest, readVendoredPackages, type NodePackages } from "@forma-language/core/node";
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { JsonAbi } from "../json-abi.js";
 import type { EvaluationState } from "../types.js";
 import { withFileSession } from "./file.js";
 import { replTool } from "../repl.js";
 import { createNodeRepl } from "./mcp-repl.js";
 import type { ReplCommands } from "../repl.js";
+import { nodeCliRuntime, type CliRuntimeService } from "./runtime.js";
+
+function runSyncOrThrow<A, E>(effect: Effect.Effect<A, E>): A {
+  const exit = Effect.runSyncExit(effect);
+  if (Exit.isSuccess(exit)) return exit.value;
+  throw Cause.squash(exit.cause);
+}
 
 const failed = (code: string, message: string) => ({ ok: false, diagnostics: [{ code, severity: "error" as const, message }] });
 const hasErrors = (diagnostics: readonly { severity: string }[]) => diagnostics.some(d => d.severity === "error");
@@ -26,11 +31,16 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /** True when `directory` contains a `package.json` whose parsed JSON has a non-null plain object `"forma"` property. */
-export function hasPackageJsonForma(directory: string): boolean {
-  const packageJsonPath = join(directory, "package.json");
-  if (!existsSync(packageJsonPath)) return false;
+export function hasPackageJsonForma(
+  directory: string,
+  runtime: CliRuntimeService = nodeCliRuntime,
+): boolean {
+  const packageJsonPath = runtime.path.join(directory, "package.json");
+  if (!Effect.runSync(runtime.fs.exists(packageJsonPath))) return false;
+  const readExit = Effect.runSyncExit(runtime.fs.readFileString(packageJsonPath));
+  if (Exit.isFailure(readExit)) return false;
   try {
-    const parsed = JSON.parse(readFileSync(packageJsonPath, "utf8"));
+    const parsed = JSON.parse(readExit.value);
     return isPlainObject(parsed) && isPlainObject(parsed["forma"]);
   } catch {
     return false;
@@ -42,16 +52,17 @@ export function findMcpProjectRoot(
   filePath: string,
   root: string,
   confine: (candidate: string) => string = (candidate) => candidate,
+  runtime: CliRuntimeService = nodeCliRuntime,
 ): string | undefined {
-  for (let directory = dirname(filePath); ; directory = dirname(directory)) {
-    if (existsSync(join(directory, "forma.json"))) return directory;
-    const packageJsonPath = join(directory, "package.json");
-    if (existsSync(packageJsonPath)) {
+  for (let directory = runtime.path.dirname(filePath); ; directory = runtime.path.dirname(directory)) {
+    if (Effect.runSync(runtime.fs.exists(runtime.path.join(directory, "forma.json")))) return directory;
+    const packageJsonPath = runtime.path.join(directory, "package.json");
+    if (Effect.runSync(runtime.fs.exists(packageJsonPath))) {
       confine(packageJsonPath);
-      if (hasPackageJsonForma(directory)) return directory;
+      if (hasPackageJsonForma(directory, runtime)) return directory;
     }
     if (directory === root) return undefined;
-    const parent = dirname(directory);
+    const parent = runtime.path.dirname(directory);
     if (parent === directory) return undefined;
   }
 }
@@ -74,6 +85,7 @@ export interface McpServerOptions {
     close(): Promise<void>;
   };
   readonly root?: string | undefined;
+  readonly runtime?: CliRuntimeService | undefined;
 }
 
 export interface McpServerHandle {
@@ -85,26 +97,33 @@ export async function createMcpServer(
   abi = new JsonAbi(),
   options: McpServerOptions = {},
 ): Promise<McpServerHandle> {
-  const root = realpathSync(options.root ?? process.cwd());
+  const runtime = options.runtime ?? nodeCliRuntime;
+  const exists = (p: string) => Effect.runSync(runtime.fs.exists(p));
+  const readText = (p: string) => runSyncOrThrow(runtime.fs.readFileString(p));
+  const writeText = (p: string, content: string) => runSyncOrThrow(runtime.fs.writeFileString(p, content));
+  const realpath = (p: string) => runSyncOrThrow(runtime.fs.realpath(p));
+  const root = realpath(options.root ?? runtime.cwd());
   function confined(path: string): string {
-    const absolute = resolve(root, path);
+    const absolute = runtime.path.resolve(root, path);
     const inside = (candidate: string) => {
-      const rel = relative(root, candidate);
-      if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw new Error("Path leaves the MCP server working directory.");
+      const rel = runtime.path.relative(root, candidate);
+      if (rel === ".." || rel.startsWith(`..${runtime.path.sep}`) || runtime.path.isAbsolute(rel)) {
+        throw new Error("Path leaves the MCP server working directory.");
+      }
     };
     inside(absolute);
-    const canonical = realpathSync(absolute);
+    const canonical = realpath(absolute);
     inside(canonical);
     return canonical;
   }
   // Bound project discovery and local package dependencies before Node helpers read them.
   function packagesFor(path: string): NodePackages | undefined {
-    const directory = findMcpProjectRoot(path, root, confined);
+    const directory = findMcpProjectRoot(path, root, confined, runtime);
     if (!directory) return undefined;
     const visited = new Set<string>();
     const readManifest = (dir: string): { readonly dependencies?: Readonly<Record<string, string>> } => {
-      const hasFormaJson = existsSync(join(dir, "forma.json"));
-      const hasPkgForma = hasPackageJsonForma(dir);
+      const hasFormaJson = exists(runtime.path.join(dir, "forma.json"));
+      const hasPkgForma = hasPackageJsonForma(dir, runtime);
       if (hasFormaJson && hasPkgForma) {
         throw new ModuleError({
           code: "module/package-manifest",
@@ -115,7 +134,7 @@ export async function createMcpServer(
       }
       if (hasFormaJson) return readFormaManifest(dir);
       if (hasPkgForma) {
-        const parsed = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Record<string, unknown>;
+        const parsed = JSON.parse(readText(runtime.path.join(dir, "package.json"))) as Record<string, unknown>;
         const forma = parsed["forma"] as Record<string, unknown>;
         const deps = forma["dependencies"];
         if (deps !== undefined) {
@@ -139,22 +158,22 @@ export async function createMcpServer(
       dir = confined(dir);
       if (visited.has(dir)) return;
       visited.add(dir);
-      const hasFormaJson = existsSync(join(dir, "forma.json"));
-      if (hasFormaJson) confined(join(dir, "forma.json"));
-      if (existsSync(join(dir, "package.json"))) confined(join(dir, "package.json"));
+      const hasFormaJson = exists(runtime.path.join(dir, "forma.json"));
+      if (hasFormaJson) confined(runtime.path.join(dir, "forma.json"));
+      if (exists(runtime.path.join(dir, "package.json"))) confined(runtime.path.join(dir, "package.json"));
       const manifest = readManifest(dir);
       if (isRoot) {
         rootHasFormaJson = hasFormaJson;
         rootHasDependencies = Object.keys(manifest.dependencies ?? {}).length > 0;
       }
       for (const [name, spec] of Object.entries(manifest.dependencies ?? {})) {
-        visit(spec.startsWith("./") || spec.startsWith("../") ? resolve(dir, spec) : join(directory, "vendor", ...name.split("/")));
+        visit(spec.startsWith("./") || spec.startsWith("../") ? runtime.path.resolve(dir, spec) : runtime.path.join(directory, "vendor", ...name.split("/")));
       }
     };
     visit(directory, true);
-    if (existsSync(join(directory, "forma.lock"))) confined(join(directory, "forma.lock"));
-    if (existsSync(join(directory, "vendor"))) confined(join(directory, "vendor"));
-    if (!rootHasFormaJson && !rootHasDependencies && !existsSync(join(directory, "forma.lock"))) {
+    if (exists(runtime.path.join(directory, "forma.lock"))) confined(runtime.path.join(directory, "forma.lock"));
+    if (exists(runtime.path.join(directory, "vendor"))) confined(runtime.path.join(directory, "vendor"));
+    if (!rootHasFormaJson && !rootHasDependencies && !exists(runtime.path.join(directory, "forma.lock"))) {
       return { table: { packages: [], dependencies: [] }, directories: new Map() };
     }
     return readVendoredPackages(directory);
@@ -219,12 +238,12 @@ export async function createMcpServer(
     const path = confined(args.path);
     const packages = packagesFor(path);
     const packageResolver = nodeModuleResolver(packages);
-    const graph = resolveModuleGraph({ id: path, source: readFileSync(path, "utf8") }, (specifier, importer) => {
+    const graph = resolveModuleGraph({ id: path, source: readText(path) }, (specifier, importer) => {
       if (importer.startsWith("pkg:")) return packageResolver(specifier, importer);
       if (!specifier.startsWith("./") && !specifier.startsWith("../")) return undefined;
       try {
-        const id = confined(resolve(dirname(importer), specifier));
-        return { id, source: readFileSync(id, "utf8") };
+        const id = confined(runtime.path.resolve(runtime.path.dirname(importer), specifier));
+        return { id, source: readText(id) };
       } catch (error) {
         if (["ENOENT", "ENOTDIR"].includes(String((error as NodeJS.ErrnoException).code))) return undefined;
         throw error;
@@ -241,8 +260,8 @@ export async function createMcpServer(
       if (importer.startsWith("pkg:")) return packageResolver(specifier, importer);
       if (!specifier.startsWith("./") && !specifier.startsWith("../")) return undefined;
       try {
-        const id = confined(resolve(dirname(importer), specifier));
-        return { id, source: id === path ? source : readFileSync(id, "utf8") };
+        const id = confined(runtime.path.resolve(runtime.path.dirname(importer), specifier));
+        return { id, source: id === path ? source : readText(id) };
       } catch (error) {
         if (["ENOENT", "ENOTDIR"].includes(String((error as NodeJS.ErrnoException).code))) return undefined;
         throw error;
@@ -252,7 +271,7 @@ export async function createMcpServer(
   }
   async function applyRepair(args: Record<string, any>): Promise<Record<string, unknown>> {
     const path = args.path === undefined ? undefined : confined(args.path);
-    const source: string = path === undefined ? args.source : readFileSync(path, "utf8");
+    const source: string = path === undefined ? args.source : readText(path);
     const currentDigest = computeSourceDigest(source);
     const plan = args.plan as {
       id: string;
@@ -310,7 +329,7 @@ export async function createMcpServer(
       ? await checkFileSource(path, updated)
       : await checked({ source: updated, sourceId: args.sourceId ?? "source" });
     const written = Boolean(path !== undefined && args.write === true && recheck.ok);
-    if (written) writeFileSync(path!, updated, "utf8");
+    if (written) writeText(path!, updated);
     return {
       ok: recheck.ok,
       applied: true,
@@ -456,11 +475,11 @@ export async function createMcpServer(
             result = await applyRepair(args);
           } else if (params.name === "format") {
             const path = args.path === undefined ? undefined : confined(args.path);
-            const source = path === undefined ? args.source : readFileSync(path, "utf8");
+            const source = path === undefined ? args.source : readText(path);
             const formatted = await Effect.runPromise(Effect.result(formatLispSource(source)));
             if (formatted._tag === "Failure") result = { ok: false, diagnostics: [diagnosticFromUnknown(formatted.failure, "parse", path ?? args.sourceId ?? "source")] };
             else {
-              if (args.write) writeFileSync(path!, formatted.success);
+              if (args.write) writeText(path!, formatted.success);
               result = { ok: true, source: formatted.success, diagnostics: [] };
             }
           } else if (params.name === "explain") {

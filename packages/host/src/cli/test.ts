@@ -1,17 +1,22 @@
-import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, join, resolve, sep } from "node:path";
+import { Cause, Effect, Exit } from "effect";
 import { ModuleError } from "@forma-language/core/modules";
 import { manifestPreludePaths } from "@forma-language/core/node";
-import { preludeCheck } from "../prelude-check.js";
+import { preludeCheckEffect } from "../prelude-check.js";
 import { TsLanguageHost } from "../ts-host.js";
 import type { AstNode, Diagnostic, Span } from "../types.js";
-import { displayPath, renderDiagnostics } from "./output.js";
+import { displayPathWith, renderDiagnosticsWith } from "./output.js";
 import {
   isMarkdownPath,
-  readCliModuleGraph,
+  readCliModuleGraphEffect,
   remapDiagnosticsForMarkdown,
   remapMarkdownSpan,
 } from "./markdown.js";
+import {
+  CliRuntime,
+  NodeCliLayer,
+  runCliEffect,
+  type CliLayerInput,
+} from "./runtime.js";
 import {
   groupTargetsByTestEnvironment,
   prepareBaseSession,
@@ -21,33 +26,46 @@ import {
 const STEP_LIMIT = 50_000;
 const ignored = new Set(["node_modules", ".git", ".context", "dist", "dist-ts"]);
 
-function discover(paths: readonly string[]): string[] {
-  const files = new Set<string>();
-  const visited = new Set<string>();
-  function visit(path: string, explicit: boolean, inTest = false) {
-    const canonical = realpathSync(path);
-    if (statSync(canonical).isFile()) {
-      if (
-        explicit ||
-        canonical.endsWith("-test.lisp") ||
-        canonical.endsWith("-test.md") ||
-        canonical.endsWith("-test.forma.md") ||
-        (inTest &&
-          (canonical.endsWith(".lisp") ||
-            canonical.endsWith(".forma.md") ||
-            (canonical.endsWith(".md") && basename(canonical).toLowerCase() !== "readme.md")))
-      ) files.add(canonical);
-      return;
+function discoverEffect(paths: readonly string[]): Effect.Effect<string[], Error, CliRuntime> {
+  return Effect.gen(function* () {
+    const runtime = yield* CliRuntime;
+    const files = new Set<string>();
+    const visited = new Set<string>();
+    function visit(path: string, explicit: boolean, inTest = false): Effect.Effect<void, Error> {
+      return Effect.gen(function* () {
+        const canonical = yield* runtime.fs.realpath(path);
+        if (yield* runtime.fs.isFile(canonical)) {
+          if (
+            explicit ||
+            canonical.endsWith("-test.lisp") ||
+            canonical.endsWith("-test.md") ||
+            canonical.endsWith("-test.forma.md") ||
+            (inTest &&
+              (canonical.endsWith(".lisp") ||
+                canonical.endsWith(".forma.md") ||
+                (canonical.endsWith(".md") && runtime.path.basename(canonical).toLowerCase() !== "readme.md")))
+          ) {
+            files.add(canonical);
+          }
+          return;
+        }
+        if (visited.has(canonical)) return;
+        visited.add(canonical);
+        const entries = [...(yield* runtime.fs.readdir(canonical))].sort((a, b) => a.localeCompare(b));
+        for (const name of entries) {
+          if (ignored.has(name)) continue;
+          const childPath = runtime.path.join(canonical, name);
+          if (yield* runtime.fs.isSymbolicLink(childPath)) continue;
+          yield* visit(childPath, false, inTest || runtime.path.basename(canonical) === "test");
+        }
+      });
     }
-    if (visited.has(canonical)) return;
-    visited.add(canonical);
-    for (const entry of readdirSync(canonical, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (entry.isSymbolicLink() || ignored.has(entry.name)) continue;
-      visit(join(canonical, entry.name), false, inTest || basename(canonical) === "test");
+    for (const path of paths) {
+      const resolved = runtime.path.resolve(runtime.cwd(), path);
+      yield* visit(resolved, true, resolved.split(runtime.path.sep).includes("test"));
     }
-  }
-  for (const path of paths) visit(resolve(path), true, resolve(path).split(sep).includes("test"));
-  return [...files].sort();
+    return [...files].sort();
+  });
 }
 
 type TestCase =
@@ -213,443 +231,507 @@ function selectedIrSource(
   );
 }
 
-export async function testFiles(args: readonly string[]): Promise<boolean> {
-  const paths: string[] = [];
-  const preludePaths: string[] = [];
-  let json = false;
-  let filter = "";
-  let packageSpec: string | undefined;
-  let preludeBundlePath: string | undefined;
-  let noPreludeCheck = false;
+export function testFilesEffect(
+  args: readonly string[],
+): Effect.Effect<boolean, never, CliRuntime> {
+  return Effect.gen(function* () {
+    const runtime = yield* CliRuntime;
+    const displayPath = displayPathWith(runtime);
+    const renderDiagnostics = (diags: readonly Diagnostic[]) => renderDiagnosticsWith(runtime, diags);
 
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg === "--json") json = true;
-    else if (arg === "--no-prelude-check") noPreludeCheck = true;
-    else if (arg === "--filter") {
-      const value = args[++i];
-      if (value === undefined || value.startsWith("-")) return false;
-      filter = value;
-    } else if (arg === "--package") {
-      const value = args[++i];
-      if (value === undefined || value.startsWith("-")) return false;
-      packageSpec = value;
-    } else if (arg === "--prelude") {
-      const value = args[++i];
-      if (value === undefined || value.startsWith("-")) return false;
-      preludePaths.push(value);
-    } else if (arg === "--prelude-bundle") {
-      const value = args[++i];
-      if (value === undefined || value.startsWith("-")) return false;
-      preludeBundlePath = value;
-    } else if (arg.startsWith("-")) return false;
-    else paths.push(arg);
-  }
+    const paths: string[] = [];
+    const preludePaths: string[] = [];
+    let json = false;
+    let filter = "";
+    let packageSpec: string | undefined;
+    let preludeBundlePath: string | undefined;
+    let noPreludeCheck = false;
 
-  let discoveredFiles: string[];
-  let groups: TestEnvironmentGroup[];
-  try {
-    discoveredFiles = discover(paths.length ? paths : ["."]);
-    groups = groupTargetsByTestEnvironment({
-      cwd: process.cwd(),
-      files: discoveredFiles,
-      explicitPaths: paths,
-      explicit: {
-        ...(packageSpec !== undefined ? { packageSpec } : {}),
-        preludePaths,
-        ...(preludeBundlePath !== undefined ? { preludeBundlePath } : {}),
-      },
-    });
-  } catch (error) {
-    const diagnostics: Diagnostic[] =
-      error instanceof ModuleError
-        ? [...error.diagnostics]
-        : [{ severity: "error", code: "io/error", message: error instanceof Error ? error.message : String(error) }];
-    if (json) {
-      process.stdout.write(JSON.stringify({ ok: false, files: [], results: [], diagnostics }) + "\n");
-    } else {
-      process.stderr.write(renderDiagnostics(diagnostics));
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i]!;
+      if (arg === "--json") json = true;
+      else if (arg === "--no-prelude-check") noPreludeCheck = true;
+      else if (arg === "--filter") {
+        const value = args[++i];
+        if (value === undefined || value.startsWith("-")) return false;
+        filter = value;
+      } else if (arg === "--package") {
+        const value = args[++i];
+        if (value === undefined || value.startsWith("-")) return false;
+        packageSpec = value;
+      } else if (arg === "--prelude") {
+        const value = args[++i];
+        if (value === undefined || value.startsWith("-")) return false;
+        preludePaths.push(value);
+      } else if (arg === "--prelude-bundle") {
+        const value = args[++i];
+        if (value === undefined || value.startsWith("-")) return false;
+        preludeBundlePath = value;
+      } else if (arg.startsWith("-")) return false;
+      else paths.push(arg);
     }
-    process.exitCode = 1;
-    return true;
-  }
 
-  const preludeChecks: PreludeCheckSummary[] = [];
-  const checkedPreludeRoots = new Set<string>();
-  const results: TestResult[] = [];
-  const files: FileResult[] = [];
-  const topDiagnostics: Diagnostic[] = [];
-
-  let totalPreludeCount = 0;
-  let totalHydrationCount = 0;
-  let anyHydrated = false;
-  let preludeEnvCount = 0;
-
-  for (const group of groups) {
-    const { environment } = group;
-
-    if (environment.ownPreludeCheck && !noPreludeCheck) {
-      const { rootDir, manifest } = environment.ownPreludeCheck;
-      if (!checkedPreludeRoots.has(rootDir)) {
-        checkedPreludeRoots.add(rootDir);
-        const pcArgs = manifestPreludePaths(manifest.prelude).map(p => resolve(rootDir, p));
-        if (manifest.diagnostics !== undefined) {
-          pcArgs.push("--catalog", resolve(rootDir, manifest.diagnostics));
-        }
-        const response = preludeCheck(pcArgs);
-        const val = (response.value ?? {}) as { forms?: number; examples?: number; rejects?: number };
-        preludeChecks.push({
-          packageName: manifest.name,
-          rootDir,
-          ok: response.ok,
-          forms: val.forms ?? 0,
-          examples: val.examples ?? 0,
-          rejects: val.rejects ?? 0,
-          diagnostics: (response.diagnostics ?? []) as readonly Diagnostic[],
+    let discoveredFiles: string[];
+    let groups: TestEnvironmentGroup[];
+    const discoverExit = yield* Effect.exit(
+      Effect.gen(function* () {
+        const found = yield* discoverEffect(paths.length ? paths : ["."]);
+        const grouped = yield* Effect.try({
+          try: () =>
+            groupTargetsByTestEnvironment(
+              {
+                cwd: runtime.cwd(),
+                files: found,
+                explicitPaths: paths,
+                explicit: {
+                  ...(packageSpec !== undefined ? { packageSpec } : {}),
+                  preludePaths,
+                  ...(preludeBundlePath !== undefined ? { preludeBundlePath } : {}),
+                },
+              },
+              runtime,
+            ),
+          catch: (error) => (error instanceof Error ? error : new Error(String(error))),
         });
+        return { found, grouped };
+      }),
+    );
+    if (Exit.isFailure(discoverExit)) {
+      const error = Cause.squash(discoverExit.cause);
+      const diagnostics: Diagnostic[] =
+        error instanceof ModuleError
+          ? [...error.diagnostics]
+          : [{ severity: "error", code: "io/error", message: error instanceof Error ? error.message : String(error) }];
+      if (json) {
+        yield* runtime.stdio.writeStdout(JSON.stringify({ ok: false, files: [], results: [], diagnostics }) + "\n");
+      } else {
+        yield* runtime.stdio.writeStderr(renderDiagnostics(diagnostics));
       }
+      runtime.setExitCode(1);
+      return true;
     }
+    discoveredFiles = discoverExit.value.found;
+    groups = discoverExit.value.grouped;
+    void discoveredFiles;
 
-    if (group.files.length === 0) continue;
+    const preludeChecks: PreludeCheckSummary[] = [];
+    const checkedPreludeRoots = new Set<string>();
+    const results: TestResult[] = [];
+    const files: FileResult[] = [];
+    const topDiagnostics: Diagnostic[] = [];
 
-    const host = new TsLanguageHost();
-    let baseSession: Awaited<ReturnType<typeof prepareBaseSession>>;
-    try {
-      baseSession = await prepareBaseSession(host, environment);
+    let totalPreludeCount = 0;
+    let totalHydrationCount = 0;
+    let anyHydrated = false;
+    let preludeEnvCount = 0;
+
+    for (const group of groups) {
+      const { environment } = group;
+
+      if (environment.ownPreludeCheck && !noPreludeCheck) {
+        const { rootDir, manifest } = environment.ownPreludeCheck;
+        if (!checkedPreludeRoots.has(rootDir)) {
+          checkedPreludeRoots.add(rootDir);
+          const pcArgs = manifestPreludePaths(manifest.prelude).map((p) => runtime.path.resolve(rootDir, p));
+          if (manifest.diagnostics !== undefined) {
+            pcArgs.push("--catalog", runtime.path.resolve(rootDir, manifest.diagnostics));
+          }
+          const pcExit = yield* Effect.exit(preludeCheckEffect(pcArgs));
+          if (Exit.isFailure(pcExit)) {
+            const err = Cause.squash(pcExit.cause);
+            preludeChecks.push({
+              packageName: manifest.name,
+              rootDir,
+              ok: false,
+              forms: 0,
+              examples: 0,
+              rejects: 0,
+              diagnostics: [{ severity: "error", code: "io/error", message: err instanceof Error ? err.message : String(err) }],
+            });
+          } else {
+            const response = pcExit.value;
+            const val = (response.value ?? {}) as { forms?: number; examples?: number; rejects?: number };
+            preludeChecks.push({
+              packageName: manifest.name,
+              rootDir,
+              ok: response.ok,
+              forms: val.forms ?? 0,
+              examples: val.examples ?? 0,
+              rejects: val.rejects ?? 0,
+              diagnostics: (response.diagnostics ?? []) as readonly Diagnostic[],
+            });
+          }
+        }
+      }
+
+      if (group.files.length === 0) continue;
+
+      const host = new TsLanguageHost();
+      const baseSessionExit = yield* Effect.exit(
+        Effect.tryPromise({
+          try: () => prepareBaseSession(host, environment),
+          catch: (error) => error,
+        }),
+      );
+      if (Exit.isFailure(baseSessionExit)) {
+        const error = Cause.squash(baseSessionExit.cause);
+        const diagnostics: Diagnostic[] =
+          error instanceof ModuleError
+            ? [...error.diagnostics]
+            : [{ severity: "error", code: "io/error", message: error instanceof Error ? error.message : String(error) }];
+        topDiagnostics.push(...diagnostics);
+        for (const module of group.files) {
+          files.push({ module, status: "failed", diagnostics });
+        }
+        continue;
+      }
+      const baseSession = baseSessionExit.value;
       if (baseSession.preludeCount > 0) {
         preludeEnvCount++;
         totalPreludeCount += baseSession.preludeCount;
         totalHydrationCount += baseSession.hydrationCount;
         if (baseSession.hydrated) anyHydrated = true;
       }
-    } catch (error) {
-      const diagnostics: Diagnostic[] =
-        error instanceof ModuleError
-          ? [...error.diagnostics]
-          : [{ severity: "error", code: "io/error", message: error instanceof Error ? error.message : String(error) }];
-      topDiagnostics.push(...diagnostics);
-      for (const module of group.files) {
-        files.push({ module, status: "failed", diagnostics });
+
+      try {
+        for (const module of group.files) {
+          const moduleExit = yield* Effect.exit(
+            Effect.gen(function* () {
+              const { graph, packages, markdownPrograms } = yield* readCliModuleGraphEffect(module);
+              const entryProgram = markdownPrograms.get(graph.entry);
+              const source = entryProgram ? entryProgram.code : yield* runtime.fs.readFileString(module);
+              const entryVirtualId = entryProgram ? `${graph.entry}.__forma_test__.lisp` : graph.entry;
+              const restoreVirtualSourceIds = (diags: readonly Diagnostic[]): readonly Diagnostic[] =>
+                entryProgram
+                  ? diags.map((d) =>
+                      d.span?.sourceId === entryVirtualId
+                        ? { ...d, span: { ...d.span, sourceId: graph.entry } }
+                        : d,
+                    )
+                  : diags;
+
+              async function session<T>(
+                text: string,
+                action: (h: TsLanguageHost, sessionId: string, entrySourceId: string) => Promise<T>,
+              ): Promise<T> {
+                const { sessionId } = await host.forkSession({ sessionId: baseSession.sessionId });
+                try {
+                  if (packages) await host.configureSession({ sessionId, packages: packages.table });
+                  const loaded = await host.loadSourceBundle({
+                    sessionId,
+                    sources: graph.modules.map((m) => ({
+                      kind: "source" as const,
+                      sourceId: m.id === graph.entry ? entryVirtualId : m.id,
+                      source: m.id === graph.entry ? text : m.source,
+                    })),
+                  });
+                  if (loaded.diagnostics.some((d) => d.severity === "error")) {
+                    const remapped = remapDiagnosticsForMarkdown(
+                      restoreVirtualSourceIds(loaded.diagnostics),
+                      markdownPrograms,
+                    );
+                    throw new ModuleError(remapped[0]!, remapped.slice(1));
+                  }
+                  return await action(host, sessionId, entryVirtualId);
+                } finally {
+                  await host.closeSession({ sessionId });
+                }
+              }
+
+              yield* Effect.tryPromise({
+                try: async () => {
+                  const checked = await session(source, (h, sessionId, entrySourceId) =>
+                    h.typecheck({ sessionId, sourceId: entrySourceId }),
+                  );
+                  const checkedDiagnostics = remapDiagnosticsForMarkdown(
+                    restoreVirtualSourceIds(checked.diagnostics),
+                    markdownPrograms,
+                  );
+                  if (checkedDiagnostics.some((d) => d.severity === "error")) {
+                    files.push({ module, status: "failed", diagnostics: checkedDiagnostics });
+                    return;
+                  }
+                  const parsed = await host.parse({ sourceId: module, source });
+                  const tests = cases(parsed.ast);
+                  files.push({ module, status: "passed", diagnostics: checkedDiagnostics });
+
+                  for (const test of tests.filter((t) => t.name.includes(filter))) {
+                    const span =
+                      entryProgram && isMarkdownPath(module)
+                        ? remapMarkdownSpan(entryProgram, test.span)
+                        : test.span;
+
+                    if (test.kind === "test") {
+                      const state = await session(selectedSource(source, test), (h, sessionId, entrySourceId) =>
+                        h.evaluateInSession({ sessionId, sourceId: entrySourceId, stepLimit: STEP_LIMIT }),
+                      );
+                      const rawDiagnostics =
+                        state.status === "failed"
+                          ? state.diagnostics
+                          : state.status === "completed"
+                            ? state.result.diagnostics
+                            : [];
+                      const diagnostics = remapDiagnosticsForMarkdown(
+                        restoreVirtualSourceIds(rawDiagnostics),
+                        markdownPrograms,
+                      );
+                      results.push({
+                        module,
+                        name: test.name,
+                        span,
+                        status:
+                          state.status === "completed" && !diagnostics.some((d) => d.severity === "error")
+                            ? "passed"
+                            : "failed",
+                        diagnostics,
+                      });
+                    } else if (test.kind === "test-rejects") {
+                      const { sessionId } = await host.forkSession({ sessionId: baseSession.sessionId });
+                      try {
+                        if (packages) await host.configureSession({ sessionId, packages: packages.table });
+                        const snippetId = `${module}#test-rejects`;
+                        const loaded = await host.loadSource({
+                          sessionId,
+                          sourceId: snippetId,
+                          source: test.snippet,
+                        });
+                        let snippetErrors = loaded.diagnostics.filter((d) => d.severity === "error");
+                        if (snippetErrors.length === 0) {
+                          const tc = await host.typecheck({ sessionId, sourceId: snippetId });
+                          snippetErrors = tc.diagnostics.filter((d) => d.severity === "error");
+                        }
+                        const failureDiagnostics: Diagnostic[] = [];
+                        if (snippetErrors.length === 0) {
+                          failureDiagnostics.push({
+                            code: "test/expected-rejection",
+                            severity: "error",
+                            message: `Expected snippet to be rejected${test.expectedCode ? ` with code "${test.expectedCode}"` : ""}, but it checked cleanly.`,
+                            span,
+                          });
+                        } else {
+                          const matchingCode =
+                            test.expectedCode !== undefined
+                              ? snippetErrors.filter((d) => d.code === test.expectedCode)
+                              : snippetErrors;
+                          if (test.expectedCode !== undefined && matchingCode.length === 0) {
+                            const actualCodes = [...new Set(snippetErrors.map((d) => d.code ?? "unknown"))];
+                            failureDiagnostics.push({
+                              code: "test/wrong-rejection-code",
+                              severity: "error",
+                              message: `Expected diagnostic code "${test.expectedCode}", got: ${actualCodes.join(", ")}`,
+                              span,
+                            });
+                          } else if (
+                            test.expectedMessage !== undefined &&
+                            !matchingCode.some((d) => d.message.includes(test.expectedMessage!))
+                          ) {
+                            failureDiagnostics.push({
+                              code: "test/wrong-rejection-message",
+                              severity: "error",
+                              message: `Expected diagnostic message containing ${JSON.stringify(test.expectedMessage)}, got: ${matchingCode.map((d) => d.message).join("; ")}`,
+                              span,
+                            });
+                          }
+                        }
+                        results.push({
+                          module,
+                          name: test.name,
+                          span,
+                          status: failureDiagnostics.length === 0 ? "passed" : "failed",
+                          diagnostics: failureDiagnostics,
+                        });
+                      } finally {
+                        await host.closeSession({ sessionId });
+                      }
+                    } else {
+                      // test-ir
+                      let emittedIrLiteral: string | undefined;
+                      let emitFailureDiagnostics: Diagnostic[] = [];
+                      const { sessionId: emitSessionId } = await host.forkSession({
+                        sessionId: baseSession.sessionId,
+                      });
+                      try {
+                        if (packages) await host.configureSession({ sessionId: emitSessionId, packages: packages.table });
+                        const snippetId = `${module}#test-ir`;
+                        const loaded = await host.loadSource({
+                          sessionId: emitSessionId,
+                          sourceId: snippetId,
+                          source: test.snippet,
+                        });
+                        const loadErrors = loaded.diagnostics.filter((d) => d.severity === "error");
+                        if (loadErrors.length > 0) {
+                          emitFailureDiagnostics = loadErrors.map((d) => ({ ...d, span }));
+                        } else {
+                          const emitted = await host.emit({
+                            sessionId: emitSessionId,
+                            sourceId: snippetId,
+                            source: test.snippet,
+                          });
+                          const emitErrors = emitted.diagnostics.filter((d) => d.severity === "error");
+                          if (!emitted.ok || emitErrors.length > 0) {
+                            emitFailureDiagnostics = (
+                              emitErrors.length > 0
+                                ? emitErrors
+                                : [{ code: "test/ir-emit-failed", severity: "error" as const, message: "IR emission failed for test-ir snippet." }]
+                            ).map((d) => ({ ...d, span }));
+                          } else {
+                            const declarations = emitted.artifacts.flatMap((a) =>
+                              a.content.declarations.map((d) => d.payload),
+                            );
+                            emittedIrLiteral = jsonToFormaLiteral(declarations);
+                          }
+                        }
+                      } finally {
+                        await host.closeSession({ sessionId: emitSessionId });
+                      }
+
+                      if (emitFailureDiagnostics.length > 0 || emittedIrLiteral === undefined) {
+                        results.push({
+                          module,
+                          name: test.name,
+                          span,
+                          status: "failed",
+                          diagnostics: emitFailureDiagnostics,
+                        });
+                        continue;
+                      }
+
+                      const state = await session(
+                        selectedIrSource(source, test, emittedIrLiteral),
+                        (h, sessionId, entrySourceId) =>
+                          h.evaluateInSession({ sessionId, sourceId: entrySourceId, stepLimit: STEP_LIMIT }),
+                      );
+                      const rawDiagnostics =
+                        state.status === "failed"
+                          ? state.diagnostics
+                          : state.status === "completed"
+                            ? state.result.diagnostics
+                            : [];
+                      const diagnostics = remapDiagnosticsForMarkdown(
+                        restoreVirtualSourceIds(rawDiagnostics),
+                        markdownPrograms,
+                      );
+                      results.push({
+                        module,
+                        name: test.name,
+                        span,
+                        status:
+                          state.status === "completed" && !diagnostics.some((d) => d.severity === "error")
+                            ? "passed"
+                            : "failed",
+                        diagnostics,
+                      });
+                    }
+                  }
+                },
+                catch: (error) => error,
+              });
+            }),
+          );
+          if (Exit.isFailure(moduleExit)) {
+            const error = Cause.squash(moduleExit.cause);
+            files.push({
+              module,
+              status: "failed",
+              diagnostics:
+                error instanceof ModuleError
+                  ? error.diagnostics
+                  : [{ severity: "error", code: "io/error", message: String(error) }],
+            });
+          }
+        }
+      } finally {
+        yield* Effect.promise(() => host.closeSession({ sessionId: baseSession.sessionId }));
       }
-      continue;
     }
 
-    try {
-      for (const module of group.files) {
-        try {
-          const { graph, packages, markdownPrograms } = readCliModuleGraph(module);
-          const entryProgram = markdownPrograms.get(graph.entry);
-          const source = entryProgram ? entryProgram.code : readFileSync(module, "utf8");
-          const entryVirtualId = entryProgram ? `${graph.entry}.__forma_test__.lisp` : graph.entry;
-          const restoreVirtualSourceIds = (diags: readonly Diagnostic[]): readonly Diagnostic[] =>
-            entryProgram
-              ? diags.map(d =>
-                  d.span?.sourceId === entryVirtualId
-                    ? { ...d, span: { ...d.span, sourceId: graph.entry } }
-                    : d,
-                )
-              : diags;
-
-          async function session<T>(
-            text: string,
-            action: (h: TsLanguageHost, sessionId: string, entrySourceId: string) => Promise<T>,
-          ): Promise<T> {
-            const { sessionId } = await host.forkSession({ sessionId: baseSession.sessionId });
-            try {
-              if (packages) await host.configureSession({ sessionId, packages: packages.table });
-              const loaded = await host.loadSourceBundle({
-                sessionId,
-                sources: graph.modules.map(m => ({
-                  kind: "source" as const,
-                  sourceId: m.id === graph.entry ? entryVirtualId : m.id,
-                  source: m.id === graph.entry ? text : m.source,
-                })),
-              });
-              if (loaded.diagnostics.some(d => d.severity === "error")) {
-                const remapped = remapDiagnosticsForMarkdown(
-                  restoreVirtualSourceIds(loaded.diagnostics),
-                  markdownPrograms,
-                );
-                throw new ModuleError(remapped[0]!, remapped.slice(1));
-              }
-              return await action(host, sessionId, entryVirtualId);
-            } finally {
-              await host.closeSession({ sessionId });
+    const aggregatedPreludeCheck: PreludeCheckSummary | undefined =
+      preludeChecks.length === 0
+        ? undefined
+        : preludeChecks.length === 1
+          ? {
+              ok: preludeChecks[0]!.ok,
+              forms: preludeChecks[0]!.forms,
+              examples: preludeChecks[0]!.examples,
+              rejects: preludeChecks[0]!.rejects,
+              diagnostics: preludeChecks[0]!.diagnostics,
             }
-          }
+          : {
+              ok: preludeChecks.every((p) => p.ok),
+              forms: preludeChecks.reduce((s, p) => s + p.forms, 0),
+              examples: preludeChecks.reduce((s, p) => s + p.examples, 0),
+              rejects: preludeChecks.reduce((s, p) => s + p.rejects, 0),
+              diagnostics: preludeChecks.flatMap((p) => p.diagnostics),
+            };
 
-          const checked = await session(source, (h, sessionId, entrySourceId) =>
-            h.typecheck({ sessionId, sourceId: entrySourceId }),
+    const ok =
+      topDiagnostics.length === 0 &&
+      preludeChecks.every((p) => p.ok) &&
+      files.every((f) => f.status === "passed") &&
+      results.every((r) => r.status === "passed");
+
+    if (json) {
+      yield* runtime.stdio.writeStdout(
+        JSON.stringify({
+          ok,
+          files,
+          results,
+          ...(aggregatedPreludeCheck ? { preludeCheck: aggregatedPreludeCheck } : {}),
+          ...(preludeChecks.length > 1 ? { preludeChecks } : {}),
+          ...(totalPreludeCount > 0
+            ? {
+                prelude: {
+                  count: totalPreludeCount,
+                  hydrated: anyHydrated,
+                  hydrationCount: totalHydrationCount,
+                  ...(preludeEnvCount > 1 ? { environments: preludeEnvCount } : {}),
+                },
+              }
+            : {}),
+        }) + "\n",
+      );
+    } else {
+      for (const pc of preludeChecks) {
+        const label = preludeChecks.length > 1 && pc.packageName ? ` (${pc.packageName})` : "";
+        if (pc.ok) {
+          yield* runtime.stdio.writeStdout(
+            `PASS prelude check${label} (${pc.forms} forms, ${pc.examples} examples, ${pc.rejects} rejects)\n`,
           );
-          const checkedDiagnostics = remapDiagnosticsForMarkdown(
-            restoreVirtualSourceIds(checked.diagnostics),
-            markdownPrograms,
-          );
-          if (checkedDiagnostics.some(d => d.severity === "error")) {
-            files.push({ module, status: "failed", diagnostics: checkedDiagnostics });
-            continue;
-          }
-          const parsed = await host.parse({ sourceId: module, source });
-          const tests = cases(parsed.ast);
-          files.push({ module, status: "passed", diagnostics: checkedDiagnostics });
-
-          for (const test of tests.filter(t => t.name.includes(filter))) {
-            const span =
-              entryProgram && isMarkdownPath(module)
-                ? remapMarkdownSpan(entryProgram, test.span)
-                : test.span;
-
-            if (test.kind === "test") {
-              const state = await session(selectedSource(source, test), (h, sessionId, entrySourceId) =>
-                h.evaluateInSession({ sessionId, sourceId: entrySourceId, stepLimit: STEP_LIMIT }),
-              );
-              const rawDiagnostics =
-                state.status === "failed"
-                  ? state.diagnostics
-                  : state.status === "completed"
-                    ? state.result.diagnostics
-                    : [];
-              const diagnostics = remapDiagnosticsForMarkdown(
-                restoreVirtualSourceIds(rawDiagnostics),
-                markdownPrograms,
-              );
-              results.push({
-                module,
-                name: test.name,
-                span,
-                status:
-                  state.status === "completed" && !diagnostics.some(d => d.severity === "error")
-                    ? "passed"
-                    : "failed",
-                diagnostics,
-              });
-            } else if (test.kind === "test-rejects") {
-              const { sessionId } = await host.forkSession({ sessionId: baseSession.sessionId });
-              try {
-                if (packages) await host.configureSession({ sessionId, packages: packages.table });
-                const snippetId = `${module}#test-rejects`;
-                const loaded = await host.loadSource({
-                  sessionId,
-                  sourceId: snippetId,
-                  source: test.snippet,
-                });
-                let snippetErrors = loaded.diagnostics.filter(d => d.severity === "error");
-                if (snippetErrors.length === 0) {
-                  const tc = await host.typecheck({ sessionId, sourceId: snippetId });
-                  snippetErrors = tc.diagnostics.filter(d => d.severity === "error");
-                }
-                const failureDiagnostics: Diagnostic[] = [];
-                if (snippetErrors.length === 0) {
-                  failureDiagnostics.push({
-                    code: "test/expected-rejection",
-                    severity: "error",
-                    message: `Expected snippet to be rejected${test.expectedCode ? ` with code "${test.expectedCode}"` : ""}, but it checked cleanly.`,
-                    span,
-                  });
-                } else {
-                  const matchingCode =
-                    test.expectedCode !== undefined
-                      ? snippetErrors.filter(d => d.code === test.expectedCode)
-                      : snippetErrors;
-                  if (test.expectedCode !== undefined && matchingCode.length === 0) {
-                    const actualCodes = [...new Set(snippetErrors.map(d => d.code ?? "unknown"))];
-                    failureDiagnostics.push({
-                      code: "test/wrong-rejection-code",
-                      severity: "error",
-                      message: `Expected diagnostic code "${test.expectedCode}", got: ${actualCodes.join(", ")}`,
-                      span,
-                    });
-                  } else if (
-                    test.expectedMessage !== undefined &&
-                    !matchingCode.some(d => d.message.includes(test.expectedMessage!))
-                  ) {
-                    failureDiagnostics.push({
-                      code: "test/wrong-rejection-message",
-                      severity: "error",
-                      message: `Expected diagnostic message containing ${JSON.stringify(test.expectedMessage)}, got: ${matchingCode.map(d => d.message).join("; ")}`,
-                      span,
-                    });
-                  }
-                }
-                results.push({
-                  module,
-                  name: test.name,
-                  span,
-                  status: failureDiagnostics.length === 0 ? "passed" : "failed",
-                  diagnostics: failureDiagnostics,
-                });
-              } finally {
-                await host.closeSession({ sessionId });
-              }
-            } else {
-              // test-ir
-              let emittedIrLiteral: string | undefined;
-              let emitFailureDiagnostics: Diagnostic[] = [];
-              const { sessionId: emitSessionId } = await host.forkSession({
-                sessionId: baseSession.sessionId,
-              });
-              try {
-                if (packages) await host.configureSession({ sessionId: emitSessionId, packages: packages.table });
-                const snippetId = `${module}#test-ir`;
-                const loaded = await host.loadSource({
-                  sessionId: emitSessionId,
-                  sourceId: snippetId,
-                  source: test.snippet,
-                });
-                const loadErrors = loaded.diagnostics.filter(d => d.severity === "error");
-                if (loadErrors.length > 0) {
-                  emitFailureDiagnostics = loadErrors.map(d => ({ ...d, span }));
-                } else {
-                  const emitted = await host.emit({
-                    sessionId: emitSessionId,
-                    sourceId: snippetId,
-                    source: test.snippet,
-                  });
-                  const emitErrors = emitted.diagnostics.filter(d => d.severity === "error");
-                  if (!emitted.ok || emitErrors.length > 0) {
-                    emitFailureDiagnostics = (
-                      emitErrors.length > 0
-                        ? emitErrors
-                        : [{ code: "test/ir-emit-failed", severity: "error" as const, message: "IR emission failed for test-ir snippet." }]
-                    ).map(d => ({ ...d, span }));
-                  } else {
-                    const declarations = emitted.artifacts.flatMap(a =>
-                      a.content.declarations.map(d => d.payload),
-                    );
-                    emittedIrLiteral = jsonToFormaLiteral(declarations);
-                  }
-                }
-              } finally {
-                await host.closeSession({ sessionId: emitSessionId });
-              }
-
-              if (emitFailureDiagnostics.length > 0 || emittedIrLiteral === undefined) {
-                results.push({
-                  module,
-                  name: test.name,
-                  span,
-                  status: "failed",
-                  diagnostics: emitFailureDiagnostics,
-                });
-                continue;
-              }
-
-              const state = await session(
-                selectedIrSource(source, test, emittedIrLiteral),
-                (h, sessionId, entrySourceId) =>
-                  h.evaluateInSession({ sessionId, sourceId: entrySourceId, stepLimit: STEP_LIMIT }),
-              );
-              const rawDiagnostics =
-                state.status === "failed"
-                  ? state.diagnostics
-                  : state.status === "completed"
-                    ? state.result.diagnostics
-                    : [];
-              const diagnostics = remapDiagnosticsForMarkdown(
-                restoreVirtualSourceIds(rawDiagnostics),
-                markdownPrograms,
-              );
-              results.push({
-                module,
-                name: test.name,
-                span,
-                status:
-                  state.status === "completed" && !diagnostics.some(d => d.severity === "error")
-                    ? "passed"
-                    : "failed",
-                diagnostics,
-              });
-            }
-          }
-        } catch (error) {
-          files.push({
-            module,
-            status: "failed",
-            diagnostics:
-              error instanceof ModuleError
-                ? error.diagnostics
-                : [{ severity: "error", code: "io/error", message: String(error) }],
-          });
+        } else {
+          yield* runtime.stdio.writeStdout(`FAIL prelude check${label}\n`);
+        }
+        if (pc.diagnostics.length) {
+          yield* runtime.stdio.writeStderr(renderDiagnostics(pc.diagnostics));
         }
       }
-    } finally {
-      await host.closeSession({ sessionId: baseSession.sessionId });
-    }
-  }
-
-  const aggregatedPreludeCheck: PreludeCheckSummary | undefined =
-    preludeChecks.length === 0
-      ? undefined
-      : preludeChecks.length === 1
-        ? {
-            ok: preludeChecks[0]!.ok,
-            forms: preludeChecks[0]!.forms,
-            examples: preludeChecks[0]!.examples,
-            rejects: preludeChecks[0]!.rejects,
-            diagnostics: preludeChecks[0]!.diagnostics,
-          }
-        : {
-            ok: preludeChecks.every(p => p.ok),
-            forms: preludeChecks.reduce((s, p) => s + p.forms, 0),
-            examples: preludeChecks.reduce((s, p) => s + p.examples, 0),
-            rejects: preludeChecks.reduce((s, p) => s + p.rejects, 0),
-            diagnostics: preludeChecks.flatMap(p => p.diagnostics),
-          };
-
-  const ok =
-    topDiagnostics.length === 0 &&
-    preludeChecks.every(p => p.ok) &&
-    files.every(f => f.status === "passed") &&
-    results.every(r => r.status === "passed");
-
-  if (json) {
-    process.stdout.write(
-      JSON.stringify({
-        ok,
-        files,
-        results,
-        ...(aggregatedPreludeCheck ? { preludeCheck: aggregatedPreludeCheck } : {}),
-        ...(preludeChecks.length > 1 ? { preludeChecks } : {}),
-        ...(totalPreludeCount > 0
-          ? {
-              prelude: {
-                count: totalPreludeCount,
-                hydrated: anyHydrated,
-                hydrationCount: totalHydrationCount,
-                ...(preludeEnvCount > 1 ? { environments: preludeEnvCount } : {}),
-              },
-            }
-          : {}),
-      }) + "\n",
-    );
-  } else {
-    for (const pc of preludeChecks) {
-      const label = preludeChecks.length > 1 && pc.packageName ? ` (${pc.packageName})` : "";
-      if (pc.ok) {
-        process.stdout.write(
-          `PASS prelude check${label} (${pc.forms} forms, ${pc.examples} examples, ${pc.rejects} rejects)\n`,
+      for (const file of files) {
+        if (file.status === "failed") {
+          yield* runtime.stdio.writeStdout(`FAIL ${displayPath(file.module)} (check)\n`);
+        }
+        if (file.diagnostics.length) {
+          yield* runtime.stdio.writeStderr(renderDiagnostics(file.diagnostics));
+        }
+      }
+      for (const result of results) {
+        yield* runtime.stdio.writeStdout(
+          `${result.status === "passed" ? "PASS" : "FAIL"} ${result.name} (${displayPath(result.module)})\n`,
         );
-      } else {
-        process.stdout.write(`FAIL prelude check${label}\n`);
+        if (result.diagnostics.length) {
+          yield* runtime.stdio.writeStderr(renderDiagnostics(result.diagnostics));
+        }
       }
-      if (pc.diagnostics.length) {
-        process.stderr.write(renderDiagnostics(pc.diagnostics));
-      }
-    }
-    for (const file of files) {
-      if (file.status === "failed") process.stdout.write(`FAIL ${displayPath(file.module)} (check)\n`);
-      if (file.diagnostics.length) process.stderr.write(renderDiagnostics(file.diagnostics));
-    }
-    for (const result of results) {
-      process.stdout.write(
-        `${result.status === "passed" ? "PASS" : "FAIL"} ${result.name} (${displayPath(result.module)})\n`,
+      yield* runtime.stdio.writeStdout(
+        `${results.filter((r) => r.status === "passed").length} passed, ${results.filter((r) => r.status === "failed").length} failed; ${files.filter((f) => f.status === "failed").length} files failed\n`,
       );
-      if (result.diagnostics.length) process.stderr.write(renderDiagnostics(result.diagnostics));
     }
-    process.stdout.write(
-      `${results.filter(r => r.status === "passed").length} passed, ${results.filter(r => r.status === "failed").length} failed; ${files.filter(f => f.status === "failed").length} files failed\n`,
-    );
-  }
-  if (!ok) process.exitCode = 1;
-  return true;
+    if (!ok) runtime.setExitCode(1);
+    return true;
+  });
+}
+
+export async function testFiles(
+  args: readonly string[],
+  layer: CliLayerInput = NodeCliLayer,
+): Promise<boolean> {
+  return runCliEffect(testFilesEffect(args), layer);
 }

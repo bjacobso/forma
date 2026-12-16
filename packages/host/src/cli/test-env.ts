@@ -1,5 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { Cause, Effect, Exit } from "effect";
 import { ModuleError } from "@forma-language/core/modules";
 import { hashSourceText } from "@forma-language/core/source";
 import {
@@ -24,6 +23,7 @@ import {
   type PreludeBundleSource,
 } from "@forma-language/core/preludes";
 import type { TsLanguageHost } from "../ts-host.js";
+import { nodeCliRuntime, type CliRuntimeService } from "./runtime.js";
 
 export interface ExplicitPreludeOptions {
   readonly packageSpec?: string;
@@ -63,11 +63,19 @@ function sha256Hex(text: string): string {
   return hashSourceText(text);
 }
 
-function packageJsonDependencyNames(pkgDir: string): string[] {
-  const pkgPath = join(pkgDir, "package.json");
-  if (!existsSync(pkgPath)) return [];
+function runSyncOrThrow<A, E>(effect: Effect.Effect<A, E>): A {
+  const exit = Effect.runSyncExit(effect);
+  if (Exit.isSuccess(exit)) return exit.value;
+  throw Cause.squash(exit.cause);
+}
+
+function packageJsonDependencyNames(pkgDir: string, runtime: CliRuntimeService): string[] {
+  const pkgPath = runtime.path.join(pkgDir, "package.json");
+  if (!Effect.runSync(runtime.fs.exists(pkgPath))) return [];
+  const readExit = Effect.runSyncExit(runtime.fs.readFileString(pkgPath));
+  if (Exit.isFailure(readExit)) return [];
   try {
-    const parsed = JSON.parse(readFileSync(pkgPath, "utf8"));
+    const parsed = JSON.parse(readExit.value);
     if (!isRecord(parsed)) return [];
     const names = new Set<string>();
     for (const section of [parsed.dependencies, parsed.devDependencies, parsed.optionalDependencies]) {
@@ -157,17 +165,20 @@ function finalizeEnvironment(env: MutablePreludeEnv): ResolvedTestEnvironment {
 export function resolveExplicitTestEnvironment(
   cwd: string,
   options: ExplicitPreludeOptions,
+  runtime: CliRuntimeService = nodeCliRuntime,
 ): ResolvedTestEnvironment {
   const env: MutablePreludeEnv = { extraPreludes: [] };
   if (options.preludeBundlePath !== undefined) {
-    env.preludeBundle = readPreludeBundleFile(resolve(options.preludeBundlePath));
+    env.preludeBundle = readPreludeBundleFile(runtime.path.resolve(cwd, options.preludeBundlePath));
     env.bundlePackageName = env.preludeBundle.name;
   }
   if (options.packageSpec !== undefined) {
-    const candidatePath = resolve(options.packageSpec);
-    if (existsSync(candidatePath)) {
+    const candidatePath = runtime.path.resolve(cwd, options.packageSpec);
+    if (Effect.runSync(runtime.fs.exists(candidatePath))) {
       const formaRoot = findFormaRoot(
-        statSync(candidatePath).isDirectory() ? candidatePath : dirname(candidatePath),
+        Effect.runSync(runtime.fs.isDirectory(candidatePath))
+          ? candidatePath
+          : runtime.path.dirname(candidatePath),
       );
       const pkgName = formaRoot ? readFormaManifest(formaRoot).name : candidatePath;
       mergeLoadedPackagePrelude(env, pkgName, loadPreludeFromPackage(candidatePath));
@@ -180,14 +191,20 @@ export function resolveExplicitTestEnvironment(
     }
   }
   for (const p of options.preludePaths) {
-    const abs = resolve(p);
-    env.extraPreludes.push({ id: abs, source: readFileSync(abs, "utf8") });
+    const abs = runtime.path.resolve(cwd, p);
+    env.extraPreludes.push({ id: abs, source: runSyncOrThrow(runtime.fs.readFileString(abs)) });
   }
   return finalizeEnvironment(env);
 }
 
-export function resolveTestEnvironmentForDir(startDir: string): ResolvedTestEnvironment {
+export function resolveTestEnvironmentForDir(
+  startDir: string,
+  runtime: CliRuntimeService = nodeCliRuntime,
+): ResolvedTestEnvironment {
   const env: MutablePreludeEnv = { extraPreludes: [] };
+  if (runtime.kind !== "node") {
+    return finalizeEnvironment(env);
+  }
 
   const formaRoot = findFormaRoot(startDir);
   if (formaRoot !== undefined) {
@@ -214,7 +231,7 @@ export function resolveTestEnvironmentForDir(startDir: string): ResolvedTestEnvi
 
   const pkgRoot = findPackageJsonRoot(startDir);
   if (pkgRoot !== undefined) {
-    for (const depName of packageJsonDependencyNames(pkgRoot)) {
+    for (const depName of packageJsonDependencyNames(pkgRoot, runtime)) {
       const resolvedPkg = resolveNodeModulesFormaPackage(depName, pkgRoot);
       if (resolvedPkg && manifestPreludePaths(resolvedPkg.manifest.prelude).length > 0) {
         mergeLoadedPackagePrelude(env, resolvedPkg.name, loadPreludeFromPackage(resolvedPkg.directory));
@@ -232,28 +249,31 @@ export function resolveTestEnvironmentForDir(startDir: string): ResolvedTestEnvi
  *
  * Output order is deterministic and independent of CLI argument order.
  */
-export function groupTargetsByTestEnvironment(options: {
-  readonly cwd: string;
-  readonly files: readonly string[];
-  readonly explicitPaths: readonly string[];
-  readonly explicit: ExplicitPreludeOptions;
-}): TestEnvironmentGroup[] {
+export function groupTargetsByTestEnvironment(
+  options: {
+    readonly cwd: string;
+    readonly files: readonly string[];
+    readonly explicitPaths: readonly string[];
+    readonly explicit: ExplicitPreludeOptions;
+  },
+  runtime: CliRuntimeService = nodeCliRuntime,
+): TestEnvironmentGroup[] {
   const hasExplicit =
     options.explicit.packageSpec !== undefined ||
     options.explicit.preludePaths.length > 0 ||
     options.explicit.preludeBundlePath !== undefined;
 
   if (hasExplicit) {
-    const env = resolveExplicitTestEnvironment(options.cwd, options.explicit);
+    const env = resolveExplicitTestEnvironment(options.cwd, options.explicit, runtime);
     return [{ environment: env, files: [...options.files].sort() }];
   }
 
   const dirCache = new Map<string, ResolvedTestEnvironment>();
   const resolveCached = (dir: string): ResolvedTestEnvironment => {
-    const resolvedDir = resolve(dir);
+    const resolvedDir = runtime.path.resolve(options.cwd, dir);
     let cached = dirCache.get(resolvedDir);
     if (!cached) {
-      cached = resolveTestEnvironmentForDir(resolvedDir);
+      cached = resolveTestEnvironmentForDir(resolvedDir, runtime);
       dirCache.set(resolvedDir, cached);
     }
     return cached;
@@ -270,7 +290,7 @@ export function groupTargetsByTestEnvironment(options: {
   };
 
   for (const file of options.files) {
-    const env = resolveCached(dirname(file));
+    const env = resolveCached(runtime.path.dirname(file));
     ensureGroup(env).files.push(file);
   }
 
@@ -278,15 +298,10 @@ export function groupTargetsByTestEnvironment(options: {
   // were passed) so a prelude package with 0 test files still runs `prelude check`.
   const roots = options.explicitPaths.length > 0 ? options.explicitPaths : [options.cwd];
   for (const rawTarget of roots) {
-    const absTarget = resolve(rawTarget);
-    let targetDir = absTarget;
-    try {
-      if (!statSync(absTarget).isDirectory()) {
-        targetDir = dirname(absTarget);
-      }
-    } catch {
-      targetDir = dirname(absTarget);
-    }
+    const absTarget = runtime.path.resolve(options.cwd, rawTarget);
+    const targetDir = Effect.runSync(runtime.fs.isDirectory(absTarget))
+      ? absTarget
+      : runtime.path.dirname(absTarget);
     const env = resolveCached(targetDir);
     if (env.ownPreludeCheck) {
       ensureGroup(env);

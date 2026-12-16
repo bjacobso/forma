@@ -1,12 +1,12 @@
-import { createHash } from "node:crypto";
 import { CodeActionKind, type CodeAction, type CodeActionParams, type TextEdit } from "vscode-languageserver";
 import type { Diagnostic as FormaDiagnostic, DiagnosticTextEdit, RepairPlan } from "@forma-language/core/diagnostic";
+import { hashSourceText } from "@forma-language/core/source";
 import type { TextDocument } from "vscode-languageserver-textdocument";
 
 import { spanToRange } from "../document.js";
 import type { FormaWorkspace } from "../workspace.js";
 
-const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+const sha256 = hashSourceText;
 
 /** Each diagnostic's repair plans or edits are one atomic quick fix against unchanged source. */
 export function getCodeActions(

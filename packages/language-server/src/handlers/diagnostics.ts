@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   DiagnosticSeverity,
   type Diagnostic,
@@ -6,6 +5,7 @@ import {
 } from "vscode-languageserver";
 import type { TextDocument } from "vscode-languageserver-textdocument";
 import type { Diagnostic as FormaDiagnostic } from "@forma-language/core/analysis";
+import { hashSourceText } from "@forma-language/core/source";
 
 import { spanToLocation, spanToRange } from "../document.js";
 import type { FormaWorkspace } from "../workspace.js";
@@ -42,7 +42,7 @@ export function toLspDiagnostic(document: TextDocument, diagnostic: FormaDiagnos
     })} : {}),
     data: {
       version: document.version,
-      sourceDigest: createHash("sha256").update(document.getText(), "utf8").digest("hex"),
+      sourceDigest: hashSourceText(document.getText()),
       fix: diagnostic.fix,
       repairs: diagnostic.repairs,
       details: diagnostic.details,

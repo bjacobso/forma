@@ -7,6 +7,7 @@
  */
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -24,10 +25,13 @@ import { hashSourceText } from "@forma-language/core/source";
 
 export interface CliFsService {
   readonly readFileString: (path: string) => Effect.Effect<string, Error>;
+  readonly readFileBytes: (path: string) => Effect.Effect<Uint8Array, Error>;
   readonly writeFileString: (path: string, content: string) => Effect.Effect<void, Error>;
+  readonly writeFileBytes: (path: string, content: Uint8Array) => Effect.Effect<void, Error>;
   readonly exists: (path: string) => Effect.Effect<boolean>;
   readonly isDirectory: (path: string) => Effect.Effect<boolean>;
   readonly isFile: (path: string) => Effect.Effect<boolean>;
+  readonly isSymbolicLink: (path: string) => Effect.Effect<boolean>;
   readonly mkdir: (path: string, options?: { readonly recursive?: boolean }) => Effect.Effect<void, Error>;
   readonly readdir: (path: string) => Effect.Effect<readonly string[], Error>;
   readonly realpath: (path: string) => Effect.Effect<string, Error>;
@@ -40,6 +44,7 @@ export interface CliPathService {
   readonly join: (...segments: readonly string[]) => string;
   readonly dirname: (path: string) => string;
   readonly basename: (path: string) => string;
+  readonly extname: (path: string) => string;
   readonly relative: (from: string, to: string) => string;
 }
 
@@ -141,6 +146,13 @@ function posixBasename(p: string): string {
   return idx === -1 ? trimmed : trimmed.slice(idx + 1);
 }
 
+function posixExtname(p: string): string {
+  const base = posixBasename(p);
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0) return "";
+  return base.slice(dot);
+}
+
 function posixRelative(baseCwd: string, from: string, to: string): string {
   const absFrom = posixResolve(baseCwd, from);
   const absTo = posixResolve(baseCwd, to);
@@ -173,10 +185,22 @@ function makeNodeFsService(): CliFsService {
         try: () => readFileSync(path, "utf8"),
         catch: (error) => (error instanceof Error ? error : new Error(String(error))),
       }),
+    readFileBytes: (path) =>
+      Effect.try({
+        try: () => new Uint8Array(readFileSync(path)),
+        catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+      }),
     writeFileString: (path, content) =>
       Effect.try({
         try: () => {
           writeFileSync(path, content, "utf8");
+        },
+        catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+      }),
+    writeFileBytes: (path, content) =>
+      Effect.try({
+        try: () => {
+          writeFileSync(path, content);
         },
         catch: (error) => (error instanceof Error ? error : new Error(String(error))),
       }),
@@ -193,6 +217,14 @@ function makeNodeFsService(): CliFsService {
       Effect.sync(() => {
         try {
           return statSync(path).isFile();
+        } catch {
+          return false;
+        }
+      }),
+    isSymbolicLink: (path) =>
+      Effect.sync(() => {
+        try {
+          return lstatSync(path).isSymbolicLink();
         } catch {
           return false;
         }
@@ -225,6 +257,7 @@ function makeNodePathService(): CliPathService {
     join: (...segments) => nodePath.join(...segments),
     dirname: nodePath.dirname,
     basename: nodePath.basename,
+    extname: nodePath.extname,
     relative: nodePath.relative,
   };
 }
@@ -279,8 +312,10 @@ export interface MemoryCliEnvironment {
   readonly layer: CliLayer;
   readonly runtime: CliRuntimeService;
   readonly files: Map<string, string>;
+  readonly binaryFiles: Map<string, Uint8Array>;
   readonly directories: Set<string>;
   readonly readFile: (path: string) => string | undefined;
+  readonly readFileBytes: (path: string) => Uint8Array | undefined;
   readonly listFiles: () => string[];
   readonly stdout: () => string;
   readonly stderr: () => string;
@@ -301,7 +336,10 @@ export function makeMemoryCliLayer(
   const isTTY = options.isTTY ?? false;
 
   const files = new Map<string, string>();
+  const binaryFiles = new Map<string, Uint8Array>();
   const directories = new Set<string>(["/"]);
+  const textEncoder = new TextEncoder();
+  const textDecoder = new TextDecoder();
 
   const ensureParentDirs = (absPath: string): void => {
     let dir = posixDirname(absPath);
@@ -333,6 +371,7 @@ export function makeMemoryCliLayer(
     join: posixJoin,
     dirname: posixDirname,
     basename: posixBasename,
+    extname: posixExtname,
     relative: (from, to) => posixRelative(cwd, from, to),
   };
 
@@ -341,32 +380,58 @@ export function makeMemoryCliLayer(
       Effect.suspend(() => {
         const abs = posixResolve(cwd, path);
         const content = files.get(abs);
-        if (content === undefined) {
-          return Effect.fail(makeEnoent("open", path));
+        if (content !== undefined) {
+          return Effect.succeed(content);
         }
-        return Effect.succeed(content);
+        const raw = binaryFiles.get(abs);
+        if (raw !== undefined) {
+          return Effect.succeed(textDecoder.decode(raw));
+        }
+        return Effect.fail(makeEnoent("open", path));
+      }),
+    readFileBytes: (path) =>
+      Effect.suspend(() => {
+        const abs = posixResolve(cwd, path);
+        const raw = binaryFiles.get(abs);
+        if (raw !== undefined) {
+          return Effect.succeed(new Uint8Array(raw));
+        }
+        const content = files.get(abs);
+        if (content !== undefined) {
+          return Effect.succeed(textEncoder.encode(content));
+        }
+        return Effect.fail(makeEnoent("open", path));
       }),
     writeFileString: (path, content) =>
       Effect.sync(() => {
         const abs = posixResolve(cwd, path);
         ensureParentDirs(abs);
+        binaryFiles.delete(abs);
         files.set(abs, content);
+      }),
+    writeFileBytes: (path, content) =>
+      Effect.sync(() => {
+        const abs = posixResolve(cwd, path);
+        ensureParentDirs(abs);
+        files.delete(abs);
+        binaryFiles.set(abs, new Uint8Array(content));
       }),
     exists: (path) =>
       Effect.sync(() => {
         const abs = posixResolve(cwd, path);
-        return files.has(abs) || directories.has(abs);
+        return files.has(abs) || binaryFiles.has(abs) || directories.has(abs);
       }),
     isDirectory: (path) =>
       Effect.sync(() => {
         const abs = posixResolve(cwd, path);
-        return directories.has(abs) && !files.has(abs);
+        return directories.has(abs) && !files.has(abs) && !binaryFiles.has(abs);
       }),
     isFile: (path) =>
       Effect.sync(() => {
         const abs = posixResolve(cwd, path);
-        return files.has(abs);
+        return files.has(abs) || binaryFiles.has(abs);
       }),
+    isSymbolicLink: () => Effect.succeed(false),
     mkdir: (path, mkdirOpts) =>
       Effect.suspend(() => {
         const abs = posixResolve(cwd, path);
@@ -390,7 +455,7 @@ export function makeMemoryCliLayer(
         }
         const prefix = abs === "/" ? "/" : `${abs}/`;
         const children = new Set<string>();
-        for (const key of files.keys()) {
+        for (const key of [...files.keys(), ...binaryFiles.keys()]) {
           if (key.startsWith(prefix)) {
             const rest = key.slice(prefix.length);
             const slash = rest.indexOf("/");
@@ -411,7 +476,7 @@ export function makeMemoryCliLayer(
     realpath: (path) =>
       Effect.suspend(() => {
         const abs = posixResolve(cwd, path);
-        if (!files.has(abs) && !directories.has(abs)) {
+        if (!files.has(abs) && !binaryFiles.has(abs) && !directories.has(abs)) {
           return Effect.fail(makeEnoent("realpath", path));
         }
         return Effect.succeed(abs);
@@ -453,9 +518,17 @@ export function makeMemoryCliLayer(
     layer,
     runtime,
     files,
+    binaryFiles,
     directories,
     readFile: (path: string) => files.get(posixResolve(cwd, path)),
-    listFiles: () => [...files.keys()].sort(),
+    readFileBytes: (path: string) => {
+      const abs = posixResolve(cwd, path);
+      const raw = binaryFiles.get(abs);
+      if (raw !== undefined) return new Uint8Array(raw);
+      const text = files.get(abs);
+      return text !== undefined ? textEncoder.encode(text) : undefined;
+    },
+    listFiles: () => [...new Set([...files.keys(), ...binaryFiles.keys()])].sort(),
     stdout: () => stdoutBuffer,
     stderr: () => stderrBuffer,
     exitCode: () => currentExitCode,
