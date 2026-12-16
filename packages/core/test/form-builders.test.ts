@@ -54,6 +54,14 @@ function executeGeneratedModule<T>(tsCode: string, exportNames: readonly string[
   return result as T;
 }
 
+/** Compare the entire payload, including property presence, before serialization. */
+function expectBuilderParity(prelude: ReturnType<typeof bootstrapFromSources>, source: string, actual: unknown) {
+  const result = elaborateSources([{ sourceId: "example.lisp", source }], { prelude });
+  expect(result.diagnostics).toEqual([]);
+  expect(result.declarations).toHaveLength(1);
+  expect(actual).toStrictEqual(result.declarations[0]!.payload);
+}
+
 describe("generateFormBuilders", () => {
   describe("default emit mode backwards compatibility", () => {
     test("rejects forms missing :emit hook", () => {
@@ -530,7 +538,8 @@ describe("generateFormBuilders", () => {
     });
 
     test("lowers assoc and optional branches distinguishing omitted undefined from false", () => {
-      const source = `(type SettingIR {:kind "Setting" :key Symbol :enabled (Option Bool) :note (Option String)})
+      const source = `(define some? [x] (not (nil? x)))
+(type SettingIR {:kind "Setting" :key Symbol :enabled (Option Bool) :note (Option String)})
 (form (setting key {:keys [enabled note]})
   :types {:key (Declares SettingDecl) :enabled (Option Bool) :note (Option String)}
   :ir SettingIR
@@ -567,7 +576,9 @@ describe("generateFormBuilders", () => {
       expect(explicitFalse["enabled"]).toBe(false);
 
       const withBoth = mod.Setting.make("s3", { enabled: true, note: "" });
-      expect(withBoth).toEqual({ kind: "Setting", key: "s3", enabled: true, note: "" });
+      expectBuilderParity(prelude, "(setting s1)", omitted);
+      expectBuilderParity(prelude, "(setting s2 :enabled false)", explicitFalse);
+      expectBuilderParity(prelude, '(setting s3 :enabled true :note "")', withBoth);
     });
 
     test("supports explicit lowering adapters for domain helpers such as expr->rule", () => {
@@ -998,7 +1009,7 @@ describe("generateFormBuilders", () => {
     }
 
     test("a copied helper result and callback records satisfy the public contract", () => {
-      const { code } = generate(`(define item [v] {:kind "item" :value v})
+      const { code, prelude } = generate(`(define item [v] {:kind "item" :value v})
 (define base [visible] {:enabled (or false false)
                          :rule (if visible {:effect "SHOW"} nil)})
 (type ViewIR {:rule Any :enabled Bool :items Any})
@@ -1012,6 +1023,8 @@ describe("generateFormBuilders", () => {
         // @ts-expect-error wrong discriminant
         const wrong: "HIDE" = View.make(true, []).rule!.effect;
       `)).toEqual([]);
+      const { View } = executeGeneratedModule<{ View: { make(flag: boolean, names: string[]): unknown } }>(code, ["View"]);
+      expectBuilderParity(prelude, '(view true ["a" "b"])', View.make(true, ["a", "b"]));
     });
 
     test("syntax symbols and literal strings agree with elaboration under recursion", () => {
@@ -1029,9 +1042,7 @@ describe("generateFormBuilders", () => {
         ['(render (format "name"))', [Symbol.for("format"), "name"]],
         ['(render (format name))', [Symbol.for("format"), Symbol.for("name")]],
       ] as const) {
-        const result = elaborateSources([{sourceId: "example.lisp", source}], {prelude});
-        expect(result.diagnostics).toEqual([]);
-        expect(Render.make(input)).toStrictEqual(result.declarations[0]!.payload);
+        expectBuilderParity(prelude, source, Render.make(input));
       }
     });
 
@@ -1068,11 +1079,11 @@ describe("generateFormBuilders", () => {
 (define walk-a [x] (if (nil? x) "b" (walk-a nil)))
 (type WalkIR {:out String})
 (form (walk x) :types {:x String} :ir WalkIR {:out (str (walk/a x) (walk-a x))})`;
-      const { code } = generate(source, ["walk"]);
+      const { code, prelude } = generate(source, ["walk"]);
       expect(generate(source, ["walk"]).code).toBe(code);
       expect(typecheckTypeScript(code)).toEqual([]);
       const { Walk } = executeGeneratedModule<{Walk: {make(x: string): unknown}}>(code, ["Walk"]);
-      expect(Walk.make("start")).toEqual({out: "ab"});
+      expectBuilderParity(prelude, '(walk "start")', Walk.make("start"));
     });
   });
 
