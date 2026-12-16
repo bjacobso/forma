@@ -3,7 +3,7 @@ import { describeForm, describeBinding, referenceEntries, type LanguageDescripti
 import { projectInlineValue } from "./value-projections.js";
 import { HOST_ABI_VERSION, HOST_CAPABILITIES } from "./host-contract.js";
 import * as Artifact from "@forma-language/core/artifact";
-import { bootstrapFromSources } from "@forma-language/core/descriptor";
+import { bootstrapFromSources, type FormDescriptor } from "@forma-language/core/descriptor";
 import * as Modules from "@forma-language/core/modules";
 import {
   hashPreludeSnapshotKey,
@@ -832,7 +832,10 @@ export class TsLanguageHost implements LanguageHost {
   }
 
   /** Describe checked public library vocabulary without evaluating an entry program. */
-  async describe(request: { readonly sessionId: string; readonly sourceId?: string }): Promise<LanguageDescription> {
+  async describe(
+    request: { readonly sessionId: string; readonly sourceId?: string },
+    onForm?: (name: string, descriptor: FormDescriptor) => void,
+  ): Promise<LanguageDescription> {
     const session = this.#sessions.require(request.sessionId);
     const forms: LanguageDescription["forms"][number][] = [];
     const functions: LanguageDescription["functions"][number][] = [];
@@ -857,6 +860,7 @@ export class TsLanguageHost implements LanguageHost {
     for (const descriptor of session.language.scope.prelude?.descriptions.list() ?? []) {
       if (descriptor.resultType.kind === "none" && !descriptor.surface) continue;
       const sourceId = preludeEntries.find(({ entries }) => entries.some(entry => entry.kind === "form" && entry.name === descriptor.name))?.id ?? "prelude";
+      onForm?.(descriptor.name, descriptor);
       forms.push(describeForm(descriptor.name, sourceId, descriptor));
     }
     const roots = request.sourceId ? [request.sourceId] : session.language.orderedSources("source").map(source => source.id);
@@ -877,6 +881,7 @@ export class TsLanguageHost implements LanguageHost {
             const descriptor = owner.compileTime?.forms.get(binding.symbol)?.descriptor;
             if (descriptor) {
               const form = describeForm(binding.name, owner.id, descriptor);
+              onForm?.(binding.name, descriptor);
               forms.push(form);
               // Examples are authored in the defining library's scope, including private helpers.
               // Reuse its compile-time form provider through the graph's own module checker.

@@ -108,63 +108,74 @@ export function typeDescriptor(n: string, t: SExpr, types: ReadonlyMap<string, S
 }
 
 /** Validate a form's actual output against the declared IR type, including references. */
-export function contractErrors(value: KValue, t: SExpr, types: ReadonlyMap<string,SExpr>, path = "payload", seen = new Set<string>()): readonly string[] {
+export function contractErrors(value: KValue, t: SExpr, types: ReadonlyMap<string,SExpr>, path = "payload", seen = new Set<string>(), wire?: { remaining: number }): readonly string[] {
+  // Detached JSON has string keys and atoms, never evaluator tags. Keep all
+  // recursion (including union attempts) on the same bounded contract walk.
+  if (wire && --wire.remaining < 0) throw new RangeError("IR contract work limit exceeded");
   const {type, metadata} = splitTypeMetadata(t);
   if (metadata.length) {
-    const errors = contractErrors(value, type, types, path, seen);
+    const errors = contractErrors(value, type, types, path, seen, wire);
     return errors.length ? errors : refinementErrors(value, metadata, path);
   }
   t=resolveTypeAlias(t,types);
   // An alias such as (type Slug (String :pattern "...")) resolves to a refined type.
-  if (splitTypeMetadata(t).metadata.length) return contractErrors(value, t, types, path, seen);
+  if (splitTypeMetadata(t).metadata.length) return contractErrors(value, t, types, path, seen, wire);
   if (optional(t) && t._tag === "List") {
-    if (value === null || value === undefined || value instanceof Map && value.get(":_tag") === "None") return [];
-    const inner = value instanceof Map && value.get(":_tag") === "Some" ? value.get(":value") : value;
-    return contractErrors(inner!, t.items[1]!, types, path, seen);
+    if (value === null || value === undefined || !wire && value instanceof Map && value.get(":_tag") === "None") return [];
+    const inner = !wire && value instanceof Map && value.get(":_tag") === "Some" ? value.get(":value") : value;
+    return contractErrors(inner!, t.items[1]!, types, path, seen, wire);
   }
   const n = name(t);
-  if (n && types.has(n) && !seen.has(`${n}:${path}`)) return contractErrors(value,types.get(n)!,types,path,new Set([...seen,`${n}:${path}`]));
+  if (n && types.has(n) && !seen.has(`${n}:${path}`)) return contractErrors(value,types.get(n)!,types,path,new Set([...seen,`${n}:${path}`]),wire);
   if (t._tag === "Map") {
     if (!(value instanceof Map)) return [`${path} must be a record`];
     const errors: string[] = [];
     for (const [k,v] of t.pairs) {
-      const key = field(k), actual = value.get(contractKey(k));
+      const key = field(k), actual = value.get(wire ? key : contractKey(k));
       if (actual === undefined && !optionalType(v,types)) errors.push(`${path}.${key} is required`);
-      else if (actual !== undefined) errors.push(...contractErrors(actual,v,types,`${path}.${key}`,seen));
+      else if (actual !== undefined) errors.push(...contractErrors(actual,v,types,`${path}.${key}`,seen,wire));
     }
-    const allowed = new Set(t.pairs.map(([k]) => contractKey(k)));
-    for (const key of value.keys()) if (!allowed.has(key)) errors.push(`${path}.${String(mapKeyValue(key))} is not a declared field`);
+    const allowed = new Set(t.pairs.map(([k]) => wire ? field(k) : contractKey(k)));
+    if (wire && allowed.size !== t.pairs.length) errors.push(`${path} has ambiguous wire field names`);
+    for (const key of value.keys()) if (!allowed.has(key)) errors.push(`${path}.${wire ? key : String(mapKeyValue(key))} is not a declared field`);
     return errors;
   }
   if (t._tag === "List") {
     const h = head(t);
-    if (h === "List") return Array.isArray(value) ? value.flatMap((v,i)=>contractErrors(v,t.items[1]!,types,`${path}[${i}]`,seen)) : [`${path} must be a list`];
-    if (h === "Union") return t.items.slice(1).some(a=>contractErrors(value,a,types,path,seen).length===0) ? [] : [`${path} does not match any Union member`];
+    if (h === "List") return Array.isArray(value) ? value.flatMap((v,i)=>contractErrors(v,t.items[1]!,types,`${path}[${i}]`,seen,wire)) : [`${path} must be a list`];
+    if (h === "Union") return t.items.slice(1).some(a=>contractErrors(value,a,types,path,seen,wire).length===0) ? [] : [`${path} does not match any Union member`];
     if (isIntersect(t)) {
       const merged = collectIntersectedRecordFields(t.items.slice(1), types);
       if (merged) {
         if (!(value instanceof Map)) return [`${path} must be a record`];
         const errors: string[] = [];
         for (const [ckey, { key, types: fieldTypes }] of merged) {
-          const fieldName = field(key), actual = value.get(ckey);
+          const fieldName = field(key), actual = value.get(wire ? fieldName : ckey);
           const allOptional = fieldTypes.every(ft => optionalType(ft, types));
           if (actual === undefined && !allOptional) errors.push(`${path}.${fieldName} is required`);
           else if (actual !== undefined) {
-            for (const ft of fieldTypes) errors.push(...contractErrors(actual, ft, types, `${path}.${fieldName}`, seen));
+            for (const ft of fieldTypes) errors.push(...contractErrors(actual, ft, types, `${path}.${fieldName}`, seen, wire));
           }
         }
-        for (const key of value.keys()) if (!merged.has(key)) errors.push(`${path}.${String(mapKeyValue(key))} is not a declared field`);
+        const allowed = wire ? new Set([...merged.values()].map(f => field(f.key))) : merged;
+        if (allowed.size !== merged.size) errors.push(`${path} has ambiguous wire field names`);
+        for (const key of value.keys()) if (!allowed.has(key)) errors.push(`${path}.${wire ? key : String(mapKeyValue(key))} is not a declared field`);
         return errors;
       }
-      return t.items.slice(1).flatMap(member => contractErrors(value, member, types, path, seen));
+      return t.items.slice(1).flatMap(member => contractErrors(value, member, types, path, seen, wire));
     }
     if (h === "Id") return typeof value === "string" ? [] : [`${path} must be an entity ID string`];
-    if (h === "Brand") return contractErrors(value,t.items.at(-1)!,types,path,seen);
+    if (h === "Brand") return contractErrors(value,t.items.at(-1)!,types,path,seen,wire);
     if (h === "Map" || h === "Record") return value instanceof Map ? [...value].flatMap(([k,v])=>[
-      ...(h === "Map" && t.items.length === 3 ? contractErrors(mapKeyValue(k),t.items[1]!,types,`${path}.key`,seen) : []),
-      ...contractErrors(v,t.items.at(-1)!,types,`${path}.${k}`,seen)]) : [`${path} must be a map`];
+      ...(h === "Map" && t.items.length === 3 ? contractErrors(wire ? k : mapKeyValue(k),t.items[1]!,types,`${path}.key`,seen,wire) : []),
+      ...contractErrors(v,t.items.at(-1)!,types,`${path}.${k}`,seen,wire)]) : [`${path} must be a map`];
   }
   if (t._tag === "Str" || t._tag === "Num" || t._tag === "Bool") return kEquals(value, t._tag === "Num" ? numericDatum(t) : t.value) ? [] : [`${path} must equal ${JSON.stringify(t.value)}`];
+  if (wire) {
+    if (n?.startsWith(":")) return value === n.slice(1) ? [] : [`${path} must equal ${n.slice(1)}`];
+    if (n === "Symbol" || n === "Keyword") return typeof value === "string" ? [] : [`${path} must be a ${n} string`];
+    if (n === "RuntimeExpr" || n === "Syntax" || n === "Type") return [`${path} requires source checking for ${n}`];
+  }
   if (n?.startsWith(":")) return isKKeyword(value) && value.name === n ? [] : [`${path} must equal ${n}`];
   const valid = n === "String" ? typeof value === "string" : n === "Symbol" ? isKSymbol(value) : n === "Keyword" ? isKKeyword(value) : n === "Int" ? typeof value === "number" && Number.isSafeInteger(value) : n === "Float" ? isNumeric(value) : n === "Bool" ? typeof value === "boolean" : n === "Unit" ? value === null : ["Any", "Type", "Syntax", "RuntimeExpr", "Json"].includes(n ?? "");
   return valid ? [] : [`${path} must be ${n}`];

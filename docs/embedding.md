@@ -41,6 +41,69 @@ See the [runnable Node example](https://github.com/bjacobso/forma/tree/main/exam
 for a prelude with a checked form, one granted capability, and `node:test` tests.
 For installation before publication, follow [Authoring](./authoring.md#setup).
 
+## Checking detached IR
+
+`lang.checkIR` checks a closed batch of JSON declarations synchronously. Use
+the same API for raw data and for the `{ formName, payload }` pairs returned
+by source elaboration. The visible form selects the output contract. A
+`kind` inside a payload need not be unique to a form, so the caller supplies
+the form name explicitly. Bind that choice to your application's allowed
+forms when accepting external data.
+
+```ts
+import { createLanguage } from "@forma-language/forma";
+
+const lang = await createLanguage({
+  preludes: [{ id: "accounts.lisp", source: `
+    (type AccountIR {:key String})
+    (form (account key) :types {:key String}
+      :extensions {:ir-check {:identity ["Account" "key"]}}
+      :ir AccountIR {:key key})
+
+    (type TransferIR {:from String :to String :amount (Int :gt 0)})
+    (form (transfer from to amount)
+      :types {:from String :to String :amount Int}
+      :extensions {:ir-check {:references [["Account" "from"] ["Account" "to"]]
+                              :distinct [["from" "to"]]}}
+      :ir TransferIR {:from from :to to :amount amount})` }],
+});
+try {
+  const result = lang.checkIR({ declarations: [
+    { formName: "transfer", payload: { from: "a", to: "b", amount: 5 } },
+    { formName: "account", payload: { key: "a" } },
+    { formName: "account", payload: { key: "b" } },
+  ] });
+  console.log(result.ok, result.sourceHooks); // true, []
+} finally {
+  await lang.close();
+}
+```
+
+The checker shares the output contract walk with form construction, including
+aliases, closed records, lists, unions and supported refinements. Use JSON
+strings for symbols and keyword names. Omit absent properties. Explicit
+`undefined`, non-finite numbers, sparse arrays and cyclic data are invalid.
+`Json` and `Any` accept arbitrary JSON. Fields requiring `Syntax`, `Type`
+or `RuntimeExpr` require source checking. A batch has a shared limit of
+200,000 input and contract traversal steps and a payload depth limit of 128.
+
+The optional `:ir-check` extension uses top-level, non-empty string fields.
+An identity is a namespace and field pair. References must resolve in the
+same batch, including forward references. Each distinct pair names two
+fields whose values must differ. These relations run when you call
+`checkIR` explicitly, including for declarations coming from source.
+They are independent of input holes such as `Refers`, whose values may
+have been transformed or discarded during lowering.
+
+An error carries `details.index` for the zero-based declaration index
+(`-1` for an invalid batch). The report lists skipped source hooks in
+`sourceHooks`. Success only covers the payload contracts and declared
+relations. It does not run `:check`, infer lexical scope, check program
+terms, call capabilities or supply verification evidence. Keep any
+source-only checks in the source pipeline. A valid payload can still
+differ from what an author intended, so compare whole outputs separately
+when testing a new builder or backend.
+
 ## File modules as vocabulary
 
 Use `modules` for ordinary exported file modules; `preludes` remains available

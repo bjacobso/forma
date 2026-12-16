@@ -1,3 +1,4 @@
+export type { IRCheckRequest, IRCheckResult, IRDeclarationInput } from "@forma-language/core/check-ir";
 export {
   parse,
   expand,
