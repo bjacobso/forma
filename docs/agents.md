@@ -40,7 +40,8 @@ literate `.md` sources), and browser-safe pure semantic comparison
 `distinguishRevisions`, `buildReviewProposal`/`validateReviewProposal`, `forma mcp --semantic`
 `semantic_*` tools, and `forma repl --semantic`
 `:pin`/`:inspect`/`:try`/`:compare`/`:distinguish`/`:propose`/`:discard` with
-strictly export-only review proposals and zero writes;
+read-only review proposals, `:verify` for laws, `:experiment` for isolated
+replay and `:checkpoint` / `:restore` for standalone revision aliases;
 cross-process revision persistence, typed Forma-level reflection, and atomic
 store-level proposal application remain planned). The language server resolves multi-file local imports,
 `forma:*` libraries, and `forma.json` / `package.json#forma` packages; workspace analysis memoizes
@@ -63,7 +64,8 @@ A fresh clone uses
 
 ## For agents
 
-- [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, node-addressed editing, and opt-in `forma mcp --semantic` comparison (`semantic_pin`, `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_distinguish`, `semantic_propose`, `semantic_discard`) tools, plus an opt-in semantic REPL (`:pin`/`:inspect`/`:try`/`:compare`/`:distinguish`/`:propose`/`:discard`, checking, expansion, Effect generation/running, and session preludes). Local `forma mcp` requires `@modelcontextprotocol/sdk` alongside `@forma-language/forma` (`npm install @forma-language/forma effect @modelcontextprotocol/sdk`). The standard REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
+- Batch independent calls in a single final vector such as `[(fee 9999) (fee 10000)]`. MCP `run` already checks before evaluation. Define once and reuse a named REPL session. For change analysis use `semantic_experiment` with a bounded search, then replay the bundle. Inspect individual verification verdicts before claiming a law holds.
+- [MCP server](https://forma-lang.com/mcp): Configure Claude Code or Codex with structured check, run, format, diagnostic explanation, node-addressed editing, and opt-in `forma mcp --semantic` comparison (`semantic_pin`, `semantic_inspect`, `semantic_try`, `semantic_compare`, `semantic_distinguish`, `semantic_propose`, `semantic_discard`, `semantic_verify`, `semantic_experiment`) tools, plus an opt-in semantic REPL (`:pin`/`:inspect`/`:try`/`:compare`/`:distinguish`/`:propose`/`:discard`, checking, expansion, Effect generation/running, and session preludes). Local `forma mcp` requires `@modelcontextprotocol/sdk` alongside `@forma-language/forma` (`npm install @forma-language/forma effect @modelcontextprotocol/sdk`). The standard REPL is also hosted at https://forma-lang.com/mcp, without `:run`.
 - [Semantic REPL SDK example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/semantic-repl/README.md): Standalone public-SDK example demonstrating `pin` → `inspect` → `try` → `compare` → `distinguish` → `propose` (export-only + stale-base rejection) → `discard` over expense-rules and shipping-quote modules using only `@forma-language/forma` and `@forma-language/forma/host`.
 - [Flagship host example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/flagship/README.md): End-to-end incident-response policy host demonstrating `describe()`, `CapabilityManifest` inspection, ungranted capability rejection, `node:worker_threads` budgets with `onHostCall` span approval, and `forma-journal/v1` deterministic replay.
 

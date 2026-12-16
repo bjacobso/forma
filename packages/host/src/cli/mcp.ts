@@ -365,7 +365,7 @@ export async function createMcpServer(
   };
   const tools: Tool[] = [
     { name: "check", description: "Typecheck source or a file module graph; preserve diagnostics, spans, help, fixes and repairs.", inputSchema: input(sourceProperties, [], sourceChoice) },
-    { name: "run", description: "Check first, then evaluate with no host capabilities. Never evaluate a failed check.", inputSchema: input({ ...sourceProperties, stepLimit: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER } }, [], sourceChoice) },
+    { name: "run", description: "Checks before evaluation, no host capabilities. Skip a separate check. Batch probes in one final vector [(f 1) (f 2)].", inputSchema: input({ ...sourceProperties, stepLimit: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER } }, [], sourceChoice) },
     { name: "format", description: "Format source. Write only with an existing path and write: true.", inputSchema: input({ ...sourceProperties, write: { type: "boolean" } }, [], { ...sourceChoice, if: { properties: { write: { const: true } }, required: ["write"] }, then: { required: ["path"] } }) },
     { name: "apply_repair", description: "Atomically apply a diagnostic RepairPlan after verifying sourceDigest and edit bounds, then recheck. Writes to disk only with path, write: true, and a passing recheck.", inputSchema: input({ ...sourceProperties, plan: repairPlanSchema, write: { type: "boolean" } }, ["plan"], { ...sourceChoice, if: { properties: { write: { const: true } }, required: ["write"] }, then: { required: ["path"] } }) },
     { name: "explain", description: "Look up a diagnostic code in the offline catalog.", inputSchema: input({ code: string }, ["code"]) },
@@ -497,6 +497,9 @@ export async function createMcpServer(
       result = error instanceof ModuleError ? { ok: false, diagnostics: error.diagnostics } : failed("io/error", String(error));
     }
     if (params.name === "run") result = { value: null, printed: null, type: null, ...result };
+    if (params.name === "run" && result.ok && typeof result.printed === "string") {
+      text = result.printed.length <= 2048 ? result.printed : result.printed.slice(0, 2048) + "… (see structuredContent.printed)";
+    }
     return {
       content: [{ type: "text" as const, text: text ?? `${params.name}: ${result.ok ? "ok" : "failed"}${typeof result.type === "string" ? ` (${result.type})` : ""}.` }],
       structuredContent: result,

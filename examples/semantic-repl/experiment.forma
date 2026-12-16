@@ -1,0 +1,11 @@
+(let [base (pin [(: fee (-> Int Int))
+                 (define fee [x] (if (> x 10000) 1 0))
+                 (export fee)])
+      candidate (try base [(: fee (-> Int Int))
+                           (define fee [x] (if (>= x 10000) 1 0))
+                           (export fee)])
+      law [(prove free :vars {:x Int} :when (<= x 10000) :holds (= (fee x) 0))]]
+  [(compare base candidate "fee" [[9999] [10001]])
+   (distinguish base candidate "fee" [(int 0 20000)])
+   (verify base law 9999 10001)
+   (verify candidate law 9999 10001)])

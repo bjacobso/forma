@@ -194,6 +194,15 @@ With no cases, `comparison` is undefined. A replay can agree on both sides
 when both policies share a defect. The comparison digest identifies that
 experiment and does not authenticate solver evidence.
 
+The `@forma-language/forma/semantic` export also provides
+`runExperiment(source)` and `replayExperiment(bundle)`. The
+[experiment syntax and limits](./mcp.md#verify-compare-and-replay) are
+shared with MCP and the REPL. Both helpers open isolated sessions and
+use the finite solver. To extend direct verification in an embedded
+semantic REPL, construct `new SemanticJsonAbi(host, { verificationBackends })`
+and pass it to `createSemanticRepl`. Those backends supplement the finite
+solver only for `:verify`.
+
 ### Host API, witness discovery, and review proposals
 
 - **Session lifecycle on `SemanticHost` (JSON ABI operations `semantic_pin`, `semantic_inspect`, `semantic_try`,

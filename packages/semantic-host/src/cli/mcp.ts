@@ -30,7 +30,6 @@ export async function createMcpServer(abi = new SemanticJsonAbi(), options: McpS
   return { ...await createServer(abi, config), semanticSessionIds };
 }
 
-export async function serve() {
-  const abi = new SemanticJsonAbi();
+export async function serve(abi = new SemanticJsonAbi()) {
   await mcp(abi, tools(abi, {}).config);
 }

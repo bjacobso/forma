@@ -1,0 +1,128 @@
+[
+  {
+    "correct": true,
+    "arm": "forma-mcp",
+    "task": "approval",
+    "variant": "plain",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 14769,
+    "status": 0,
+    "promptSha256": "cba4ec5681a6c6cead05acecbefff529d02c3c2dcf280d9457f716fd1b7ecf30",
+    "sourceSha256": "e5ce1db1c7330300d9fa8f0ac02e790695cf393e718a9b36ab743bddd7a34d87",
+    "usage": [
+      {
+        "input_tokens": 50714,
+        "cached_input_tokens": 33570,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 293,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 1,
+    "failedShellCommands": 0,
+    "mcp": [
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "8b0bc93bcac35e76067e58b89931711670d0f766f86048c0488cc2709a9a1639"
+      }
+    ]
+  },
+  {
+    "correct": true,
+    "arm": "forma-repl",
+    "task": "approval",
+    "variant": "plain",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 38268,
+    "status": 0,
+    "promptSha256": "b5bf4be02e70d7805ee0e744b9acbd1168225fbc42d8f5ed303ac6fd91fd8882",
+    "sourceSha256": "ba51b7f1575ad2adc2e72ab4a6a8ab84a5f97939e919247236c8e5c6d4d342e9",
+    "usage": [
+      {
+        "input_tokens": 50927,
+        "cached_input_tokens": 33653,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 323,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 2,
+    "failedShellCommands": 0,
+    "mcp": [
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "e40b62fb5eb8a2d785849f6c079c8e05be230a2069012dcfcbb42561da3c68d7"
+      },
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "f6d23897127c619a57e42a947a5d036120263b419b2b52aeb1c738ba5eb1786f"
+      }
+    ]
+  },
+  {
+    "correct": true,
+    "arm": "forma-repl",
+    "task": "approval",
+    "variant": "guided",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 18062,
+    "status": 0,
+    "promptSha256": "dc96eb2ad8704c1a435e6883ffee08e9fcec9887cce08ec0f20131b3368f7bf9",
+    "sourceSha256": "e5ce1db1c7330300d9fa8f0ac02e790695cf393e718a9b36ab743bddd7a34d87",
+    "usage": [
+      {
+        "input_tokens": 67836,
+        "cached_input_tokens": 50588,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 312,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 1,
+    "failedShellCommands": 0,
+    "mcp": [
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "0189e216ff0d94cb5a5d29715890f867223e7254dbc833599436184a116f65d2"
+      },
+      {
+        "tool": "repl",
+        "status": "completed",
+        "argsSha256": "9553d5eb2d239d8a20005e7da4a9184b0a1b2a1d255598adcb8357b0a0b4b97e"
+      }
+    ]
+  },
+  {
+    "correct": true,
+    "arm": "forma-mcp",
+    "task": "approval",
+    "variant": "guided",
+    "model": "gpt-6.3-astra",
+    "elapsedMs": 16055,
+    "status": 0,
+    "promptSha256": "e3a518799b47faee6525cc05e96a564a4361046ce41068d209ed2dc8828876bd",
+    "sourceSha256": "e5ce1db1c7330300d9fa8f0ac02e790695cf393e718a9b36ab743bddd7a34d87",
+    "usage": [
+      {
+        "input_tokens": 50703,
+        "cached_input_tokens": 33571,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 288,
+        "reasoning_output_tokens": 0
+      }
+    ],
+    "shellCommands": 2,
+    "failedShellCommands": 0,
+    "mcp": [
+      {
+        "tool": "run",
+        "status": "completed",
+        "argsSha256": "61f0fcde2e32411517c89f944e6ff5e59518363532068ccd0369c8e51e49ed55"
+      }
+    ]
+  }
+]
