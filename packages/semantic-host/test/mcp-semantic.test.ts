@@ -96,13 +96,15 @@ describe("MCP semantic tools (Card 3A, RFC 0031)", () => {
     rmSync(outside, { recursive: true, force: true });
   });
 
-  test("advertises all 7 semantic tools alongside unchanged legacy tools including structural diff_snapshots", async () => {
+  test("advertises all 9 semantic tools alongside unchanged legacy tools including structural diff_snapshots", async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
 
     expect(names).toEqual(
       expect.arrayContaining([
         "semantic_pin",
+        "semantic_verify",
+        "semantic_experiment",
         "semantic_inspect",
         "semantic_try",
         "semantic_compare",

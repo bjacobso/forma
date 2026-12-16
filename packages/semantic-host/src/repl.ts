@@ -1,8 +1,32 @@
 import { createRepl as baseRepl, type ReplOptions, type ReplCommands } from "@forma-language/host/repl";
 import { createSemanticReplState, isSemanticReplCommand, renderSemanticReplResult, runSemanticReplCommand, type SemanticReplResult } from "./semantic/repl-commands.js";
+import { runExperiment, replayExperiment, verifyWindow } from "./experiment.js";
+import { checkpoint, restoreCheckpoint } from "./checkpoint.js";
 import { SemanticJsonAbi } from "./json-abi.js";
 
+const workflowCommands = new Set(["verify", "experiment", "checkpoint", "restore"]);
+
 export const semanticCommandDocs: ReplCommands["docs"] = [
+  {
+    name: ":checkpoint", signature: ":checkpoint",
+    summary: "Export standalone revision aliases and sources as portable JSON. Includes source text.",
+    example: ":checkpoint",
+  },
+  {
+    name: ":restore", signature: ":restore <checkpoint-json>",
+    summary: "Rebuild revision aliases in an empty registry and check graph and profile digests.",
+    example: ":restore <checkpoint-json>",
+  },
+  {
+    name: ":verify", signature: ":verify <revision> <min> <max> <laws>",
+    summary: "Check prove/solve forms on a pinned module with a bounded finite solver.",
+    example: ":verify base 0 10 (prove positive :vars {:x Int} :holds (> (inc x) 0))",
+  },
+  {
+    name: ":experiment", signature: ":experiment <let-expression or JSON bundle>",
+    summary: "Run isolated pin/try bindings and compare, distinguish or verify. Resubmit the returned JSON to replay.",
+    example: ':experiment (let [a (pin "(define f [x] (+ x 1)) (export f)")] [(compare a a "f" [[1]])])',
+  },
   {
     name: ":pin",
     signature: ":pin [--json] [--as <alias>] [entryModuleId] [source | JSON]",
@@ -84,6 +108,9 @@ export const semanticCommandDocs: ReplCommands["docs"] = [
 export function semanticCommands(abi: SemanticJsonAbi): ReplCommands {
   return {
     help: `Semantic revisions & behavioral comparison (pure, isolated, zero capabilities):
+  :checkpoint / :restore <JSON>    Save or rebuild standalone revision aliases.
+  :verify <rev> <min> <max> <laws>   Finite prove/solve on a pinned module.
+  :experiment <let-expression or JSON bundle>   Compose observations or replay.
   :pin [--as <name>] [entry] [src | JSON]
                          Pin current session or explicit module graph as an immutable
                          revision (auto-aliased r1, r2, ... unless --as is given).
@@ -102,19 +129,73 @@ export function semanticCommands(abi: SemanticJsonAbi): ReplCommands {
                          Export or revalidate a strictly read-only (zero writes)
                          review proposal for a pinned base/candidate pair.
   :discard <rev>         Release a pinned revision and its session-local alias.
-  (Add --json to any semantic command for raw structured JSON; :doc :pin for details.)`,
+  (:verify, :experiment, :checkpoint and :restore emit JSON. Other revision commands accept --json.)`,
     docs: semanticCommandDocs,
     create() {
       const semantic = createSemanticReplState();
+      async function workflow(sessionId: string, name: string, rest: string) {
+        try {
+          const input = rest.trim();
+          if (input.length > 132000) throw new Error("Workflow input too large");
+          if (name === "checkpoint") {
+            if (input) throw new Error("Usage: :checkpoint");
+            return {
+              ok: true,
+              kind: name,
+              payload: checkpoint(abi.host, sessionId, semantic),
+              diagnostics: [],
+            };
+          }
+          if (name === "restore") {
+            const payload = await restoreCheckpoint(abi.host, sessionId, semantic, JSON.parse(input));
+            return { ok: true, kind: name, payload, diagnostics: [] };
+          }
+          if (name === "experiment") {
+            const payload = input.startsWith("{")
+              ? await replayExperiment(JSON.parse(input))
+              : await runExperiment(input);
+            return { ok: true, kind: "experiment", payload, diagnostics: [] };
+          }
+          const match = /^(\S+)\s+(-?\d+)\s+(-?\d+)\s+([\s\S]+)$/.exec(input);
+          if (!match) throw new Error("Usage: :verify revision min max laws");
+          const revision = semantic.resolve(match[1]!);
+          if (!revision) throw new Error("Unknown revision alias");
+          const payload = await verifyWindow(
+            abi.host,
+            sessionId,
+            revision,
+            match[4]!,
+            Number(match[2]),
+            Number(match[3]),
+            abi.verificationBackends,
+          );
+          return { ok: true, kind: "verify", payload, diagnostics: [] };
+        } catch (error) {
+          return {
+            ok: false,
+            kind: name,
+            diagnostics: [
+              { code: "semantic/invalid-request", severity: "error" as const, message: String(error) },
+            ],
+          };
+        }
+      }
       return {
         clear: () => semantic.clear(),
-        run: ({sessionId, history}, name, rest) => isSemanticReplCommand(name)
-          ? runSemanticReplCommand({ sessionId, history, semantic, host: abi.host }, name, rest)
-          : undefined,
+        run: ({ sessionId, history }, name, rest) =>
+          workflowCommands.has(name)
+            ? workflow(sessionId, name, rest)
+            : isSemanticReplCommand(name)
+              ? runSemanticReplCommand({ sessionId, history, semantic, host: abi.host }, name, rest)
+              : undefined,
       };
     },
-    render: result => String(result.kind).startsWith("semantic-")
-      ? renderSemanticReplResult(result as SemanticReplResult) : undefined,
+    render: (result) =>
+      workflowCommands.has(String(result.kind))
+        ? JSON.stringify(result.payload)
+        : String(result.kind).startsWith("semantic-")
+          ? renderSemanticReplResult(result as SemanticReplResult)
+          : undefined,
   };
 }
 

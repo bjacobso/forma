@@ -46,7 +46,9 @@ import type {
 import { Schema } from "effect";
 import { SEMANTIC_OPERATIONS, SEMANTIC_CAPABILITIES } from "../host-contract.js";
 
-export const SEMANTIC_MCP_TOOL_NAMES = SEMANTIC_CAPABILITIES;
+import { runExperiment, replayExperiment, verifyWindow, type ExperimentBundle } from "../experiment.js";
+
+export const SEMANTIC_MCP_TOOL_NAMES = [...SEMANTIC_CAPABILITIES, "semantic_verify", "semantic_experiment"] as const;
 
 export type SemanticMcpToolName = (typeof SEMANTIC_MCP_TOOL_NAMES)[number];
 
@@ -116,6 +118,8 @@ export interface SemanticMcpHandler {
 // ---------------------------------------------------------------------------
 
 const descriptions: Record<SemanticMcpToolName, string> = {
+  semantic_verify: "Check prove/solve laws on a standalone pinned revision. Finite integer window, at most 4096 combinations. Inspect each verdict.",
+  semantic_experiment: 'Run a self-contained Forma experiment or replay a returned bundle. Example (let [a (pin "(define f [x] (+ x 1)) (export f)")] [(compare a a "f" [[1]])])',
   semantic_pin: "Pin immutable modules or a root-confined file and its relative imports in this session.",
   semantic_inspect: "Inspect definitions, signatures, dependents, source spans and evidence in a pinned revision.",
   semantic_try: "Derive an in-memory candidate using atomic source replacements or edit scripts.",
@@ -131,7 +135,7 @@ const positiveInt = { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTE
 // The host owns each request shape. MCP adds a logical session name, path
 // alternatives for pinning, and output budgets. Never expose raw session IDs.
 export function semanticMcpTools(): Tool[] {
-  return SEMANTIC_OPERATIONS.map(({ name, request }) => {
+  const tools: Tool[] = SEMANTIC_OPERATIONS.map(({ name, request }) => {
     const { op, abiVersion, sessionId, ...fields } = request.fields;
     const document = Schema.toJsonSchemaDocument(Schema.Struct(fields), { onExcessProperty: "error" });
     const schema = document.schema as Tool["inputSchema"];
@@ -180,6 +184,38 @@ export function semanticMcpTools(): Tool[] {
     }
     return { name, description: descriptions[name], inputSchema };
   });
+  const inspect = tools.find((t) => t.name === "semantic_inspect")!.inputSchema;
+  const revision = inspect.properties!.revision!;
+  tools.push(
+    {
+      name: "semantic_verify",
+      description: descriptions.semantic_verify,
+      inputSchema: {
+        $defs: inspect.$defs,
+        type: "object",
+        additionalProperties: false,
+        required: ["revision", "laws", "min", "max"],
+        properties: {
+          revision,
+          session: nonEmptyString,
+          laws: { ...nonEmptyString, maxLength: 4096 },
+          min: { type: "integer" },
+          max: { type: "integer" },
+        },
+      },
+    },
+    {
+      name: "semantic_experiment",
+      description: descriptions.semantic_experiment,
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        properties: { source: { ...nonEmptyString, maxLength: 32768 }, bundle: { type: "object" } },
+        oneOf: [{ required: ["source"] }, { required: ["bundle"] }],
+      },
+    },
+  );
+  return tools;
 }
 
 // ---------------------------------------------------------------------------
@@ -439,6 +475,23 @@ function truncateProposeOutput(
 // ---------------------------------------------------------------------------
 // Handler factory
 // ---------------------------------------------------------------------------
+
+// Text-only clients need the verdicts even when the full replay bundle is large.
+function experimentText(bundle: ExperimentBundle) {
+  const lines = bundle.results.map(result => {
+    if ("evidence" in result) {
+      const verdicts = result.evidence.map(e => e.name + "=" + e.verdict).join(", ");
+      return "verify " + result.revision + " [" + result.intBounds.min + ", " + result.intBounds.max + "]: " + verdicts;
+    }
+    if ("report" in result) {
+      const r = result.report;
+      return "compare: " + r.changed + "/" + r.total + " changed, " + r.unavailable + " unavailable (" + r.status + ")";
+    }
+    const witness = result.smallestObservedWitness;
+    return "distinguish (" + result.status + "): " + (witness ? JSON.stringify(witness.args) : "no witness in search budget");
+  });
+  return boundText(["Experiment " + bundle.digest, ...lines].join("\n"));
+}
 
 export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): SemanticMcpHandler {
   const { abi, root, packagesFor } = options;
@@ -1091,6 +1144,44 @@ export function createSemanticMcpHandler(options: SemanticMcpHandlerOptions): Se
     },
     async call(name: SemanticMcpToolName, args: Record<string, any>): Promise<SemanticMcpCallResult> {
       switch (name) {
+        case "semantic_experiment":
+        case "semantic_verify": {
+          try {
+            if (name === "semantic_experiment") {
+              if ("source" in args === "bundle" in args) throw new Error("Supply source or bundle");
+              const bundle =
+                "source" in args ? await runExperiment(args.source) : await replayExperiment(args.bundle);
+              return { result: { ok: true, bundle, diagnostics: [] }, text: experimentText(bundle) };
+            }
+            const resolved = resolveExistingSession(name, args.session);
+            if (!resolved.ok) return resolved.failure;
+            const report = await verifyWindow(
+              abi.host,
+              resolved.sessionId,
+              args.revision,
+              args.laws,
+              args.min,
+              args.max,
+              abi.verificationBackends,
+            );
+            return {
+              result: { ok: true, report, diagnostics: report.diagnostics },
+              text: boundText(
+                JSON.stringify(
+                  report.evidence.map((e) => ({
+                    name: e.name,
+                    backend: e.backend,
+                    verdict: e.verdict,
+                    bounds: e.bounds,
+                    answer: e.answer,
+                  })),
+                ),
+              ),
+            };
+          } catch (error) {
+            return semanticFailure(name, "semantic/invalid-request", String(error), [], root);
+          }
+        }
         case "semantic_pin":
           return handlePin(args);
         case "semantic_inspect":
