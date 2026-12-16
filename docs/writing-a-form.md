@@ -319,6 +319,53 @@ order:
   builders directly without `:emit` hooks, optionally mapping form names to
   generated schema types via `returnTypeOverrides`.
 
+#### Preserving inputs in native TypeScript builders
+
+IR builders construct data. Run the normal elaboration, validation and
+verification steps separately. `analyzeFormBuilders` checks lowering support.
+It cannot prove that a consumer supplied an equivalent representation or that
+its own TypeScript declarations match the generated SDK.
+
+For syntax traversed by a pure helper, use `Symbol.for(name)` for symbols,
+plain strings for string literals and arrays for lists. For example,
+`(= item.status "ready")` becomes:
+
+```ts
+const expression = [Symbol.for("="), Symbol.for("item.status"), "ready"]
+```
+
+This distinction lets `symbol?`, `string?` and `str` preserve quoted text
+and identify references. A named `Symbol` parameter still accepts a string.
+JavaScript symbols do not survive JSON serialization. Convert wire data at
+the boundary or supply a lowering adapter for your own syntax representation.
+
+Ordinary records work for most inputs. JavaScript moves array-index keys
+ahead of other properties, so a plain object cannot tell us whether
+`"10"` or `"2"` was written first. For ordered choices, use the helper
+exported by the generated module that consumes the record:
+
+```ts
+import { formaOrderedRecord } from "./generated.js"
+
+const choices = formaOrderedRecord([["10", "Ten"], ["2", "Two"]])
+```
+
+Pass the result directly. The module remembers order by object identity.
+Copying the object, serializing it or passing it to another generated module
+loses that metadata. When an operation needs key order, a multi-key plain
+object containing an array-index key raises an explicit error. Generated
+record literals and updates retain order during construction. Output is
+ordinary data, with no metadata added to the serialized IR.
+
+Test consumer assignments alongside compilation of the generated module:
+
+```ts
+import { Item, type ItemIR } from "./generated.js"
+
+declare const args: Parameters<typeof Item.make>
+const item: ItemIR = Item.make(...args) // compile-only fixture
+```
+
 ### Declarative `:emit` imports
 
 A prelude package can declare the TypeScript/Effect imports referenced by its

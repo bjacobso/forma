@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import ts from "typescript";
 import { resolve } from "node:path";
+import { elaborateSources } from "../src/descriptor/elaborate.js";
 import { bootstrapFromSources } from "../src/descriptor/bootstrap.js";
 import {
   analyzeFormBuilders,
@@ -909,10 +910,10 @@ describe("generateFormBuilders", () => {
       }>(result.code, ["ComputedFormula"]);
 
       expect(
-        mod.ComputedFormula.make(["if", ["=", "site", "warehouse"], true, false]),
+        mod.ComputedFormula.make([Symbol.for("if"), [Symbol.for("="), Symbol.for("site"), "warehouse"], true, false]),
       ).toEqual({
         kind: "Formula",
-        formula: "=IF(site=warehouse, true, false)",
+        formula: '=IF(site="warehouse", true, false)',
       });
     });
 
@@ -981,6 +982,97 @@ describe("generateFormBuilders", () => {
         { from: "check", to: "yes-task", branch: "yes" },
         { from: "check", to: "no-task", branch: "no" },
       ]);
+    });
+  });
+
+  describe("IR fidelity", () => {
+    function generate(source: string, forms: string[]) {
+      const sources = [{ sourceId: "fidelity.lisp", source }];
+      const prelude = bootstrapFromSources(sources);
+      const result = generateFormBuilders({
+        descriptors: prelude.descriptions.list(), forms, mode: "ir", imports: [],
+        typeSources: sources, throwOnUnsupported: true,
+      });
+      expect(result.diagnostics).toEqual([]);
+      return { code: result.code, prelude };
+    }
+
+    test("a copied helper result and callback records satisfy the public contract", () => {
+      const { code } = generate(`(define item [v] {:kind "item" :value v})
+(define base [visible] {:enabled (or false false)
+                         :rule (if visible {:effect "SHOW"} nil)})
+(type ViewIR {:rule Any :enabled Bool :items Any})
+(form (view visible names) :types {:visible Bool :names (List String)} :ir ViewIR
+  (assoc (base visible) :items (map item names)))`, ["view"]);
+      expect(typecheckTypeScript(`${code}
+        declare const args: Parameters<typeof View.make>;
+        const view: ViewIR = View.make(...args);
+        const check: {readonly enabled: false; readonly rule: {effect: "SHOW"} | undefined;
+          readonly items: readonly {kind: "item"; value: string}[]} = View.make(true, ["a"]);
+        // @ts-expect-error wrong discriminant
+        const wrong: "HIDE" = View.make(true, []).rule!.effect;
+      `)).toEqual([]);
+    });
+
+    test("syntax symbols and literal strings agree with elaboration under recursion", () => {
+      const {code, prelude} = generate(`(define print/value [x]
+  (if (list? x) (str (first x) "(" (print/value (nth x 1)) ")")
+    (if (symbol? x) (str x) (str "'" x "'"))))
+(define deps [x]
+  (if (list? x) (deps (nth x 1)) (if (symbol? x) [(str x)] [])))
+(type RenderIR {:text String :deps (List String)})
+(form (render expr) :types {:expr Syntax} :ir RenderIR
+  {:text (print/value expr) :deps (deps expr)})`, ["render"]);
+      expect(typecheckTypeScript(code)).toEqual([]);
+      const { Render } = executeGeneratedModule<{ Render: { make(x: unknown): unknown } }>(code, ["Render"]);
+      for (const [source, input] of [
+        ['(render (format "name"))', [Symbol.for("format"), "name"]],
+        ['(render (format name))', [Symbol.for("format"), Symbol.for("name")]],
+      ] as const) {
+        const result = elaborateSources([{sourceId: "example.lisp", source}], {prelude});
+        expect(result.diagnostics).toEqual([]);
+        expect(Render.make(input)).toStrictEqual(result.declarations[0]!.payload);
+      }
+    });
+
+    test("orders numeric keys, keeps special own fields and refuses ambiguous inputs", () => {
+      const { code } = generate(`(type KeysIR {:keys Any :values Any :entries Any :record Any :missing Any})
+(form (inspect-keys fields) :types {:fields (Record String)} :ir KeysIR
+  (let [updated (assoc fields "10" "changed" "1" "one")]
+    {:keys (keys (dissoc updated "1")) :values (vals updated)
+     :entries (meta/entries {"10" "ten" "2" "two"})
+     :record (assoc {"__proto__" "first" "" "empty"} "__proto__" "second" ":x" "colon")
+     :missing (get fields "constructor" "absent")}))`, ["inspect-keys"]);
+      expect(typecheckTypeScript(`${code}
+        const result: InspectKeysIR = InspectKeys.make(formaOrderedRecord([["10", "ten"], ["2", "two"]]));
+        const updated = InspectKeys.make({}).record;
+        const overwritten: "second" = updated["__proto__"];
+        const usable: typeof updated["__proto__"] = "second";
+      `)).toEqual([]);
+      const { InspectKeys, formaOrderedRecord } = executeGeneratedModule<{
+        InspectKeys: { make(fields: Record<string, string>): Record<string, unknown> };
+        formaOrderedRecord(entries: string[][]): Record<string, string>;
+      }>(code, ["InspectKeys", "formaOrderedRecord"]);
+      const input = formaOrderedRecord([["10", "ten"], ["2", "two"]]);
+      expect(InspectKeys.make(input)).toStrictEqual({
+        keys: ["10", "2"], values: ["changed", "two", "one"],
+        entries: [["10", "ten"], ["2", "two"]],
+        record: { ["__proto__"]: "second", "": "empty", ":x": "colon" }, missing: "absent",
+      });
+      expect(input["10"]).toBe("ten");
+      expect(() => InspectKeys.make({ "10": "ten", "2": "two" })).toThrow(/formaOrderedRecord/);
+    });
+
+    test("allocates distinct stable names for recursive helpers with identical camel case", () => {
+      const source = `(define walk/a [x] (if (nil? x) "a" (walk/a nil)))
+(define walk-a [x] (if (nil? x) "b" (walk-a nil)))
+(type WalkIR {:out String})
+(form (walk x) :types {:x String} :ir WalkIR {:out (str (walk/a x) (walk-a x))})`;
+      const { code } = generate(source, ["walk"]);
+      expect(generate(source, ["walk"]).code).toBe(code);
+      expect(typecheckTypeScript(code)).toEqual([]);
+      const { Walk } = executeGeneratedModule<{Walk: {make(x: string): unknown}}>(code, ["Walk"]);
+      expect(Walk.make("start")).toEqual({out: "ab"});
     });
   });
 

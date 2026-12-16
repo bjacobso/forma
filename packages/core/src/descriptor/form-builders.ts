@@ -1,3 +1,4 @@
+import { builderRuntime } from "./builder-runtime.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import type { KValue } from "../evaluator/types.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
@@ -911,24 +912,23 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
 
   if (mode === "ir") {
     const typeCtx = buildTypeResolutionContext(options);
-    const recursiveState = createRecursiveHelperState();
+    let recursiveState = createRecursiveHelperState();
 
     for (const descriptor of descriptors) {
       const formLines: string[] = [];
-      const snapshotHelperKeys = new Set(recursiveState.emittedCode.keys());
+      // Only commit helper reservations and runtime dependencies for successful forms.
+      const next = {
+        emittedNames: new Map(recursiveState.emittedNames),
+        emittedCode: new Map(recursiveState.emittedCode),
+        runtime: new Set(recursiveState.runtime),
+      };
       try {
-        emitIRFormBuilder(descriptor, descriptors, typeCtx, recursiveState, options, formLines);
+        emitIRFormBuilder(descriptor, descriptors, typeCtx, next, options, formLines);
+        recursiveState = next;
         bodyLines.push(...formLines);
         emittedForms.push(descriptor.name);
       } catch (error) {
         if (error instanceof UnsupportedLoweringError) {
-          // Roll back any recursive helper emitted solely for this failed form.
-          for (const key of [...recursiveState.emittedCode.keys()]) {
-            if (!snapshotHelperKeys.has(key)) {
-              recursiveState.emittedCode.delete(key);
-              recursiveState.emittedNames.delete(key);
-            }
-          }
           diagnostics.push(error.diagnostic);
           skippedForms.push(descriptor.name);
           continue;
@@ -939,6 +939,7 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
     if (options.throwOnUnsupported && diagnostics.length > 0) {
       throw new FormBuilderCodegenError(diagnostics);
     }
+    headerLines.push(...builderRuntime(recursiveState.runtime));
     const helperLines =
       recursiveState.emittedCode.size > 0
         ? [...recursiveState.emittedCode.values(), ""]
