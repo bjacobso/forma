@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createLanguage } from "@forma-language/forma";
+import { createLanguage, memoryFileResolver } from "@forma-language/forma";
 import { createWorkspace } from "@forma-language/forma/analysis";
 import { markdown, source, sources } from "../../../examples/workspace/prelude.mjs";
 
@@ -175,4 +175,34 @@ test("document review from authoring through replay", async () => {
   assert.equal(result.invariant.status, "proven");
   assert.equal(result.change.gained.witness.assignments.signed, false);
   assert.match(result.reference, /sign/);
+});
+
+test("shared File holes resolve relative to each Markdown importer", async t => {
+  const resolve = memoryFileResolver({
+    "assets/a.pdf": new TextEncoder().encode("%PDF-1.4\n%a\n"),
+    "nested/assets/a.pdf": new TextEncoder().encode("%PDF-1.4\n%b\n"),
+  });
+  const calls = new Set();
+  const language = await createLanguage({
+    preludes: [{id: "assets.lisp", source: `
+      (type AssetIR {:kind "Asset" :name Symbol :file FileRef})
+      (form (asset name path) :types {:name (Declares Asset) :path File}
+        :ir AssetIR {:kind "Asset" :name name :file path})`}],
+    fileResolver(path, importer) {
+      calls.add(importer);
+      return resolve(path, importer);
+    },
+  });
+  t.after(() => language.close());
+  const docs = ["forms/a.forma.md", "nested/forms/b.forma.md"].map((path, i) => ({
+    path, source: '# Doc\n\n```forma\n(asset ' + (i ? "b" : "a") + ' "../assets/a.pdf")\n```\n',
+  }));
+  const workspace = await createWorkspace(language, { sources: docs });
+  const checked = await workspace.check();
+  assert.deepEqual(checked.diagnostics, []);
+  assert.deepEqual(calls, new Set(docs.map(d => d.path)));
+  assert.equal(checked.declarations.length, 2);
+  assert.deepEqual(checked.declarations.map(d => d.payload.file.id).sort(), ["assets/a.pdf", "nested/assets/a.pdf"]);
+  await workspace.update({...docs[0], source: docs[0].source.replace("../assets", "../../assets")});
+  assert.ok((await workspace.check()).diagnostics.some(d => d.code === "file/outside-project"));
 });
