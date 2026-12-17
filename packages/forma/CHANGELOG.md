@@ -1,5 +1,12 @@
 # @forma-language/forma
 
+## 0.19.0
+
+### Minor Changes
+
+- 0476e36: Add verifyEffectSdk to the Node entry point for replaying authored examples against compiled Effect SDKs. Reports distinguish direct comparisons from nested coverage, missing expression adapters, unsupported inputs and failures.
+- 006c477: **Breaking:** Use `(Optional T)` for omittable record fields and form arguments. `(Option T)` now requires an explicit `None` or `Some` value and uses tagged JSON records in IR. Use `(Nullable T)` for required values that admit null. Run `migrateOptionalFields` from `@forma-language/forma/node` on old prelude sources, review the edits and regenerate schemas and SDKs.
+
 ## 0.18.0
 
 ### Minor Changes
