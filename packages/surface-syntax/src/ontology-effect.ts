@@ -1,4 +1,4 @@
-import { head, name, sym, list, vector, type SExpr, type LoweringContext } from "@forma-language/surface-syntax";
+import { head, name, sym, list, vector, type SExpr, type LoweringContext } from "./index.js";
 import { lowerActionProgram } from "./action.js";
 
 const call = (e: SExpr, op: string, ...args: SExpr[]): SExpr => list(e, [sym(e, op), ...args]);

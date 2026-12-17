@@ -1,8 +1,8 @@
-import { head, name, type DomainLowering } from "@forma-language/surface-syntax";
+import { head, name, type DomainLowering } from "./index.js";
 import { lowerActionProgram } from "./action.js";
 import { lowerOntologyOperations } from "./ontology-effect.js";
 
-export const ontologyLowering: DomainLowering = {
+const ontologyLowering: DomainLowering = {
   declarations(forms, authorForms, context) {
     const knownActions = new Set<string>();
     for (const form of authorForms) {
@@ -17,3 +17,5 @@ export const ontologyLowering: DomainLowering = {
   },
   effects: lowerOntologyOperations,
 };
+
+export const standardLowerings: readonly DomainLowering[] = [ontologyLowering];

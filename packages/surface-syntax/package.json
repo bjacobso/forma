@@ -8,6 +8,10 @@
   "main": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
   "exports": {
+    "./standard": {
+      "types": "./dist/standard.d.mts",
+      "import": "./dist/standard.mjs"
+    },
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
