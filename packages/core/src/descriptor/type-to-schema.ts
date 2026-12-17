@@ -236,7 +236,7 @@ function collectTypeDeclarations(
   }
 }
 
-function computeActiveTypes(
+export function computeActiveTypes(
   declarations: ReadonlyMap<string, SExpr>,
   generics: ReadonlyMap<string, GenericTypeDef>,
   overrides: Readonly<Record<string, string>>,

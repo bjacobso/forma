@@ -644,3 +644,39 @@ libraries, rather than an addition to the separate Effect mechanics dialect.
 IR bodies still provide their literal kind fields explicitly. See
 [RFC 0023](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0023-form-extensions-and-named-maps.md)
 for the design and compatibility policy.
+
+### Generate an Effect SDK
+
+The experimental `generateEffectSdk` composes IR builders and the checked
+mechanics schema generator for a source-backed prelude.
+
+```ts
+import { bootstrapFromSources } from "@forma-language/forma/descriptor"
+import { generateEffectSdk } from "@forma-language/forma/descriptor-codegen"
+
+const prelude = bootstrapFromSources("", `
+  (type NoteIR {:kind "note" :key String :title String})
+  (form (note key {:keys [title]})
+    :types {:key (Declares Note) :title String}
+    :ir NoteIR {:kind "note" :key (str key) :title title})`)
+const { files } = generateEffectSdk({ prelude, forms: ["note"] })
+```
+
+Write the returned files together in a TypeScript ESM project with Effect.
+Each namespace in index.ts exposes Input, IR, Schema, make, makeEffect,
+decodeSync and decode. For example, import Note and call
+`Note.makeEffect({ key: "guide", title: "Guide" })`. Inputs use camel-cased
+hole names, including the variant selector and any repeated child array.
+The generated builder projects the typed input. Both constructors decode
+the projected IR, rejecting excess fields. Use decode for untrusted wire data.
+Input is a TypeScript contract. It does not validate arbitrary author input
+before coercions such as str.
+
+Select forms with named IR contracts supported by both generators. Declare
+literal discriminants in the IR type when a parent expects a specific child
+variant. Wider schema types can lose literal precision. Generic type families,
+external adapter imports and ambiguous constructors are outside this profile.
+Keep adapter code self-contained. Checked forms require explicit allowCheckedForms.
+Source hooks, reference resolution and behavioral verification still require
+the normal compiler pipeline. Compile the resulting modules strictly and
+run parity fixtures for your selected forms before adopting a generated SDK.

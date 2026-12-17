@@ -392,7 +392,7 @@ export function formatOptionPropertyName(
   return style === "camelCase" ? camelIdentifier(hole) : hole;
 }
 
-function analyzeRepeatedForm(
+export function analyzeRepeatedForm(
   descriptor: FormDescriptor,
   descriptors: readonly FormDescriptor[],
 ) {
