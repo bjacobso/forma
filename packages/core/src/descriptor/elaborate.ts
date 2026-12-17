@@ -4,7 +4,7 @@ import { hashSourceText } from "../source/source.js";
 import { isKFloat } from "../evaluator/types.js";
 import { InferenceError } from "../diagnostic/errors.js";
 import { irContractId, payloadConstraintsId } from "../artifact/contract-identity.js";
-import { descriptorPayloadContract, descriptorValidatorNames, checkArtifactDescriptor, checkArtifactPayloadContracts, payloadContractsFromSources } from "../artifact/descriptor-contracts.js";
+import { descriptorPayloadContract, descriptorValidatorNames, checkArtifactDescriptor, checkArtifactPayloadContracts, payloadContractsFromExpressions } from "../artifact/descriptor-contracts.js";
 import { makeArtifactValidatorRegistry } from "../artifact/validator-catalog.js";
 import { typeDefinition } from "../surface/type-alias.js";
 import { projectContractValue } from "../surface/contract.js";
@@ -23,7 +23,7 @@ import { isKKeyword, isKSymbol, mapKeyValue, type KValue } from "../evaluator/ty
  * expanded, and carries a source map from payload paths to authored spans.
  */
 
-import { parsePrelude } from "./meta-fn-decl.js";
+import { describeExpressions } from "./meta-fn-decl.js";
 import { domainLowering } from "../surface/lowering.js";
 import { matchFormSyntax, unifiedFormHooks } from "../surface/form.js";
 import { head, name as surfaceName } from "../surface/effect.js";
@@ -44,7 +44,7 @@ import { expandProgramSync } from "../expander/expand.js";
 import { parse } from "../reader/parser.js";
 import { toSExprMany } from "../reader/to-sexpr.js";
 import type { Loc, SExpr } from "../reader/types.js";
-import type { BootstrappedPrelude } from "./bootstrap.js";
+import { preludeUnits, type BootstrappedPrelude } from "./bootstrap.js";
 import type { FormDescriptorRegistry } from "./FormDescriptorRegistry.js";
 import type { HookInput } from "./ElaborationHook.js";
 import { normalizeForm, type NormalizedForm } from "./normalize.js";
@@ -120,6 +120,19 @@ export function elaborateSources(
   sources: readonly ProgramSource[],
   options: Omit<ElaborateProgramOptions, "sourceId">,
 ): ElaborateProgramResult {
+  return elaborateUnits(sources.map(prepareProgramSource), options);
+}
+
+export function prepareProgramSource(input: ProgramSource) {
+  const {redTree, errors} = parse(input.source);
+  const syntax = toSExprMany(redTree);
+  return {...input, errors, syntax, expressions: input.expressions ?? syntax};
+}
+
+export function elaborateUnits(
+  units: readonly ReturnType<typeof prepareProgramSource>[],
+  options: Omit<ElaborateProgramOptions, "sourceId">,
+): ElaborateProgramResult {
   const diagnostics: Diagnostic[] = [];
   const report = (
     locate: (loc: Loc) => Span,
@@ -142,15 +155,16 @@ export function elaborateSources(
 
   const descriptions = options.prelude.descriptions.fork();
   const elaboration = options.prelude.elaboration.fork();
-  const authorForms = sources.flatMap(({source, expressions})=>expressions ?? toSExprMany(parse(source).redTree));
+  const authorForms = units.flatMap(unit => unit.expressions);
+  const helpers = authorForms.filter(e => head(e) === "define" || head(e) === "macro");
   const typeDefinitions = new Map<string,SExpr>();
   for (const descriptor of descriptions.list()) for (const [n,t] of descriptor.surface?.types ?? []) typeDefinitions.set(n,t);
   for (const e of authorForms) { const definition=typeDefinition(e); if (definition) typeDefinitions.set(...definition); }
-  for (const {source,sourceId} of sources) {
+  for (const {source,sourceId,syntax} of units) {
     try {
-      for (const descriptor of parsePrelude(source,typeDefinitions,authorForms.filter(e=>head(e)==="define" || head(e)==="macro")).forms) {
+      for (const descriptor of describeExpressions(syntax, typeDefinitions, helpers).forms) {
         if (descriptor.surface && descriptions.has(descriptor.name)) {
-          const definition = toSExprMany(parse(source).redTree).find(e => head(e) === "form" && e._tag === "List" && head(e.items[1]) === descriptor.name);
+          const definition = syntax.find(e => head(e) === "form" && e._tag === "List" && head(e.items[1]) === descriptor.name);
           report(sourceLocator(source,sourceId), "elaborate/form-definition", `Form '${descriptor.name}' is already declared`, definition?.loc ?? descriptor.surface.body.loc);
           continue;
         }
@@ -161,12 +175,12 @@ export function elaborateSources(
       report(sourceLocator(source,sourceId),"elaborate/form-definition",errorMessage(error),loc);
     }
   }
-  const contracts = new Map([...options.prelude.payloadContracts ?? [], ...options.payloadContracts ?? [], ...payloadContractsFromSources(sources.map(s => s.source))]);
+  const contracts = new Map([...options.prelude.payloadContracts ?? [], ...options.payloadContracts ?? [], ...payloadContractsFromExpressions(units.flatMap(u => u.syntax))]);
   const artifactRegistry = options.validatorRegistry ?? makeArtifactValidatorRegistry();
   const invalidArtifacts = new Set<string>();
   const descriptorSpans = new Map<string, Span>();
   const contractSpans = new Map<string, Span>();
-  for (const { source, sourceId } of sources) for (const e of toSExprMany(parse(source).redTree)) {
+  for (const { source, sourceId, syntax } of units) for (const e of syntax) {
     if (head(e) === "__payload-contract" && e._tag === "List") {
       const n = surfaceName(e.items[1]);
       if (n) contractSpans.set(n, sourceLocator(source, sourceId)(e.loc));
@@ -191,7 +205,7 @@ export function elaborateSources(
   const semanticEnv = options.semanticEnv ?? new SimpleSemanticEnvironment();
   // The form type table includes nominal record shapes for IR validation. Keep
   // their declaration kind available so expression holes do not treat them as aliases.
-  for (const source of options.prelude.sources ?? []) for (const expression of toSExprMany(parse(source).redTree)) {
+  for (const unit of preludeUnits(options.prelude)) for (const expression of unit.expressions) {
     const kind = head(expression);
     if ((kind === "class" || kind === "error") && expression._tag === "List" && expression.items[1]?._tag === "Sym") {
       semanticEnv.setFact("type-kind", expression.items[1].name, kind);
@@ -217,18 +231,16 @@ export function elaborateSources(
     readonly name?: string;
   }[] = [];
 
-  for (const { sourceId, source, expressions } of sources) {
+  for (const { sourceId, source, expressions, errors, syntax } of units) {
     const locate = sourceLocator(source, sourceId);
     const sourceDigest = hashSourceText(source);
     const at = report.bind(undefined, locate);
-    const parsed = parse(source);
-    for (const error of parsed.errors) at("parse/syntax", error.message, error.loc);
-    if (parsed.errors.length > 0) continue;
+    for (const error of errors) at("parse/syntax", error.message, error.loc);
+    if (errors.length > 0) continue;
 
-    const original = expressions ?? toSExprMany(parsed.redTree);
     let authored: readonly SExpr[];
-    try { authored = domainLowering.declarations(original, authorForms); }
-    catch (error) {at("elaborate/action-definition",errorMessage(error),toSExprMany(parsed.redTree)[0]?.loc);continue;}
+    try { authored = domainLowering.declarations(expressions, authorForms); }
+    catch (error) {at("elaborate/action-definition",errorMessage(error),syntax[0]?.loc);continue;}
     for (const { expr, formIndex, loc, origin } of expandTopLevel(authored, locate, at)) {
       if (["type","form","define",":","do","class","error","service","layer","macro","typeclass","instance"].includes(head(expr) ?? "")) continue;
       const recognized = recognizeForm(expr, descriptions);
@@ -283,7 +295,7 @@ export function elaborateSources(
         }
         forms.push({
           form,
-          authored: original[formIndex]!,
+          authored: expressions[formIndex]!,
           sourceId,
           sourceDigest,
           formIndex,
@@ -410,7 +422,7 @@ export function elaborateSources(
   return {
     ok: !diagnostics.some((diagnostic) => diagnostic.severity === "error"),
     declarations,
-    diagnostics: diagnostics.map(diagnosticLocator(id => sources.find(source => source.sourceId === id)?.source)),
+    diagnostics: diagnostics.map(diagnosticLocator(id => units.find(source => source.sourceId === id)?.source)),
   };
 }
 

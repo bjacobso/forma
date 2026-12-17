@@ -94,6 +94,10 @@ export function checkArtifactDescriptor(form: FormDescriptor, options: { readonl
 
 /** Parse contract data without executing domain vocabulary in the language core. */
 export function payloadContractsFromSources(sources: readonly string[]): PayloadContracts {
+  return payloadContractsFromExpressions(sources.flatMap(source => toSExprMany(parse(source).redTree)));
+}
+
+export function payloadContractsFromExpressions(expressions: readonly SExpr[]): PayloadContracts {
   const contracts = new Map<string, unknown>();
   const datum = (e: SExpr): unknown => {
     if (e._tag === "Sym") return normalize(e.name);
@@ -101,7 +105,7 @@ export function payloadContractsFromSources(sources: readonly string[]): Payload
     if (e._tag === "List" || e._tag === "Vector") return e.items.map(datum);
     return null;
   };
-  for (const source of sources) for (const e of toSExprMany(parse(source).redTree)) {
+  for (const e of expressions) {
     if (e._tag !== "List" || e.items[0]?._tag !== "Sym" || e.items[0].name !== "__payload-contract" || e.items[1]?._tag !== "Sym") continue;
     const entries = e.items.slice(2).map(clause => {
       if (clause._tag !== "List" || !clause.items[0]) return ["invalid", null];

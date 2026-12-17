@@ -1,3 +1,6 @@
+import { tarjanSccs } from "../internal/scc.js";
+import { patternBindings } from "../surface/members.js";
+import { visitFreeSymbols } from "../surface/helpers.js";
 import type { Diagnostic, Span } from "../diagnostic/diagnostic.js";
 import { camelIdentifier } from "../mechanics/naming.js";
 import { parse, toSExprMany } from "../reader/parser.js";
@@ -9,6 +12,8 @@ export interface FormBuilderTypeSource {
   readonly id?: string | undefined;
   readonly sourceId?: string | undefined;
   readonly source: string;
+  /** Preparsed syntax from the same source, after checking parser diagnostics. */
+  readonly expressions?: readonly SExpr[];
 }
 
 export interface FormBuilderLoweringContext {
@@ -179,53 +184,19 @@ function parseHelperParams(
   return { fixedParams };
 }
 
-function collectCalledSymbols(expr: SExpr, out: Set<string>): void {
-  if (expr._tag === "Sym") {
-    out.add(expr.name);
-    return;
+function findRecursiveHelpers(helpers: ReadonlyMap<string, HelperFunctionDef>): ReadonlySet<string> {
+  const edges = new Map<string, Set<string>>();
+  for (const [name, helper] of helpers) {
+    const locals = new Set(helper.fixedParams.flatMap(patternBindings));
+    if (helper.restParam) locals.add(helper.restParam);
+    const targets = new Set<string>();
+    visitFreeSymbols([helper.body], id => {
+      if (helpers.has(id)) targets.add(id);
+    }, locals);
+    edges.set(name, targets);
   }
-  if (expr._tag === "List" || expr._tag === "Vector" || expr._tag === "Set") {
-    for (const item of expr.items) collectCalledSymbols(item, out);
-    return;
-  }
-  if (expr._tag === "Map") {
-    for (const [k, v] of expr.pairs) {
-      collectCalledSymbols(k, out);
-      collectCalledSymbols(v, out);
-    }
-  }
-}
-
-function findRecursiveHelpers(helperDefs: ReadonlyMap<string, HelperFunctionDef>): ReadonlySet<string> {
-  const deps = new Map<string, Set<string>>();
-  for (const [helperName, def] of helperDefs) {
-    const refs = new Set<string>();
-    collectCalledSymbols(def.body, refs);
-    const helperDeps = new Set<string>();
-    for (const ref of refs) {
-      if (helperDefs.has(ref)) helperDeps.add(ref);
-    }
-    deps.set(helperName, helperDeps);
-  }
-
-  const recursive = new Set<string>();
-  for (const start of helperDefs.keys()) {
-    const visited = new Set<string>();
-    const stack = [...(deps.get(start) ?? [])];
-    while (stack.length > 0) {
-      const cur = stack.pop()!;
-      if (cur === start) {
-        recursive.add(start);
-        break;
-      }
-      if (visited.has(cur)) continue;
-      visited.add(cur);
-      for (const next of deps.get(cur) ?? []) {
-        stack.push(next);
-      }
-    }
-  }
-  return recursive;
+  const components = tarjanSccs(helpers.keys(), id => edges.get(id)!);
+  return new Set(components.filter(group => group.length > 1 || edges.get(group[0]!)!.has(group[0]!)).flat());
 }
 
 export function collectPreludeDefinitions(
@@ -240,9 +211,12 @@ export function collectPreludeDefinitions(
   }
   for (const entry of sources) {
     const sourceId = entry.sourceId ?? entry.id ?? "<prelude-source>";
-    const { redTree, errors } = parse(entry.source);
-    if (errors.length > 0) continue;
-    const exprs = toSExprMany(redTree, sourceId);
+    let exprs = entry.expressions;
+    if (!exprs) {
+      const { redTree, errors } = parse(entry.source);
+      if (errors.length > 0) continue;
+      exprs = toSExprMany(redTree, sourceId);
+    }
     for (const expr of exprs) {
       if (expr._tag !== "List" || expr.items.length < 3) continue;
       const op = head(expr);
@@ -267,64 +241,23 @@ export function collectPreludeDefinitions(
         continue;
       }
 
-      if (op === "define") {
-        const target = expr.items[1]!;
-        if (target._tag === "List" && target.items[0]?._tag === "Sym") {
-          const helperName = target.items[0].name;
-          const parsedParams = parseHelperParams(target.items.slice(1));
-          const body =
-            expr.items.length === 4 && expr.items[2]?._tag === "Str"
-              ? expr.items[3]!
-              : expr.items[2]!;
-          if (parsedParams && body) {
-            helperDefs.set(helperName, {
-              name: helperName,
-              fixedParams: parsedParams.fixedParams,
-              ...(parsedParams.restParam !== undefined ? { restParam: parsedParams.restParam } : {}),
-              body,
-            });
-          }
-          continue;
-        }
-        if (target._tag === "Sym") {
-          const helperName = target.name;
-          const restItems = expr.items.slice(2);
-          const effective =
-            restItems.length >= 2 && restItems[0]?._tag === "Str" ? restItems.slice(1) : restItems;
-          if (effective.length === 2 && effective[0]?._tag === "Vector") {
-            const parsedParams = parseHelperParams(effective[0].items);
-            if (parsedParams) {
-              helperDefs.set(helperName, {
-                name: helperName,
-                fixedParams: parsedParams.fixedParams,
-                ...(parsedParams.restParam !== undefined ? { restParam: parsedParams.restParam } : {}),
-                body: effective[1]!,
-              });
-            }
-            continue;
-          }
-          if (
-            effective.length === 1 &&
-            effective[0]?._tag === "List" &&
-            head(effective[0]) === "fn" &&
-            effective[0].items.length === 3 &&
-            effective[0].items[1]?._tag === "Vector"
-          ) {
-            const parsedParams = parseHelperParams(effective[0].items[1].items);
-            if (parsedParams) {
-              helperDefs.set(helperName, {
-                name: helperName,
-                fixedParams: parsedParams.fixedParams,
-                ...(parsedParams.restParam !== undefined ? { restParam: parsedParams.restParam } : {}),
-                body: effective[0].items[2]!,
-              });
-            }
-            continue;
-          }
-          if (effective.length === 1) {
-            constantDefs.set(helperName, effective[0]!);
-          }
-        }
+      if (op !== "define") continue;
+      const target = expr.items[1]!;
+      const helperName = target._tag === "List" ? name(target.items[0]) : name(target);
+      if (!helperName) continue;
+      const parts = expr.items.slice(expr.items.length > 3 && expr.items[2]?._tag === "Str" ? 3 : 2);
+      const first = parts[0]!;
+      // Normalize (define (f x) ...), (define f [x] ...) and (define f (fn [x] ...)).
+      const signature = target._tag === "List" ? {params: target.items.slice(1), body: first}
+        : parts.length === 2 && first._tag === "Vector" ? {params: first.items, body: parts[1]!}
+        : parts.length === 1 && first._tag === "List" && head(first) === "fn" &&
+          first.items.length === 3 && first.items[1]?._tag === "Vector"
+          ? {params: first.items[1].items, body: first.items[2]!} : undefined;
+      if (signature) {
+        const params = parseHelperParams(signature.params);
+        if (params) helperDefs.set(helperName, {name: helperName, ...params, body: signature.body});
+      } else if (parts.length === 1) {
+        constantDefs.set(helperName, first);
       }
     }
   }
@@ -931,29 +864,13 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       }
       return { paramName: local, preludeStatements: [], innerBindings, innerTypeBindings };
     }
-    if (paramExpr._tag === "Vector") {
-      const itemVar = allocateFreshLocal(itemJsExpr, usedNames);
-      const stmts: string[] = [];
-      bindPatternValue(
-        paramExpr,
-        itemVar,
-        itemTsType,
-        innerBindings,
-        innerTypeBindings,
-        stmts,
-        helperPath,
-        false,
-        unknownParams,
-      );
-      return { paramName: itemVar, preludeStatements: stmts, innerBindings, innerTypeBindings };
-    }
-    if (
+    if (paramExpr._tag === "Vector" || (
       paramExpr._tag === "Map" &&
       paramExpr.pairs.length === 1 &&
       paramExpr.pairs[0]![0]._tag === "Sym" &&
       paramExpr.pairs[0]![0].name === ":keys" &&
       paramExpr.pairs[0]![1]._tag === "Vector"
-    ) {
+    )) {
       const itemVar = allocateFreshLocal(itemJsExpr, usedNames);
       const stmts: string[] = [];
       bindPatternValue(
@@ -1004,6 +921,17 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       return unknownParams || collType === "unknown" ? `(${raw} as readonly unknown[])` : `(${raw})`;
     };
 
+    // Eta-expand named callbacks before lowering so JS never supplies index/array.
+    if (fnExpr._tag === "Sym" && (
+      (adapters && Object.hasOwn(adapters, fnExpr.name)) ||
+      helperDefs.has(fnExpr.name) || UNARY_CALLBACK_BUILTINS.has(fnExpr.name)
+    )) {
+      const item: SExpr = { _tag: "Sym", name: "item", loc: fnExpr.loc };
+      fnExpr = { _tag: "List", loc: fnExpr.loc, items: [
+        { ...item, name: "fn" }, { _tag: "Vector", items: [item], loc: item.loc },
+        { _tag: "List", items: [fnExpr, item], loc: callExpr.loc },
+      ] };
+    }
     // Inline (fn [param] body)
     if (
       fnExpr._tag === "List" &&
@@ -1061,62 +989,6 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       return `${collVal}.${jsMethod}((${paramName}) => (${bodyVal}))`;
     }
 
-    // Named callback: registered adapter, pure helper, or unary builtin
-    if (fnExpr._tag === "Sym") {
-      const cbName = fnExpr.name;
-      const isAdapter = Boolean(adapters && Object.prototype.hasOwnProperty.call(adapters, cbName));
-      const isHelper = helperDefs.has(cbName);
-      const isBuiltin = UNARY_CALLBACK_BUILTINS.has(cbName);
-
-      if (isAdapter || isHelper || isBuiltin) {
-        const syntheticParam = allocateFreshLocal("item", usedNames);
-        const itemSym: SExpr = { _tag: "Sym", name: syntheticParam, loc: fnExpr.loc };
-        const syntheticCall: SExpr = { _tag: "List", items: [fnExpr, itemSym], loc: callExpr.loc };
-        const innerBindings = new Map(bindings);
-        innerBindings.set(syntheticParam, syntheticParam);
-        const innerTypeBindings = new Map(currentTypeBindings);
-        innerTypeBindings.set(syntheticParam, elemType);
-
-        if (inTypePos) {
-          if (op === "filter") return `readonly (${elemType})[]`;
-          const mappedType = projectExpr(
-            syntheticCall,
-            innerTypeBindings,
-            innerTypeBindings,
-            activeHelpers,
-            helperPath,
-            true,
-            false,
-            unknownParams,
-          );
-          return op === "mapcat" ? `readonly (${extractElementTsType(mappedType)})[]` : `readonly (${mappedType})[]`;
-        }
-        const collVal = lowerColl();
-        if (op === "filter") {
-          const predVal = lowerFormaTruthy(
-            syntheticCall,
-            innerBindings,
-            innerTypeBindings,
-            activeHelpers,
-            helperPath,
-            unknownParams,
-          );
-          return `${collVal}.filter((${syntheticParam}) => ${predVal})`;
-        }
-        const mappedVal = projectExpr(
-          syntheticCall,
-          innerBindings,
-          innerTypeBindings,
-          activeHelpers,
-          helperPath,
-          false,
-          true,
-          unknownParams,
-        );
-        return `${collVal}.${jsMethod}((${syntheticParam}) => (${mappedVal}))`;
-      }
-    }
-
     return reportUnsupported(
       callExpr,
       `${op} expects a single-argument (fn [x] ...) lambda, unary builtin, pure helper, or registered adapter`,
@@ -1135,6 +1007,12 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
     useAsConst: boolean,
     unknownParams: boolean,
   ): string => {
+    const valueOf = (expr: SExpr) =>
+      projectExpr(expr, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+    const typeOf = (expr: SExpr) =>
+      projectExpr(expr, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
+    const project = (expr: SExpr) =>
+      projectExpr(expr, bindings, currentTypeBindings, activeHelpers, helperPath, inTypePos, useAsConst, unknownParams);
     if (e._tag === "Sym") {
       if (bindings.has(e.name)) return bindings.get(e.name)!;
       if (e.name === "nil") return "undefined";
@@ -1167,7 +1045,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
               .join(", ")}]`;
       }
       return `[${e.items
-        .map((item) => projectExpr(item, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams))
+        .map((item) => valueOf(item))
         .join(", ")}]${useAsConst ? " as const" : ""}`;
     }
     if (e._tag === "Map") {
@@ -1178,16 +1056,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           return `"__invalid__": undefined`;
         }
         const property = !inTypePos && key === "__proto__" ? '["__proto__"]' : JSON.stringify(key);
-        return `${inTypePos ? "readonly " : ""}${property}: ${projectExpr(
-          v,
-          bindings,
-          currentTypeBindings,
-          activeHelpers,
-          helperPath,
-          inTypePos,
-          useAsConst,
-          unknownParams,
-        )}`;
+        return `${inTypePos ? "readonly " : ""}${property}: ${project(v)}`;
       });
       const literal = formatObject(entries, inTypePos, useAsConst);
       if (!inTypePos && e.pairs.some(([k]) => /^\d+$/.test(mapKey(k)))) {
@@ -1267,16 +1136,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           fnExpr.items[1]?._tag === "Vector" &&
           fnExpr.items[1].items.length === 2
         ) {
-          const collType = projectExpr(
-            collExpr,
-            currentTypeBindings,
-            currentTypeBindings,
-            activeHelpers,
-            helperPath,
-            true,
-            false,
-            unknownParams,
-          );
+          const collType = typeOf(collExpr);
           const elemType = extractElementTsType(collType);
           const accParam = fnExpr.items[1].items[0]!;
           const itemParam = fnExpr.items[1].items[1]!;
@@ -1321,16 +1181,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
             if (unknownParams || collType === "unknown") {
               accTsType = "unknown";
             } else {
-              const rawInitType = projectExpr(
-                initExpr,
-                currentTypeBindings,
-                currentTypeBindings,
-                activeHelpers,
-                helperPath,
-                true,
-                false,
-                unknownParams,
-              );
+              const rawInitType = typeOf(initExpr);
               accTsType = widenReduceInitType(rawInitType);
             }
           }
@@ -1349,8 +1200,8 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           );
           innerBindings.set(accParam.name, accLocal);
           innerTypeBindings.set(accParam.name, accTsType);
-          const initVal = projectExpr(initExpr, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
-          const rawCollVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+          const initVal = valueOf(initExpr);
+          const rawCollVal = valueOf(collExpr);
           const collVal = unknownParams || collType === "unknown" ? `(${rawCollVal} as readonly unknown[])` : `(${rawCollVal})`;
           const bodyVal = projectExpr(
             fnExpr.items[2]!,
@@ -1371,7 +1222,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       }
 
       if ((op === "meta/entries" || op === "keys" || op === "vals") && args.length === 1) {
-        const recType = projectExpr(args[0]!, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
+        const recType = typeOf(args[0]!);
         if (inTypePos) {
           if (op === "keys") return "readonly string[]";
           const value = recordValueTsType(recType);
@@ -1395,12 +1246,12 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
             .map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams));
           return `readonly (${[baseElem, ...itemTypes].join(" | ")})[]`;
         }
-        const baseType = projectExpr(args[0]!, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
-        const baseVal = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const baseType = typeOf(args[0]!);
+        const baseVal = valueOf(args[0]!);
         const safeBase = unknownParams || baseType === "unknown" ? `(${baseVal} as readonly unknown[])` : `(${baseVal})`;
         const items = args
           .slice(1)
-          .map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams));
+          .map((a) => valueOf(a));
         return `[...${safeBase}, ${items.join(", ")}]`;
       }
 
@@ -1409,9 +1260,9 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           const collType = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
           return `(${extractElementTsType(collType)}) | undefined`;
         }
-        const collType = projectExpr(args[0]!, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
-        const collVal = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
-        const idxVal = projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const collType = typeOf(args[0]!);
+        const collVal = valueOf(args[0]!);
+        const idxVal = valueOf(args[1]!);
         const safeColl = unknownParams || collType === "unknown" ? `(${collVal} as readonly unknown[])` : `(${collVal})`;
         return `${safeColl}[${idxVal}]`;
       }
@@ -1421,20 +1272,20 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         const collExpr = args[1]!;
         if (targetOp === "merge") {
           if (inTypePos) return "Record<string, unknown>";
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+          const collVal = valueOf(collExpr);
           return `Object.assign({}, ...(${collVal} as readonly object[]))`;
         }
         if (targetOp === "concat") {
           if (inTypePos) {
-            const collType = projectExpr(collExpr, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
+            const collType = typeOf(collExpr);
             return `readonly (${extractElementTsType(extractElementTsType(collType))})[]`;
           }
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+          const collVal = valueOf(collExpr);
           return `(${collVal} as readonly (readonly unknown[])[]).flat()`;
         }
         if (targetOp === "str") {
           if (inTypePos) return "string";
-          const collVal = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+          const collVal = valueOf(collExpr);
           return `(${collVal} as readonly unknown[]).join("")`;
         }
       }
@@ -1448,8 +1299,8 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         }
         return `[${args
           .map((a) => {
-            const aType = projectExpr(a, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
-            const aVal = projectExpr(a, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+            const aType = typeOf(a);
+            const aVal = valueOf(a);
             return unknownParams || aType === "unknown" ? `...(${aVal} as readonly unknown[])` : `...(${aVal})`;
           })
           .join(", ")}]`;
@@ -1460,8 +1311,8 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           const collType = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
           return `(${extractElementTsType(collType)}) | undefined`;
         }
-        const collType = projectExpr(args[0]!, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
-        const collVal = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const collType = typeOf(args[0]!);
+        const collVal = valueOf(args[0]!);
         const safeColl = unknownParams || collType === "unknown" ? `(${collVal} as readonly unknown[])` : `(${collVal})`;
         return `${safeColl}[0]`;
       }
@@ -1471,24 +1322,24 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           const collType = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
           return `readonly (${extractElementTsType(collType)})[]`;
         }
-        const collType = projectExpr(args[0]!, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
-        const collVal = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const collType = typeOf(args[0]!);
+        const collVal = valueOf(args[0]!);
         const safeColl = unknownParams || collType === "unknown" ? `(${collVal} as readonly unknown[])` : `(${collVal})`;
         return `${safeColl}.slice(1)`;
       }
 
       if (op === "count" && args.length === 1) {
         if (inTypePos) return "number";
-        const collType = projectExpr(args[0]!, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
-        const collVal = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const collType = typeOf(args[0]!);
+        const collVal = valueOf(args[0]!);
         const safeColl = unknownParams || collType === "unknown" ? `(${collVal} as { readonly length: number })` : `(${collVal})`;
         return `${safeColl}.length`;
       }
 
       if (op === "empty?" && args.length === 1) {
         if (inTypePos) return "boolean";
-        const collType = projectExpr(args[0]!, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const collType = typeOf(args[0]!);
+        const val = valueOf(args[0]!);
         const safeLen =
           unknownParams || collType === "unknown" ? `(${val} as { readonly length: number }).length` : `(${val}).length`;
         return `((${val}) === undefined || (${val}) === null || ${safeLen} === 0)`;
@@ -1496,54 +1347,44 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
 
       if (op === "contains?" && args.length === 2) {
         if (inTypePos) return "boolean";
-        const target = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
-        const key = projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const target = valueOf(args[0]!);
+        const key = valueOf(args[1]!);
         recursiveState.runtime.add("contains");
         return `__formaContains(${target}, ${key})`;
       }
 
       if (op === "list?" && args.length === 1) {
         if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const val = valueOf(args[0]!);
         return `Array.isArray(${val})`;
       }
 
-      if ((op === "string?" || op === "symbol?") && args.length === 1) {
+      if (["string?", "symbol?", "number?", "boolean?"].includes(op) && args.length === 1) {
         if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
-        if (!unknownParams && symbolNames.has(val)) return op === "symbol?" ? "true" : "false";
-        return `(typeof (${val}) === "${op === "symbol?" ? "symbol" : "string"}")`;
-      }
-
-      if (op === "number?" && args.length === 1) {
-        if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
-        return `(typeof (${val}) === "number")`;
-      }
-
-      if (op === "boolean?" && args.length === 1) {
-        if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
-        return `(typeof (${val}) === "boolean")`;
+        const val = valueOf(args[0]!);
+        if (!unknownParams && symbolNames.has(val) && (op === "symbol?" || op === "string?")) {
+          return String(op === "symbol?");
+        }
+        return `(typeof (${val}) === "${op.slice(0, -1)}")`;
       }
 
       if (op === "split" && args.length === 2) {
         if (inTypePos) return "readonly string[]";
-        const strVal = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
-        const sepVal = projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const strVal = valueOf(args[0]!);
+        const sepVal = valueOf(args[1]!);
         return `String(${strVal}).split(String(${sepVal}))`;
       }
 
       if ((op === "name" || op === "keyword" || op === "keyword/name") && args.length === 1) {
         if (inTypePos) return "string";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const val = valueOf(args[0]!);
         return `String(${val}).replace(/^:/, "")`;
       }
 
       if (op === "assoc" && args.length >= 3 && (args.length - 1) % 2 === 0) {
         const baseExpr = args[0]!;
-        const baseType = projectExpr(baseExpr, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
-        const base = projectExpr(baseExpr, bindings, currentTypeBindings, activeHelpers, helperPath, inTypePos, useAsConst, unknownParams);
+        const baseType = typeOf(baseExpr);
+        const base = project(baseExpr);
         const safeBase = !inTypePos && (unknownParams || baseType === "unknown") ? `(${base} as Record<string, unknown>)` : `(${base})`;
         const staticKeys: string[] = [];
         const staticEntries: string[] = [];
@@ -1553,7 +1394,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         for (let i = 1; i < args.length; i += 2) {
           const keyNode = args[i]!;
           const valNode = args[i + 1]!;
-          const val = projectExpr(valNode, bindings, currentTypeBindings, activeHelpers, helperPath, inTypePos, useAsConst, unknownParams);
+          const val = project(valNode);
           if (isStaticKeyExpr(keyNode)) {
             const key = mapKey(keyNode);
             staticKeys.push(JSON.stringify(key));
@@ -1563,7 +1404,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
             if (inTypePos) {
               dynamicValueTypes.push(val);
             } else {
-              const keyCode = projectExpr(keyNode, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+              const keyCode = valueOf(keyNode);
               valueEntries.push(`[String(${keyCode})]: ${val}`);
             }
           }
@@ -1581,7 +1422,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       }
 
       if (op === "dissoc" && args.length >= 2) {
-        const baseType = projectExpr(args[0]!, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
+        const baseType = typeOf(args[0]!);
         const base = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, inTypePos, false, unknownParams);
         const keys: string[] = [];
         for (const keyNode of args.slice(1)) {
@@ -1602,7 +1443,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
 
       if (op === "merge" && args.length >= 1) {
         const lowered = args.map((a) => {
-          const aType = projectExpr(a, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
+          const aType = typeOf(a);
           const aVal = projectExpr(a, bindings, currentTypeBindings, activeHelpers, helperPath, inTypePos, false, unknownParams);
           return !inTypePos && (unknownParams || aType === "unknown") ? `(${aVal} as Record<string, unknown>)` : `(${aVal})`;
         });
@@ -1615,26 +1456,26 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
 
       if (op === "some?" && args.length === 1) {
         if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const val = valueOf(args[0]!);
         return `((${val}) !== undefined && (${val}) !== null)`;
       }
 
       if (op === "nil?" && args.length === 1) {
         if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const val = valueOf(args[0]!);
         return `((${val}) === undefined || (${val}) === null)`;
       }
 
       if (op === "not" && args.length === 1) {
         if (inTypePos) return "boolean";
-        const val = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const val = valueOf(args[0]!);
         return `(((${val}) as unknown) === false || (${val}) === undefined || (${val}) === null)`;
       }
 
       if ((op === "=" || op === "!=") && args.length === 2) {
         if (inTypePos) return "boolean";
-        const left = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
-        const right = projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+        const left = valueOf(args[0]!);
+        const right = valueOf(args[1]!);
         return `(((${left}) as unknown) ${op === "=" ? "===" : "!=="} ((${right}) as unknown))`;
       }
 
@@ -1680,10 +1521,10 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       }
 
       if (op === "if" && (args.length === 2 || args.length === 3)) {
-        const thenVal = projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, helperPath, inTypePos, useAsConst, unknownParams);
+        const thenVal = project(args[1]!);
         const elseVal =
           args.length === 3
-            ? projectExpr(args[2]!, bindings, currentTypeBindings, activeHelpers, helperPath, inTypePos, useAsConst, unknownParams)
+            ? project(args[2]!)
             : "undefined";
         if (inTypePos) {
           return `(${thenVal} | ${elseVal})`;
@@ -1693,16 +1534,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       }
 
       if (op === "when" && args.length >= 2) {
-        const bodyVal = projectExpr(
-          args[args.length - 1]!,
-          bindings,
-          currentTypeBindings,
-          activeHelpers,
-          helperPath,
-          inTypePos,
-          useAsConst,
-          unknownParams,
-        );
+        const bodyVal = project(args[args.length - 1]!);
         if (inTypePos) {
           return `(${bodyVal} | undefined)`;
         }
@@ -1746,7 +1578,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       }
 
       if (op === "get" && (args.length === 2 || args.length === 3)) {
-        const targetType = projectExpr(args[0]!, currentTypeBindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
+        const targetType = typeOf(args[0]!);
         const target = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, inTypePos, false, unknownParams);
         const isStatic = isStaticKeyExpr(args[1]!);
         const keyLiteral = isStatic ? JSON.stringify(mapKey(args[1]!)) : undefined;
@@ -1762,13 +1594,13 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         }
         const safeTarget = unknownParams || targetType === "unknown" ? `(${target} as Record<string, unknown> | undefined)` : `(${target})`;
         const keyAccess =
-          keyLiteral ?? `String(${projectExpr(args[1]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams)})`;
+          keyLiteral ?? `String(${valueOf(args[1]!)})`;
         const dictionary = unknownParams || targetType === "unknown" || indexed || !keyLiteral;
         const access = !dictionary
           ? `${safeTarget}?.[${keyAccess}]`
           : `((__target, __key: string) => __target != null && Object.prototype.hasOwnProperty.call(__target, __key) ? __target[__key] : undefined)(${safeTarget}, ${keyAccess})`;
         if (args.length === 3) {
-          const fallback = projectExpr(args[2]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
+          const fallback = valueOf(args[2]!);
           return `(${access} ?? ${fallback})`;
         }
         return access;
@@ -1777,7 +1609,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       if (op === "str") {
         if (inTypePos) return "string";
         recursiveState.runtime.add("str");
-        const parts = args.map(a => projectExpr(a, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams));
+        const parts = args.map(a => valueOf(a));
         return `__formaStr(${parts.join(", ")})`;
       }
 
@@ -1790,7 +1622,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
                 .join(", ")}]`;
         }
         return `[${args
-          .map((a) => projectExpr(a, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams))
+          .map((a) => valueOf(a))
           .join(", ")}]${useAsConst ? " as const" : ""}`;
       }
 

@@ -1,4 +1,4 @@
-import { payloadContractsFromSources, type PayloadContracts } from "../artifact/descriptor-contracts.js";
+import { payloadContractsFromExpressions, type PayloadContracts } from "../artifact/descriptor-contracts.js";
 import { typeDefinition } from "../surface/type-alias.js";
 import { preludeSnapshotCache } from "../preludes/snapshot-cache.js";
 import { capturePrelude, restorePrelude, type PreludeSnapshot } from "./snapshot.js";
@@ -18,7 +18,7 @@ import type { SExpr } from "../reader/types.js";
 import { reachableHelpers } from "../surface/helpers.js";
 import { patternBindings } from "../surface/members.js";
 import { formHookExpressions, unifiedFormHooks } from "../surface/form.js";
-import { parsePrelude, type MetaFnDecl, type MetaFnKind } from "./meta-fn-decl.js";
+import { describeExpressions, type MetaFnDecl, type MetaFnKind } from "./meta-fn-decl.js";
 import { FormDescriptorRegistry } from "./FormDescriptorRegistry.js";
 import { checkDescriptors } from "./check-descriptors.js";
 import { ElaborationFailure, type ProgramSource } from "./elaborate.js";
@@ -40,7 +40,29 @@ import type {
 // Types
 // =============================================================================
 
+/** Retain source identity with syntax. Older snapshots can reconstruct this view. */
+function readUnit(source: string, sourceId?: string) {
+  const { redTree, errors } = parse(source);
+  return { source, sourceId, errors, expressions: toSExprMany(redTree, sourceId) };
+}
+export type PreludeUnit = ReturnType<typeof readUnit>;
+
+export function preludeUnits(prelude: BootstrappedPrelude): readonly PreludeUnit[] {
+  return prelude.units ?? prelude.sourceInputs?.map(s => readUnit(s.source, s.sourceId))
+    ?? prelude.sources?.map(source => readUnit(source)) ?? [];
+}
+
+function describeUnits(units: readonly PreludeUnit[]) {
+  const types = new Map<string, SExpr>();
+  for (const { expressions } of units) for (const expr of expressions) {
+    const definition = typeDefinition(expr);
+    if (definition) types.set(...definition);
+  }
+  return units.map(unit => describeExpressions(unit.expressions, types));
+}
+
 export interface BootstrappedPrelude {
+  readonly units?: readonly PreludeUnit[];
   readonly sources?: readonly string[];
   /** Named bootstrap inputs, retained when extending a prelude. */
   readonly sourceInputs?: readonly ProgramSource[];
@@ -114,7 +136,7 @@ export function bootstrapFromSources(
   const { additionalSources, options } = splitBootstrapInputs(sourceInputs
     ? [typeof domainSourceOrOptions === "object" ? domainSourceOrOptions : {}]
     : additionalSourcesAndOptions);
-  const named = sourceInputs ? [...sourceInputs, ...additionalSources.map((source, index) => ({sourceId:`prelude:additional:${index}`,source}))] : undefined;
+  const named: readonly ProgramSource[] | undefined = sourceInputs ? [...sourceInputs, ...additionalSources.map((source, index) => ({sourceId:`prelude:additional:${index}`,source}))] : undefined;
   const compilerSource = named ? named[0]?.source ?? "" : compilerSourceOrSources as string;
   const domainSource = named ? named[1]?.source ?? "" : domainSourceOrOptions as string;
   const additionalInputs = named?.slice(2) ?? additionalSources.map(source => ({ source, sourceId: undefined }));
@@ -123,46 +145,30 @@ export function bootstrapFromSources(
     ? JSON.stringify(["descriptors", named ?? [compilerSource,domainSource,...additionalSources]]) : undefined;
   const snapshot = cacheKey ? preludeSnapshotCache?.get<PreludeSnapshot>(cacheKey) : undefined;
   if (snapshot) return restorePrelude(snapshot);
-  if (named) {
-    const diagnostics = checkDescriptors(named, { checkReferences: false });
+  const sources = [compilerSource, domainSource, ...additionalInputs.map(input => input.source)];
+  const units = sources.map((source, i) => readUnit(source, named?.[i]?.sourceId));
+  const checked = named?.map((input, i) => units[i]!.errors.length || input.expressions
+    ? input : {...input, expressions: units[i]!.expressions});
+  if (checked) {
+    const diagnostics = checkDescriptors(checked, { checkReferences: false });
     if (diagnostics.some(d => d.severity === "error")) throw new ElaborationFailure(diagnostics);
   }
-  const typeDefinitions = new Map<string,SExpr>();
-  const sources = [compilerSource, domainSource, ...additionalInputs.map(input => input.source)];
-  for (const [index,source] of sources.entries()) for (const e of toSExprMany(parse(source).redTree,named?.[index]?.sourceId)) { const definition=typeDefinition(e); if (definition) typeDefinitions.set(...definition); }
-  const compiler = parsePrelude(compilerSource,typeDefinitions,[],named?.[0]?.sourceId);
-  const domain = parsePrelude(domainSource,typeDefinitions,[],named?.[1]?.sourceId);
-  const additional = additionalInputs.map(({source,sourceId}) => parsePrelude(source,typeDefinitions,[],sourceId));
+  const parts = describeUnits(units);
   const hostedDsls = parseHostedDsls(options.hostedDsls ?? []);
 
   const descriptions = new FormDescriptorRegistry();
   const elaboration = new ElaborationRegistry();
   const elaborationDescriptors = new ElaborationDescriptorRegistry();
 
-  // Register all form descriptors
-  for (const desc of compiler.forms) {
-    descriptions.register(desc);
-  }
-  for (const desc of domain.forms) {
-    descriptions.register(desc);
-  }
-  let additionalFormCount = 0;
-  for (const a of additional) {
-    for (const desc of a.forms) {
-      descriptions.register(desc);
-      additionalFormCount++;
-    }
-  }
-
-  const allHelpers = [...compiler.helpers, ...domain.helpers, ...additional.flatMap(prelude => prelude.helpers)];
+  for (const part of parts) for (const form of part.forms) descriptions.register(form);
+  const helpers = parts.flatMap(part => part.helpers);
   for (const descriptor of descriptions.list()) if (descriptor.surface) {
     const spec = descriptor.surface;
-    descriptions.register({...descriptor, surface: {...spec, helpers: reachableHelpers(formHookExpressions(spec), allHelpers, new Set(spec.holes.keys()))}});
+    descriptions.register({...descriptor, surface: {...spec, helpers: reachableHelpers(formHookExpressions(spec), helpers, new Set(spec.holes.keys()))}});
   }
 
 
   // Register all __form-hook hooks (deduplicated, last wins)
-  const helpers = [...compiler.helpers,...domain.helpers,...additional.flatMap(prelude=>prelude.helpers)];
   const derivedHooks: MetaFnDecl[] = [];
   for (const descriptor of descriptions.list()) {
     const strategies = [["bindings",descriptor.bindings], ["validate",descriptor.validation], ["construct",descriptor.elaboration], ["result-type",descriptor.resultType],
@@ -187,9 +193,7 @@ export function bootstrapFromSources(
   }
   const allMetaFns = [
     ...derivedHooks,
-    ...compiler.metaFns,
-    ...domain.metaFns,
-    ...additional.flatMap((a) => a.metaFns),
+    ...parts.flatMap(part => part.metaFns),
     ...[...hostedDsls.values()].flatMap((hostedDsl) => hostedDsl.metaFns),
   ];
   const deduped = new Map(allMetaFns.map((m) => [m.name, {...m, helpers: reachableHelpers([m.body],helpers,new Set(["input"]))}]));
@@ -205,9 +209,7 @@ export function bootstrapFromSources(
   }
 
   const allElaborations = [
-    ...compiler.elaborations,
-    ...domain.elaborations,
-    ...additional.flatMap((a) => a.elaborations),
+    ...parts.flatMap(part => part.elaborations),
     ...[...hostedDsls.values()].flatMap((hostedDsl) => hostedDsl.elaborations),
   ];
   const dedupedElaborations = new Map(allElaborations.map((item) => [item.name, item]));
@@ -221,26 +223,26 @@ export function bootstrapFromSources(
 
   for (const descriptor of descriptions.list()) for (const hook of unifiedFormHooks(descriptor,descriptions,hostedMetaBuiltins,hostedDsls)) elaboration.registerHook(hook);
   if (options.checkReferences !== false) {
-    if (named) {
-      const diagnostics = checkDescriptors(named, {resolveHook: name => elaboration.hasHook(name)});
+    if (checked) {
+      const diagnostics = checkDescriptors(checked, {resolveHook: name => elaboration.hasHook(name)});
       if (diagnostics.some(d => d.severity === "error")) throw new ElaborationFailure(diagnostics);
     }
     validateDescriptorReferences({ descriptions, elaboration, elaborationDescriptors });
   }
 
   const result: BootstrappedPrelude = {
-    sources,
+    sources, units,
     ...(named ? {sourceInputs: named} : {}),
     typingHooks: deduped,
     ...(hostedMetaBuiltins ? {formBuiltins: hostedMetaBuiltins} : {}),
-    payloadContracts: payloadContractsFromSources(sources),
+    payloadContracts: payloadContractsFromExpressions(units.flatMap(u => u.expressions)),
     descriptions,
     elaboration,
     elaborationDescriptors,
     hostedDsls,
     stats: {
-      compilerForms: compiler.forms.length,
-      domainForms: domain.forms.length + additionalFormCount,
+      compilerForms: parts[0]!.forms.length,
+      domainForms: parts.slice(1).reduce((n, part) => n + part.forms.length, 0),
       hostedDsls: hostedDsls.size,
       hostedDslForms: [...hostedDsls.values()].reduce(
         (count, hostedDsl) => count + hostedDsl.descriptors.length,
@@ -299,9 +301,7 @@ function parseHostedDsls(
       throw new Error(`Duplicate hosted DSL registration '${hostedDsl.name}'`);
     }
 
-    const typeDefinitions = new Map<string, SExpr>();
-    for (const source of hostedDsl.sources) for (const e of toSExprMany(parse(source).redTree)) { const definition=typeDefinition(e); if (definition) typeDefinitions.set(...definition); }
-    const parsedSources = hostedDsl.sources.map((source) => parsePrelude(source, typeDefinitions));
+    const parsedSources = describeUnits(hostedDsl.sources.map(source => readUnit(source)));
     const allHelpers = parsedSources.flatMap(parsed => parsed.helpers);
     const descriptors = parsedSources.flatMap((parsed) => parsed.forms).map(descriptor => descriptor.surface ? {...descriptor, surface: {...descriptor.surface, helpers: reachableHelpers(formHookExpressions(descriptor.surface), allHelpers, new Set(descriptor.surface.holes.keys()))}} : descriptor);
     const metaFns = parsedSources.flatMap((parsed) => parsed.metaFns);

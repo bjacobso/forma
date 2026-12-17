@@ -1,7 +1,7 @@
 import { ok } from "node:assert/strict";
 import type { BootstrappedPrelude } from "../descriptor/bootstrap.js";
 import {
-  formatOptionPropertyName, isHoleInOptionsMap, orderedBuilderHoles, resolveEnumVariants,
+  builderLayout, formatOptionPropertyName,
 } from "../descriptor/form-builders.js";
 import { formatSExprMany } from "../Formatter.js";
 import { camelIdentifier } from "../mechanics/naming.js";
@@ -72,10 +72,10 @@ export function generateBuilderParityCases(
   const descriptor = prelude.descriptions.get(formName);
   ok(descriptor?.surface && descriptor.examples?.length, `Missing surface examples for ${formName}`);
   const spec = descriptor.surface;
-  ok(!spec.pattern.some(p => name(p) === "..."), "Repeated children require explicit assertBuilderParity cases");
-  const option = (k: string) => isHoleInOptionsMap(spec.pattern, k);
-  const variant = resolveEnumVariants(descriptor, false).enumHole?.[0];
-  const holes = orderedBuilderHoles(spec, variant);
+  const {enumHole, holes, options, repeatedHole} = builderLayout(descriptor);
+  ok(!repeatedHole, "Repeated children require explicit assertBuilderParity cases");
+  const variant = enumHole?.[0];
+  const option = (k: string) => options.some(h => h.hole === k);
   const cases: GeneratedBuilderCase[] = [];
   for (const k of Object.keys(samples)) ok(spec.holes.has(k), `Unknown sample hole ${formName}.${k}`);
 
@@ -100,14 +100,14 @@ export function generateBuilderParityCases(
       ok(typeof make === "function", `Expected callable ${formName}.${method}`);
       const args: unknown[] = [];
       const options: [string, unknown][] = [];
-      for (const [k, t] of holes) {
+      for (const {hole: k, type: t, inOptions} of holes) {
         const v = values.get(k);
         if (v) {
           const type = resolveTypeAlias(head(t) === "Option" && t._tag === "List" ? t.items[1]! : t, spec.types);
           ok(!["Expr", "Syntax", "RuntimeExpr"].includes(head(type) ?? name(type) ?? ""),
             `${formName}.${k} requires an explicit assertBuilderParity case`);
         }
-        if (!option(k)) args.push(v && literal(v));
+        if (!inOptions) args.push(v && literal(v));
         else if (v) options.push([formatOptionPropertyName(k, optionKeyStyle), literal(v)]);
       }
       if (options.length) args.push(Object.fromEntries(options));

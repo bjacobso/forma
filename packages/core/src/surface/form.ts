@@ -213,9 +213,12 @@ function missingCheckHoles(check: SExpr, spec: UnifiedForm): readonly string[] {
 
 // RFC 0035: `FileRef` is the built-in record a `File` hole projects; an author type of that name wins.
 // Parsed on first use: this module and file-hole.ts load in a cycle.
-let fileRefType: SExpr | undefined;
+let builtins: ReadonlyMap<string, SExpr> | undefined;
+export function intrinsicContracts() {
+  return builtins ??= new Map([["FileRef", toSExprMany(parse(FILE_REF_TYPE).redTree)[0]!]]);
+}
 const withFileRef = (types: ReadonlyMap<string, SExpr>): ReadonlyMap<string, SExpr> =>
-  types.has("FileRef") ? types : new Map([...types, ["FileRef", fileRefType ??= toSExprMany(parse(FILE_REF_TYPE).redTree)[0]!]]);
+  types.has("FileRef") ? types : new Map([...intrinsicContracts(), ...types]);
 
 export function parseUnifiedForm(e: SExpr, types: ReadonlyMap<string, SExpr> = new Map(), helpers: readonly SExpr[] = []): FormDescriptor | undefined {
   try { return parseUnifiedFormInner(e, withFileRef(types), helpers); }
