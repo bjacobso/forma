@@ -135,6 +135,7 @@ type __FormaPlan = readonly {
   readonly optionalOption?: readonly string[];
   readonly fields?: readonly (readonly [string, number])[];
   readonly item?: number;
+  readonly dictionary?: number;
   readonly variants?: readonly number[];
   readonly required?: readonly string[];
   readonly tags?: readonly (readonly [string, string])[];
@@ -145,7 +146,8 @@ type __FormaInner<N, K, T> = K extends (N extends {readonly optionalOption: read
 type __FormaOptionalValue<N, K, T> = N extends {readonly optionalJson: readonly (infer J)[]}
   ? K extends J ? Exclude<T, undefined> : NonNullable<T>
   : NonNullable<T>;
-type __FormaChild<N, K> = N extends {readonly fields: readonly (infer F)[]}
+type __FormaChild<N, K> = N extends {readonly dictionary: infer D extends number} ? D :
+  N extends {readonly fields: readonly (infer F)[]}
   ? Extract<F, readonly [K, number]>[1] : never;
 type __FormaVariant<T, N> = N extends {readonly tags: readonly (infer Tag extends readonly [string, string])[]}
   ? T extends { [Pair in Tag as Pair[0]]: Pair[1] } ? N : never
@@ -187,7 +189,7 @@ function __formaProject(value: unknown, plan: __FormaPlan): unknown {
       })
       .filter(([k,x]) => x != null || !node?.optional?.includes(k) ||
         (x === null && node.optionalJson?.includes(k)))
-      .map(([k,x]) => [k, visit(x, node?.fields?.find(([field]) => field === k)?.[1])]));
+      .map(([k,x]) => [k, visit(x, node?.dictionary ?? node?.fields?.find(([field]) => field === k)?.[1])]));
   }
   return visit(value, 0);
 }

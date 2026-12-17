@@ -10,6 +10,7 @@ interface Node {
   optionalOption?: string[];
   fields?: [string, number][];
   item?: number;
+  dictionary?: number;
   variants?: number[];
   required?: string[];
   tags?: [string, string][];
@@ -29,7 +30,7 @@ export function wirePlan(root: SExpr, types: ReadonlyMap<string, SExpr>): Node[]
       wrappers.add(t);
       t = bare(t.items[1]!);
     }
-    if (t._tag !== "Map" && head(t) !== "List" && head(t) !== "Union" && head(t) !== "Option") return -1;
+    if (t._tag !== "Map" && !["List","Union","Option","Map","Record"].includes(head(t) ?? "")) return -1;
     // Generic aliases allocate fresh syntax on every substitution.
     const key = JSON.stringify(t, (k, value) => k === "loc" ? undefined : value);
     const prior = seen.get(key);
@@ -54,6 +55,7 @@ export function wirePlan(root: SExpr, types: ReadonlyMap<string, SExpr>): Node[]
       }
     } else if (t._tag === "List") {
       if (head(t) === "List") node.item = visit(t.items[1]!);
+      else if (head(t) === "Map" || head(t) === "Record") node.dictionary = visit(t.items.at(-1)!);
       else if (head(t) === "Option") node.fields = [["value", visit(t.items[1]!)]];
       else node.variants = [...new Set(t.items.slice(1).map(visit).filter(i => i >= 0))];
     }

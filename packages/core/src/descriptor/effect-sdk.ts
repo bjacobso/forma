@@ -8,12 +8,19 @@ import type { FormDescriptor } from "./FormDescriptor.js";
 import {
   analyzeRepeatedForm, builderLayout, generateFormBuilders, type GenerateFormBuildersOptions,
 } from "./form-builders.js";
+import { sdkContracts } from "./sdk-contracts.js";
 import { computeActiveTypes } from "./type-to-schema.js";
 import { presenceChecks } from "./sdk-presence.js";
 
 export interface EffectSdkOptions extends Pick<GenerateFormBuildersOptions, "allowCheckedForms" | "adapters" | "checkedCoreHelpers" | "checkedCoreForms"> {
   readonly prelude: BootstrappedPrelude;
   readonly forms: readonly string[];
+  /** Narrow a named record's Json leaf using another prelude schema. */
+  readonly jsonContracts?: Readonly<Record<string, string>>;
+  /** Additional contracts to include in the shared schema module. */
+  readonly schemaRoots?: readonly string[];
+  /** Validate recursive helper results against a named contract or its fold fields. */
+  readonly recursiveResults?: Readonly<Record<string, string>>;
   /** Bind an adapted Expr input (form.hole) to a named contract in the generated schemas. */
   readonly expressionInputs?: Readonly<Record<string, string>>;
   /** Compile recognized input presence guards. Other :check logic and scope stay in Forma. */
@@ -66,7 +73,7 @@ export const makeEffect = (input: Input) => Effect.flatMap(Effect.try(() => buil
 }
 
 /** Emit ordinary ESM modules. No host, filesystem or Forma runtime in generated code. */
-export function generateEffectSdk({ prelude, forms, expressionInputs = {}, ...options }: EffectSdkOptions): { files: Readonly<Record<string, string>> } {
+export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonContracts = {}, schemaRoots = [], recursiveResults = {}, ...options }: EffectSdkOptions): { files: Readonly<Record<string, string>> } {
   if (!forms.length) throw new Error("Select at least one surface form");
   const descriptors = prelude.descriptions.list();
   const sources = preludeUnits(prelude);
@@ -94,10 +101,12 @@ export function generateEffectSdk({ prelude, forms, expressionInputs = {}, ...op
     files[id + ".ts"] = wrapper(form, descriptors, options.inputChecks);
     exports.push(`export * as ${id} from "./${id}.js";`);
   }
+  const contracts = sdkContracts(sources,types,jsonContracts,recursiveResults);
+  roots.push(...schemaRoots,...Object.values(recursiveResults));
   const active = computeActiveTypes(types, new Map(), Object.create(null), roots);
   for (const root of roots) if (!active.has(root)) throw new Error("Missing IR type " + root);
   const missing = new Set(active);
-  const units = sources.map(({sourceId, expressions, errors}, i) => {
+  const units = contracts.units.map(({sourceId, expressions, errors}, i) => {
     if (errors.length) throw new Error(errors[0]!.message);
     const declarations = expressions.filter(e => {
       if (e._tag !== "List" || headSym(e) !== "type" || e.items[1]?._tag !== "Sym") return false;
@@ -120,7 +129,10 @@ export function generateEffectSdk({ prelude, forms, expressionInputs = {}, ...op
     typeOverrides[input] = 'import("./_schemas.js").' + typeName(contract);
   }
   const builders = generateFormBuilders({
-    ...options, typeOverrides, descriptors, sources, forms: selected, mode: "ir", imports: [],
+    ...options, typeOverrides, sources: contracts.units, forms: selected, mode: "ir",
+    descriptors: Object.keys(jsonContracts).length ? descriptors.map(d => d.surface?.ir && d.produces
+      ? {...d,surface:{...d.surface,types,ir:types.get(d.produces) ?? d.surface.ir}} : d) : descriptors,
+    imports: contracts.imports, recursiveResultDecoders: contracts.decoders,
     optionKeyStyle: "camelCase", emitUnifiedConstructors: true, throwOnUnsupported: true,
   });
   if (builders.diagnostics.length) throw new Error(builders.diagnostics.map(d => d.message).join("\n"));
