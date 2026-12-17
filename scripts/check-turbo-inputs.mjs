@@ -34,7 +34,6 @@ for (const [id, path] of [
   ["forma#typecheck", "scripts/check-distribution.mjs"],
   ["forma#test", "scripts/optional-dependencies.test.mjs"],
   ["prelude-elm#test", "conformance/effect-typescript/cases/elm-counter/program.lisp"],
-  ["prelude-tensor-expr#test", "examples/tensor-expr/linear.lisp"],
 ]) {
   assert.ok(inputs(id)["../../" + path], id + " missing input " + path);
 }

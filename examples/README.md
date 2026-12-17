@@ -42,9 +42,6 @@ Node runtime scripts and JavaScript package dependencies)—or a single
   behavioral outcomes across multi-case matrices (expense approval rules and
   shipping quotes) using only `@forma-language/forma` and
   `@forma-language/forma/host`.
-- [tensor-expr](./tensor-expr/linear.lisp): a dual-manifest Forma module
-  (`forma.json` + `linear.lisp`) demonstrating declarative tensor functions
-  checked and lowered by `@forma-language/prelude-tensor-expr`.
 - [http-rpc](./http-rpc/README.md): a repository-based Effect HTTP/RPC exploration
   with generated contracts and explicit native handlers.
 

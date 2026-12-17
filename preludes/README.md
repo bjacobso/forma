@@ -76,7 +76,6 @@ Each domain prelude also ships as an isolated dual-manifest workspace package un
 - `@forma-language/prelude-ontology` (`packages/prelude-ontology/`)
 - `@forma-language/prelude-workflow-laws` (`packages/prelude-workflow-laws/`)
 - `@forma-language/prelude-symbolic` (`packages/prelude-symbolic/`) — SMT-LIB 2 symbolic verification (`prove` / `solve`) over pure decidable fragments, with finite-domain and Z3 CLI solver adapters
-- `@forma-language/prelude-tensor-expr` (`packages/prelude-tensor-expr/`) — declarative tensor expression DSL with static shape/dtype checking and lowered IR/emitter support
 
 Every prelude package carries both manifests:
 
