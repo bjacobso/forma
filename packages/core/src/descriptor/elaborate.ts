@@ -1,3 +1,4 @@
+import { activeFileResolution } from "../source/files.js";
 import { declarationHoleValues } from "../surface/file-hole.js";
 import { diagnosticLocator, spanLocator, type LocatedSpan } from "../diagnostic/locations.js";
 import { hashSourceText } from "../source/source.js";
@@ -109,7 +110,7 @@ export function elaborateProgram(
   source: string,
   options: ElaborateProgramOptions,
 ): ElaborateProgramResult {
-  return elaborateSources([{ sourceId: options.sourceId ?? "source.lisp", source }], options);
+  return elaborateSources([{ sourceId: options.sourceId ?? activeFileResolution()?.importerId ?? "source.lisp", source }], options);
 }
 
 /**
@@ -125,7 +126,7 @@ export function elaborateSources(
 
 export function prepareProgramSource(input: ProgramSource) {
   const {redTree, errors} = parse(input.source);
-  const syntax = toSExprMany(redTree);
+  const syntax = toSExprMany(redTree, input.sourceId);
   return {...input, errors, syntax, expressions: input.expressions ?? syntax};
 }
 
