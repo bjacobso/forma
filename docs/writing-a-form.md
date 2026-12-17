@@ -693,7 +693,7 @@ const library = bootstrapFromSources("", `
   (define label [flag] (if flag "active" "inactive"))
   (define wrap [key flag] {:key (str key) :value (label flag)})
   (type ItemIR {:key String :value String})
-  (form (item key flag) :types {:key Symbol :flag Bool}
+  (form (item key flag) :types {:key String :flag Bool}
     :ir ItemIR (wrap key flag))`)
 const sdk = generateEffectSdk({
   prelude: library,
@@ -720,6 +720,24 @@ It does not check the enclosing form body, validate the artifact or run source
 hooks. Strictly compile the SDK
 and compare with concrete examples. Sharing can shrink generated source while
 adding typechecking time during generation.
+
+#### Experimental checked form bodies
+
+Add `checkedCoreForms: ["item"]` alongside `checkedCoreHelpers: ["wrap", "label"]`
+in the example above to include the call from `item` to `wrap`. The compiler
+checks the body using the form's declared hole types. Changing `:flag Bool`
+to `:flag String` now fails at the argument to `wrap`. Both the generated
+implementation and its TypeScript result type use the same private function.
+
+This opt-in path accepts one or more required positional `String` or `Bool`
+inputs and the expression subset described above. Select a helper-free form
+with `checkedCoreForms` alone. Unsupported inputs, nested adapters, unselected
+helper calls and input or return type overrides on the selected form fail
+generation. Unselected forms keep their existing lowering path.
+
+The check covers computation of the payload. It does not establish that the
+result satisfies the declared `:ir` schema, source hooks or domain invariants.
+Keep independent contract assignments and runtime decoding in the test suite.
 
 #### Explicit null in optional JSON fields
 

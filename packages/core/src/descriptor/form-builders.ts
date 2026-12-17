@@ -1,4 +1,5 @@
 import { wirePlan } from "./builder-wire.js";
+import { CheckedHelperError, emitCheckedHelpers } from "./checked-helper.js";
 import { builderRuntime } from "./builder-runtime.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import type { KValue } from "../evaluator/types.js";
@@ -21,6 +22,7 @@ import {
   createRecursiveHelperState,
   mapKey,
   projectIRCode,
+  unsupportedLoweringDiagnostic,
   UnsupportedLoweringError,
   type FormBuilderLoweringAdapter,
   type FormBuilderLoweringContext,
@@ -55,6 +57,8 @@ export interface GenerateFormBuildersOptions {
   readonly mode?: "emit" | "ir" | undefined;
   /** Experimental IR mode. Compile these pure helpers from checked Core once per module. */
   readonly checkedCoreHelpers?: readonly string[] | undefined;
+  /** Experimental IR mode. Check these complete builder bodies with their declared inputs. */
+  readonly checkedCoreForms?: readonly string[] | undefined;
   /**
    * Allow forms with `:check`, `:scope`, or computed `(fn ...)` `:type` hooks.
    * Always enabled when `mode === "ir"`. When allowed, generated builders include
@@ -609,7 +613,36 @@ function emitIRFormBuilder(
   const irTypeBindings = new Map(
     [...spec.holes].map(([h, t]) => [h, irHoleTsType(t, typeCtx)]),
   );
+  let checkedBody: string | undefined;
+  if (options.checkedCoreForms?.includes(descriptor.name)) {
+    try {
+      if (!spec.holes.size || spec.pattern.some(p => p._tag !== "Sym" || !spec.holes.has(p.name)) ||
+          [...spec.holes.values()].some(t => t._tag !== "Sym" || !["Bool", "String"].includes(t.name))) {
+        throw Error("expected required positional Bool or String inputs");
+      }
+      const overridden = [options.typeOverrides, options.inputTypeOverrides].some(map =>
+        [...spec.holes.keys()].some(key => map?.[`${descriptor.name}.${key}`] !== undefined ||
+          map?.[`${descriptor.name}.make.${key}`] !== undefined));
+      if (returnOverride !== undefined || overridden) {
+        throw Error("type overrides are unsupported on checked form bodies");
+      }
+      checkedBody = emitCheckedHelpers({
+        name: "@body/" + descriptor.name,
+        fixedParams: [...spec.holes].map(([key, type]) => sym(type, key)),
+        body: spec.body,
+      }, options.adapters, typeCtx.helperDefs, recursiveState, trace?.usedHelpers, spec.holes);
+    } catch (error) {
+      const detail = error instanceof CheckedHelperError ? error : undefined;
+      throw new UnsupportedLoweringError(unsupportedLoweringDiagnostic(descriptor.name,
+        detail?.expression ?? spec.body, "checked Core: " + (error instanceof Error ? error.message : String(error)),
+        detail?.path));
+    }
+  }
   function lowerIR(initialBindings: ReadonlyMap<string, string>, isTypePosition = false) {
+    if (checkedBody) {
+      const args = [...spec.holes.keys()].map(key => initialBindings.get(key)!).join(", ");
+      return isTypePosition ? `ReturnType<typeof ${checkedBody}<${args}>>` : `${checkedBody}(${args})`;
+    }
     return projectIRCode({
       descriptor, initialBindings, typeBindings: irTypeBindings,
       adapters: options.adapters,
@@ -725,6 +758,10 @@ function emitIRFormBuilder(
 
 function buildTypeResolutionContext(options: GenerateFormBuildersOptions): TypeResolutionContext {
   const formNames = new Set(options.forms);
+  for (const id of options.checkedCoreForms ?? []) {
+    if (options.mode !== "ir") throw Error("checkedCoreForms requires IR mode");
+    if (!formNames.has(id)) throw Error("Unknown checked Core form " + id);
+  }
   const namedTypeMap = buildNamedTypeMap(options.namedTypes);
   const allSources = [
     ...(options.typeSources ?? []),
@@ -860,6 +897,7 @@ export function analyzeFormBuilders(
  */
 export function generateFormBuilders(options: GenerateFormBuildersOptions): GenerateFormBuildersResult {
   const mode = options.mode ?? "emit";
+  if (mode !== "ir" && options.checkedCoreForms?.length) throw Error("checkedCoreForms requires IR mode");
   if (mode !== "ir" && options.checkedCoreHelpers?.length) throw Error("checkedCoreHelpers requires IR mode");
   const allowChecked = options.allowCheckedForms === true || mode === "ir";
   const descriptors = options.forms.map((n) => {
