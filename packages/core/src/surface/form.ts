@@ -288,22 +288,8 @@ function parseUnifiedFormInner(e: SExpr, types: ReadonlyMap<string, SExpr>, help
     } else slots.push({ name: n, mode: h === "Expr" ? "expr" : many ? "form" : "value", required: head(t) !== "Option" && !many, ...(many ? { many: true } : {}), ...(h === "Expr" && name(arg(u)) ? { type: name(arg(u))! } : {}) });
   };
   const patterns = pattern.items.slice(1);
-  for (let j = 0; j < patterns.length; j++) {
-    const p = patterns[j]!;
-    if (p._tag === "Map") {
-      if (p.pairs.length !== 1 || name(p.pairs[0]![0]) !== ":keys" || p.pairs[0]![1]._tag !== "Vector") throw surfaceError("Form options pattern must be {:keys [names ...]}", p, "elaborate/form-definition");
-      for (const key of p.pairs[0]![1].items) {
-        if (!name(key)) throw surfaceError("Form option names must be symbols", key, "elaborate/form-definition");
-        addHole(name(key)!, key, false);
-      }
-    } else if (name(p) && name(p) !== "...") {
-      const many = name(patterns[j + 1]) === "...";
-      addHole(name(p)!, p, true, many);
-      if (many) {
-        if (j !== patterns.length - 2) throw surfaceError("A repeated form hole must be final", p, "elaborate/form-definition");
-        j++;
-      }
-    } else throw surfaceError("Form patterns contain symbols, {:keys [...]} and a final repeated hole", p, "elaborate/form-definition");
+  for (const {at, kind} of patternEntries(patterns)) {
+    addHole(name(at)!, at, kind !== "option", kind === "repeated");
   }
   for (const n of holes.keys()) if (!variables.has(n)) throw surfaceError(`form ${formName}: type for unknown hole ${n}`, e, "elaborate/form-definition");
   const resultType = options.get(":type");
@@ -343,20 +329,43 @@ export function matchFormSyntax(spec: UnifiedForm, expr: SExpr): ReadonlyMap<str
   }
 }
 
-/** A form's canonical shape from its pattern, such as `(entity name fields [:doc doc])`; optional parts are bracketed. */
-export function formShape(formName: string, spec: Pick<UnifiedForm, "pattern" | "holes">): string {
-  const optional = (n: string, text: string) => head(spec.holes.get(n)) === "Option" ? `[${text}]` : text;
-  const parts: string[] = [formName];
-  spec.pattern.forEach((p, i) => {
+function* patternEntries(patterns: readonly SExpr[]) {
+  for (let j = 0; j < patterns.length; j++) {
+    const p = patterns[j]!;
     if (p._tag === "Map") {
-      const keys = p.pairs[0]?.[1];
-      if (keys?._tag === "Vector") for (const k of keys.items) { const n = name(k)!; parts.push(optional(n, `:${n} ${n}`)); }
-    } else if (name(p) !== "...") {
-      const n = name(p)!;
-      parts.push(name(spec.pattern[i + 1]) === "..." ? `${n}...` : optional(n, n));
-    }
+      if (p.pairs.length !== 1 || name(p.pairs[0]![0]) !== ":keys" || p.pairs[0]![1]._tag !== "Vector") throw surfaceError("Form options pattern must be {:keys [names ...]}", p, "elaborate/form-definition");
+      for (const key of p.pairs[0]![1].items) {
+        if (!name(key)) throw surfaceError("Form option names must be symbols", key, "elaborate/form-definition");
+        yield { at: key, kind: "option" as const };
+      }
+    } else if (name(p) && name(p) !== "...") {
+      const many = name(patterns[j + 1]) === "...";
+      yield { at: p, kind: many ? "repeated" as const : "positional" as const };
+      if (many) {
+        if (j !== patterns.length - 2) throw surfaceError("A repeated form hole must be final", p, "elaborate/form-definition");
+        j++;
+      }
+    } else throw surfaceError("Form patterns contain symbols, {:keys [...]} and a final repeated hole", p, "elaborate/form-definition");
+  }
+}
+
+/** Typed holes in authored order, independent of the order of the :types map. */
+export function formPatternSlots(spec: Pick<UnifiedForm, "pattern" | "holes">) {
+  return Array.from(patternEntries(spec.pattern), ({at, kind}) => {
+    const hole = name(at)!;
+    const type = spec.holes.get(hole)!;
+    return { hole, kind, type, optional: head(type) === "Option" || head(type) === "Optional" };
   });
-  return `(${parts.join(" ")})`;
+}
+
+/** The canonical authoring shape brackets optional parts. */
+export function formShape(formName: string, spec: Pick<UnifiedForm, "pattern" | "holes">): string {
+  const parts = formPatternSlots(spec).map(({hole, kind, optional}) => {
+    if (kind === "repeated") return hole + "...";
+    const text = kind === "option" ? ":" + hole + " " + hole : hole;
+    return optional ? "[" + text + "]" : text;
+  });
+  return "(" + [formName, ...parts].join(" ") + ")";
 }
 
 function matchFormSyntaxInner(spec: UnifiedForm, expr: SExpr): ReadonlyMap<string, SExpr> {
@@ -384,12 +393,7 @@ function matchFormSyntaxInner(spec: UnifiedForm, expr: SExpr): ReadonlyMap<strin
 }
 
 function acceptedOptions(spec: UnifiedForm): Set<string> {
-  const accepted = new Set<string>();
-  for (const p of spec.pattern) if (p._tag === "Map") {
-    const keys = p.pairs[0]![1];
-    if (keys._tag === "Vector") keys.items.forEach(k => accepted.add(name(k)!));
-  }
-  return accepted;
+  return new Set(formPatternSlots(spec).filter(s => s.kind === "option").map(s => s.hole));
 }
 
 function matchFormItems(spec: UnifiedForm, expr: SExpr & { _tag: "List" }): ReadonlyMap<string, SExpr> {

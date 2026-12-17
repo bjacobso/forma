@@ -1,3 +1,4 @@
+import { formPatternSlots } from "../surface/form.js";
 import { splitTypeMetadata } from "../surface/domain.js";
 import { primitiveEffectSchema } from "./schema-naming.js";
 import { wirePlan } from "./builder-wire.js";
@@ -392,15 +393,6 @@ function declaredKind(typeExpr: SExpr | undefined): string {
   return typeExpr?._tag === "List" ? (name(typeExpr.items[1]) ?? "") : "";
 }
 
-function isHoleInOptionsMap(pattern: readonly SExpr[], hole: string): boolean {
-  return pattern.some(
-    (p) =>
-      p._tag === "Map" &&
-      p.pairs[0]?.[1]._tag === "Vector" &&
-      p.pairs[0][1].items.some((k) => name(k) === hole),
-  );
-}
-
 export function formatOptionPropertyName(
   hole: string,
   style: "preserve" | "camelCase" | undefined,
@@ -498,12 +490,14 @@ function emitModeHoleType(t: SExpr, forArgConstraint: boolean): string | undefin
 export function builderLayout(descriptor: FormDescriptor, emit = false) {
   const spec = descriptor.surface!;
   const { enumHole, variants } = resolveEnumVariants(descriptor, emit);
-  const index = spec.pattern.findIndex(p => name(p) === "...");
-  const repeatedHole = index > 0 ? name(spec.pattern[index - 1]) : undefined;
-  const holes = [...spec.holes].filter(([hole]) => hole !== enumHole?.[0]).map(([hole, type]) => ({
-    hole, type, optional: head(type) === "Option" || head(type) === "Optional",
-    inOptions: isHoleInOptionsMap(spec.pattern, hole), repeated: hole === repeatedHole,
-  }));
+  const slots = formPatternSlots(spec);
+  const repeatedHole = slots.find(s => s.kind === "repeated")?.hole;
+  // Preserve the existing native call order even when :types is reordered.
+  const byHole = new Map(slots.map(s => [s.hole, s]));
+  const holes = [...spec.holes.keys()].filter(h => h !== enumHole?.[0]).map(h => {
+    const slot = byHole.get(h)!;
+    return {...slot, inOptions: slot.kind === "option", repeated: slot.kind === "repeated"};
+  });
   // Required generic parameters must precede defaulted parameters.
   holes.sort((a, b) => Number(a.optional || a.repeated) - Number(b.optional || b.repeated));
   const options = holes.filter(h => h.inOptions);
@@ -976,7 +970,7 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
     const spec = descriptor.surface!;
     const notes = allowChecked ? validationHookNotes(descriptor) : [];
     const checkJsDoc = notes.length > 0 ? formatBuilderJsDoc(descriptor, false, notes) : [];
-    const repeated = spec.pattern.findIndex((p) => name(p) === "...");
+    const layout = builderLayout(descriptor, true);
     const className = typeName(descriptor.name);
     const irBindings = new Map<string, KValue>();
     for (const [n, t] of spec.holes) {
@@ -989,7 +983,7 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
       `export type ${className}IR = ${builderIRCode(projectBuilderIR(descriptor, irBindings)).replace(/\} as const/g, "}")};`,
       "",
     );
-    if (repeated >= 0) {
+    if (layout.repeatedHole) {
       const repeatedInfo = analyzeRepeatedForm(descriptor, descriptors);
       if (!repeatedInfo?.childDescriptor)
         throw new Error(`Repeated builder ${descriptor.name} supports (form name child ...) with a generated child form`);
@@ -1028,7 +1022,6 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
       emittedForms.push(descriptor.name);
       continue;
     }
-    const layout = builderLayout(descriptor, true);
     const { enumHole, variants } = layout;
     lines.push(...checkJsDoc, `export const ${className} = {`);
     for (const variant of variants) {

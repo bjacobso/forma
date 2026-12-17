@@ -1,3 +1,4 @@
+import { formPatternSlots } from "../src/Descriptor.js";
 import { expect, test } from "vitest";
 import { runSdk, runSdkExport } from "./run-generated-sdk.js";
 import { generateEffectSdk } from "../src/DescriptorCodegen.js";
@@ -181,3 +182,17 @@ test("infer refined scalar inputs without weakening the generated decoder", () =
     export default Batch.make({label: "a", count: 1});
   `)).toStrictEqual({label: "a", count: 1});
 }, 30000);
+
+test("expose the authored pattern independently of schema field order", () => {
+  const spec = bootstrapFromSources("", `
+    (type ShelfIR {:key String :books (List String)})
+    (form (shelf key {:keys [short-title]} books ...)
+      :types {:books (List String) :short-title (Option String) :key (Declares Shelf)}
+      :ir ShelfIR {:key (str key) :books books})`).descriptions.get("shelf")!.surface!;
+  expect(formPatternSlots(spec).map(({hole, kind, optional, type}) =>
+    [hole, kind, optional, type === spec.holes.get(hole)])).toEqual([
+    ["key", "positional", false, true],
+    ["short-title", "option", true, true],
+    ["books", "repeated", false, true],
+  ]);
+});

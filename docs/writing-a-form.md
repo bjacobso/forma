@@ -645,6 +645,16 @@ IR bodies still provide their literal kind fields explicitly. See
 [RFC 0023](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0023-form-extensions-and-named-maps.md)
 for the design and compatibility policy.
 
+### Inspect a form pattern
+
+For a surface descriptor, call `formPatternSlots(descriptor.surface)` from
+`@forma-language/forma/descriptor`. Each slot has a `hole` name, the original
+`type` expression, an `optional` flag for Option types and a `kind` of
+`positional`, `option` or `repeated`. Repetition allows zero items independently
+of optionality. Slots follow the written pattern, even if the author reorders
+the `:types` map. This describes Forma authoring syntax. Native TypeScript
+methods can group options or move a variant selector ahead of other arguments.
+
 ### Generate an Effect SDK
 
 The experimental `generateEffectSdk` composes IR builders and the checked
