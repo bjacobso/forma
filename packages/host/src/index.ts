@@ -150,3 +150,4 @@ export type {
   PreludeBundle,
   PreludeDiagnosticEntry,
 } from "./language.js";
+export { descriptionMarkdown } from "./description.js";
