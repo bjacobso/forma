@@ -114,3 +114,30 @@ test("offline help and examples follow the prelude", async t => {
   }
   assert.equal((await checkAuthoringExample(language, { sources, expectedCode: "parse/syntax" })).passed, false);
 });
+
+import { compareSnapshots, workspaceDependencies } from "@forma-language/forma/analysis";
+
+test("payload changes and known dependents are distinct", async t => {
+  const ws = await createWorkspace(await setup(t), { sources });
+  const a = await ws.check();
+  ws.update({ path: "docs.md", source: "# Heading\n" + sources[0].source });
+  const b = await ws.check();
+  assert.equal(compareSnapshots(a, b).unchanged.length, 4);
+  ws.update({ path: "docs.md", source: markdown('(doc guide "Changed")') });
+  const c = await ws.check();
+  const options = { identity: d => d.summary.name };
+  const diff = compareSnapshots(b, c, options);
+  assert.deepEqual(diff.modified, ["guide"]);
+  assert.deepEqual(diff.affected, ["approval"]);
+  assert.deepEqual(workspaceDependencies(a, options).dependenciesOf("approval"), ["guide"]);
+  assert.deepEqual(compareSnapshots(b, c, { identity: () => "same" }).ambiguous, ["same"]);
+  assert.equal(compareSnapshots(b, c, { identity: () => undefined }).anonymous, 8);
+  ws.remove("reviews.md");
+  const d = await ws.check();
+  assert.deepEqual(compareSnapshots(c, d, options).removed, ["approval"]);
+  assert.deepEqual(compareSnapshots(d, c, options).added, ["approval"]);
+  ws.update({ path: "bad.lisp", source: "(" });
+  const failed = compareSnapshots(d, await ws.check());
+  assert.equal(failed.comparable, false);
+  assert.deepEqual(failed.removed, []);
+});
