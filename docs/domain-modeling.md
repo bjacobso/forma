@@ -151,7 +151,7 @@ exists.
 ### Records
 
 The *and* of the domain is a record. Fields are required unless their type is
-`(Option T)`. Here is the order line and the form as the café sends it:
+`(Optional T)`. Here is the order line and the form as the café sends it:
 
 ```lisp
 (type OrderLineForm {:sku Sku :bags Bags :grind Grind})
@@ -169,7 +169,7 @@ field preserves its absence; `None` omits the generated object's key rather
 than storing `undefined`:
 
 ```lisp
-(type OrderNote {:note (Option String) :revision Int})
+(type OrderNote {:note (Optional String) :revision Int})
 (: copy-note (-> OrderNote OrderNote))
 (define copy-note [previous]
   {:note (get previous :note) :revision (+ (get previous :revision) 1)})

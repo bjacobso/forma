@@ -87,7 +87,8 @@ expressions and must cover every possible case. Payload patterns bind names.
 ```
 
 Use `Some` and `None` for presence and absence. A field of type `(Option String)`
-must contain an Option, including when absent. Pattern matching unwraps it.
+must contain `None` or `(Some text)`. Use `(Optional String)` to allow an omitted key
+and `(Nullable String)` to allow a required key with a null value.
 
 ```lisp
 (: display (-> (Option String) String))
@@ -128,7 +129,7 @@ Module imports preserve private helper scope and nominal identities. See
 
 A form is a typed syntax pattern with holes, an IR contract, and a pure
 projection. Docstrings and `:examples` describe its use. `Declares` holes
-introduce named domain declarations; optional slots use Option types.
+introduce named domain declarations; optional slots use `(Optional T)`.
 
 ```lisp
 (type NoticeIR {:text String})

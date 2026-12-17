@@ -133,7 +133,7 @@ used inside emit hooks.
 
 `generateFormBuilders` derives literal name parameters from `Declares`,
 typed references from `Refers`, Schema parameters from `Type` and `Record
-Type`, optional fields from `Option`, and method variants from keyword unions.
+Type`, optional fields from `Optional`, and method variants from keyword unions.
 A `(form name child ...)` pattern generates `.add()` accumulation. Target
 type refinements describe native constraints and generics; the target
 expressions still come from the Lisp hooks.

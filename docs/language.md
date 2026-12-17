@@ -75,14 +75,27 @@ Explicit literal and enum types still restrict the accepted values.
 ## Types are schemas
 
 `type` names a shape. A record type has the same appearance as its values. Fields
-are required by default. `(Option T)` means an absent value, represented by `None`,
-or a present value, represented by `(Some value)`.
+are required by default. Choose the field contract according to what a reader
+should be able to distinguish.
+
+| Contract | May omit the key? | Accepted JSON IR values |
+| --- | --- | --- |
+| `String` | No | A string |
+| `(Optional String)` | Yes | A string |
+| `(Nullable String)` | No | A string or `null` |
+| `(Optional (Nullable String))` | Yes | A string or `null` |
+| `(Option String)` | No | `{"_tag":"None"}` or `{"_tag":"Some","value":"..."}` |
+
+Use `Optional` directly on a record field or form argument. Use `Option` for a
+value you can match, return from a function or store in a list. Reading an
+optional field in a typed Forma record returns an `Option`. For example, the
+coupon in this order reads as `None`.
 
 ```lisp
 (type OrderId (Brand String))
 (type Status (Union :pending :paid :shipped))
 (type Order
-  {:id OrderId :status Status :total-cents Int :coupon (Option String)})
+  {:id OrderId :status Status :total-cents Int :coupon (Optional String)})
 
 (: example Order)
 (define example
@@ -92,6 +105,25 @@ or a present value, represented by `(Some value)`.
 In a record checked against an expected type, an omitted optional field becomes
 `None`, and a plain supplied value becomes `Some`. An existing `Option` stays an
 `Option`. Schema and artifact encodings omit absent optional fields.
+
+### Migrating field contracts from 0.18
+
+For each raw Forma source, import `migrateOptionalFields` from
+`@forma-language/forma/node` and call `migrateOptionalFields(source)`. Review
+the returned `edits` (UTF-16 offsets into the input) before writing the
+returned `source`. This helper rewrites direct record fields in top-level type,
+class, error and signature declarations, and in form types. It leaves standalone
+options and function results intact. Review aliases, macros and forms generated
+by other code manually. Run it once on old sources only. A required field that
+intentionally stores an Option has the same spelling as an old omittable field.
+
+Regenerate schemas and SDKs and replay examples. In generated Effect SDKs the
+IR carries the JSON tags above. The standalone Effect schema generator uses
+`Schema.Option` for computational options. Form hooks see bare optional inputs
+and `nil` for missing arguments. In a form body use `(Some nil)` to explicitly
+supply null to an optional JSON or nullable field. Bare `nil` in an optional
+output position retains the existing omission convention. At the SDK boundary
+pass `null` for a present JSON null and omit the key for absence.
 
 `(Brand T)` takes its nominal name from the declaration. Two brands of the same
 underlying type remain distinct. `(List T)` describes a homogeneous list.
@@ -392,10 +424,10 @@ positional arguments, trailing keyword options, and repeated child forms. Its
 hole types specify how those arguments parse and check.
 
 ```lisp
-(type GreetingIR {:kind "Greeting" :name Symbol :message String :doc (Option String)})
+(type GreetingIR {:kind "Greeting" :name Symbol :message String :doc (Optional String)})
 (form (greeting name message {:keys [doc]})
   "Declare a greeting."
-  :types {:name (Declares Greeting) :message String :doc (Option String)}
+  :types {:name (Declares Greeting) :message String :doc (Optional String)}
   :ir GreetingIR
   {:kind "Greeting" :name name :message message :doc doc})
 
@@ -411,7 +443,7 @@ hole types specify how those arguments parse and check.
 | `(Expr T)` | Checks an expression at `T` |
 | `(Record T)` | Supplies record members with type `T` |
 | `(List child)` | Parses child forms and supplies their IR values |
-| `(Option H)` | Allows an absent hole |
+| `(Optional H)` | Allows an absent hole |
 
 A pattern ending in `child ...` accepts zero or more children. A `:scope` function
 provides bindings while checking a chosen hole. `:check` returns diagnostics;
@@ -419,7 +451,7 @@ provides bindings while checking a chosen hole. `:check` returns diagnostics;
 are ordinary Forma expressions. The declared IR type checks their output and
 provides the schema used at the artifact boundary.
 
-An optional positional `(Option String)` hole can hold a docstring; omitting it
+An optional positional `(Optional String)` hole can hold a docstring; omitting it
 leaves the next non-string argument for the following hole. Scope signatures
 quantify their type, row, and effect variables independently at each use.
 Checks can attach diagnostics to nested authored syntax using `:at`, and form
@@ -430,12 +462,12 @@ reflection result shapes, and examples.
 ## Domain declarations
 
 Entities use short field names and derive attribute namespaces. References use
-`(Id Entity)`; an optional entity attribute uses `(Option T)`.
+`(Id Entity)`; an optional entity attribute uses `(Optional T)`.
 
 ```lisp fragment
 (entity Department {:name String})
 (entity Employee
-  {:name String :department (Id Department) :active (Option Bool)})
+  {:name String :department (Id Department) :active (Optional Bool)})
 (seed Employee "employee:ada"
   {:name "Ada" :department "department:engineering"})
 (query people :from Employee :where (= name "Ada") :select [name])

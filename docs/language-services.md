@@ -488,7 +488,7 @@ the mechanics schema representation. `types.ts` has no runtime imports;
 brands and `Json` use type-only Effect references when needed.
 
 JSON Schema targets draft 2020-12, with named contracts under `$defs`.
-Generic/computed types, non-string map keys, `Option` outside record fields,
+Generic/computed types, non-string map keys, `Optional` outside record fields,
 unsupported refinements, and types without a JSON data encoding fail with
 diagnostics instead of producing `Unknown`. This is a build step for supplied
 type declarations, not RFC 0011's still-proposed host export/reflection service.

@@ -1,5 +1,5 @@
 (type Risk (Union :low :high))
-(type Vendor {:name String :risk Risk :reviewed-on (Option Int)})
+(type Vendor {:name String :risk Risk :reviewed-on (Optional Int)})
 
 (: reviewed? (-> Vendor Bool))
 (define reviewed? [vendor]

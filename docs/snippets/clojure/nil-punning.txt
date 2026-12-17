@@ -1,2 +1,2 @@
 nil-punning.lisp:7:26 error typecheck/type-mismatch
-  Expected Int, found Unit
+  Expected Option<Int>, found Unit

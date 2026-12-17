@@ -4,6 +4,10 @@
 
 Forma source files use `.lisp`; project metadata uses `forma.json` (or a `"forma"` key in `package.json`) and `forma.lock`.
 
+Use `(Optional T)` for omittable fields and form arguments, `(Nullable T)` for
+values that allow null, and `(Option T)` for explicit `Some` or `None` values.
+See [field contracts and migration](https://forma-lang.com/language#types-are-schemas).
+
 APIs, package boundaries, syntax, and artifact formats are still evolving.
 The TypeScript host includes a source-built `forma` CLI (check, run, test, fmt, repl, explain, describe, assets, bundle-prelude, mcp, and JSON commands) and daemon, with
 filesystem module commands described in [File modules](https://forma-lang.com/modules).

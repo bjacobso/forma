@@ -144,8 +144,8 @@ query over one of them:
 ```lisp
 (entity Department {:name String})
 (entity Employee {:name String
-                  :department (Option (Id Department))
-                  :active (Option Bool)})
+                  :department (Optional (Id Department))
+                  :active (Optional Bool)})
 (query employee-directory :from Employee
   :where active :select [name department])
 ```
@@ -218,7 +218,7 @@ service declaration.
 (type CustomerId (Brand String))
 (type CheckoutRequest {:cart-id CartId
                        :customer-id CustomerId
-                       :coupon (Option String)
+                       :coupon (Optional String)
                        :lines (List CheckoutLine)})
 (error CheckoutRejected {:reason String})
 (service CartRepo
