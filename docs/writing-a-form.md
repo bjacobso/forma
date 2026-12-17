@@ -681,6 +681,41 @@ Source hooks, reference resolution and behavioral verification still require
 the normal compiler pipeline. Compile the resulting modules strictly and
 run parity fixtures for your selected forms before adopting a generated SDK.
 
+#### Experimental checked helpers
+
+For a pure constructor used in many builders, you can ask the compiler to
+check its body with Forma's typechecker and emit a single private TypeScript
+function. Each call keeps its own generic input types. The following example
+uses the imports from the SDK example above.
+
+```ts
+const library = bootstrapFromSources("", `
+  (define wrap [key value] {:key (str key) :value value})
+  (type ItemIR {:key String :value String})
+  (form (item key value) :types {:key Symbol :value String}
+    :ir ItemIR (wrap key value))`)
+const sdk = generateEffectSdk({
+  prelude: library,
+  forms: ["item"],
+  checkedCoreHelpers: ["wrap"],
+})
+```
+
+The same option works with `generateFormBuilders` in IR mode when you supply
+the helper sources. The default is an empty list. Selected helpers compile
+when reached. A direct adapter wins. Unknown names fail configuration.
+Unsupported bodies report `codegen/unsupported-lowering` with a helper path
+instead of falling back to inlining.
+
+The current subset supports distinct fixed symbol parameters, local bindings,
+Boolean conditions, strings, Booleans, empty vectors, nonnumeric keyword
+records and the SDK's existing `str` conversion. Calls to other helpers,
+recursion, effects, destructuring and overridden operations inside the helper
+are outside this subset. Checking a helper in isolation does not check all its
+call sites, validate the artifact or run source hooks. Strictly compile the SDK
+and compare with concrete examples. Sharing can shrink generated source while
+adding typechecking time during generation.
+
 #### Explicit null in optional JSON fields
 
 For `{:operand (Option Json)}` the three states are distinct.
