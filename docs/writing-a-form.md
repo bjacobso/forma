@@ -680,3 +680,20 @@ Keep adapter code self-contained. Checked forms require explicit allowCheckedFor
 Source hooks, reference resolution and behavioral verification still require
 the normal compiler pipeline. Compile the resulting modules strictly and
 run parity fixtures for your selected forms before adopting a generated SDK.
+
+#### Explicit null in optional JSON fields
+
+For `{:operand (Option Json)}` the three states are distinct.
+
+| Intended IR | Forma prelude expression | TypeScript builder input |
+| --- | --- | --- |
+| No property | Omit the key or use `:operand nil` | Omit the key or supply `undefined` |
+| Present JSON null | `:operand (Some nil)` | `operand: null` |
+| Present value | `:operand false` | `operand: false` |
+
+This includes nested records, lists and recursive unions. For a prelude helper
+behind a passthrough adapter, change just the expressions that **intend** a
+null operand from nil to (Some nil). The adapter supplies an already lowered
+JSON value. Ordinary nil omission and non-JSON optional fields are unchanged.
+Regenerate the builders. The projected IR decoder expects actual absence for
+a missing optional key, so omit undefined properties before calling decode directly.

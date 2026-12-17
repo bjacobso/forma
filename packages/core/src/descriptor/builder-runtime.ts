@@ -80,6 +80,7 @@ const contains = `function __formaContains(collection: unknown, key: unknown): b
 
 const wire = `type __FormaPlan = readonly {
   readonly optional?: readonly string[];
+  readonly optionalJson?: readonly string[];
   readonly fields?: readonly (readonly [string, number])[];
   readonly item?: number;
   readonly variants?: readonly number[];
@@ -87,6 +88,9 @@ const wire = `type __FormaPlan = readonly {
   readonly tags?: readonly (readonly [string, string])[];
 }[];
 type __FormaOptional<N> = N extends {readonly optional: readonly (infer K)[]} ? K : never;
+type __FormaOptionalValue<N, K, T> = N extends {readonly optionalJson: readonly (infer J)[]}
+  ? K extends J ? Exclude<T, undefined> : NonNullable<T>
+  : NonNullable<T>;
 type __FormaChild<N, K> = N extends {readonly fields: readonly (infer F)[]}
   ? Extract<F, readonly [K, number]>[1] : never;
 type __FormaVariant<T, N> = N extends {readonly tags: readonly (infer Tag extends readonly [string, string])[]}
@@ -99,7 +103,7 @@ type __FormaWire<T, P extends __FormaPlan, I extends number = 0,
   T extends object ? {
     [K in keyof T as K extends __FormaOptional<N> ? never : K]: __FormaWire<T[K], P, __FormaChild<N,K>>
   } & {
-    [K in keyof T as K extends __FormaOptional<N> ? K : never]?: __FormaWire<NonNullable<T[K]>, P, __FormaChild<N,K>>
+    [K in keyof T as K extends __FormaOptional<N> ? K : never]?: __FormaWire<__FormaOptionalValue<N, K, T[K]>, P, __FormaChild<N,K>>
   } : T;
 
 function __formaProject<const T, const P extends __FormaPlan>(value: T, plan: P): __FormaWire<T,P>;
@@ -120,7 +124,8 @@ function __formaProject(value: unknown, plan: __FormaPlan): unknown {
     }
     if (Array.isArray(v)) return v.map(x => visit(x, node?.item));
     return Object.fromEntries(Object.entries(v)
-      .filter(([k,x]) => x != null || !node?.optional?.includes(k))
+      .filter(([k,x]) => x != null || !node?.optional?.includes(k) ||
+        (x === null && node.optionalJson?.includes(k)))
       .map(([k,x]) => [k, visit(x, node?.fields?.find(([field]) => field === k)?.[1])]));
   }
   return visit(value, 0);
