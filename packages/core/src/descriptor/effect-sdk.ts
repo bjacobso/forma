@@ -1,4 +1,4 @@
-import { intrinsicContracts } from "../surface/form.js";
+import { formPatternSlots, intrinsicContracts } from "../surface/form.js";
 import { emitTypeSchemas } from "../mechanics/schema-build.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
 import { headSym } from "../reader/types.js";
@@ -13,6 +13,8 @@ import { computeActiveTypes } from "./type-to-schema.js";
 export interface EffectSdkOptions extends Pick<GenerateFormBuildersOptions, "allowCheckedForms" | "adapters" | "checkedCoreHelpers" | "checkedCoreForms"> {
   readonly prelude: BootstrappedPrelude;
   readonly forms: readonly string[];
+  /** Bind an adapted Expr input (form.hole) to a named contract in the generated schemas. */
+  readonly expressionInputs?: Readonly<Record<string, string>>;
 }
 
 function wrapper(form: FormDescriptor, descriptors: readonly FormDescriptor[]) {
@@ -59,7 +61,7 @@ export const makeEffect = (input: Input) => Effect.flatMap(Effect.try(() => buil
 }
 
 /** Emit ordinary ESM modules. No host, filesystem or Forma runtime in generated code. */
-export function generateEffectSdk({ prelude, forms, ...options }: EffectSdkOptions): { files: Readonly<Record<string, string>> } {
+export function generateEffectSdk({ prelude, forms, expressionInputs = {}, ...options }: EffectSdkOptions): { files: Readonly<Record<string, string>> } {
   if (!forms.length) throw new Error("Select at least one surface form");
   const descriptors = prelude.descriptions.list();
   const sources = preludeUnits(prelude);
@@ -67,6 +69,7 @@ export function generateEffectSdk({ prelude, forms, ...options }: EffectSdkOptio
   const files: Record<string, string> = {};
   const selected = [...forms].sort();
   const roots: string[] = [];
+  const inputs = new Set<string>();
   const exports: string[] = [];
   const names = new Set(["index"]);
   const types = new Map<string, import("../reader/types.js").SExpr>();
@@ -78,6 +81,10 @@ export function generateEffectSdk({ prelude, forms, ...options }: EffectSdkOptio
     if (names.has(id.toLowerCase())) throw new Error("Conflicting module name " + id);
     names.add(id.toLowerCase());
     roots.push(form.produces);
+    for (const {hole, type, optional} of formPatternSlots(form.surface)) {
+      const inner = optional && type._tag === "List" ? type.items[1] : type;
+      if (inner && headSym(inner) === "Expr") inputs.add(key + "." + hole);
+    }
     for (const [n, t] of form.surface.types) types.set(n, t);
     files[id + ".ts"] = wrapper(form, descriptors);
     exports.push(`export * as ${id} from "./${id}.js";`);
@@ -101,8 +108,14 @@ export function generateEffectSdk({ prelude, forms, ...options }: EffectSdkOptio
   }
   const schemas = emitTypeSchemas(units);
   if (!schemas.ok) throw new Error(schemas.diagnostics.map(d => d.message).join("\n"));
+  const typeOverrides: Record<string, string> = Object.create(null);
+  for (const [input, contract] of Object.entries(expressionInputs)) {
+    if (!inputs.has(input)) throw new Error("Expected a selected Expr hole for " + input);
+    if (!active.has(contract)) throw new Error("Expected a reachable schema for " + input + ": " + contract);
+    typeOverrides[input] = 'import("./_schemas.js").' + typeName(contract);
+  }
   const builders = generateFormBuilders({
-    ...options, descriptors, sources, forms: selected, mode: "ir", imports: [],
+    ...options, typeOverrides, descriptors, sources, forms: selected, mode: "ir", imports: [],
     optionKeyStyle: "camelCase", emitUnifiedConstructors: true, throwOnUnsupported: true,
   });
   if (builders.diagnostics.length) throw new Error(builders.diagnostics.map(d => d.message).join("\n"));
