@@ -1,0 +1,91 @@
+import { extractMarkdownBlocks, hashSourceText, isMarkdownPath, type ExtractedMarkdownBlock } from "@forma-language/core/source";
+import type { Language, LanguageBatchEmitDeclaration, LanguageBatchEmitResult, LanguageBatchSource } from "@forma-language/host";
+
+export interface WorkspaceOptions {
+  readonly sources?: readonly (Omit<LanguageBatchSource, "source"> & { readonly source?: string })[];
+  readonly resolve?: (path: string) => string | Promise<string>;
+}
+
+export type WorkspaceDeclaration = Pick<LanguageBatchEmitDeclaration, "summary" | "payload" | "payloadContractId"> & {
+  readonly identity?: string;
+  readonly provenance: Pick<LanguageBatchEmitDeclaration, "path" | "span" | "sourceMap" | "origin" | "resolvedBindings"> & {
+    readonly fence?: Pick<ExtractedMarkdownBlock, "language" | "blockIndex" | "fenceStartOffset" | "fenceEndOffset">;
+  };
+};
+
+export interface WorkspaceSnapshot extends Pick<LanguageBatchEmitResult, "ok" | "diagnostics"> {
+  readonly revision: string;
+  readonly sources: readonly LanguageBatchSource[];
+  readonly declarations: readonly WorkspaceDeclaration[];
+}
+
+export interface Workspace {
+  update(source: LanguageBatchSource): void;
+  remove(path: string): boolean;
+  check(): Promise<WorkspaceSnapshot>;
+}
+
+// Preserve every UTF-16 code unit, including both halves of surrogate pairs.
+// Compiler diagnostics, fixes and expansion maps then share the editor's offsets.
+function prepare({ path, source, format }: LanguageBatchSource) {
+  const markdown = format === "markdown" || (format !== "lisp" && isMarkdownPath(path));
+  const blocks = markdown ? extractMarkdownBlocks(source, path) : [];
+  let cursor = 0;
+  const blank = (end: number) => source.slice(cursor, end).replace(/[^\r\n]/g, " ");
+  let program = "";
+  for (const block of blocks) {
+    program += blank(block.contentStartOffset) + source.slice(block.contentStartOffset, block.contentEndOffset);
+    cursor = block.contentEndOffset;
+  }
+  return { blocks, input: { path, source: markdown ? program + blank(source.length) : source, format: "lisp" as const } };
+}
+
+function freeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) freeze(child);
+  }
+  return value;
+}
+
+export async function createWorkspace(language: Language, options: WorkspaceOptions = {}): Promise<Workspace> {
+  const documents = new Map<string, LanguageBatchSource>();
+  function update({ path, source, format }: LanguageBatchSource) {
+    if (!path || typeof source !== "string") throw new TypeError("Expected a path and source text");
+    documents.set(path, { path, source, format: format ?? documents.get(path)?.format ?? "auto" });
+  }
+  for (const entry of options.sources ?? []) {
+    if (documents.has(entry.path)) throw new Error("Duplicate workspace path " + entry.path);
+    const source = entry.source ?? await options.resolve?.(entry.path);
+    if (source === undefined) throw new Error("Missing source for " + entry.path);
+    update({ ...entry, source });
+  }
+
+  return {
+    update,
+    remove: path => documents.delete(path),
+    async check() {
+      const sources = [...documents.keys()].sort().map(path => documents.get(path)!);
+      const revision = hashSourceText(JSON.stringify(sources));
+      const prepared = new Map(sources.map(doc => [doc.path, prepare(doc)]));
+      const inputs = [...prepared.values()].map(doc => doc.input);
+      const { ok, diagnostics, declarations } = inputs.length
+        ? await language.emitMany(inputs, { sharedScope: true })
+        : { ok: true, diagnostics: [], declarations: [] };
+      const results = declarations.map(({ path, span, summary, payload, payloadContractId, sourceMap, origin, resolvedBindings }) => {
+        const block = span && prepared.get(path)?.blocks.find(b =>
+          span.sourceId === path && span.startOffset >= b.contentStartOffset && span.endOffset <= b.contentEndOffset);
+        const fence = block && {
+          language: block.language, blockIndex: block.blockIndex,
+          fenceStartOffset: block.fenceStartOffset, fenceEndOffset: block.fenceEndOffset,
+        };
+        return {
+          summary, payload, payloadContractId,
+          ...(summary.name === undefined ? {} : { identity: JSON.stringify([summary.resultType, summary.name]) }),
+          provenance: { path, span, origin, sourceMap, resolvedBindings, ...(fence && { fence }) },
+        };
+      });
+      return freeze(structuredClone({ revision, sources, ok, diagnostics, declarations: results }));
+    },
+  };
+}

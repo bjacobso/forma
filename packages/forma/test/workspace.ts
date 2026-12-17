@@ -1,0 +1,9 @@
+import { createLanguage } from "@forma-language/forma";
+import { createWorkspace, type WorkspaceSnapshot } from "@forma-language/forma/analysis";
+
+const language = await createLanguage({});
+const workspace = await createWorkspace(language, { sources: [{ path: "a.md" }], resolve: async () => "" });
+const snapshot: WorkspaceSnapshot = await workspace.check();
+// @ts-expect-error snapshots are read-only
+snapshot.sources.push({ path: "b", source: "" });
+await language.close();
