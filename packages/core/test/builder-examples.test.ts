@@ -4,10 +4,10 @@ import { assertBuilderParity, generateBuilderParityCases } from "../src/Node.js"
 
 const prelude = bootstrapFromSources([{ sourceId: "examples.lisp", source: `
 (type Mode (Union "fast" "slow"))
-(type JobIR {:mode Mode :active (Option Bool) :note (Option String) :limits Json})
+(type JobIR {:mode Mode :active (Optional Bool) :note (Optional String) :limits Json})
 (form (job mode {:keys [is-active note limits]})
   :examples [[(job "fast" :is-active false :limits {:steps [1 2]})]]
-  :types {:mode Mode :is-active (Option Bool) :note (Option String) :limits Json}
+  :types {:mode Mode :is-active (Optional Bool) :note (Optional String) :limits Json}
   :ir JobIR
   {:mode mode :active is-active :note note :limits limits})
 (type TagIR {:value String})

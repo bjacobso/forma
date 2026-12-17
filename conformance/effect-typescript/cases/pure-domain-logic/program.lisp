@@ -5,7 +5,7 @@
 (type
   Discount
   (Tagged :tag type (Percent {:rate Int}) (Fixed {:cents Int}) (None {})))
-(class Customer {:id String :name String :tier Tier :email (Option String)})
+(class Customer {:id String :name String :tier Tier :email (Optional String)})
 (class LineItem {:sku String :quantity Int :unit-cents Int})
 (error EmptyCart {:customer String})
 (: tier-discounts (Map String Discount))

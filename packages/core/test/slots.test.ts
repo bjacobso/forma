@@ -67,8 +67,8 @@ describe("formSlots", () => {
   });
 
   test("keeps several missing identifiers in order", () => {
-    const prelude = `(type LinkIR {:label (Option String)})
-(form (link from to {:keys [label]}) :types {:from Symbol :to Symbol :label (Option String)} :ir LinkIR {:label label})`;
+    const prelude = `(type LinkIR {:label (Optional String)})
+(form (link from to {:keys [label]}) :types {:from Symbol :to Symbol :label (Optional String)} :ir LinkIR {:label label})`;
     const source = "(link :label x)";
     const identity = Syntax.identifySyntax(source);
     const slots = Editor.formSlots({ source, identity, offset: 1, descriptorSources: [prelude] })!;
@@ -97,9 +97,9 @@ describe("formSlots", () => {
   });
 
   test("derives forms from types and patterns in the document and given sources", () => {
-    const prelude = `(type WorkflowIR {:trigger String :steps (Option (List String))})
+    const prelude = `(type WorkflowIR {:trigger String :steps (Optional (List String))})
 (form (workflow name {:keys [trigger steps]})
-  :types {:name (Declares Workflow) :trigger String :steps (Option (List String))}
+  :types {:name (Declares Workflow) :trigger String :steps (Optional (List String))}
   :ir WorkflowIR {:trigger trigger :steps steps})`;
     const source = "(workflow onboarding)";
     const slots = Editor.formSlots({source,offset:2,descriptorSources:[prelude]})!;

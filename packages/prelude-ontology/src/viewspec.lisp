@@ -22,9 +22,9 @@
           :events {:on-row-click "onRowClick"}}}
   :types
     {
-      :title (Option (Expr a))
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))}
+      :title (Optional (Expr a))
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))}
   :ir ComponentIR
   (component "entity-browser" (named-map title visible bind) []))
 
@@ -51,13 +51,13 @@
           :events {:on-click "onClick" :on-success "onSuccess"}}}
   :types
     {
-      :label (Option (Expr a))
+      :label (Optional (Expr a))
       :variant
-        (Option (Union "default" "destructive" "outline" "secondary" "ghost"))
-      :action-ref (Option String)
-      :entity-id (Option (Expr a))
-      :parameters (Option Json)
-      :visible (Option (Expr Bool))}
+        (Optional (Union "default" "destructive" "outline" "secondary" "ghost"))
+      :action-ref (Optional String)
+      :entity-id (Optional (Expr a))
+      :parameters (Optional Json)
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "action-button"
     (named-map label variant action-ref entity-id parameters visible)
@@ -80,11 +80,11 @@
           :events {:on-click "onClick" :on-success "onSuccess"}}}
   :types
     {
-      :label (Option (Expr a))
+      :label (Optional (Expr a))
       :entity-type String
       :variant
-        (Option (Union "default" "destructive" "outline" "secondary" "ghost"))
-      :visible (Option (Expr Bool))}
+        (Optional (Union "default" "destructive" "outline" "secondary" "ghost"))
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "create-entity-button"
     (named-map label entity-type variant visible)
@@ -109,11 +109,11 @@
   :types
     {
       :name String
-      :label (Option (Expr a))
-      :description (Option (Expr a))
-      :placeholder (Option String)
-      :entity-type (Option String)
-      :visible (Option (Expr Bool))}
+      :label (Optional (Expr a))
+      :description (Optional (Expr a))
+      :placeholder (Optional String)
+      :entity-type (Optional String)
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "entity-picker"
     (named-map name label description placeholder entity-type visible)
@@ -128,7 +128,7 @@
     {
       :view/component
         {:allows-bind false :compile {:expr-props ["visible"]} :children "none"}}
-  :types {:title (Option (Expr a)) :visible (Option (Expr Bool))}
+  :types {:title (Optional (Expr a)) :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "query-console" (named-map title visible) []))
 
@@ -149,7 +149,7 @@
               :slot-types {:input {:kind "record" :value "unknown"}}}
           :children "none"
           :positional-prop "name"}}
-  :types {:name String :input (Option Json) :visible (Option (Expr Bool))}
+  :types {:name String :input (Optional Json) :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "view-ref" (named-map name input visible) []))
 

@@ -1,8 +1,8 @@
 # Enrollment reconciliation
 Build a three-module enrollment library, keeping wire omissions distinct from values.
-`model.lisp` exports Address {:city String :unit (Option String)}, Contact
-{:email (Option String) :address (Option Address)}, and Member
-{:name String :contact (Option Contact) :credits (Option Int)}.
+`model.lisp` exports Address {:city String :unit (Optional String)}, Contact
+{:email (Optional String) :address (Optional Address)}, and Member
+{:name String :contact (Optional Contact) :credits (Optional Int)}.
 `policy.lisp` imports these types and exports:
 - label : Member -> String: trimmed nonempty email, otherwise trimmed city,
   otherwise member name. Ignore whitespace-only emails/cities. A unit appends

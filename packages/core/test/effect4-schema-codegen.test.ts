@@ -24,7 +24,7 @@ describe("Effect 4 protocol schema projection", () => {
   test("data schema builds agree on recursive, refined, optional and nonempty data", () => {
     const sources = [
       {sourceId:"slug.lisp",source:'(type Slug (String :pattern "^[a-z]+$" :min-length 2))'},
-      {sourceId:"node.lisp",source:'(type Node {:name Slug :note (Option String) :tags (List String :min-length 1) :count (Int :min 1 :max 9) :state (Union :ready :done) :unit Unit :children (List Node) :links (List Link)})'},
+      {sourceId:"node.lisp",source:'(type Node {:name Slug :note (Optional String) :tags (List String :min-length 1) :count (Int :min 1 :max 9) :state (Union :ready :done) :unit Unit :children (List Node) :links (List Link)})'},
       {sourceId:"link.lisp",source:'(type Link {:node Node :weight Int})'},
     ];
     const result = generateTypeSchemas(sources);

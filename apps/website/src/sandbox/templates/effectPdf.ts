@@ -24,20 +24,20 @@ export const effectPdfPrelude = `; pdf.lisp
    :name Symbol
    :columns (List String)
    :rowSchema (List BindingFieldIR)
-   :align (Option Align)})
+   :align (Optional Align)})
 
 (type SectionIR
   {:kind "Section"
    :name Symbol
    :title String
    :bindings (List BindingFieldIR)
-   :table (Option Symbol)})
+   :table (Optional Symbol)})
 
 (type PageIR
   {:kind "Page"
    :name Symbol
    :size PageSize
-   :orientation (Option Orientation)
+   :orientation (Optional Orientation)
    :sections (List Symbol)})
 
 (type DocumentIR
@@ -58,7 +58,7 @@ export const effectPdfPrelude = `; pdf.lisp
     {:name (Declares TableDef)
      :columns (List String)
      :row-schema (Record Type)
-     :align (Option Align)}
+     :align (Optional Align)}
   :ir TableIR
   {:kind "Table"
    :name name
@@ -74,7 +74,7 @@ export const effectPdfPrelude = `; pdf.lisp
     {:name (Declares SectionDef)
      :title String
      :bindings (Record Type)
-     :table (Option (Refers TableDef))}
+     :table (Optional (Refers TableDef))}
   :ir SectionIR
   {:kind "Section"
    :name name
@@ -90,7 +90,7 @@ export const effectPdfPrelude = `; pdf.lisp
   :types
     {:name (Declares PageDef)
      :size PageSize
-     :orientation (Option Orientation)
+     :orientation (Optional Orientation)
      :sections (List (Refers SectionDef))}
   :ir PageIR
   {:kind "Page"
@@ -128,7 +128,7 @@ export const effectPdfStarter = `; Declarative invoice template with checked dat
 
 (section BillTo
   :title "Bill To"
-  :bindings {:customer-name String :billing-email String :po-number (Option String)})
+  :bindings {:customer-name String :billing-email String :po-number (Optional String)})
 
 (section Charges
   :title "Line Items"

@@ -23,11 +23,11 @@ const ACCESS_GATES_PRELUDE_SOURCE = `
 (type GateCheckIR
   {:kind "GateCheck"
    :name Symbol
-   :description (Option String)
-   :vars (Option RuntimeExpr)
-   :when (Option RuntimeExpr)
-   :must (Option Keyword)
-   :holds (Option RuntimeExpr)})
+   :description (Optional String)
+   :vars (Optional RuntimeExpr)
+   :when (Optional RuntimeExpr)
+   :must (Optional Keyword)
+   :holds (Optional RuntimeExpr)})
 
 (form (gate name {:keys [when decision]})
   :types {:name (Declares GateDecl)
@@ -41,11 +41,11 @@ const ACCESS_GATES_PRELUDE_SOURCE = `
 
 (form (check-gate name {:keys [description vars when must holds]})
   :types {:name (Declares GateCheckDecl)
-          :description (Option String)
-          :vars (Option Syntax)
-          :when (Option Syntax)
-          :must (Option Keyword)
-          :holds (Option Syntax)}
+          :description (Optional String)
+          :vars (Optional Syntax)
+          :when (Optional Syntax)
+          :must (Optional Keyword)
+          :holds (Optional Syntax)}
   :ir GateCheckIR
   {:kind "GateCheck"
    :name name

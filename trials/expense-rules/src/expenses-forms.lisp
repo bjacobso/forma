@@ -2,12 +2,12 @@
 (export expense ExpenseIR)
 (type ExpenseIR
   {:kind "Expense" :name Symbol :employee String :amount Int :category Category :date Int
-   :vendor (Option String) :asset-tag (Option String) :manager (Option String) :finance (Option String)})
+   :vendor (Optional String) :asset-tag (Optional String) :manager (Optional String) :finance (Optional String)})
 (form (expense name {:keys [employee amount category date vendor asset-tag manager finance]})
   "Declare an expense; manager and finance identify people who approved it."
   :types {:name (Declares ExpenseDecl) :employee String :amount (Int :min 0)
-          :category Category :date Int :vendor (Option String) :asset-tag (Option String)
-          :manager (Option String) :finance (Option String)}
+          :category Category :date Int :vendor (Optional String) :asset-tag (Optional String)
+          :manager (Optional String) :finance (Optional String)}
   :ir ExpenseIR
   :check (fn [holes]
     (concat

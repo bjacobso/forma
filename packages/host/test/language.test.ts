@@ -6,13 +6,13 @@ const fixture = (name: string) => readFileSync(new URL(`../../../conformance/emb
 
 const prelude = `(type ItemIR {:kind "Item" :id String :value String})
 (form (item id value {:keys [doc]})
-  :types {:id (Declares Item String) :value String :doc (Option String)}
+  :types {:id (Declares Item String) :value String :doc (Optional String)}
   :ir ItemIR {:kind "Item" :id id :value value})`;
 
 describe("experimental embedding facade", () => {
   it.each(["prelude", "module", "prelude with capability", "module with capability"])("fills Option record fields from %s types when checking and running", async mode => {
     const source = `
-(type Details {:vendor (Option String) :asset-tag (Option String)})
+(type Details {:vendor (Optional String) :asset-tag (Optional String)})
 (: valid? (-> Details Bool))
 (define valid? [details] (match details.vendor (Some vendor) (= vendor "Acme") None false))`;
     const module = mode.startsWith("module");

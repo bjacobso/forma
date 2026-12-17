@@ -13,7 +13,7 @@ describe("prelude authoring DX diagnostics", () => {
 (form (query name {:keys [filter]})
   "Declare a query."
   :examples ["(query users)"]
-  :types {:name (Declares Query) :filter (Option String)}
+  :types {:name (Declares Query) :filter (Optional String)}
   :check (fn [holes]
     (let [xs (filter (fn [x] true) ["a" "b"])]
       []))
@@ -51,11 +51,11 @@ describe("prelude authoring DX diagnostics", () => {
   });
 
   test("checkPrelude emits a non-fatal warning when a form slot shadows a core builtin", () => {
-    const preludeSource = `(type QueryIR {:kind "Query" :name Symbol :filter (Option String)})
+    const preludeSource = `(type QueryIR {:kind "Query" :name Symbol :filter (Optional String)})
 (form (query name {:keys [filter]})
   "Declare a query."
   :examples ["(query users)"]
-  :types {:name (Declares Query) :filter (Option String)}
+  :types {:name (Declares Query) :filter (Optional String)}
   :ir QueryIR
   {:kind "Query" :name name :filter filter})`;
 
@@ -133,11 +133,11 @@ describe("prelude authoring DX diagnostics", () => {
   });
 
   test("Option-wrapped Expr with >1 type arguments also emits the clear :scope diagnostic", () => {
-    const preludeSource = `(type RuleIR {:kind "Rule" :name Symbol :when (Option Syntax)})
+    const preludeSource = `(type RuleIR {:kind "Rule" :name Symbol :when (Optional Syntax)})
 (form (rule name {:keys [when]})
   "Declare a rule."
   :examples ["(rule check)"]
-  :types {:name (Declares Rule) :when (Option (Expr Bool {:actor String}))}
+  :types {:name (Declares Rule) :when (Optional (Expr Bool {:actor String}))}
   :ir RuleIR
   {:kind "Rule" :name name :when when})`;
 

@@ -1,7 +1,7 @@
 ;; RFC 0019 E1–E3: constructors retain their union through bindings and joins;
 ;; optional record fields accept plain values and preserve existing options.
 (type Ev (Tagged (Placed {:id String}) (Billed {:amount Int}) (Acked {:to String})))
-(type Stage {:note (Option String) :n Int})
+(type Stage {:note (Optional String) :n Int})
 (: events (-> String Bool (List Ev)))
 (define events [id acked]
   (let [placed (Ev.Placed {:id id})]
@@ -16,18 +16,18 @@
 (: plain-stage Stage)
 (define plain-stage {:note "plain" :n 5})
 (type Status (Union :ready :waiting))
-(type WithStatus {:status (Option Status)})
+(type WithStatus {:status (Optional Status)})
 (: ready WithStatus)
 (define ready {:status (Some :ready)})
-(: copy-anonymous (-> Stage {:note (Option String)}))
+(: copy-anonymous (-> Stage {:note (Optional String)}))
 (define copy-anonymous [stage] {:note (get stage :note)})
 (type Signal (Tagged :tag kind Off (On Int)))
 (: signals (List Signal))
 (define signals (let [off Signal.Off] [off (Signal.On 9)]))
 (: from-computed (-> (-> Int (Option String)) Stage))
 (define from-computed [fetch] {:note (fetch 7) :n 6})
-(type Choice (Tagged (Has {:note (Option String)}) (Empty {})))
+(type Choice (Tagged (Has {:note (Optional String)}) (Empty {})))
 (: chosen Choice)
 (define chosen (Choice.Has {:note (Some "inside union")}))
-(: nested-plain (-> (Option String) {:note (Option (Option String))}))
+(: nested-plain (-> (Option String) {:note (Optional (Option String))}))
 (define nested-plain [note] {:note note})

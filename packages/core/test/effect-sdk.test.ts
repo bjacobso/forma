@@ -58,7 +58,7 @@ test("reject incomplete or ambiguous selections", () => {
 test("preserve present JSON null through recursive records and omit ordinary nil", () => {
   const prelude = bootstrapFromSources("", `
     (type Operand Json)
-    (type Condition {:test String :operand (Option Operand) :label (Option String)})
+    (type Condition {:test String :operand (Optional Operand) :label (Optional String)})
     (type Rule (Union Condition {:all (List Rule)} {:not Rule}))
     (type EntryIR {:kind "entry" :rule Rule})
     (define translate [x]
@@ -103,9 +103,9 @@ test("preserve present JSON null through recursive records and omit ordinary nil
 
 test("File holes accept projected FileRef records and preserve optional metadata", () => {
   const prelude = bootstrapFromSources("", `
-    (type AssetIR {:kind "asset" :title (String :min-length 1) :attachment (Option FileRef)})
+    (type AssetIR {:kind "asset" :title (String :min-length 1) :attachment (Optional FileRef)})
     (form (asset title {:keys [attachment]})
-      :types {:title String :attachment (Option (File :media-types ["application/pdf"]))}
+      :types {:title String :attachment (Optional (File :media-types ["application/pdf"]))}
       :ir AssetIR {:kind "asset" :title title :attachment attachment})`);
   const concrete = (source: string) => {
     const result = elaborateSources([{ sourceId: "example.lisp", source }], { prelude });
@@ -187,7 +187,7 @@ test("expose the authored pattern independently of schema field order", () => {
   const spec = bootstrapFromSources("", `
     (type ShelfIR {:key String :books (List String)})
     (form (shelf key {:keys [short-title]} books ...)
-      :types {:books (List String) :short-title (Option String) :key (Declares Shelf)}
+      :types {:books (List String) :short-title (Optional String) :key (Declares Shelf)}
       :ir ShelfIR {:key (str key) :books books})`).descriptions.get("shelf")!.surface!;
   expect(formPatternSlots(spec).map(({hole, kind, optional, type}) =>
     [hole, kind, optional, type === spec.holes.get(hole)])).toEqual([
@@ -203,13 +203,13 @@ test("compose typed adapted expressions and repeated children through the SDK", 
     (type Rule (Union Bool {:not Rule}))
     (type Target {:kind "doc" :key Label})
     (type DocIR {:key Label})
-    (type Requirement {:kind "requires" :target Target :rule (Option Rule)})
-    (type Item {:target Target :rule (Option Rule)})
+    (type Requirement {:kind "requires" :target Target :rule (Optional Rule)})
+    (type Item {:target Target :rule (Optional Rule)})
     (type PolicyIR {:key Label :title Label :rule Rule :items (List Item)})
     (type item Requirement)
     (define translate [x] x)
     (form (doc key) :types {:key (Declares Doc)} :ir DocIR {:key (str key)})
-    (form (requires doc {:keys [when]}) :types {:doc (Refers Doc) :when (Option (Expr Bool))}
+    (form (requires doc {:keys [when]}) :types {:doc (Refers Doc) :when (Optional (Expr Bool))}
       :ir Requirement {:kind "requires" :target {:kind "doc" :key (str doc)}
         :rule (if (nil? when) nil (translate when))})
     (form (policy key {:keys [title applies-when]} child ...)

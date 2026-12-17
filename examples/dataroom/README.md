@@ -12,7 +12,7 @@ Secure deal room example in canonical ontology syntax.
 ```lisp
 (entity Room {:name String :stage String})
 (entity Document
-  {:title String :classification (Option String) :room (Option (Id Room))})
+  {:title String :classification (Optional String) :room (Optional (Id Room))})
 ```
 
 ```lisp

@@ -59,7 +59,7 @@
     :inputs (List CanonicalRuntimeActionInput)
     :declaredReturnType CanonicalExpr
     :steps (List CanonicalRuntimeActionStep)
-    :loc (Option Span)})
+    :loc (Optional Span)})
 
 (define protocol
   {

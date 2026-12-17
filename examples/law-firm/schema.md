@@ -40,98 +40,98 @@
     :first-name String
     :last-name String
     :email String
-    :phone (Option String)
+    :phone (Optional String)
     :bar-number String
-    :practice-area (Option String)
+    :practice-area (Optional String)
     :status String})
 (entity Paralegal
   {
     :first-name String
     :last-name String
     :email String
-    :team (Option String)
+    :team (Optional String)
     :status String})
 (entity Client
   {
     :name String
     :type String
-    :industry (Option String)
-    :phone (Option String)
-    :email (Option String)
+    :industry (Optional String)
+    :phone (Optional String)
+    :email (Optional String)
     :status String
-    :risk-level (Option String)
-    :source (Option String)})
+    :risk-level (Optional String)
+    :source (Optional String)})
 (entity Contact
   {
     :name String
-    :title (Option String)
+    :title (Optional String)
     :email String
-    :phone (Option String)
+    :phone (Optional String)
     :role String})
 (entity Matter
   {
     :title String
     :practice-area String
     :status String
-    :opened-date (Option Float)
-    :next-deadline (Option Float)
-    :budget (Option Float)
-    :fee-type (Option String)
-    :summary (Option String)})
+    :opened-date (Optional Float)
+    :next-deadline (Optional Float)
+    :budget (Optional Float)
+    :fee-type (Optional String)
+    :summary (Optional String)})
 (entity IntakePacket
   {
     :intakepacket/status String
-    :intakepacket/submitted-at (Option Float)
-    :intakepacket/reviewed-at (Option Float)
-    :intakepacket/notes (Option String)})
+    :intakepacket/submitted-at (Optional Float)
+    :intakepacket/reviewed-at (Optional Float)
+    :intakepacket/notes (Optional String)})
 (entity ConflictCheck
   {
     :conflictcheck/status String
-    :conflictcheck/search-terms (Option String)
-    :conflictcheck/result (Option String)
-    :conflictcheck/reviewed-by (Option String)
-    :conflictcheck/reviewed-at (Option Float)
-    :conflictcheck/notes (Option String)})
+    :conflictcheck/search-terms (Optional String)
+    :conflictcheck/result (Optional String)
+    :conflictcheck/reviewed-by (Optional String)
+    :conflictcheck/reviewed-at (Optional Float)
+    :conflictcheck/notes (Optional String)})
 (entity EngagementLetter
   {
     :engagementletter/status String
-    :engagementletter/sent-at (Option Float)
-    :engagementletter/signed-at (Option Float)
-    :engagementletter/fee-type (Option String)
-    :engagementletter/scope-summary (Option String)})
+    :engagementletter/sent-at (Optional Float)
+    :engagementletter/signed-at (Optional Float)
+    :engagementletter/fee-type (Optional String)
+    :engagementletter/scope-summary (Optional String)})
 (entity CaseTask
   {
     :casetask/title String
     :casetask/type String
     :casetask/priority String
     :casetask/status String
-    :casetask/due-date (Option Float)
-    :casetask/completed-at (Option Float)
+    :casetask/due-date (Optional Float)
+    :casetask/completed-at (Optional Float)
     :casetask/assignee-role String
-    :casetask/notes (Option String)})
+    :casetask/notes (Optional String)})
 (entity DocumentRequest
   {
     :documentrequest/title String
     :documentrequest/status String
-    :documentrequest/due-date (Option Float)
-    :documentrequest/received-at (Option Float)
-    :documentrequest/requested-from (Option String)
-    :documentrequest/notes (Option String)})
+    :documentrequest/due-date (Optional Float)
+    :documentrequest/received-at (Optional Float)
+    :documentrequest/requested-from (Optional String)
+    :documentrequest/notes (Optional String)})
 (entity Invoice
   {
     :number String
     :status String
     :amount Float
-    :issued-at (Option Float)
-    :due-date (Option Float)
-    :needs-review (Option Bool)})
+    :issued-at (Optional Float)
+    :due-date (Optional Float)
+    :needs-review (Optional Bool)})
 
 ;; ---------------------------------------------------------------------------
 ;; Relations
 ;; ---------------------------------------------------------------------------
 (relation represents Attorney Client
-  {:since (Option Float) :role (Option String)})
-(relation contact-at Contact Client {:primary (Option Bool)})
+  {:since (Optional Float) :role (Optional String)})
+(relation contact-at Contact Client {:primary (Optional Bool)})
 (relation intake-for IntakePacket Client {})
 (relation conflict-for ConflictCheck Client {})
 (relation matter-for Matter Client {})

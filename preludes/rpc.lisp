@@ -3,7 +3,7 @@
 ; Requires: compiler.lisp. Consumers provide handlers and transport layers.
 
 (type RpcIR
-  {:kind "Rpc" :name String :payload Type :success Type :error (Option Type)})
+  {:kind "Rpc" :name String :payload Type :success Type :error (Optional Type)})
 (type RpcGroupIR {:kind "RpcGroup" :name Symbol :operations (List RpcIR)})
 
 (form (rpc name {:keys [payload success error]})
@@ -11,7 +11,7 @@
   :examples
     [[(rpc-group Greetings
         (rpc "Greet" :payload {:name String} :success String))]]
-  :types {:name String :payload Type :success Type :error (Option Type)}
+  :types {:name String :payload Type :success Type :error (Optional Type)}
   :ir RpcIR
   :emit (fn [ir]
     `(Rpc.make ~(get ir :name)

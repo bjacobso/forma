@@ -298,9 +298,9 @@ test("repl :doc covers prelude forms, Effect keywords and builtins, and points t
   expect(entity.docs).toEqual(expect.arrayContaining([expect.objectContaining({
     kind: "form", source: "ontology.lisp", use: ":load ontology.lisp", signature: "(entity name fields {:keys [doc role id-pattern tier]})",
     arguments: [{ name: "name", type: "(Declares SchemaDecl)" }, { name: "fields", type: "(Record Type)" }],
-    options: expect.arrayContaining([{ name: "tier", type: "(Option (Union :user :meta))" }]),
-    ir: "EntityDeclarationIR", examples: ["(entity Person {:name String :age (Option Int)})"] })]));
-  expect(entity.text).toContain("Option keys: :doc (Option String), :role (Option String)");
+    options: expect.arrayContaining([{ name: "tier", type: "(Optional (Union :user :meta))" }]),
+    ir: "EntityDeclarationIR", examples: ["(entity Person {:name String :age (Optional Int)})"] })]));
+  expect(entity.text).toContain("Option keys: :doc (Optional String), :role (Optional String)");
   const layer = await repl(":doc layer", "docs");
   expect(layer).toMatchObject({ ok: true, docs: expect.arrayContaining([expect.objectContaining({ kind: "effect", options: { ":provides": expect.any(String), ":setup": expect.any(String) }, try: ":effect" })]) });
   expect(layer.text).toContain("(layer UsersLive :provides Users");
@@ -384,7 +384,7 @@ test("repl pages long results and outlines large sources", async () => {
   expect((await repl(":outline", "pages")).text).toMatch(/^Forms from ontology\.lisp \(\d+\):\n {2}entity relation seed/mu);
   const entity = await repl(":describe entity", "pages");
   expect(entity).toMatchObject({ ok: true, forms: [{ name: "entity", examples: [expect.stringContaining("(entity Person")] }], functions: [], types: [] });
-  expect(entity.text).toContain("Optional: doc (Option String)");
+  expect(entity.text).toContain("Optional: doc (Optional String)");
   expect(await repl(":describe nothing-here", "pages")).toMatchObject({ ok: false, diagnostics: [{ code: "repl/unknown-name" }] });
 }, 60_000);
 

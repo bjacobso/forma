@@ -107,7 +107,7 @@
               "formIndex": 1,
               "span": {
                 "startOffset": 36,
-                "endOffset": 126,
+                "endOffset": 128,
                 "startLine": 3,
                 "startColumn": 1,
                 "endLine": 5,
@@ -119,8 +119,8 @@
               "sourceId": "emit/canonical-schema",
               "formIndex": 2,
               "span": {
-                "startOffset": 128,
-                "endOffset": 215,
+                "startOffset": 130,
+                "endOffset": 217,
                 "startLine": 7,
                 "startColumn": 1,
                 "endLine": 10,
@@ -168,7 +168,7 @@
             {
               "kind": "Query",
               "name": "employee-directory",
-              "resultType": "List<{:department Option<Id<Department>> :name String}>"
+              "resultType": "List<{:department Optional<Id<Department>> :name String}>"
             },
             {
               "kind": "Record",
@@ -276,7 +276,7 @@
                 {
                   "kind": "Query",
                   "name": "employee-directory",
-                  "resultType": "List<{:department Option<Id<Department>> :name String}>"
+                  "resultType": "List<{:department Optional<Id<Department>> :name String}>"
                 },
                 {
                   "kind": "Record",
@@ -294,7 +294,7 @@
           "typeSummary": {
             "declarationCount": 5,
             "resultTypes": {
-              "List<{:department Option<Id<Department>> :name String}>": 1,
+              "List<{:department Optional<Id<Department>> :name String}>": 1,
               "RecordDef": 2,
               "SchemaDecl": 2
             }

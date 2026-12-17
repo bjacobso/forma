@@ -21,14 +21,14 @@
     {
       :firstName String
       :lastName String
-      :email (Option String)
-      :phone (Option String)
-      :globalHrId (Option String)
-      :hireEventId (Option String)
-      :address (Option String)
+      :email (Optional String)
+      :phone (Optional String)
+      :globalHrId (Optional String)
+      :hireEventId (Optional String)
+      :address (Optional String)
       :startDate Float
-      :cbaId (Option String)
-      :positionId (Option (Id Position))}
+      :cbaId (Optional String)
+      :positionId (Optional (Id Position))}
     (Action Bool)))
 (define
   create-covered-placement
@@ -75,10 +75,10 @@
   (->
     Employee
     {
-      :dueDate (Option Float)
-      :templateVersion (Option String)
-      :placementId (Option (Id Placement))
-      :cbaId (Option (Id CollectiveBargainingAgreement))}
+      :dueDate (Optional Float)
+      :templateVersion (Optional String)
+      :placementId (Optional (Id Placement))
+      :cbaId (Optional (Id CollectiveBargainingAgreement))}
     (Action Bool)))
 (define
   start-union-authorization-card

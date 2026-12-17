@@ -98,7 +98,7 @@ import { authoringReference, checkAuthoringExample } from "@forma-language/forma
 
 test("offline help and examples follow the prelude", async t => {
   const documented = source.replace("(sign key doc)", "(sign key doc {:keys [note]})")
-    .replace(":doc (Refers Doc)", ":doc (Refers Doc) :note (Option String)")
+    .replace(":doc (Refers Doc)", ":doc (Refers Doc) :note (Optional String)")
     .replace(":ir SignIR", `:ir SignIR
       :examples [[(doc a "A") (sign b a)]]
       :rejects [[(sign b missing) :elaborate/hole-type]]`);

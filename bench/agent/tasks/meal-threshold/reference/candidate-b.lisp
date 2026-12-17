@@ -3,7 +3,7 @@
 (type ApprovalRole (Union "manager" "finance"))
 (type Expense
   {:employee String :amount Int :category Category :date Int
-   :vendor (Option String) :asset-tag (Option String)})
+   :vendor (Optional String) :asset-tag (Optional String)})
 
 (: required-approvals (-> Expense (List ApprovalRole)))
 (define required-approvals [expense]

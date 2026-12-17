@@ -31,8 +31,8 @@
   {
     :_type/name (String :indexed true)
     :_type/version (Float :indexed true)
-    :_type/description (Option String)
-    :_type/plural (Option String)}
+    :_type/description (Optional String)
+    :_type/plural (Optional String)}
   :tier :meta
   :doc "Decomposed entity type definition stored as first-class triples."
   :role "schema-definition"
@@ -41,18 +41,18 @@
   {
     :_attr/name String
     :_attr/value-type String
-    :_attr/required (Option Bool)
-    :_attr/indexed (Option Bool)
-    :_attr/unique (Option Bool)
-    :_attr/default (Option String)
-    :_attr/description (Option String)
+    :_attr/required (Optional Bool)
+    :_attr/indexed (Optional Bool)
+    :_attr/unique (Optional Bool)
+    :_attr/default (Optional String)
+    :_attr/description (Optional String)
     :_attr/belongs-to (String :indexed true)
-    :_attr/validation-min (Option Float)
-    :_attr/validation-max (Option Float)
-    :_attr/validation-pattern (Option String)
-    :_attr/validation-format (Option String)
-    :_attr/validation-enum (Option Json)
-    :_attr/validation-message (Option String)}
+    :_attr/validation-min (Optional Float)
+    :_attr/validation-max (Optional Float)
+    :_attr/validation-pattern (Optional String)
+    :_attr/validation-format (Optional String)
+    :_attr/validation-enum (Optional Json)
+    :_attr/validation-message (Optional String)}
   :tier :meta
   :doc "Attribute definition belonging to an EntityType."
   :role "schema-definition"
@@ -61,10 +61,10 @@
   {
     :_rel/name String
     :_rel/target-type String
-    :_rel/cardinality (Option String)
-    :_rel/required (Option Bool)
-    :_rel/description (Option String)
-    :_rel/inverse (Option String)
+    :_rel/cardinality (Optional String)
+    :_rel/required (Optional Bool)
+    :_rel/description (Optional String)
+    :_rel/inverse (Optional String)
     :_rel/belongs-to (String :indexed true)}
   :tier :meta
   :doc "Relationship definition belonging to an EntityType."
@@ -77,13 +77,13 @@
 (entity AttributeType
   {
     :_meta/attribute-name (String :indexed true)
-    :_meta/display-name (Option String)
+    :_meta/display-name (Optional String)
     :_meta/value-type String
     :_meta/category String
-    :_meta/description (Option String)
-    :_meta/validation (Option Json)
-    :_meta/deprecated (Option Bool)
-    :_meta/deprecated-at (Option Float)}
+    :_meta/description (Optional String)
+    :_meta/validation (Optional Json)
+    :_meta/deprecated (Optional Bool)
+    :_meta/deprecated-at (Optional Float)}
   :doc "Registry entry describing a known attribute name and its metadata."
   :role "schema-definition"
   :id-pattern "_meta/attribute:{attributeName}")
@@ -103,7 +103,7 @@
     :_meta/version (Float :indexed true)
     :_meta/display-name String
     :_meta/definition Json
-    :_meta/tags (Option Json)}
+    :_meta/tags (Optional Json)}
   :doc "Versioned saved Datalog query definition."
   :role "system-metadata"
   :id-pattern "_schema/query/{name}/v{version}")
@@ -121,7 +121,7 @@
     :_schema/constraint-name (String :indexed true)
     :_meta/entity-type (String :indexed true)
     :_meta/severity (String :indexed true)
-    :_meta/category (Option String)
+    :_meta/category (Optional String)
     :_schema/constraint Json}
   :doc "Stored constraint definition plus queryable selectors."
   :role "system-metadata"
@@ -139,8 +139,8 @@
   {
     :document-definition:name (String :indexed true)
     :document-definition:definition Json
-    :document-definition:translations (Option Json)
-    :document-definition:source-ir (Option Json)}
+    :document-definition:translations (Optional Json)
+    :document-definition:source-ir (Optional Json)}
   :doc "Structured document template definition."
   :role "system-metadata"
   :id-pattern "document-definition:{ulid}")
@@ -156,13 +156,13 @@
   {
     :name (String :indexed true)
     :title String
-    :description (Option String)
-    :document-ref (Option String)
-    :section-refs (Option Json)
-    :default-assignee (Option Json)
-    :guidance-ref (Option String)
-    :inputs (Option Json)
-    :scope (Option Json)
+    :description (Optional String)
+    :document-ref (Optional String)
+    :section-refs (Optional Json)
+    :default-assignee (Optional Json)
+    :guidance-ref (Optional String)
+    :inputs (Optional Json)
+    :scope (Optional Json)
     :version (Float :indexed true)}
   :doc "Reusable ontology-authored task definition."
   :role "system-metadata"
@@ -178,38 +178,38 @@
 (entity Task
   {
     :title String
-    :description (Option String)
+    :description (Optional String)
     :type String
     :status String
     :priority String
-    :due-date (Option Float)
-    :reminder-date (Option Float)
-    :tags (Option Json)
-    :metadata (Option Json)
-    :version (Option Float)
-    :created-at (Option Float)
-    :created-by (Option String)
-    :updated-at (Option Float)
-    :completed-at (Option Float)
-    :completed-by (Option String)
-    :resolution (Option String)
-    :assigned-to (Option String)
-    :assigned-role (Option String)
-    :assigned-team (Option String)
-    :assigned-at (Option Float)
-    :assigned-by (Option String)
-    :entity-id (Option String)
-    :entity-type (Option String)
-    :violation-id (Option String)
-    :constraint-id (Option String)
-    :parent-task-id (Option String)
-    :related-task-ids (Option Json)
-    :completion-type (Option String)
-    :completion-document-ref (Option String)
-    :completion-document-instance-ref (Option String)
-    :completion-section-refs (Option Json)
-    :completion-outcomes (Option Json)
-    :completion-view-spec (Option Json)}
+    :due-date (Optional Float)
+    :reminder-date (Optional Float)
+    :tags (Optional Json)
+    :metadata (Optional Json)
+    :version (Optional Float)
+    :created-at (Optional Float)
+    :created-by (Optional String)
+    :updated-at (Optional Float)
+    :completed-at (Optional Float)
+    :completed-by (Optional String)
+    :resolution (Optional String)
+    :assigned-to (Optional String)
+    :assigned-role (Optional String)
+    :assigned-team (Optional String)
+    :assigned-at (Optional Float)
+    :assigned-by (Optional String)
+    :entity-id (Optional String)
+    :entity-type (Optional String)
+    :violation-id (Optional String)
+    :constraint-id (Optional String)
+    :parent-task-id (Optional String)
+    :related-task-ids (Optional Json)
+    :completion-type (Optional String)
+    :completion-document-ref (Optional String)
+    :completion-document-instance-ref (Optional String)
+    :completion-section-refs (Optional Json)
+    :completion-outcomes (Optional Json)
+    :completion-view-spec (Optional Json)}
   :role "runtime-record"
   :id-pattern "_task/{ulid}")
 (entity EffectExecution
@@ -218,11 +218,11 @@
     :owner-kind (String :indexed true)
     :owner-id (String :indexed true)
     :status (String :indexed true)
-    :input (Option Json)
-    :output (Option Json)
-    :error (Option Json)
+    :input (Optional Json)
+    :output (Optional Json)
+    :error (Optional Json)
     :started-at (Float :indexed true)
-    :completed-at (Option Float :indexed true)}
+    :completed-at (Optional Float :indexed true)}
   :doc "Audit receipt for a host-executed runtime effect."
   :role "runtime-record"
   :id-pattern "_effect-execution/{ulid}")
@@ -236,12 +236,12 @@
     :message String
     :status String
     :detected-at Float
-    :status-changed-at (Option Float)
-    :status-changed-by (Option String)
-    :notes (Option String)
-    :resolution-action-id (Option String)
-    :task-id (Option String)
-    :bindings (Option Json)}
+    :status-changed-at (Optional Float)
+    :status-changed-by (Optional String)
+    :notes (Optional String)
+    :resolution-action-id (Optional String)
+    :task-id (Optional String)
+    :bindings (Optional Json)}
   :role "runtime-record"
   :id-pattern "_violation/{ulid}")
 (entity DocumentInstance
@@ -250,12 +250,12 @@
     :entity-id String
     :entity-type String
     :status String
-    :due-date (Option Float)
-    :completed-at (Option Float)
-    :completed-sections (Option Json)
-    :data (Option Json)
-    :context (Option Json)
-    :assignments (Option Json)
+    :due-date (Optional Float)
+    :completed-at (Optional Float)
+    :completed-sections (Optional Json)
+    :data (Optional Json)
+    :context (Optional Json)
+    :assignments (Optional Json)
     :created-at Float}
   :role "runtime-record"
   :id-pattern "document-instance:{ulid}")
@@ -266,7 +266,7 @@
     :document-section-submission/submitted-by String
     :document-section-submission/submitted-at Float
     :document-section-submission/data Json
-    :document-section-submission/signature (Option String)}
+    :document-section-submission/signature (Optional String)}
   :role "runtime-record"
   :id-pattern "document-submission:{ulid}")
 (entity PendingSection
@@ -278,12 +278,12 @@
     :document-id String
     :entity-id String
     :entity-type String
-    :assigned-entity-id (Option String)
-    :assigned-entity-type (Option String)
-    :role (Option String)
-    :due-date (Option Float)
+    :assigned-entity-id (Optional String)
+    :assigned-entity-type (Optional String)
+    :role (Optional String)
+    :due-date (Optional Float)
     :is-blocked Bool
-    :blocked-by (Option String)
+    :blocked-by (Optional String)
     :status String}
   :role "runtime-record"
   :id-pattern "pending-section:{instanceId}:{sectionId}")
@@ -296,13 +296,13 @@
     :exec/target-entity String
     :exec/parameters Json
     :exec/status String
-    :exec/task-id (Option String)
-    :exec/result (Option Json)
-    :exec/created-by (Option String)
-    :exec/created-at (Option Float)
-    :exec/completed-at (Option Float)
-    :exec/completed-by (Option String)
-    :exec/rejection-reason (Option String)}
+    :exec/task-id (Optional String)
+    :exec/result (Optional Json)
+    :exec/created-by (Optional String)
+    :exec/created-at (Optional Float)
+    :exec/completed-at (Optional Float)
+    :exec/completed-by (Optional String)
+    :exec/rejection-reason (Optional String)}
   :role "runtime-record"
   :id-pattern "_action-exec:{ulid}")
 (entity ProcessRun
@@ -311,11 +311,11 @@
     :process-instance/status String
     :process-instance/triggered-at Float
     :process-instance/triggered-by String
-    :process-instance/entity-id (Option String)
-    :process-instance/entity-type (Option String)
-    :process-instance/context (Option Json)
-    :process-instance/completed-at (Option Float)
-    :process-instance/error (Option String)}
+    :process-instance/entity-id (Optional String)
+    :process-instance/entity-type (Optional String)
+    :process-instance/context (Optional Json)
+    :process-instance/completed-at (Optional Float)
+    :process-instance/error (Optional String)}
   :role "runtime-record"
   :id-pattern "_process-inst:{ulid}")
 (entity NodeExecution
@@ -323,12 +323,12 @@
     :node-exec/instance-id String
     :node-exec/node-id String
     :node-exec/status String
-    :node-exec/started-at (Option Float)
-    :node-exec/completed-at (Option Float)
-    :node-exec/output (Option Json)
-    :node-exec/error (Option String)
-    :node-exec/wake-at (Option Float)
-    :node-exec/task-ref (Option String)}
+    :node-exec/started-at (Optional Float)
+    :node-exec/completed-at (Optional Float)
+    :node-exec/output (Optional Json)
+    :node-exec/error (Optional String)
+    :node-exec/wake-at (Optional Float)
+    :node-exec/task-ref (Optional String)}
   :role "runtime-record"
   :id-pattern "_node-exec:{instanceId}:{nodeId}")
 (entity IntegrationResult
@@ -337,24 +337,24 @@
     :integration/section-id (String :indexed true)
     :integration/adapter-type String
     :integration/status (String :indexed true)
-    :integration/request-id (Option String)
-    :integration/result (Option Json)
-    :integration/error (Option String)
+    :integration/request-id (Optional String)
+    :integration/result (Optional Json)
+    :integration/error (Optional String)
     :integration/definition Json}
   :role "runtime-record"
   :id-pattern "integration:{ulid}")
 (entity Notification
-  {:handler String :status String :entity (Option String) :input (Option Json)}
+  {:handler String :status String :entity (Optional String) :input (Optional Json)}
   :role "runtime-record"
   :id-pattern "_notif:{ulid}")
 (entity PdfFillResult
   {
     :pdf-fill/mapping-name String
-    :pdf-fill/document-submission-id (Option String)
-    :pdf-fill/entity-id (Option String)
+    :pdf-fill/document-submission-id (Optional String)
+    :pdf-fill/entity-id (Optional String)
     :pdf-fill/output-blob-hash String
     :pdf-fill/output-filename String
     :pdf-fill/filled-at Float
-    :pdf-fill/unmapped-fields (Option Json)}
+    :pdf-fill/unmapped-fields (Optional Json)}
   :role "runtime-record"
   :id-pattern "pdf-fill/{ulid}")

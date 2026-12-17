@@ -33,7 +33,7 @@
   hire-employee
   (->
     Employer
-    {:firstName String :lastName String :email (Option String)}
+    {:firstName String :lastName String :email (Optional String)}
     Float
     (Action Bool)))
 (define

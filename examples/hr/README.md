@@ -10,8 +10,8 @@ preludes:
 HR onboarding example in canonical ontology syntax.
 
 ```lisp
-(entity Candidate {:name String :email (Option String) :status String})
-(entity Offer {:title String :status String :candidate (Option (Id Candidate))})
+(entity Candidate {:name String :email (Optional String) :status String})
+(entity Offer {:title String :status String :candidate (Optional (Id Candidate))})
 ```
 
 ```lisp

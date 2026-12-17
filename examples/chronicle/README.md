@@ -10,9 +10,9 @@ preludes:
 Narrative event log example in canonical ontology syntax.
 
 ```lisp
-(entity Chronicle {:title String :theme (Option String)})
+(entity Chronicle {:title String :theme (Optional String)})
 (entity Entry
-  {:title String :era (Option String) :chronicle (Option (Id Chronicle))})
+  {:title String :era (Optional String) :chronicle (Optional (Id Chronicle))})
 ```
 
 ```lisp

@@ -13,7 +13,7 @@ describe("unified Effect surface", () => {
     const code = generate(`
       (type OrderId (Brand String))
       (type Status (Union :pending :paid))
-      (type Order {:id OrderId :status Status :coupon (Option String)})
+      (type Order {:id OrderId :status Status :coupon (Optional String)})
       (error Missing {:id OrderId})
       (error Timeout)
       (class Customer {:name String})
@@ -110,10 +110,10 @@ import { bootstrapOntologyPreludes } from "../src/Preludes.js";
 
 describe("typed forms and domain surface", () => {
   const source = `
-    (type GreetingIR {:kind "Greeting" :name Symbol :message String :doc (Option String)})
+    (type GreetingIR {:kind "Greeting" :name Symbol :message String :doc (Optional String)})
     (form (greeting name message {:keys [doc]})
       "A greeting."
-      :types {:name (Declares Greeting) :message String :doc (Option String)}
+      :types {:name (Declares Greeting) :message String :doc (Optional String)}
       :ir GreetingIR
       {:kind "Greeting" :name name :message message :doc doc})`;
   const prelude = bootstrapFromSources('', source);
@@ -132,7 +132,7 @@ describe("typed forms and domain surface", () => {
     expect(result.diagnostics.every(d => d.span !== undefined)).toBe(true);
   });
   test("entity records are required by default and support Id references", () => {
-    const result = elaborateProgram('(entity Department {:name String}) (entity Employee {:name String :department (Id Department) :active (Option Bool)} :doc "Staff")', { prelude: bootstrapOntologyPreludes() });
+    const result = elaborateProgram('(entity Department {:name String}) (entity Employee {:name String :department (Id Department) :active (Optional Bool)} :doc "Staff")', { prelude: bootstrapOntologyPreludes() });
     expect(result.diagnostics).toEqual([]);
     expect(result.declarations[1]?.payload).toMatchObject({ kind: 'Entity', name: 'Employee', fields: [{ name: 'employee/name', type: 'String', required: true }, { name: 'employee/department', type: ['Id', 'Department'], required: true }, { name: 'employee/active', type: 'Bool', required: false }] });
   });
@@ -237,8 +237,8 @@ describe('typed form module semantics', () => {
     const prelude = bootstrapFromSources('', '');
     const result = elaborateSources([
       {sourceId:'use',source:'(greeting hi "Hello")'},
-      {sourceId:'library',source:`(type GreetingIR {:kind "Greeting" :name Symbol :message String :doc (Option String)})
-        (form (greeting name message {:keys [doc]}) :types {:name (Declares Greeting) :message String :doc (Option String)} :ir GreetingIR
+      {sourceId:'library',source:`(type GreetingIR {:kind "Greeting" :name Symbol :message String :doc (Optional String)})
+        (form (greeting name message {:keys [doc]}) :types {:name (Declares Greeting) :message String :doc (Optional String)} :ir GreetingIR
           {:kind "Greeting" :name name :message message :doc doc})`}
     ],{prelude});
     expect(result.diagnostics).toEqual([]);
@@ -314,12 +314,12 @@ describe("standard constructors and contextual records", () => {
     expect(await Effect.runPromise(Type.inferSourceStr(source))).toBe('List<Int>');
   });
   test("optional record fields lift supplied values and fill absent fields", async () => {
-    const source='(type Person {:name String :nickname (Option String)}) (: person Person) (define person {:name "Ada"}) (: named Person) (define named {:name "Ada" :nickname "A"}) [(match person.nickname (Some nick) nick None "missing") (match named.nickname (Some nick) nick None "missing")]';
+    const source='(type Person {:name String :nickname (Optional String)}) (: person Person) (define person {:name "Ada"}) (: named Person) (define named {:name "Ada" :nickname "A"}) [(match person.nickname (Some nick) nick None "missing") (match named.nickname (Some nick) nick None "missing")]';
     expect(await evaluate(source)).toEqual(['missing','A']);
     expect(await Effect.runPromise(Type.inferSourceStr(source))).toBe('List<String>');
   });
   test("record lifting applies to function parameters and constructor payloads", async () => {
-    const source='(type Person {:name String :nickname (Option String)}) (: read (-> Person String)) (define read [person] (match person.nickname (Some nick) nick None person.name)) (read {:name "Ada"})';
+    const source='(type Person {:name String :nickname (Optional String)}) (: read (-> Person String)) (define read [person] (match person.nickname (Some nick) nick None person.name)) (read {:name "Ada"})';
     expect(await evaluate(source)).toBe('Ada');
     expect(await Effect.runPromise(Type.inferSourceStr(source))).toBe('String');
   });
@@ -393,9 +393,9 @@ describe('ambiguous constructor resolution', () => {
  });
 
  test("optional record fields preserve values that are already Option", async () => {
-   const source = '(type Row {:name (Option String)}) (: make (-> (Option String) Row)) (define make [name] {:name name}) (make (Some "Ada"))';
+   const source = '(type Row {:name (Optional String)}) (: make (-> (Option String) Row)) (define make [name] {:name name}) (make (Some "Ada"))';
    expect(await evaluate(source)).toEqual(new Map([[":name", new Map([[":_tag", "Some"], [":value", "Ada"]])]]));
-   expect(await Effect.runPromise(Type.inferSourceStr(source))).toContain('Option<String>');
+   expect(await Effect.runPromise(Type.inferSourceStr(source))).toContain('Optional<String>');
  });
  test("typed IR contracts reject string keys posing as keyword fields", () => {
    const prelude=bootstrapFromSources('', '(type ItemIR {:kind "Item" :name Symbol}) (form (item name) :types {:name (Declares Item)} :ir ItemIR {"kind" "Item" :name name})');
@@ -418,9 +418,9 @@ describe('ambiguous constructor resolution', () => {
 
  test("seed field values are checked against the referenced entity", () => {
    const prelude=bootstrapOntologyPreludes();
-   expect(elaborateProgram('(entity Person {:name String :age (Option Int)}) (seed Person "p:1" {:name "Ada"})',{prelude}).ok).toBe(true);
+   expect(elaborateProgram('(entity Person {:name String :age (Optional Int)}) (seed Person "p:1" {:name "Ada"})',{prelude}).ok).toBe(true);
    for (const fields of ['{:name 42}', '{:name "Ada" :age "old"}', '{:name "Ada" :typo 1}', '{}']) {
-     const result=elaborateProgram(`(entity Person {:name String :age (Option Int)}) (seed Person "p:1" ${fields})`,{prelude});
+     const result=elaborateProgram(`(entity Person {:name String :age (Optional Int)}) (seed Person "p:1" ${fields})`,{prelude});
      expect(result.ok).toBe(false);
      expect(result.diagnostics.some(d=>d.severity === 'error' && d.span !== undefined)).toBe(true);
    }
@@ -459,7 +459,7 @@ describe('typed dictionary operations', () => {
 
 describe('named record values', () => {
   test('classes and errors construct values with nominal types', async () => {
-    const source = `(class Customer {:name String :nickname (Option String)})
+    const source = `(class Customer {:name String :nickname (Optional String)})
       (error Missing {:id String})
       (define customer (Customer {:name "Ada"}))
       {:name customer.name :error (Missing {:id "42"})}`;
@@ -491,7 +491,7 @@ describe('record inference and metadata defaults', () => {
   });
   test('seed defaults and fully qualified fields use the declared schema', () => {
     const prelude=bootstrapOntologyPreludes();
-    const result=elaborateProgram('(entity Employee {:name (String :default "Ada") :active (Bool :default false) :nickname (Option String)}) (seed Employee "e:1" {:employee/nickname "A"})',{prelude});
+    const result=elaborateProgram('(entity Employee {:name (String :default "Ada") :active (Bool :default false) :nickname (Optional String)}) (seed Employee "e:1" {:employee/nickname "A"})',{prelude});
     expect(result.diagnostics).toEqual([]);
     expect(result.declarations[1]?.payload).toMatchObject({fields:{'employee/name':'Ada','employee/active':false,'employee/nickname':'A'}});
   });
@@ -556,14 +556,14 @@ describe('canonical nested domain forms', () => {
 describe('entity metadata and optional IR values', () => {
   test('meta entities use a tier option and optional type metadata supplies seed defaults', () => {
     const prelude = bootstrapOntologyPreludes();
-    const result = elaborateProgram('(entity Catalog {:label (Option String :default "entry")} :tier :meta) (seed Catalog "catalog:1" {})', {prelude});
+    const result = elaborateProgram('(entity Catalog {:label (Optional String :default "entry")} :tier :meta) (seed Catalog "catalog:1" {})', {prelude});
     expect(result.diagnostics).toEqual([]);
     expect(result.declarations[0]?.payload).toMatchObject({kind:'MetaEntity',fields:[{default:'entry',required:false}]});
     expect(result.declarations[1]?.payload).toMatchObject({fields:{'catalog/label':'entry'}});
     expect(elaborateProgram('(entity Catalog {} :tier :unknown)', {prelude}).ok).toBe(false);
   });
   test('an explicit Some nil keeps a present null field at the IR boundary', () => {
-    const prelude = bootstrapFromSources('', '(type NullIR {:kind "Null" :value (Option Unit)}) (form (present) :types {} :ir NullIR {:kind "Null" :value (Some nil)}) (form (absent) :types {} :ir NullIR {:kind "Null" :value None})');
+    const prelude = bootstrapFromSources('', '(type NullIR {:kind "Null" :value (Optional Unit)}) (form (present) :types {} :ir NullIR {:kind "Null" :value (Some nil)}) (form (absent) :types {} :ir NullIR {:kind "Null" :value None})');
     const result = elaborateProgram('(present) (absent)', {prelude});
     expect(result.diagnostics).toEqual([]);
     expect(result.declarations.map(declaration=>declaration.payload)).toEqual([{kind:'Null',value:null},{kind:'Null'}]);
@@ -610,17 +610,17 @@ describe('canonical ontology operations and remaining domains', () => {
 
 describe('alias contracts and metadata recursion', () => {
   test('generic optional fields coerce once and allow omitted fields', async () => {
-    const source=`(type (Box a) {:value (Option a)})
+    const source=`(type (Box a) {:value (Optional a)})
       (: full (Box Int)) (define full {:value 7})
       (: empty (Box String)) (define empty {})
       [(match full.value (Some n) n None 0) (match empty.value (Some s) s None "empty")]`;
     expect(await evaluate(source)).toEqual([7,"empty"]);
-    expect(await Effect.runPromise(Type.inferSourceStr('(type (Box a) {:value (Option a)}) (: box (Box Int)) (define box {}) box'))).toBe('{:value Option<Int>}');
+    expect(await Effect.runPromise(Type.inferSourceStr('(type (Box a) {:value (Optional a)}) (: box (Box Int)) (define box {}) box'))).toBe('{:value Optional<Int>}');
   });
   test('IR contracts resolve optional aliases and generic applications', () => {
-    const prelude=bootstrapFromSources('',`(type OptionalString (Option String))
-      (type (Box a) {:value (Option a)})
-      (type AliasIR {:kind "Alias" :name Symbol :note OptionalString :box (Box Int)})
+    const prelude=bootstrapFromSources('',`(type Label String)
+      (type (Box a) {:value (Optional a)})
+      (type AliasIR {:kind "Alias" :name Symbol :note (Optional Label) :box (Box Int)})
       (form (alias name) :types {:name Symbol} :ir AliasIR {:kind "Alias" :name name :note None :box {}})`);
     const result=elaborateProgram('(alias sample)',{prelude});
     expect(result.diagnostics).toEqual([]);
@@ -685,14 +685,14 @@ describe('unified syntax integration boundaries', () => {
     for (const source of ['(api people (endpoint get :method :get :path "/{id}" :success Response))','(api people (endpoint get :method :get :path "/" :success Unknown))','(api people (endpoint get :method :get :path "/" :success Response :errors [Response]))']) expect(elaborateProgram(declarations+source,{prelude}).ok).toBe(false);
   });
   test('protocol generation retains nested records and specializes generic aliases', () => {
-    const prelude=bootstrapFromSources('', '(type (Box a) {:value a :note (Option String)}) (type Envelope {:data (Box Int) :meta {:enabled Bool}})');
+    const prelude=bootstrapFromSources('', '(type (Box a) {:value a :note (Optional String)}) (type Envelope {:data (Box Int) :meta {:enabled Bool}})');
     const descriptor=buildProtocolObjectDescriptors([...prelude.descriptions.list()]).find(d=>d.name==='Envelope')!;
     expect(emitProtocolInterface(descriptor).join("\n")).toContain('readonly data: { readonly value: number; readonly note?: string }');
     expect(emitProtocolObjectSchema(descriptor).join("\n")).toContain('data: Schema.Struct({ value: Schema.Int, note: Schema.optionalKey(Schema.String) })');
     expect(emitProtocolObjectSchema(descriptor).join("\n")).toContain('enabled: Schema.Boolean');
   });
   test('form patterns determine formatter layout without rewriting declaration heads', () => {
-    const prelude=bootstrapFromSources('', '(type GreetingIR {:kind "Greeting" :name Symbol :message String :doc (Option String)}) (form (greeting name message {:keys [doc]}) :types {:name Symbol :message String :doc (Option String)} :ir GreetingIR {:kind "Greeting" :name name :message message :doc doc})');
+    const prelude=bootstrapFromSources('', '(type GreetingIR {:kind "Greeting" :name Symbol :message String :doc (Optional String)}) (form (greeting name message {:keys [doc]}) :types {:name Symbol :message String :doc (Optional String)} :ir GreetingIR {:kind "Greeting" :name name :message message :doc doc})');
     const source='(greeting welcome "Hello" :doc "A longer description")';
     const options={softWrap:30,descriptors:[...prelude.descriptions.list()]};
     const formatted=Effect.runSync(Formatter.formatLispSource(source,options));
@@ -766,12 +766,12 @@ test("conditional records join their keyword field types", () => {
 });
 
 describe("host prelude diagnostics", () => {
-  const prelude = () => bootstrapFromSources('', `(type ItemIR {:kind "Item" :name Symbol :limit (Option RuntimeExpr)})
+  const prelude = () => bootstrapFromSources('', `(type ItemIR {:kind "Item" :name Symbol :limit (Optional RuntimeExpr)})
     (type item ItemIR)
-    (form (item name {:keys [limit]}) :types {:name Symbol :limit (Option (Expr Int))} :ir ItemIR
+    (form (item name {:keys [limit]}) :types {:name Symbol :limit (Optional (Expr Int))} :ir ItemIR
       {:kind "Item" :name name :limit limit})
-    (type ListIR {:kind "Catalog" :name Symbol :doc (Option String) :peers (List Symbol) :items (List ItemIR)})
-    (form (catalog name doc child ...) :types {:name (Declares CatalogDef) :doc (Option String) :child (List item)}
+    (type ListIR {:kind "Catalog" :name Symbol :doc (Optional String) :peers (List Symbol) :items (List ItemIR)})
+    (form (catalog name doc child ...) :types {:name (Declares CatalogDef) :doc (Optional String) :child (List item)}
       :check (fn [{:keys [child]}]
         (if (= (count child) 2) [{:severity :error :code "catalog/second" :message "second limit" :at [:child (quote second) :limit]}] []))
       :ir ListIR
@@ -832,8 +832,8 @@ describe("host prelude diagnostics", () => {
   });
   test('reflection returns declaration names, docstrings, and metadata-free type definitions', () => {
     const reflected = bootstrapFromSources('', `(type Status (Union :draft :sent))
-      (type EntryIR {:kind "Entry" :name Symbol :doc (Option String)})
-      (form (entry name doc fields) :types {:name (Declares Entry) :doc (Option String) :fields (Record Type)}
+      (type EntryIR {:kind "Entry" :name Symbol :doc (Optional String)})
+      (form (entry name doc fields) :types {:name (Declares Entry) :doc (Optional String) :fields (Record Type)}
         :ir EntryIR {:kind "Entry" :name name :doc doc})
       (type OtherIR {:kind "Other" :name Symbol})
       (form (other name) :types {:name (Declares Other)} :ir OtherIR {:kind "Other" :name name})

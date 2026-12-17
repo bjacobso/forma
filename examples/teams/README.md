@@ -10,8 +10,8 @@ preludes:
 Small team topology example in canonical ontology syntax.
 
 ```lisp
-(entity Team {:name String :focus (Option String)})
-(entity Member {:name String :role (Option String) :team (Option (Id Team))})
+(entity Team {:name String :focus (Optional String)})
+(entity Member {:name String :role (Optional String) :team (Optional (Id Team))})
 ```
 
 ```lisp

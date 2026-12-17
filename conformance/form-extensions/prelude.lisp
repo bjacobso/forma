@@ -10,7 +10,7 @@
     {:catalog/label {:category :copy :fallback nil :flags [true false]
                      :details {"rank" 2}}}
   :types {:name (Declares LabelDef) :text String :enabled Bool
-          :note (Option String)}
+          :note (Optional String)}
   :ir LabelIR
   {:kind "Label" :name name :props (named-map text enabled note)})
 

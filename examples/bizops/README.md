@@ -10,9 +10,9 @@ preludes:
 Revenue and operations example in canonical ontology syntax.
 
 ```lisp
-(entity Account {:name String :segment (Option String)})
+(entity Account {:name String :segment (Optional String)})
 (entity Invoice
-  {:status String :amount (Option Float) :account (Option (Id Account))})
+  {:status String :amount (Optional Float) :account (Optional (Id Account))})
 ```
 
 ```lisp

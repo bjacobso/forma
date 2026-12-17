@@ -113,7 +113,7 @@
 (type ViewExprLiteral {:kind "literal" :value Json})
 
 (type ViewExprVar
-  {:kind "var" :source ViewExprSource :path (Option (List String))})
+  {:kind "var" :source ViewExprSource :path (Optional (List String))})
 
 (type ViewExprBinary
   {
@@ -128,7 +128,7 @@
   {:kind "conditional" :condition ViewExpr :then ViewExpr :else ViewExpr})
 
 (type ViewExprPipe
-  {:kind "pipe" :name String :value ViewExpr :args (Option (List ViewExpr))})
+  {:kind "pipe" :name String :value ViewExpr :args (Optional (List ViewExpr))})
 
 (type ViewExpr
   (Union
@@ -146,151 +146,151 @@
     :action "setState"
     :key String
     :value Json
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewPatchStateAction
   {
     :action "patchState"
     :key String
     :value Json
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewToggleStateAction
   {
     :action "toggleState"
     :key String
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewRunQueryAction
   {
     :action "runQuery"
     :query String
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewRunQueriesAction
   {
     :action "runQueries"
     :queries (List String)
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewNavigateAction
   {
     :action "navigate"
     :path ViewExpr
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewShowToastAction
   {
     :action "showToast"
     :message ViewExpr
-    :description (Option ViewExpr)
-    :variant (Option (Union "default" "success" "error" "warning" "info"))
-    :duration (Option Float)
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :description (Optional ViewExpr)
+    :variant (Optional (Union "default" "success" "error" "warning" "info"))
+    :duration (Optional Float)
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewOpenDialogAction
   {
     :action "openDialog"
     :dialogId String
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewCloseDialogAction
   {
     :action "closeDialog"
-    :dialogId (Option String)
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :dialogId (Optional String)
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewEmitAction
   {
     :action "emit"
     :event String
-    :payload (Option Json)
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :payload (Optional Json)
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewExecuteActionAction
   {
     :action "executeAction"
     :actionRef String
-    :entityId (Option ViewExpr)
-    :parameters (Option (Map String Json))
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :entityId (Optional ViewExpr)
+    :parameters (Optional (Map String Json))
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewFetchAction
   {
     :action "fetch"
     :url ViewExpr
-    :method (Option (Union "GET" "POST" "PUT" "PATCH" "DELETE"))
-    :headers (Option (Map String Json))
-    :body (Option Json)
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :method (Optional (Union "GET" "POST" "PUT" "PATCH" "DELETE"))
+    :headers (Optional (Map String Json))
+    :body (Optional Json)
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewToolCallAction
   {
     :action "toolCall"
     :tool ViewExpr
-    :arguments (Option (Map String Json))
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :arguments (Optional (Map String Json))
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewRequestDisplayModeAction
   {
     :action "requestDisplayMode"
     :mode (Union "inline" "fullscreen" "pip")
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewUpdateContextAction
   {
     :action "updateContext"
-    :content (Option ViewExpr)
-    :structuredContent (Option (Map String Json))
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :content (Optional ViewExpr)
+    :structuredContent (Optional (Map String Json))
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewSendMessageAction
   {
     :action "sendMessage"
     :content ViewExpr
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewOpenFilePickerAction
   {
     :action "openFilePicker"
-    :accept (Option String)
-    :multiple (Option Bool)
-    :maxSize (Option Float)
-    :onSuccess (Option ViewActionOrList)
-    :onError (Option ViewActionOrList)
-    :onFinally (Option ViewActionOrList)})
+    :accept (Optional String)
+    :multiple (Optional Bool)
+    :maxSize (Optional Float)
+    :onSuccess (Optional ViewActionOrList)
+    :onError (Optional ViewActionOrList)
+    :onFinally (Optional ViewActionOrList)})
 
 (type ViewAction
   (Union
@@ -313,48 +313,48 @@
     ViewOpenFilePickerAction))
 
 ;; Event maps
-(type ViewClickEventMap {:onClick (Option ViewActionOrList)})
+(type ViewClickEventMap {:onClick (Optional ViewActionOrList)})
 
 (type ViewActionButtonEventMap
-  {:onClick (Option ViewActionOrList) :onSuccess (Option ViewActionOrList)})
+  {:onClick (Optional ViewActionOrList) :onSuccess (Optional ViewActionOrList)})
 
-(type ViewRowClickEventMap {:onRowClick (Option ViewActionOrList)})
+(type ViewRowClickEventMap {:onRowClick (Optional ViewActionOrList)})
 
-(type ViewNodeClickEventMap {:onNodeClick (Option ViewActionOrList)})
+(type ViewNodeClickEventMap {:onNodeClick (Optional ViewActionOrList)})
 
-(type ViewChangeEventMap {:onChange (Option ViewActionOrList)})
+(type ViewChangeEventMap {:onChange (Optional ViewActionOrList)})
 
-(type ViewSubmitEventMap {:onSubmit (Option ViewActionOrList)})
+(type ViewSubmitEventMap {:onSubmit (Optional ViewActionOrList)})
 
-(type ViewOpenChangeEventMap {:onOpenChange (Option ViewActionOrList)})
+(type ViewOpenChangeEventMap {:onOpenChange (Optional ViewActionOrList)})
 
 (type ViewEventMap
   {
-    :onClick (Option ViewActionOrList)
-    :onSuccess (Option ViewActionOrList)
-    :onRowClick (Option ViewActionOrList)
-    :onNodeClick (Option ViewActionOrList)
-    :onChange (Option ViewActionOrList)
-    :onSubmit (Option ViewActionOrList)
-    :onOpenChange (Option ViewActionOrList)})
+    :onClick (Optional ViewActionOrList)
+    :onSuccess (Optional ViewActionOrList)
+    :onRowClick (Optional ViewActionOrList)
+    :onNodeClick (Optional ViewActionOrList)
+    :onChange (Optional ViewActionOrList)
+    :onSubmit (Optional ViewActionOrList)
+    :onOpenChange (Optional ViewActionOrList)})
 
 ;; State declarations
 (type ViewScalarStateDecl
-  {:kind (Union "string" "number" "boolean" "null") :initial (Option Json)})
+  {:kind (Union "string" "number" "boolean" "null") :initial (Optional Json)})
 
 (type ViewListStateDecl
-  {:kind "list" :item (Option ViewStateDecl) :initial (Option (List Json))})
+  {:kind "list" :item (Optional ViewStateDecl) :initial (Optional (List Json))})
 
 (type ViewObjectStateDecl
   {
     :kind "object"
-    :fields (Option (Map String ViewStateDecl))
-    :initial (Option (Map String Json))})
+    :fields (Optional (Map String ViewStateDecl))
+    :initial (Optional (Map String Json))})
 
-(type ViewJsonStateDecl {:kind "json" :initial (Option Json)})
+(type ViewJsonStateDecl {:kind "json" :initial (Optional Json)})
 
 (type ViewComponentStateDecl
-  {:kind "component" :initial (Option (Union ViewNode Unit))})
+  {:kind "component" :initial (Optional (Union ViewNode Unit))})
 
 (type ViewStateDecl
   (Union
@@ -368,74 +368,74 @@
 (type ViewTableColumn
   {
     :key String
-    :label (Option String)
-    :kind (Option (Union "text" "status" "severity" "priority" "date" "mono"))})
+    :label (Optional String)
+    :kind (Optional (Union "text" "status" "severity" "priority" "date" "mono"))})
 
 (type ViewTableFilter
   {
     :key String
-    :label (Option String)
-    :placeholder (Option String)
-    :op (Option (Union "ilike" "like" "=" "!=" ">" ">=" "<" "<="))})
+    :label (Optional String)
+    :placeholder (Optional String)
+    :op (Optional (Union "ilike" "like" "=" "!=" ">" ">=" "<" "<="))})
 
-(type ViewTableSort {:key String :direction (Option (Union "asc" "desc"))})
+(type ViewTableSort {:key String :direction (Optional (Union "asc" "desc"))})
 
 (type ViewChartSeries
-  {:dataKey String :label (Option String) :color (Option String)})
+  {:dataKey String :label (Optional String) :color (Optional String)})
 
-(type ViewSelectOptionValue {:value String :label (Option String)})
+(type ViewSelectOptionValue {:value String :label (Optional String)})
 
 ;; ViewSpec envelope
 (type ViewQueryInlineBinding
   {
     :query Json
-    :params (Option (Map String Json))
-    :dependsOn (Option (List String))})
+    :params (Optional (Map String Json))
+    :dependsOn (Optional (List String))})
 
 (type ViewQueryRefBinding
   {
     :queryRef String
-    :params (Option (Map String Json))
-    :dependsOn (Option (List String))})
+    :params (Optional (Map String Json))
+    :dependsOn (Optional (List String))})
 
 (type ViewQueryBinding (Union ViewQueryInlineBinding ViewQueryRefBinding))
 
 (type ViewInputParam
-  {:type String :description (Option String) :default (Option Json)})
+  {:type String :description (Optional String) :default (Optional Json)})
 
 (type ViewTheme
   {
-    :background (Option String)
-    :foreground (Option String)
-    :accent (Option String)
-    :accentForeground (Option String)
-    :muted (Option String)
-    :border (Option String)
-    :fontFamily (Option String)})
+    :background (Optional String)
+    :foreground (Optional String)
+    :accent (Optional String)
+    :accentForeground (Optional String)
+    :muted (Optional String)
+    :border (Optional String)
+    :fontFamily (Optional String)})
 
 (type ViewCapabilities
   {
-    :toolCall (Option Bool)
-    :filePicker (Option Bool)
-    :displayMode (Option Bool)
-    :fetch (Option Bool)
-    :sendMessage (Option Bool)
-    :updateContext (Option Bool)})
+    :toolCall (Optional Bool)
+    :filePicker (Optional Bool)
+    :displayMode (Optional Bool)
+    :fetch (Optional Bool)
+    :sendMessage (Optional Bool)
+    :updateContext (Optional Bool)})
 
 (type ViewSpecMarker {:version "2"})
 
 (type ViewSpec
   {
-    :$viewSpec (Option ViewSpecMarker)
-    :description (Option String)
-    :input (Option (Map String ViewInputParam))
-    :state (Option (Map String ViewStateDecl))
-    :queries (Option (Map String ViewQueryBinding))
-    :defs (Option (Map String ViewNode))
-    :theme (Option ViewTheme)
-    :capabilities (Option ViewCapabilities)
-    :onMount (Option ViewActionOrList)
-    :keyBindings (Option (Map String ViewActionOrList))
+    :$viewSpec (Optional ViewSpecMarker)
+    :description (Optional String)
+    :input (Optional (Map String ViewInputParam))
+    :state (Optional (Map String ViewStateDecl))
+    :queries (Optional (Map String ViewQueryBinding))
+    :defs (Optional (Map String ViewNode))
+    :theme (Optional ViewTheme)
+    :capabilities (Optional ViewCapabilities)
+    :onMount (Optional ViewActionOrList)
+    :keyBindings (Optional (Map String ViewActionOrList))
     :root ViewNode})
 
 (type ViewActionOrList (Union ViewAction (List ViewAction)))

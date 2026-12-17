@@ -65,17 +65,17 @@
     ]
   },
   "schema": {
-    "before": "(entity Department {:name String})\n(entity Employee {:name String :department (Option (Id Department)) :active Bool})\n(query employee-directory :from Employee :where active :select [name department])",
+    "before": "(entity Department {:name String})\n(entity Employee {:name String :department (Optional (Id Department)) :active Bool})\n(query employee-directory :from Employee :where active :select [name department])",
     "data": "(seed Department \"department:platform\" {:name \"Platform\"})\n(seed Employee \"employee:grace\" {:name \"Grace Hopper\" :department \"department:platform\" :active true})",
-    "privateBefore": "(export Person)\n(entity Person {:name (Option String)})\n(entity InternalNote {:body (Option String)})",
-    "privateAfter": "(export Person)\n(entity Person {:name (Option String)})\n(entity InternalNote {:text (Option String)})",
-    "dependent": "(import \"./people.lisp\" :as people)\n(export Candidate)\n(entity Candidate {:person (Option (Id people/Person))})",
+    "privateBefore": "(export Person)\n(entity Person {:name (Optional String)})\n(entity InternalNote {:body (Optional String)})",
+    "privateAfter": "(export Person)\n(entity Person {:name (Optional String)})\n(entity InternalNote {:text (Optional String)})",
+    "dependent": "(import \"./people.lisp\" :as people)\n(export Candidate)\n(entity Candidate {:person (Optional (Id people/Person))})",
     "removed": "(+ 1 2)",
     "expectedMissingCode": "elaborate/hole-type",
     "expectedMissingReference": "Employee",
-    "moduleBefore": "(export Person)\n(type Person {:name (Option String)})\n(type InternalNote {:body (Option String)})",
-    "moduleAfter": "(export Person)\n(type Person {:name (Option String)})\n(type InternalNote {:text (Option String)})",
-    "moduleDependent": "(import \"./people.lisp\" :as people)\n(export Candidate)\n(type Candidate {:person (Option (Id people/Person))})",
+    "moduleBefore": "(export Person)\n(type Person {:name (Optional String)})\n(type InternalNote {:body (Optional String)})",
+    "moduleAfter": "(export Person)\n(type Person {:name (Optional String)})\n(type InternalNote {:text (Optional String)})",
+    "moduleDependent": "(import \"./people.lisp\" :as people)\n(export Candidate)\n(type Candidate {:person (Optional (Id people/Person))})",
     "expectedPrivateFieldBefore": "internal-note/body",
     "expectedPrivateFieldAfter": "internal-note/text"
   }

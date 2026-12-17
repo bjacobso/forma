@@ -35,8 +35,8 @@ describe("Markdown ontology export & transactional store projection", () => {
   it("exports an ontology snapshot (entity, type, error, service, query, workflow-model, define, test) to clean Markdown with frontmatter, section headings, docstrings, and forma fences", () => {
     const ontologyFormsPrelude = `
 (type EntityIR {:kind String :name Symbol :fields Syntax})
-(type QueryIR {:kind String :name Symbol :from Symbol :select (Option (List Symbol))})
-(type WorkflowModelIR {:kind String :name Symbol :assumptions (Option (List String))})
+(type QueryIR {:kind String :name Symbol :from Symbol :select (Optional (List Symbol))})
+(type WorkflowModelIR {:kind String :name Symbol :assumptions (Optional (List String))})
 
 (form (entity name fields)
   "Declares an ontology entity."
@@ -48,20 +48,20 @@ describe("Markdown ontology export & transactional store projection", () => {
 (form (query name {:keys [from select]})
   "Declares a named query."
   :examples [[(query all-people :from Person :select [name])]]
-  :types {:name Symbol :from Symbol :select (Option (List Symbol))}
+  :types {:name Symbol :from Symbol :select (Optional (List Symbol))}
   :ir QueryIR
   {:kind "Query" :name name :from from :select select})
 
 (form (workflow-model name {:keys [assumptions]})
   "Declares a bounded workflow verification model."
   :examples [[(workflow-model minimal :assumptions ["Finite"])]]
-  :types {:name Symbol :assumptions (Option (List String))}
+  :types {:name Symbol :assumptions (Optional (List String))}
   :ir WorkflowModelIR
   {:kind "WorkflowModel" :name name :assumptions assumptions})
 `;
 
     const hrOntology = `
-(entity Candidate {:name String :email (Option String) :status String})
+(entity Candidate {:name String :email (Optional String) :status String})
 
 (type OfferStatus (Union :draft :sent :accepted))
 

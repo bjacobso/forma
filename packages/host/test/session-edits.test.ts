@@ -36,7 +36,7 @@ describe("session edits match fresh results", () => {
     expect((await host.loadSourceBundle({ sessionId, sources })).diagnostics).toEqual([]);
     const before = await host.moduleGraph({ sessionId, sourceId: sources[1]!.sourceId });
     expect(before.diagnostics).toEqual([]);
-    for (const source of [schema.moduleAfter, schema.moduleAfter.replace("(Option String)", "(Option Bool)"), "", schema.moduleBefore]) {
+    for (const source of [schema.moduleAfter, schema.moduleAfter.replace("(Optional String)", "(Optional Bool)"), "", schema.moduleBefore]) {
       sources[0] = { ...sources[0]!, source };
       expect((await host.loadSource({ sessionId, ...sources[0] })).diagnostics).toEqual([]);
       const fresh = new TsLanguageHost(), opened = await fresh.openSession();

@@ -1,4 +1,4 @@
-(type Details {:vendor (Option String) :asset-tag (Option String)})
+(type Details {:vendor (Optional String) :asset-tag (Optional String)})
 (: valid? (-> Details Bool))
 (define valid? [details]
   (match details.vendor (Some vendor) (= vendor "Acme") None false))

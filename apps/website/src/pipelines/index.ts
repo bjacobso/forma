@@ -62,7 +62,7 @@ const effectTsSource = `(type CartId (Brand String))
 
 (type CheckoutRequest {:cart-id CartId
  :customer-id CustomerId
- :coupon (Option String)
+ :coupon (Optional String)
  :lines (List CheckoutLine)})
 
 (type Cart {:cart-id CartId
@@ -102,7 +102,7 @@ const schemaSource = `(type CartId (Brand String))
 
 (type CheckoutRequest {:cart-id CartId
  :customer-id CustomerId
- :coupon (Option String)
+ :coupon (Optional String)
  :lines (List CheckoutLine)})`;
 
 const threadLastMacro = preludeSection(";; ->>") ?? `(macro (->> x forms ...)

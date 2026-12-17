@@ -19,7 +19,7 @@
     :id ShapeId
     :shape Shape
     :color Color
-    :label (Option Label)
+    :label (Optional Label)
     :tags (Map String String)
     :title (String :doc "Human readable title")})
 (error InvalidDrawing {:message String})

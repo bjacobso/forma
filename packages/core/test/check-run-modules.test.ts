@@ -13,7 +13,7 @@ const graph = () => resolveModuleGraph(files[2]!, sourceModuleResolver(files));
 describe("checker against module runtime", () => {
   test("fills inline Option records using imported parameter signatures", async () => {
     const library = { id: "details.lisp", source: `(export Details valid?)
-(type Details {:vendor (Option String) :asset-tag (Option String)})
+(type Details {:vendor (Optional String) :asset-tag (Optional String)})
 (: valid? (-> Details Bool))
 (define valid? [details] (match details.vendor (Some vendor) (= vendor "Acme") None false))` };
     const g = resolveModuleGraph({ id: "main.lisp", source: '(import "./details.lisp" [Details valid?]) (valid? {:vendor "Acme"})' }, sourceModuleResolver([library]));

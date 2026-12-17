@@ -27,8 +27,8 @@ const RULES_PRELUDE_SOURCE = `
 (type GuaranteeRuleIR
   {:kind "GuaranteeRule"
    :name Symbol
-   :description (Option String)
-   :when (Option RuntimeExpr)
+   :description (Optional String)
+   :when (Optional RuntimeExpr)
    :requires Keyword})
 
 (form (policy name {:keys [when effect]})
@@ -43,8 +43,8 @@ const RULES_PRELUDE_SOURCE = `
 
 (form (guarantee name {:keys [description when requires]})
   :types {:name (Declares GuaranteeDecl)
-          :description (Option String)
-          :when (Option Syntax)
+          :description (Optional String)
+          :when (Optional Syntax)
           :requires Keyword}
   :ir GuaranteeRuleIR
   {:kind "GuaranteeRule"

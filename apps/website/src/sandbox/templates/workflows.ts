@@ -31,8 +31,8 @@ export const workflowsPrelude = `; workflows.lisp
    :capability String
    :input (List SchemaFieldIR)
    :output (List SchemaFieldIR)
-   :errors (Option (List Symbol))
-   :retry (Option RetryPolicy)})
+   :errors (Optional (List Symbol))
+   :retry (Optional RetryPolicy)})
 
 (type WorkflowIR
   {:kind "Workflow"
@@ -40,7 +40,7 @@ export const workflowsPrelude = `; workflows.lisp
    :trigger Symbol
    :steps (List Symbol)
    :capabilities (List String)
-   :onError (Option String)})
+   :onError (Optional String)})
 
 (form (trigger name {:keys [on source payload]})
   "Declares an automation trigger and the typed event payload it delivers."
@@ -75,8 +75,8 @@ export const workflowsPrelude = `; workflows.lisp
      :capability String
      :input (Record Type)
      :output (Record Type)
-     :errors (Option (List Symbol))
-     :retry (Option RetryPolicy)}
+     :errors (Optional (List Symbol))
+     :retry (Optional RetryPolicy)}
   :ir StepIR
   {:kind "Step"
    :name name
@@ -97,7 +97,7 @@ export const workflowsPrelude = `; workflows.lisp
      :trigger (Refers TriggerDef)
      :steps (List (Refers StepDef))
      :capabilities (List String)
-     :on-error (Option String)}
+     :on-error (Optional String)}
   :ir WorkflowIR
   {:kind "Workflow"
    :name name

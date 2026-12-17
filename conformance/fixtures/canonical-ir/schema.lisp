@@ -1,7 +1,7 @@
 (entity Department {:name String})
 
 (entity Employee {:name String
-    :department (Option (Id Department))
+    :department (Optional (Id Department))
     :active Bool})
 
 (query employee-directory

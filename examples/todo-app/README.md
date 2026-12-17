@@ -15,7 +15,7 @@ A simple todo list application with support for adding, listing, and marking tas
 Represents a task item in the todo list.
 
 ```lisp
-(entity Todo {:title String :completed (Option Bool :default false)})
+(entity Todo {:title String :completed (Optional Bool :default false)})
 ```
 
 ## Queries

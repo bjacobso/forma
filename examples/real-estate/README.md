@@ -10,8 +10,8 @@ preludes:
 Listings and agents example in canonical ontology syntax.
 
 ```lisp
-(entity Agent {:name String :market (Option String)})
-(entity Listing {:address String :status String :agent (Option (Id Agent))})
+(entity Agent {:name String :market (Optional String)})
+(entity Listing {:address String :status String :agent (Optional (Id Agent))})
 ```
 
 ```lisp

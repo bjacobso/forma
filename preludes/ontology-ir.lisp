@@ -12,17 +12,17 @@
     :type Type
     :required Bool
     :indexed Bool
-    :description (Option String)
-    :default (Option Json)})
+    :description (Optional String)
+    :default (Optional Json)})
 
 (type EntityIR
   {
     :kind "Entity"
     :name Symbol
     :fields (List EntityFieldIR)
-    :doc (Option String)
-    :role (Option String)
-    :idPattern (Option String)})
+    :doc (Optional String)
+    :role (Optional String)
+    :idPattern (Optional String)})
 
 (type RelationIR
   {
@@ -57,34 +57,34 @@
     :name Symbol
     :valueType Type
     :required Bool
-    :doc (Option String)})
+    :doc (Optional String)})
 
 (type MetaEntityIR
   {
     :kind "MetaEntity"
     :name Symbol
     :fields (List EntityFieldIR)
-    :doc (Option String)
-    :role (Option String)
-    :idPattern (Option String)})
+    :doc (Optional String)
+    :role (Optional String)
+    :idPattern (Optional String)})
 
 (type QueryIR
   {
     :kind "Query"
     :name Symbol
     :from Symbol
-    :where (Option RuntimeExpr)
-    :datalog (Option RuntimeExpr)
+    :where (Optional RuntimeExpr)
+    :datalog (Optional RuntimeExpr)
     :select (List Keyword)})
 
 (type WorkspaceIR
   {
     :kind "Workspace"
     :name Symbol
-    :title (Option String)
-    :persona (Option String)
-    :subject (Option Symbol)
-    :home (Option Symbol)
+    :title (Optional String)
+    :persona (Optional String)
+    :subject (Optional Symbol)
+    :home (Optional Symbol)
     :views (List Symbol)})
 
 (type IdentityDeclarationIR
@@ -92,12 +92,12 @@
     :kind "IdentityDeclaration"
     :identityKind String
     :name Symbol
-    :description (Option String)
-    :member (Option Symbol)
-    :group (Option Symbol)
-    :principal (Option Symbol)
-    :resource (Option Symbol)
-    :resolver (Option RuntimeExpr)})
+    :description (Optional String)
+    :member (Optional Symbol)
+    :group (Optional Symbol)
+    :principal (Optional Symbol)
+    :resource (Optional Symbol)
+    :resolver (Optional RuntimeExpr)})
 
 (type PermissionDeclarationIR
   {
@@ -107,8 +107,8 @@
     :action Symbol
     :resource Symbol
     :effect String
-    :condition (Option RuntimeExpr)
-    :description (Option String)})
+    :condition (Optional RuntimeExpr)
+    :description (Optional String)})
 
 (type TriggerIR {:kind "Trigger" :triggerKind String :entity Symbol})
 
@@ -118,20 +118,20 @@
   {
     :kind "Node"
     :id Symbol
-    :action (Option Symbol)
-    :actionRef (Option {:kind "Action" :name Symbol})
-    :join (Option String)
-    :fanOut (Option String)
+    :action (Optional Symbol)
+    :actionRef (Optional {:kind "Action" :name Symbol})
+    :join (Optional String)
+    :fanOut (Optional String)
     :inputs (List ProcessInputIR)})
 
 (type ProcessEdgeIR
-  {:kind "Edge" :from Symbol :to Symbol :guard (Option RuntimeExpr)})
+  {:kind "Edge" :from Symbol :to Symbol :guard (Optional RuntimeExpr)})
 
 (type ProcessIR
   {
     :kind "Process"
     :name Symbol
-    :description (Option String)
+    :description (Optional String)
     :trigger TriggerIR
     :nodes (List ProcessNodeIR)
     :edges (List ProcessEdgeIR)})
@@ -143,19 +143,19 @@
     :kind "AttributeBinding"
     :attribute Keyword
     :entity Symbol
-    :transform (Option String)
-    :cardinality (Option String)})
+    :transform (Optional String)
+    :cardinality (Optional String)})
 
 (type DocumentFieldIR
   {
     :kind "Field"
     :type String
     :path Keyword
-    :label (Option String)
-    :description (Option String)
-    :content (Option String)
+    :label (Optional String)
+    :description (Optional String)
+    :content (Optional String)
     :required Bool
-    :binding (Option AttributeBindingIR)
+    :binding (Optional AttributeBindingIR)
     :options (List DocumentOptionIR)})
 
 (type DocumentCompletionIR
@@ -163,24 +163,24 @@
     :kind "CompletionMutation"
     :mutation Symbol
     :mutationRef {:kind "Action" :name Symbol}
-    :entity (Option Symbol)
-    :entityRef (Option {:kind "Entity" :name Symbol})})
+    :entity (Optional Symbol)
+    :entityRef (Optional {:kind "Entity" :name Symbol})})
 
 (type DocumentPageIR
   {
     :kind "Page"
     :sectionId Symbol
     :assignee Symbol
-    :description (Option String)
+    :description (Optional String)
     :dependsOn (List Symbol)
-    :completion (Option DocumentCompletionIR)
+    :completion (Optional DocumentCompletionIR)
     :fields (List DocumentFieldIR)})
 
 (type DocumentIR
   {
     :kind "Document"
     :name Symbol
-    :description (Option String)
+    :description (Optional String)
     :pages (List DocumentPageIR)})
 
 (type TaskInputIR {:name Keyword :type Type :required Bool})
@@ -190,34 +190,34 @@
     :kind "TaskDefinition"
     :name Symbol
     :title String
-    :description (Option String)
-    :documentRef (Option {:kind "Document" :name Symbol})
+    :description (Optional String)
+    :documentRef (Optional {:kind "Document" :name Symbol})
     :sectionRefs (List Symbol)
-    :defaultAssignee (Option Json)
-    :guidanceRef (Option Symbol)
+    :defaultAssignee (Optional Json)
+    :guidanceRef (Optional Symbol)
     :inputs (List TaskInputIR)
-    :scope (Option Json)})
+    :scope (Optional Json)})
 
 (type DocumentRoleLocaleIR
   {
     :kind "Role"
     :name Symbol
-    :label (Option String)
-    :description (Option String)})
+    :label (Optional String)
+    :description (Optional String)})
 
 (type DocumentSectionLocaleIR
   {
     :kind "Section"
     :name Symbol
-    :label (Option String)
-    :description (Option String)})
+    :label (Optional String)
+    :description (Optional String)})
 
 (type DocumentFieldLocaleIR
   {
     :kind "LocaleField"
     :path Keyword
-    :label (Option String)
-    :description (Option String)
+    :label (Optional String)
+    :description (Optional String)
     :options (List DocumentOptionIR)})
 
 (type DocumentLocaleIR
@@ -236,21 +236,21 @@
     :documentName Symbol
     :documentRef {:kind "Document" :name Symbol}
     :locales (List String)
-    :defaultLocale (Option String)})
+    :defaultLocale (Optional String)})
 
 (type PdfSetIR {:kind "Set" :pdfField String :value Json})
 
 (type PdfCaseIR {:kind "Case" :when String :assignments (List PdfSetIR)})
 
 (type PdfDirectIR
-  {:kind "Direct" :source Keyword :pdfField String :transform (Option Symbol)})
+  {:kind "Direct" :source Keyword :pdfField String :transform (Optional Symbol)})
 
 (type PdfComputedIR
   {
     :kind "Computed"
     :expr RuntimeExpr
     :pdfField String
-    :transform (Option Symbol)})
+    :transform (Optional Symbol)})
 
 (type PdfSwitchIR {:kind "Switch" :source Keyword :cases (List PdfCaseIR)})
 
@@ -260,13 +260,13 @@
   {
     :kind "PdfMapping"
     :name Symbol
-    :displayName (Option String)
-    :description (Option String)
+    :displayName (Optional String)
+    :description (Optional String)
     :templateBlob String
-    :templateFile (Option String)
-    :templateFilename (Option String)
-    :documentName (Option Symbol)
-    :documentRef (Option {:kind "Document" :name Symbol})
+    :templateFile (Optional String)
+    :templateFilename (Optional String)
+    :documentName (Optional Symbol)
+    :documentRef (Optional {:kind "Document" :name Symbol})
     :mappings (List PdfMappingEntryIR)})
 
 (type ResolutionInputIR {:param String :runtimeSource RuntimeExpr})
@@ -284,9 +284,9 @@
   {
     :kind "TaskAssignment"
     :role Symbol
-    :priority (Option String)
-    :title (Option RuntimeExpr)
-    :body (Option RuntimeExpr)})
+    :priority (Optional String)
+    :title (Optional RuntimeExpr)
+    :body (Optional RuntimeExpr)})
 
 (type ConstraintIR
   {
@@ -295,10 +295,10 @@
     :entity Symbol
     :entityRef {:kind "Entity" :name Symbol}
     :severity String
-    :description (Option String)
-    :category (Option String)
-    :when (Option RuntimeExpr)
-    :query (Option RuntimeExpr)
+    :description (Optional String)
+    :category (Optional String)
+    :when (Optional RuntimeExpr)
+    :query (Optional RuntimeExpr)
     :message RuntimeExpr
     :taskAssignments (List ConstraintTaskAssignmentIR)
     :resolutions (List ResolutionIR)})
@@ -314,7 +314,7 @@
     :mergePolicy String})
 
 (type ViewColumnIR
-  {:name Keyword :label (Option String) :expr (Option RuntimeExpr)})
+  {:name Keyword :label (Optional String) :expr (Optional RuntimeExpr)})
 
 (type ViewSortIR {:field Keyword :direction String})
 
@@ -322,24 +322,24 @@
   {
     :kind "View"
     :name Symbol
-    :doc (Option String)
-    :query (Option Symbol)
-    :queryRef (Option {:kind "Query" :name Symbol})
-    :title (Option String)
-    :subject (Option Symbol)
-    :mode (Option String)
+    :doc (Optional String)
+    :query (Optional Symbol)
+    :queryRef (Optional {:kind "Query" :name Symbol})
+    :title (Optional String)
+    :subject (Optional Symbol)
+    :mode (Optional String)
     :fragment Bool
-    :emptyState (Option String)
-    :where (Option RuntimeExpr)
-    :defaultSort (Option ViewSortIR)
-    :rowAction (Option RuntimeExpr)
+    :emptyState (Optional String)
+    :where (Optional RuntimeExpr)
+    :defaultSort (Optional ViewSortIR)
+    :rowAction (Optional RuntimeExpr)
     :columns (List ViewColumnIR)
-    :state (Option Json)
-    :input (Option Json)
-    :queries (Option Json)
-    :defs (Option Json)
-    :root (Option Json)
-    :layout (Option Json)})
+    :state (Optional Json)
+    :input (Optional Json)
+    :queries (Optional Json)
+    :defs (Optional Json)
+    :root (Optional Json)
+    :layout (Optional Json)})
 
 (type ActionInputIR {:name String :type Type :required Bool})
 
@@ -357,12 +357,12 @@
     :name Symbol
     :method String
     :path String
-    :payload (Option Type)
+    :payload (Optional Type)
     :query (Map String Type)
     :headers (Map String Type)
     :success Type
     :errors (List Type)
-    :openapi (Option Json)})
+    :openapi (Optional Json)})
 
 (type HttpApiIR
   {
@@ -370,7 +370,7 @@
     :name Symbol
     :pathParams (Map String Type)
     :endpoints (List HttpEndpointIR)
-    :openapi (Option Json)})
+    :openapi (Optional Json)})
 
 (type CanonicalIR (Union EntityIR MetaEntityIR RelationIR RecordIR LinkIR SystemAttributeIR QueryIR WorkspaceIR IdentityDeclarationIR PermissionDeclarationIR ProcessIR DocumentIR TaskDefinitionIR DocumentLocaleIR DocumentLocalizedIR PdfMappingIR ConstraintIR QueryPresetIR ViewIR ActionIR HttpApiIR))
 

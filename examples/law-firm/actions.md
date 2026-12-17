@@ -35,9 +35,9 @@
     {
       :name String
       :type String
-      :industry (Option String)
-      :email (Option String)
-      :source (Option String)}
+      :industry (Optional String)
+      :email (Optional String)
+      :source (Optional String)}
     Float
     (Action Bool)))
 (define
@@ -266,10 +266,10 @@
     {
       :title String
       :practiceArea String
-      :nextDeadline (Option Float)
-      :budget (Option Float)
-      :feeType (Option String)
-      :summary (Option String)}
+      :nextDeadline (Optional Float)
+      :budget (Optional Float)
+      :feeType (Optional String)
+      :summary (Optional String)}
     Float
     (Action Bool)))
 (define
@@ -311,9 +311,9 @@
       :title String
       :type String
       :priority String
-      :dueDate (Option Float)
+      :dueDate (Optional Float)
       :assigneeRole String
-      :notes (Option String)}
+      :notes (Optional String)}
     (Action Bool)))
 (define
   add-case-task
@@ -353,9 +353,9 @@
     Matter
     {
       :title String
-      :dueDate (Option Float)
-      :requestedFrom (Option String)
-      :notes (Option String)}
+      :dueDate (Optional Float)
+      :requestedFrom (Optional String)
+      :notes (Optional String)}
     (Action Bool)))
 (define
   request-documents

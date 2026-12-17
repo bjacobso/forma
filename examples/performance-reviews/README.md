@@ -14,8 +14,8 @@ Performance review cycle example in canonical ontology syntax.
 (entity Review
   {
     :employee-name String
-    :rating (Option Float)
-    :cycle (Option (Id ReviewCycle))})
+    :rating (Optional Float)
+    :cycle (Optional (Id ReviewCycle))})
 ```
 
 ```lisp

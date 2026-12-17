@@ -4,10 +4,10 @@ import { bootstrapFromSources } from "../src/Descriptor.js";
 import { verifyEffectSdk } from "../src/Node.js";
 
 const prelude = bootstrapFromSources("", `
-  (type FlagIR {:active (Option Bool)})
+  (type FlagIR {:active (Optional Bool)})
   (form (flag {:keys [active]})
     :examples [[(flag)] [(flag :active false)]]
-    :types {:active (Option Bool)} :ir FlagIR {:active active})
+    :types {:active (Optional Bool)} :ir FlagIR {:active active})
   (type PredicateIR {:enabled Bool})
   (form (predicate enabled) :types {:enabled (Expr Bool)}
     :examples [[(predicate true)]]

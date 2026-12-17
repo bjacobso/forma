@@ -75,7 +75,7 @@ export function homeHeroStories() {
       preludeLabel: "ontology.lisp · query excerpt",
       preludeExcerpt: `(form (query name {:keys [from where select]})
   :types {… :from (Refers SchemaDecl)
-    :where (Option (Expr Bool)) …}
+    :where (Optional (Expr Bool)) …}
   :scope {:where
     (fn [{:keys [from]}] (entity-fields from))}
   :ir QueryIR …)`,

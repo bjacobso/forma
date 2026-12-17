@@ -10,9 +10,9 @@ preludes:
 Core company org example in canonical ontology syntax.
 
 ```lisp
-(entity Department {:name String :cost-center (Option String)})
+(entity Department {:name String :cost-center (Optional String)})
 (entity Employee
-  {:name String :title (Option String) :department (Option (Id Department))})
+  {:name String :title (Optional String) :department (Optional (Id Department))})
 ```
 
 ```lisp

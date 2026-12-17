@@ -10,7 +10,7 @@
     {:kind "all" :rules (List Rule)}
     {:kind "not" :rule Rule}))
 (type Tree (Tagged (Leaf {:value Int}) (Branch {:children (List Tree)})))
-(type Section {:title (String :min-length 1) :next (Option Link)})
+(type Section {:title (String :min-length 1) :next (Optional Link)})
 (type Link {:weight (Int :min 0 :max 10) :target Section})
 (type
   Property
@@ -18,7 +18,7 @@
     :name Slug
     :label (String :min-length 1 :max-length 40)
     :tags (List String :max-length 3)
-    :visible-when (Option Rule)})
+    :visible-when (Optional Rule)})
 (error InvalidProperty {:message String})
 (: total (-> Tree Int))
 (define

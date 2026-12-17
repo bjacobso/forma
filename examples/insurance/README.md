@@ -10,12 +10,12 @@ preludes:
 Insurance policy and claims example in canonical ontology syntax.
 
 ```lisp
-(entity PolicyHolder {:name String :segment (Option String)})
+(entity PolicyHolder {:name String :segment (Optional String)})
 (entity Claim
   {
     :status String
-    :amount (Option Float)
-    :policy-holder (Option (Id PolicyHolder))})
+    :amount (Optional Float)
+    :policy-holder (Optional (Id PolicyHolder))})
 ```
 
 ```lisp

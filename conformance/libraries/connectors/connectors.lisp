@@ -25,7 +25,7 @@
 (type ConnectorIR
   {:kind "Connector"
    :name Symbol
-   :doc (Option String)
+   :doc (Optional String)
    :capabilities (List Symbol)
    :signals (List Symbol)
    :owns (List Symbol)})
@@ -33,10 +33,10 @@
 (form (connector name doc {:keys [capabilities signals owns]})
   "An external system: outbound capabilities and inbound signals, kept apart."
   :types {:name (Declares ConnectorDef)
-          :doc (Option String)
+          :doc (Optional String)
           :capabilities (List Symbol)
           :signals (List Symbol)
-          :owns (Option (List (Refers MachineDef)))}
+          :owns (Optional (List (Refers MachineDef)))}
   :ir ConnectorIR
   :emit connector/emit
   :graph connector/graph
@@ -106,7 +106,7 @@
 (type MachineIR
   {:kind "Machine"
    :name Symbol
-   :doc (Option String)
+   :doc (Optional String)
    :signal Symbol
    :initial Symbol
    :final (List Symbol)
@@ -116,7 +116,7 @@
 (form (machine name doc {:keys [signal initial final]} child ...)
   "A protocol state machine owned by a connector."
   :types {:name (Declares MachineDef)
-          :doc (Option String)
+          :doc (Optional String)
           :signal Symbol
           :initial Symbol
           :final (List Symbol)

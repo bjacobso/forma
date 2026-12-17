@@ -14,7 +14,7 @@ describe("contextual literal checking", () => {
   });
 
   it("keeps mechanics Option schema fields optional and wraps field reads", () => {
-    const source = `(type Details {:vendor (Option String) :asset-tag (Option String)})
+    const source = `(type Details {:vendor (Optional String) :asset-tag (Optional String)})
 (: valid? (-> Details Bool))
 (define valid? [details] (match details.vendor (Some vendor) (= vendor "Acme") None false))
 (: request Details) (define request {})
@@ -36,7 +36,7 @@ describe("contextual literal checking", () => {
     '(: make (-> Bool Details)) (define make [yes] (if yes {:vendor "Acme"} {})) (make true)',
     '(: ds (List Details)) (define ds [{:vendor "Acme"}]) (first ds)',
   ])("normalizes known record literals: %s", async expression => {
-    const source = `(type Details {:vendor (Option String) :asset-tag (Option String)}) ${expression}`;
+    const source = `(type Details {:vendor (Optional String) :asset-tag (Optional String)}) ${expression}`;
     expect((await typecheck({ source })).diagnostics).toEqual([]);
     const result = await evaluate({ source });
     expect(result.diagnostics).toEqual([]);
