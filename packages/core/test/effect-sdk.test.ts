@@ -27,9 +27,12 @@ test("compile and run the generated public modules in an Effect-only project", (
   const { files } = generateEffectSdk({ prelude, forms: ["note", "link", "mode", "box"] });
   expect(files).toEqual(generateEffectSdk({ prelude, forms: ["box", "mode", "link", "note"] }).files);
   expect(files["_schemas.ts"]).not.toContain("Unused");
+  expect(files["_builders.ts"]?.match(/type __BoxChildInput =/g)).toHaveLength(1);
   expect(runSdk(files, `
     import { Note, Link, Box, Mode } from "./index.js";
     import { Effect, Exit } from "effect";
+    // @ts-expect-error sharing the child type must retain required fields
+    const wrongChild: Box.Input = {key: "box", note: [{key: "missing-fields"}]};
     const input: Note.Input = { key: "a", title: "A", isVisible: false };
     // @ts-expect-error required Boolean
     const bad: Note.Input = { key: "a", title: "A" };
