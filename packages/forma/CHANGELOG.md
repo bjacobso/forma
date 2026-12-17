@@ -1,5 +1,20 @@
 # @forma-language/forma
 
+## 0.17.0
+
+### Minor Changes
+
+- 6bf20af: Add experimental checkedCoreHelpers to IR builder and Effect SDK generation. Selected pure constructors compile once per module from checked Core. Repeated builders now share a private child input type across their signatures.
+- 3c32fac: Support write-only record folds over meta/entries in selected checked builder helpers. Preserve record order and reject ambiguous numeric ordering and unsupported accumulator reads.
+- 62d9401: Allow checked form bodies to pass heterogeneous record literals directly to checked entry folds that can handle opaque field values.
+- c9ecaf2: Add experimental checkedCoreForms to IR builder and Effect SDK generation. Selected form bodies with required positional String or Bool inputs are checked together with their selected helper dependencies.
+
+### Patch Changes
+
+- 980cf21: Improve generated builder inference for tuple bindings and conditional record folds. Guard own-property reads and list access through opaque inputs.
+- 899722e: Allow explicitly selected pure builder helpers to call one another. Check reachable acyclic definitions together and report incompatible arguments with the helper path.
+- ef04aba: Speed up batch artifact emission and Effect SDK generation by reusing parsed declarations and sharing compiler work across selections. Respect lexical bindings when identifying recursive builder helpers.
+
 ## 0.16.1
 
 ### Patch Changes
