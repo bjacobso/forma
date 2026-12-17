@@ -223,3 +223,37 @@ test("opaque entries stay guarded through mapping and tuple destructuring", () =
   `);
   deepStrictEqual(result, { values: ["first"], labels: [["second"]] });
 });
+
+test("checked form bodies can pass mixed record literals to a checked fold", () => {
+  const prelude = bootstrapFromSources("", `
+    (define compact [input]
+      (reduce (fn [out [k v]] (if (nil? v) out (assoc out k v))) {} (meta/entries input)))
+    (type PanelIR {:fields Json})
+    (form (panel title other flag) :types {:title String :other String :flag Bool} :ir PanelIR
+      {:fields (compact {:title title :other other :flag flag})})`);
+  const { files } = generateEffectSdk({ prelude, forms: ["panel"],
+    checkedCoreForms: ["panel"], checkedCoreHelpers: ["compact"] });
+  const actual = runSdkExport(files, `
+    import { Panel } from "./_builders.js";
+    const result = Panel.make("Help", "", false);
+    const value: "Help" | "" | false = result.fields.flag;
+    // @ts-expect-error the record also contains a boolean
+    const text: string = result.fields.flag;
+    export default result;
+  `);
+  const result = elaborateSources([{ sourceId: "example.lisp",
+    source: '(panel "Help" "" false)' }], { prelude });
+  expect(result.diagnostics).toEqual([]);
+  deepStrictEqual(actual, result.declarations[0]!.payload);
+});
+
+test("a checked fold cannot assume every field in a mixed record is a Bool", () => {
+  const prelude = bootstrapFromSources("", `
+    (define enabled [input]
+      (reduce (fn [out [k v]] (if v (assoc out k "yes") out)) {} (meta/entries input)))
+    (type PanelIR {:fields Json})
+    (form (panel title flag) :types {:title String :flag Bool} :ir PanelIR
+      {:fields (enabled {:title title :flag flag})})`);
+  expect(() => generateEffectSdk({ prelude, forms: ["panel"], checkedCoreForms: ["panel"],
+    checkedCoreHelpers: ["enabled"] })).toThrow(/Bool/);
+});

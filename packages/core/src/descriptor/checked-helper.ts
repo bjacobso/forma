@@ -21,6 +21,7 @@ function prepare(
   definitions: ReadonlyMap<string, HelperFunctionDef>,
   visit: (dependency: HelperFunctionDef) => void,
   expressions: SExpr[],
+  foldInputs: Map<string, number>,
   inputs?: ReadonlyMap<string, SExpr>,
 ) {
   const {body, fixedParams} = helper;
@@ -30,15 +31,15 @@ function prepare(
 
   // Reject information loss before lowering (e.g. computed map keys). In
   // particular, never take over a call for which the caller supplied an adapter.
-  function validate(e: SExpr, scope: ReadonlySet<string>): void {
+  function validate(e: SExpr, scope: ReadonlySet<string>): SExpr {
     expressions.push(e);
     if (e._tag === "Map") {
-      for (const [k,v] of e.pairs) {
+      return {...e, pairs: e.pairs.map(([k,v]) => {
         if (k._tag !== "Sym" || !k.name.startsWith(":") || /^:\d+$/.test(k.name)) {
           throw Error("expected nonnumeric keyword fields");
         }
-        validate(v, scope);
-      }
+        return [k, validate(v, scope)] as const;
+      })};
     } else if (e._tag === "List") {
       const op = head(e);
       if (!op || scope.has(op) || (adapters && Object.hasOwn(adapters, op))) {
@@ -56,22 +57,35 @@ function prepare(
       if (op === "let") {
         if (e.items[1]?._tag !== "Vector" || e.items.length !== 3) throw Error("expected simple let bindings");
         const inner = new Set(scope);
-        const bindings = e.items[1].items;
+        const bindings = [...e.items[1].items];
         for (let i = 0; i < bindings.length; i += 2) {
           const key = bindings[i], value = bindings[i+1];
           if (key?._tag !== "Sym" || !value) throw Error("expected simple let bindings");
-          validate(value, inner);
+          bindings[i+1] = validate(value, inner);
           inner.add(key.name);
         }
-        validate(e.items[2]!, inner);
-      } else e.items.slice(1).forEach(arg => validate(arg, scope));
-    } else if (e._tag === "Vector") e.items.forEach(arg => validate(arg, scope));
-    else if (!["Sym","Str","Bool"].includes(e._tag)) throw Error("unsupported literal " + e._tag);
+        return list(e, [e.items[0]!, vector(e.items[1], bindings), validate(e.items[2]!, inner)]);
+      }
+      const args = e.items.slice(1).map((arg, i) => {
+        const value = validate(arg, scope);
+        // Only a literal at the validated fold source can take this view.
+        return dependency && foldInputs.get(op) === i && value._tag === "Map"
+          ? list(arg, [sym(arg, "@recordEntries"), value]) : value;
+      });
+      return list(e, [e.items[0]!, ...args]);
+    }
+    if (e._tag === "Vector") return vector(e, e.items.map(arg => validate(arg, scope)));
+    if (!["Sym","Str","Bool"].includes(e._tag)) throw Error("unsupported literal " + e._tag);
+    return e;
   }
   const scope = new Set(params.filter(p => p !== undefined));
-  const normalized = lowerEntryFold(body, scope, op => definitions.has(op) ||
+  const fold = lowerEntryFold(body, scope, op => definitions.has(op) ||
     !!adapters && Object.hasOwn(adapters, op), validate);
-  if (normalized === body) validate(body, scope);
+  const normalized = fold === body ? validate(body, scope) : fold;
+  if (fold !== body && fold._tag === "List") {
+    const index = params.indexOf(name(fold.items[1]!));
+    if (index >= 0) foldInputs.set(helper.name, index);
+  }
   // Constrain form parameters before checking calls, keeping the original body spans.
   // The generated ascriptions are erased by the emitter after inference.
   const typedBody = inputs ? list(body, [
@@ -93,6 +107,7 @@ export function emitCheckedHelpers(
 ) {
   const existing = state.emittedNames;
   const names = new Map<string, string>();
+  const foldInputs = new Map<string, number>();
   const group: { helper: HelperFunctionDef; path: string[]; syntax: SExpr; expressions: SExpr[] }[] = [];
   let next = existing.size;
   function collect(helper: HelperFunctionDef, parents: string[]) {
@@ -103,7 +118,7 @@ export function emitCheckedHelpers(
     if (!isForm) used?.add(helper.name);
     const expressions: SExpr[] = [];
     try {
-      const syntax = prepare(helper, adapters, definitions, dep => collect(dep, path), expressions, isForm ? inputs : undefined);
+      const syntax = prepare(helper, adapters, definitions, dep => collect(dep, path), expressions, foldInputs, isForm ? inputs : undefined);
       names.set(helper.name, existing.get(helper.name) ?? "__formaCore" + next++);
       group.push({helper, path, syntax, expressions});
     } catch (error) {
@@ -208,6 +223,10 @@ function emitFunction(
       }
       case "App": {
         if (expr.fn._tag !== "Var" || scope.has(expr.fn.name)) break;
+        if (expr.fn.name === "@recordEntries") {
+          if (expr.args[0]?._tag !== "Record") throw Error("expected a record literal");
+          return emit(expr.args[0], scope);
+        }
         if (expr.fn.name === "@fold") {
           const [record, fn] = expr.args;
           if (!record || fn?._tag !== "Lam") throw Error("invalid record fold");

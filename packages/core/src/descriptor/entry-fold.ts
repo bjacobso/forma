@@ -2,15 +2,18 @@ import type { SExpr } from "../reader/types.js";
 import { head, list, name, sym, vector } from "../surface/effect.js";
 import { visitFreeSymbols } from "../surface/helpers.js";
 import { builtinScheme } from "../type/builtin-schemes.js";
-import { fnType, mono, Scheme, TApp, TCon, tBool, tStr, TVar } from "../type/types.js";
+import { type Type, fnType, mono, Scheme, TApp, TCon, tBool, tStr, TVar } from "../type/types.js";
 
 // These operations exist only in descriptor projections. A step either writes
 // one entry or leaves the accumulator alone. The checker unifies all writes.
 export function projectionScheme(op: string) {
   const input = TVar("input"), output = TVar("output");
-  const record = (v: typeof input) => TApp(TCon("Map"), [tStr, v]);
+  const record = (v: Type) => TApp(TCon("Map"), [tStr, v]);
   const entry = TApp(TCon("@Entry"), [output]);
   switch (op) {
+    // A heterogeneous field can be copied or tested for nil, but cannot
+    // satisfy a concrete constraint (e.g. using every value as a Bool).
+    case "@recordEntries": return Scheme(["input"], [], fnType([input], record(TCon("@Field"))));
     case "@fold": return Scheme(["input", "output"], [],
       fnType([record(input), fnType([tStr, input], entry)], record(output)));
     case "@write": return Scheme(["output"], [], fnType([tStr, output], entry));
@@ -27,7 +30,7 @@ export function lowerEntryFold(
   body: SExpr,
   scope: ReadonlySet<string>,
   overridden: (op: string) => boolean,
-  validate: (expr: SExpr, scope: ReadonlySet<string>) => void,
+  validate: (expr: SExpr, scope: ReadonlySet<string>) => SExpr,
 ): SExpr {
   if (body._tag !== "List" || head(body) !== "reduce") return body;
   const [, fn, init, entries] = body.items;
@@ -48,26 +51,22 @@ export function lowerEntryFold(
   for (const op of ["reduce", "fn", "meta/entries", "assoc", "if"]) {
     if (overridden(op) || inner.has(op)) throw Error("overridden fold operation " + op);
   }
-  const source = entries.items[1]!;
-  validate(source, scope);
+  const source = validate(entries.items[1]!, scope);
   function operand(expr: SExpr) {
     visitFreeSymbols([expr], id => {
       if (id === locals[0]) throw Error("reduce cannot read the accumulator");
     });
-    validate(expr, inner);
+    return validate(expr, inner);
   }
   function step(e: SExpr): SExpr {
     if (e._tag === "Sym" && e.name === locals[0]) return sym(e, "@skip");
     if (e._tag === "List" && e.items.length === 4) {
       const [, first, left, right] = e.items;
       if (head(e) === "if") {
-        operand(first!);
-        return list(e, [e.items[0]!, first!, step(left!), step(right!)]);
+        return list(e, [e.items[0]!, operand(first!), step(left!), step(right!)]);
       }
       if (head(e) === "assoc" && first?._tag === "Sym" && first.name === locals[0]) {
-        operand(left!);
-        operand(right!);
-        return list(e, [sym(e, "@write"), left!, right!]);
+        return list(e, [sym(e, "@write"), operand(left!), operand(right!)]);
       }
     }
     throw Error("reduce branches must return the accumulator or assoc one entry");
