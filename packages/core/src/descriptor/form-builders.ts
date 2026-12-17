@@ -4,6 +4,7 @@ import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import type { KValue } from "../evaluator/types.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
 import type { SExpr } from "../reader/types.js";
+import { isFileHole } from "../surface/file-hole.js";
 import { optionalType } from "../surface/type-alias.js";
 import { datum } from "../surface/datum.js";
 import { head, name, sym } from "../surface/effect.js";
@@ -280,6 +281,12 @@ function irHoleTsType(
   }
   if (t._tag === "Sym" && t.name.startsWith(":")) {
     return JSON.stringify(t.name.slice(1));
+  }
+  // A generated builder receives the host-projected reference, never file access.
+  if (isFileHole(t) || name(t) === "FileRef") {
+    const ref = ctx.contractTypes?.get("FileRef");
+    if (!ref || expanding.has("FileRef")) throw new Error("Missing or recursive FileRef contract");
+    return irHoleTsType(ref, ctx, new Set([...expanding, "FileRef"]));
   }
   const op = head(t);
   if ((op === "Option" || op === "Optional") && t._tag === "List" && t.items[1]) {

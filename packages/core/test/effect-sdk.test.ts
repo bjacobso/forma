@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import ts from "typescript";
 import { generateEffectSdk } from "../src/DescriptorCodegen.js";
 import { elaborateSources } from "../src/descriptor/elaborate.js";
+import { memoryFileResolver, withFileResolver } from "../src/source/files.js";
 import { bootstrapFromSources } from "../src/descriptor/bootstrap.js";
 
 const prelude = bootstrapFromSources("", `
@@ -120,3 +121,64 @@ test("preserve present JSON null through recursive records and omit ordinary nil
   `);
   expect(actual).toStrictEqual(Array(5).fill(expected));
 }, 30000);
+
+test("File holes accept projected FileRef records and preserve optional metadata", () => {
+  const prelude = bootstrapFromSources("", `
+    (type AssetIR {:kind "asset" :title (String :min-length 1) :attachment (Option FileRef)})
+    (form (asset title {:keys [attachment]})
+      :types {:title String :attachment (Option (File :media-types ["application/pdf"]))}
+      :ir AssetIR {:kind "asset" :title title :attachment attachment})`);
+  const concrete = (source: string) => {
+    const result = elaborateSources([{ sourceId: "example.lisp", source }], { prelude });
+    expect(result.diagnostics).toEqual([]);
+    return result.declarations[0]!.payload;
+  };
+  const source = '(asset "A" :attachment "./a.pdf")';
+  const resolver = memoryFileResolver({ "a.pdf": new TextEncoder().encode("%PDF-1.4") });
+  const resolved = withFileResolver(resolver, () => concrete(source), "example.lisp").value;
+  const absent = concrete('(asset "A")');
+  const pathOnly = concrete(source);
+  expect(resolved).toMatchObject({ attachment: {
+    path: "./a.pdf", id: "a.pdf", size: 8, sha256: expect.stringMatching(/^[a-f0-9]{64}$/), "media-type": "application/pdf",
+  } });
+  expect(pathOnly).toStrictEqual({ kind: "asset", title: "A", attachment: { path: "./a.pdf" } });
+  const { files } = generateEffectSdk({ prelude, forms: ["asset"] });
+  const actual = runSdk(files, `
+    import { Effect, Exit } from "effect";
+    import { Asset } from "./index.js";
+    import { Asset as Builder } from "./_builders.js";
+    // @ts-expect-error the host projects a record, never a path string
+    const bad: Asset.Input = { title: "A", attachment: "./a.pdf" };
+    // @ts-expect-error metadata is optional but path is required
+    const missing: Asset.IR = { kind: "asset", title: "A", attachment: { size: 1 } };
+    // @ts-expect-error size is numeric
+    const wrong: Asset.Input = { title: "A", attachment: { path: "./a.pdf", size: "8" } };
+    const complete = ${JSON.stringify(resolved)} as const;
+    const input: Asset.Input = { title: "A", attachment: complete.attachment };
+    const raw = Builder.make("A", { attachment: complete.attachment });
+    const output = await Effect.runPromise(Asset.makeEffect(input));
+    const absent = Asset.make({ title: "A" });
+    if ("attachment" in absent) throw Error("Expected omission");
+    for (const attachment of ["./a.pdf", null, {}, { path: 1 }, { path: "x", size: 1.5 },
+      { path: "x", sha256: 1 }, { path: "x", id: false }, { path: "x", "media-type": 1 },
+      { path: "x", mediaType: "application/pdf" }]) {
+      const exit = await Effect.runPromiseExit(Asset.decode({ ...complete, attachment }));
+      if (!Exit.isFailure(exit)) throw Error("Malformed reference passed: " + JSON.stringify(attachment));
+    }
+    if (!Exit.isFailure(await Effect.runPromiseExit(Asset.makeEffect({ title: "" })))) throw Error("Lost refinement");
+    console.log(JSON.stringify([absent, Asset.make({ title: "A", attachment: { path: "./a.pdf" } }),
+      raw, Asset.make(input), output, Asset.decodeSync(JSON.parse(JSON.stringify(output)))]));
+  `);
+  expect(actual).toStrictEqual([absent, pathOnly, resolved, resolved, resolved, resolved]);
+}, 30000);
+
+test("source FileRef declarations win and unrelated SDKs remain independent", () => {
+  const custom = bootstrapFromSources("", `
+    (type FileRef {:token (String :min-length 3)})
+    (type Resource {:ref FileRef})
+    (form (resource token) :types {:token String} :ir Resource {:ref {:token token}})`);
+  const schema = generateEffectSdk({ prelude: custom, forms: ["resource"] }).files["_schemas.ts"]!;
+  expect(schema).toContain("Schema.isMinLength(3)");
+  expect(schema).not.toContain("sha256");
+  expect(generateEffectSdk({ prelude, forms: ["note"] }).files["_schemas.ts"]).not.toContain("FileRef");
+});

@@ -697,3 +697,17 @@ null operand from nil to (Some nil). The adapter supplies an already lowered
 JSON value. Ordinary nil omission and non-JSON optional fields are unchanged.
 Regenerate the builders. The projected IR decoder expects actual absence for
 a missing optional key, so omit undefined properties before calling decode directly.
+
+#### File references in generated SDKs
+
+A `File` hole takes a relative path literal in Forma. A generated IR builder takes
+the **projected record**. For example, an optional attachment can be omitted,
+or passed as `attachment: { path: "./guide.pdf" }`. The built-in FileRef contract
+requires a string path. Its optional fields are id, sha256 and media-type
+(strings), and size (an integer). The wire key is `"media-type"`.
+The SDK emits the referenced schema once, and an explicitly declared FileRef
+takes precedence. Other schema refinements still apply.
+
+Schema decoding checks the shape of the record. It cannot establish that a file
+exists or that metadata is authentic. The host resolves paths, enforces access
+and media restrictions, and supplies trusted metadata.
