@@ -753,6 +753,13 @@ called from a `Syntax` input. Use `formaOrderedRecord` for ambiguous numeric
 keys. The example omits null and undefined because of its explicit nil test.
 Other folds can retain or transform those entries.
 
+In ordinary generated TypeScript builders, tuple destructuring uses indexed
+types. An empty-record reduction infers the union of values written across
+branches. This describes possible values, without guaranteeing which keys
+will be present. For opaque inputs, `get` reads only own properties and
+`first` and `rest` require an array at runtime. These checks do not validate
+the surrounding payload or run source hooks.
+
 #### Experimental checked form bodies
 
 Add `checkedCoreForms: ["item"]` alongside `checkedCoreHelpers: ["wrap", "label"]`

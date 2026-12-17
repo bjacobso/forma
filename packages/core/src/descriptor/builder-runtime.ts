@@ -66,8 +66,40 @@ const str = `function __formaStr(...parts: readonly unknown[]): string {
 }
 `;
 
+const list = `function __formaList<T>(value: readonly T[]): readonly T[];
+function __formaList(value: unknown): readonly unknown[];
+function __formaList(value: unknown): readonly unknown[] {
+  if (!Array.isArray(value)) throw new TypeError("Expected a Forma list");
+  return value;
+}
+`;
+
+const get = `type __FormaGet<T, K extends string> = T extends null | undefined ? undefined :
+  unknown extends T ? unknown : string extends keyof T ? T[string & keyof T] | undefined :
+  K extends keyof T ? T[K] : string extends K ? T[keyof T] | undefined : undefined;
+function __formaGet<T, K extends string>(target: T, key: K): __FormaGet<T, K>;
+function __formaGet(target: unknown, key: string): unknown {
+  return target != null && Object.prototype.hasOwnProperty.call(target, key)
+    ? Reflect.get(Object(target), key) : undefined;
+}
+`;
+
+const values = `type __FormaFields<T> = T extends object ? T[Extract<keyof T, string | number>] : unknown;
+type __FormaValues<T> = [__FormaFields<T>] extends [never] ? unknown : __FormaFields<T>;
+`;
+const seed = `type __FormaSeed<T> = T extends boolean ? boolean : T extends string ? string : T extends number ? number :
+  T extends readonly [] ? readonly unknown[] : T extends object ? {
+    [K in keyof T]: T[K] extends boolean ? boolean : T[K] extends readonly [] ? readonly unknown[] : T[K]
+  } : T;
+`;
+
 export function builderRuntime(used: RecursiveHelperEmissionState["runtime"]): string[] {
   const lines: string[] = [];
+  if (used.has("list")) lines.push(list);
+  if (used.has("get")) lines.push(get);
+  if (used.has("Element")) lines.push("type __FormaElement<T> = T extends readonly (infer V)[] ? V : unknown;");
+  if (used.has("Values")) lines.push(values);
+  if (used.has("Seed")) lines.push(seed);
   const needsKeys = used.has("keys") || used.has("entries") || used.has("merge") || used.has("fold");
   if (needsKeys || used.has("remember")) lines.push(order);
   if (needsKeys) lines.push(keys);

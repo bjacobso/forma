@@ -14,7 +14,19 @@ Check a box only after merge. Keep compiler and consumer adoption in one sequenc
 - [ ] [#294](https://github.com/bjacobso/forma/pull/294) **C · Compile complete form bodies** — Opt in with `checkedCoreForms` for required positional Bool and String inputs. Exercise a helper-free record and a call into a checked helper. Check literal inference and reject invalid calls in [checked-helper.test.ts](../../packages/core/test/checked-helper.test.ts).
 - [ ] [#295](https://github.com/bjacobso/forma/pull/295) **D · Checked record folds** — Test the compacting helper across three modes, including dynamic writes and ordered keys. Reject accumulator reads. Track opaque Syntax inputs separately because a runtime record check cannot establish their shape at compile time.
 - [ ] **E · Consumer adoption** — One downstream PR delegates a handwritten experimental facade to a generated builder on the published release. The main DSL is unchanged. Review signature changes, skipped checks and invalid inputs. Count direct and enclosing cases separately.
-- [ ] **F · Paused for review** — A local collection type projection experiment failed strict compilation for three default-mode builders. Keep legacy paths until both modes pass independently and the end-to-end workflow justifies further deletion.
+- [ ] **F · Collection projections** — Let TypeScript project tuple slots, element and field types and infer all writes in an empty-record reduction. Exercise comma-containing literals, both branches of a write, empty inputs and opaque values in the differential fixture. Check generated modules in both default and selected-helper modes.
+
+### What still uses the original generator
+
+| Area | Remaining responsibility |
+| --- | --- |
+| Callbacks | `projectIRCode` still translates map, filter and mapcat bodies and adapts named callbacks. |
+| Recursion | `ensureRecursiveHelperEmitted` still emits private helpers with conservative return inference. |
+| Variants | The builder layout and method emitter still select signatures and dispatch. |
+| Syntax and adapters | Host adapters still interpret syntax. Runtime guards check only the shape needed for an operation. |
+| Other output modes | Source expression emission stays separate from IR lowering. |
+
+Keep the checked path opt-in. Require a consumer failure or a demonstrated deletion with differential coverage before moving another family.
 
 ## Consumer gate before further compiler migration
 

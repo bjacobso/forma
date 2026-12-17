@@ -148,3 +148,51 @@ test("checked folds infer the union of both writes before projecting their value
   expect(result.diagnostics).toEqual([]);
   deepStrictEqual(actual, result.declarations[0]!.payload);
 });
+
+test("infer all reducer writes and tuple slots without splitting printed types", () => {
+  const prelude = bootstrapFromSources("", `
+    (define copy [record]
+      (reduce (fn [out [key value]] (if (nil? value) out (assoc out key value)))
+        {} (meta/entries record)))
+    (type ReportIR {:out Json :empty Json :category String :enabled Bool})
+    (form (report a b) :types {:a Bool :b Bool} :ir ReportIR
+      (let [[category enabled] ["open,closed" true]
+            rows {:first a :second b}]
+        {:category category :enabled enabled :empty (copy {})
+         :out (reduce (fn [out [key flag]]
+                        (if flag (assoc out key "present") (assoc out key false)))
+                      {} (meta/entries rows))}))`);
+  const { files } = generateEffectSdk({ prelude, forms: ["report"] });
+  const actual = runSdkExport(files, `
+    import { Report, type ReportIR } from "./_builders.js";
+    const result = Report.make(true, false);
+    const contract: ReportIR = result;
+    const category: "open,closed" = contract.category;
+    const enabled: true = contract.enabled;
+    const second: false | "present" = result.out.second;
+    // @ts-expect-error the second branch can write false
+    const firstOnly: "present" = result.out.second;
+    // @ts-expect-error neither branch writes a number
+    const number: number = result.out.first;
+    export default result;
+  `);
+  const result = elaborateSources([{ sourceId: "example.lisp",
+    source: "(report true false)" }], { prelude });
+  expect(result.diagnostics).toEqual([]);
+  deepStrictEqual(actual, result.declarations[0]!.payload);
+});
+
+test("opaque entries stay guarded through mapping and tuple destructuring", () => {
+  const prelude = bootstrapFromSources("", `
+    (type IndexIR {:values Json :labels Json})
+    (define title [[key entry]] (rest (get entry :titles)))
+    (form (index-rows rows fields) :types {:rows (List Json) :fields Syntax} :ir IndexIR
+      {:values (map (fn [row] (get row :title)) rows)
+       :labels (map title (meta/entries fields))})`);
+  const { files } = generateEffectSdk({ prelude, forms: ["index-rows"] });
+  const result = runSdkExport(files, `
+    import { IndexRows } from "./_builders.js";
+    export default IndexRows.make([{title: "first"}], { k: { titles: ["skip", "second"] } });
+  `);
+  deepStrictEqual(result, { values: ["first"], labels: [["second"]] });
+});
