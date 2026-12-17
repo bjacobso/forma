@@ -149,6 +149,33 @@ test("checked folds infer the union of both writes before projecting their value
   deepStrictEqual(actual, result.declarations[0]!.payload);
 });
 
+test("only the non-nil branch narrows an optional entry value", () => {
+  const prelude = bootstrapFromSources("", `
+    (define compact [record]
+      (reduce (fn [out [k v]] (if (nil? v) out (assoc out k v)))
+        {} (meta/entries record)))
+    (define keep [record]
+      (reduce (fn [out [k v]] (if (nil? v) (assoc out k v) out))
+        {} (meta/entries record)))
+    (type LabelIR {:fields Json :absent Json})
+    (form (label name {:keys [note]}) :types {:name String :note (Option String)} :ir LabelIR
+      {:fields (compact {:name name :note note}) :absent (keep {:note note})})`);
+  for (const checkedCoreHelpers of [[], ["compact"]]) {
+    const { files } = generateEffectSdk({ prelude, forms: ["label"], checkedCoreHelpers });
+    const actual = runSdkExport(files, `
+      import { Label } from "./_builders.js";
+      const build = (options: { note?: string }) => Label.make("Guide", options);
+      const fields: Readonly<Record<string, string>> = build({}).fields;
+      // @ts-expect-error present entries are strings, never numbers
+      const bad: number = build({}).fields.name;
+      // @ts-expect-error the other fold deliberately writes nil, projected to JSON null
+      const invalid: string = build({}).absent.note;
+      export default [fields, build({ note: "" }).fields, build({}).absent];
+    `);
+    deepStrictEqual(actual, [{name: "Guide"}, {name: "Guide", note: ""}, {note: null}]);
+  }
+});
+
 test("infer all reducer writes and tuple slots without splitting printed types", () => {
   const prelude = bootstrapFromSources("", `
     (define copy [record]

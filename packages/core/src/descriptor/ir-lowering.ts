@@ -1424,10 +1424,20 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
 
       if (op === "if" && (args.length === 2 || args.length === 3)) {
         const thenVal = project(args[1]!);
-        const elseVal =
-          args.length === 3
-            ? project(args[2]!)
-            : "undefined";
+        // Mirror the emitted nullish check in the false branch. Narrow the
+        // binding, not the whole fold (other writes may still include nil).
+        const condition = args[0]!;
+        let elseVal = "undefined";
+        if (args[2]) {
+          const tested = inTypePos && condition._tag === "List" && condition.items.length === 2 &&
+            head(condition) === "nil?" && !Object.hasOwn(adapters ?? {}, "nil?") && !helperDefs.has("nil?")
+            ? condition.items[1] : undefined;
+          const original = tested?._tag === "Sym" && currentTypeBindings.get(tested.name);
+          if (tested?._tag === "Sym" && original) {
+            const narrowed = new Map(currentTypeBindings).set(tested.name, `NonNullable<${original}>`);
+            elseVal = projectExpr(args[2], narrowed, narrowed, activeHelpers, helperPath, true, false, unknownParams);
+          } else elseVal = project(args[2]);
+        }
         if (inTypePos) {
           return `(${thenVal} | ${elseVal})`;
         }
