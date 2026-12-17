@@ -157,7 +157,7 @@
   ],
   "scripts": {
     "build": "tsdown && node scripts/executable.mjs",
-    "test": "tsc --ignoreConfig --strict --skipLibCheck --noEmit --target ES2022 --module NodeNext test/workspace.ts && node --test ../../scripts/optional-dependencies.test.mjs test/workspace.test.mjs test/verification.test.mjs test/semantic.test.mjs test/verified-comparison.test.mjs && node ../../scripts/check-distribution.mjs",
+    "test": "tsc --ignoreConfig --strict --skipLibCheck --noEmit --target ES2022 --module NodeNext test/workspace.ts && node --test ../../scripts/optional-dependencies.test.mjs test/workspace.test.mjs test/effect-sdk-parity.test.mjs test/verification.test.mjs test/semantic.test.mjs test/verified-comparison.test.mjs && node ../../scripts/check-distribution.mjs",
     "typecheck": "node ../../scripts/check-distribution.mjs"
   },
   "peerDependencies": {

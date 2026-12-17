@@ -34,16 +34,19 @@ function read(source: string) {
 
 // This is deliberately a literal reader. Never evaluate a source helper
 // or derive the SDK input from the elaborated payload under test.
-function literal(expr: SExpr): unknown {
+export function literal(expr: SExpr, syntax = false): unknown {
   switch (expr._tag) {
     case "Str": case "Bool": case "Num": return expr.value;
     case "Sym": return expr.name === "nil" ? null : expr.name.replace(/^:/, "");
-    case "Vector": return expr.items.map(literal);
+    case "List":
+      if (!syntax) throw new Error("Nonliteral input requires an explicit assertBuilderParity case");
+      return expr.items.map(item => literal(item, true));
+    case "Vector": return expr.items.map(item => literal(item, syntax));
     case "Map": {
       const entries = expr.pairs.map(([k, v]) => {
         const key = literal(k);
         ok(typeof key === "string", "Expected a text record key");
-        return [key, literal(v)] as const;
+        return [key, literal(v, syntax)] as const;
       });
       ok(new Set(entries.map(([k]) => k)).size === entries.length, "Ambiguous SDK record keys");
       return Object.fromEntries(entries);
