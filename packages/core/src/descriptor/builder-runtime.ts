@@ -40,14 +40,14 @@ const entries = `function __formaEntries<const V>(record: Readonly<Record<string
 }
 `;
 
-const fold = `function __formaFold<const T, const V>(
-  record: T, step: (key: string, value: T[Extract<keyof T, string | number>] | (unknown extends T ? unknown : never)) => readonly [string, V] | undefined,
-): Readonly<Record<string, V>> {
+const fold = `function __formaFold<const T, const E extends readonly [string, unknown] | undefined>(
+  record: T, step: (key: string, value: T[Extract<keyof T, string | number>] | (unknown extends T ? unknown : never)) => E,
+): Readonly<Record<string, NonNullable<E>[1]>> {
   if (!record || typeof record !== "object" || Array.isArray(record) ||
       (Object.getPrototypeOf(record) !== Object.prototype && Object.getPrototypeOf(record) !== null)) {
     throw new TypeError("meta/entries expects a record");
   }
-  const writes: (readonly [string, V])[] = [];
+  const writes: (readonly [string, NonNullable<E>[1]])[] = [];
   for (const key of __formaKeys(record)) {
     const entry = step(key, record[key as Extract<keyof T, string | number>]);
     if (entry) writes.push(entry);

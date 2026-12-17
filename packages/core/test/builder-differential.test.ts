@@ -125,3 +125,26 @@ test("checked entry folds preserve order, transformed values and dangerous own k
   ];
   deepStrictEqual(actual, expected);
 });
+
+test("checked folds infer the union of both writes before projecting their values", () => {
+  const prelude = bootstrapFromSources("", `
+    (define fill [input]
+      (reduce (fn [out [k v]]
+        (if (nil? v) (assoc out "first" "missing") (assoc out (keyword/name k) v)))
+        {} (meta/entries input)))
+    (type FilledIR {:values Json})
+    (form (filled rows) :types {:rows Syntax} :ir FilledIR {:values (fill rows)})`);
+  const { files } = generateEffectSdk({ prelude, forms: ["filled"], checkedCoreHelpers: ["fill"] });
+  const actual = runSdkExport(files, `
+    import { Filled } from "./_builders.js";
+    const result = Filled.make({ a: null, b: "present" });
+    const value: "missing" | "present" = result.values.b;
+    // @ts-expect-error the callback also writes the input value
+    const missing: "missing" = result.values.b;
+    export default result;
+  `);
+  const result = elaborateSources([{ sourceId: "example.lisp",
+    source: '(filled {:a nil :b "present"})' }], { prelude });
+  expect(result.diagnostics).toEqual([]);
+  deepStrictEqual(actual, result.declarations[0]!.payload);
+});
