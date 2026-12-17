@@ -528,3 +528,41 @@ hook), not a lambda. It is mutually exclusive with `:type`, so there is no
 implicit precedence between syntax-driven result computation and active-context
 inference. Existing `:type` hooks and legacy descriptors keep their behavior.
 This is not RFC 0008's proposed checked result-template language.
+
+## Headless workspace capability audit
+
+Baseline at #277. Public APIs are shipped in a pre-alpha package.
+
+| Status | Surface |
+| --- | --- |
+| Public | Language preludes, bundled modules, shared batch emission, structured diagnostics, detached IR checks, descriptors, example-derived builder parity cases and verification backends |
+| Internal | The language server coordinates virtual Markdown, module loading and editor requests |
+| Partial | AnalysisWorkspace indexes documents and lexical symbols. Markdown store projections track modules. Semantic sessions compare executions on supplied cases. None provides a shared declaration revision. |
+| Missing at baseline | In-memory revision checks with fence provenance, typed resource navigation and cross-revision payload comparison |
+| Host-owned | File discovery, vocabulary, deployment, permissions and interpretation of business impact |
+
+### Check an in-memory revision
+
+```ts
+import { createWorkspace } from "@forma-language/forma/analysis"
+
+const workspace = await createWorkspace(language, { sources })
+const before = await workspace.check()
+workspace.update({ path: "notes.md", source: editedMarkdown })
+const after = await workspace.check()
+workspace.remove("notes.md")
+```
+
+Pass a live createLanguage instance with the desired preludes, modules and file resolver.
+The caller closes it. An optional async resolve(path) supplies omitted text for listed
+paths at creation. Updates keep the previous format unless overridden. Each check
+captures all files in path order, using shared-scope emission. Use emitMany directly
+for assets and full artifacts. A failed check can have no declarations.
+
+Frozen snapshots separate payloads from provenance (path, span, expansion origin,
+payload source map and enclosing fence when available). Offsets are zero-based UTF-16
+with exclusive ends. Lines and columns start at one. Revision hashes cover input
+documents including prose, not language settings. Named identities encode the pair
+of result type and name within the shared scope. Anonymous declarations have no
+inferred identity. See the runnable three-document fixture in examples/workspace
+and run `node --test packages/forma/test/workspace.test.mjs` after building the package.
