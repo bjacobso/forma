@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import ts from "typescript";
 import { generateEffectSdk } from "../src/DescriptorCodegen.js";
+import { elaborateSources } from "../src/descriptor/elaborate.js";
+import { memoryFileResolver, withFileResolver } from "../src/source/files.js";
 import { bootstrapFromSources } from "../src/descriptor/bootstrap.js";
 
 const prelude = bootstrapFromSources("", `
@@ -25,47 +27,158 @@ const prelude = bootstrapFromSources("", `
   :types {:key (Declares Link) :target (Refers Note)}
   :ir LinkIR {:kind "link" :key (str key) :target (str target)})`);
 
-test("compile and run the generated public modules in an Effect-only project", () => {
+function runSdk(files: Readonly<Record<string, string>>, consumer: string): unknown {
   const dir = mkdtempSync(join(tmpdir(), "forma-sdk-"));
   try {
-    const { files } = generateEffectSdk({ prelude, forms: ["note", "link", "mode", "box"] });
-    expect(files).toEqual(generateEffectSdk({ prelude, forms: ["box", "mode", "link", "note"] }).files);
-    expect(files["_schemas.ts"]).not.toContain("Unused");
     mkdirSync(join(dir, "node_modules"));
     symlinkSync(realpathSync("node_modules/effect"), join(dir, "node_modules/effect"), "junction");
     writeFileSync(join(dir, "package.json"), '{"type":"module"}');
     for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
     const main = join(dir, "main.ts");
-    writeFileSync(main, `
-      import { Note, Link, Box, Mode } from "./index.js";
-      import { Effect, Exit } from "effect";
-      const input: Note.Input = { key: "a", title: "A", isVisible: false };
-      // @ts-expect-error required Boolean
-      const bad: Note.Input = { key: "a", title: "A" };
-      const note: Note.IR = await Effect.runPromise(Note.makeEffect(input));
-      if (Mode.make({ key: "status", level: "ready" }).mode !== "ready") throw Error("variant");
-      if (Box.make({ key: "box", note: [note] }).notes.length !== 1) throw Error("children");
-      const link = Link.make({key: "b", target: note.key});
-      if (!Exit.isFailure(await Effect.runPromiseExit(Note.decode({...note, extra: 1})))) throw Error("extra");
-      if (!Exit.isFailure(await Effect.runPromiseExit(Note.makeEffect(bad)))) throw Error("invalid");
-      console.log(JSON.stringify([Note.decodeSync(note), link]));
-    `);
+    writeFileSync(main, consumer);
     const program = ts.createProgram([main], {
       module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2022, strict: true,
       exactOptionalPropertyTypes: true, skipLibCheck: true, types: [],
     });
     expect(ts.getPreEmitDiagnostics(program).map(d => ts.flattenDiagnosticMessageText(d.messageText, "\n"))).toEqual([]);
     program.emit();
-    expect(JSON.parse(execFileSync(process.execPath, ["main.js"], { cwd: dir, encoding: "utf8" }))).toEqual([
-      { kind: "note", key: "a", title: "A", visible: false }, { kind: "link", key: "b", target: "a" },
-    ]);
+    return JSON.parse(execFileSync(process.execPath, ["main.js"], { cwd: dir, encoding: "utf8" }));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+test("compile and run the generated public modules in an Effect-only project", () => {
+  const { files } = generateEffectSdk({ prelude, forms: ["note", "link", "mode", "box"] });
+  expect(files).toEqual(generateEffectSdk({ prelude, forms: ["box", "mode", "link", "note"] }).files);
+  expect(files["_schemas.ts"]).not.toContain("Unused");
+  expect(runSdk(files, `
+    import { Note, Link, Box, Mode } from "./index.js";
+    import { Effect, Exit } from "effect";
+    const input: Note.Input = { key: "a", title: "A", isVisible: false };
+    // @ts-expect-error required Boolean
+    const bad: Note.Input = { key: "a", title: "A" };
+    const note: Note.IR = await Effect.runPromise(Note.makeEffect(input));
+    if (Mode.make({ key: "status", level: "ready" }).mode !== "ready") throw Error("variant");
+    if (Box.make({ key: "box", note: [note] }).notes.length !== 1) throw Error("children");
+    const link = Link.make({key: "b", target: note.key});
+    if (!Exit.isFailure(await Effect.runPromiseExit(Note.decode({...note, extra: 1})))) throw Error("extra");
+    if (!Exit.isFailure(await Effect.runPromiseExit(Note.makeEffect(bad)))) throw Error("invalid");
+    console.log(JSON.stringify([Note.decodeSync(note), link]));
+  `)).toEqual([
+    { kind: "note", key: "a", title: "A", visible: false }, { kind: "link", key: "b", target: "a" },
+  ]);
 }, 30000);
 
 test("reject incomplete or ambiguous selections", () => {
   for (const forms of [[], ["missing"], ["note", "note"]]) {
     expect(() => generateEffectSdk({ prelude, forms })).toThrow();
   }
+});
+
+test("preserve present JSON null through recursive records and omit ordinary nil", () => {
+  const prelude = bootstrapFromSources("", `
+    (type Operand Json)
+    (type Condition {:test String :operand (Option Operand) :label (Option String)})
+    (type Rule (Union Condition {:all (List Rule)} {:not Rule}))
+    (type EntryIR {:kind "entry" :rule Rule})
+    (define translate [x]
+      {:all [{:not {:test "is" :operand (Some nil) :label nil}}
+             {:test "absent" :operand nil} {:test "unset"}
+             {:test "is" :operand false} {:test "is" :operand 0} {:test "is" :operand ""}]})
+    (form (entry x) :types {:x Json} :ir EntryIR {:kind "entry" :rule (translate x)})`);
+  const concrete = elaborateSources([{ sourceId: "case.lisp", source: "(entry true)" }], { prelude });
+  expect(concrete.diagnostics).toEqual([]);
+  const expected = concrete.declarations[0]!.payload;
+  expect(expected).toStrictEqual({ kind: "entry", rule: { all: [
+    { not: { test: "is", operand: null } }, { test: "absent" }, { test: "unset" },
+    { test: "is", operand: false }, { test: "is", operand: 0 }, { test: "is", operand: "" },
+  ] } });
+  const { files } = generateEffectSdk({
+    prelude, forms: ["entry"],
+    adapters: { translate: { value: ([x], ctx) => ctx.lower(x!), type: () => "unknown" } },
+  });
+  const actual = runSdk(files, `
+    import { Entry } from "./index.js";
+    import { Entry as Builder } from "./_builders.js";
+    import { Effect } from "effect";
+    const x = { all: [
+      { not: { test: "is", operand: null, label: null } },
+      { test: "absent", operand: undefined }, { test: "unset" },
+      { test: "is", operand: false }, { test: "is", operand: 0 }, { test: "is", operand: "" },
+    ] } as const;
+    const raw = Builder.make(x);
+    const present: typeof raw.rule.all[0]["not"]["operand"] = null;
+    const made = Entry.make({ x });
+    const effect = await Effect.runPromise(Entry.makeEffect({ x }));
+    const decoded = await Effect.runPromise(Entry.decode(JSON.parse(JSON.stringify(effect))));
+    for (const result of [raw, made, effect, decoded]) {
+      const items = result.rule;
+      if (!("all" in items) || !("not" in items.all[0])) throw Error("Lost nested rule");
+      if ("operand" in items.all[1] || "label" in items.all[0].not) throw Error("Not omitted");
+    }
+    console.log(JSON.stringify([raw, made, effect, decoded, Entry.decodeSync(raw)]));
+  `);
+  expect(actual).toStrictEqual(Array(5).fill(expected));
+}, 30000);
+
+test("File holes accept projected FileRef records and preserve optional metadata", () => {
+  const prelude = bootstrapFromSources("", `
+    (type AssetIR {:kind "asset" :title (String :min-length 1) :attachment (Option FileRef)})
+    (form (asset title {:keys [attachment]})
+      :types {:title String :attachment (Option (File :media-types ["application/pdf"]))}
+      :ir AssetIR {:kind "asset" :title title :attachment attachment})`);
+  const concrete = (source: string) => {
+    const result = elaborateSources([{ sourceId: "example.lisp", source }], { prelude });
+    expect(result.diagnostics).toEqual([]);
+    return result.declarations[0]!.payload;
+  };
+  const source = '(asset "A" :attachment "./a.pdf")';
+  const resolver = memoryFileResolver({ "a.pdf": new TextEncoder().encode("%PDF-1.4") });
+  const resolved = withFileResolver(resolver, () => concrete(source), "example.lisp").value;
+  const absent = concrete('(asset "A")');
+  const pathOnly = concrete(source);
+  expect(resolved).toMatchObject({ attachment: {
+    path: "./a.pdf", id: "a.pdf", size: 8, sha256: expect.stringMatching(/^[a-f0-9]{64}$/), "media-type": "application/pdf",
+  } });
+  expect(pathOnly).toStrictEqual({ kind: "asset", title: "A", attachment: { path: "./a.pdf" } });
+  const { files } = generateEffectSdk({ prelude, forms: ["asset"] });
+  const actual = runSdk(files, `
+    import { Effect, Exit } from "effect";
+    import { Asset } from "./index.js";
+    import { Asset as Builder } from "./_builders.js";
+    // @ts-expect-error the host projects a record, never a path string
+    const bad: Asset.Input = { title: "A", attachment: "./a.pdf" };
+    // @ts-expect-error metadata is optional but path is required
+    const missing: Asset.IR = { kind: "asset", title: "A", attachment: { size: 1 } };
+    // @ts-expect-error size is numeric
+    const wrong: Asset.Input = { title: "A", attachment: { path: "./a.pdf", size: "8" } };
+    const complete = ${JSON.stringify(resolved)} as const;
+    const input: Asset.Input = { title: "A", attachment: complete.attachment };
+    const raw = Builder.make("A", { attachment: complete.attachment });
+    const output = await Effect.runPromise(Asset.makeEffect(input));
+    const absent = Asset.make({ title: "A" });
+    if ("attachment" in absent) throw Error("Expected omission");
+    for (const attachment of ["./a.pdf", null, {}, { path: 1 }, { path: "x", size: 1.5 },
+      { path: "x", sha256: 1 }, { path: "x", id: false }, { path: "x", "media-type": 1 },
+      { path: "x", mediaType: "application/pdf" }]) {
+      const exit = await Effect.runPromiseExit(Asset.decode({ ...complete, attachment }));
+      if (!Exit.isFailure(exit)) throw Error("Malformed reference passed: " + JSON.stringify(attachment));
+    }
+    if (!Exit.isFailure(await Effect.runPromiseExit(Asset.makeEffect({ title: "" })))) throw Error("Lost refinement");
+    console.log(JSON.stringify([absent, Asset.make({ title: "A", attachment: { path: "./a.pdf" } }),
+      raw, Asset.make(input), output, Asset.decodeSync(JSON.parse(JSON.stringify(output)))]));
+  `);
+  expect(actual).toStrictEqual([absent, pathOnly, resolved, resolved, resolved, resolved]);
+}, 30000);
+
+test("source FileRef declarations win and unrelated SDKs remain independent", () => {
+  const custom = bootstrapFromSources("", `
+    (type FileRef {:token (String :min-length 3)})
+    (type Resource {:ref FileRef})
+    (form (resource token) :types {:token String} :ir Resource {:ref {:token token}})`);
+  const schema = generateEffectSdk({ prelude: custom, forms: ["resource"] }).files["_schemas.ts"]!;
+  expect(schema).toContain("Schema.isMinLength(3)");
+  expect(schema).not.toContain("sha256");
+  expect(generateEffectSdk({ prelude, forms: ["note"] }).files["_schemas.ts"]).not.toContain("FileRef");
 });

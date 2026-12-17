@@ -1,3 +1,4 @@
+import { FILE_REF_TYPE } from "../surface/file-hole.js";
 import { generateTypeSchemas } from "../mechanics/schema-build.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
 import { headSym } from "../reader/types.js";
@@ -92,13 +93,21 @@ export function generateEffectSdk({ prelude, forms, ...options }: EffectSdkOptio
   }
   const active = computeActiveTypes(types, new Map(), Object.create(null), roots);
   for (const root of roots) if (!active.has(root)) throw new Error("Missing IR type " + root);
-  const schemas = generateTypeSchemas(sources.map(({ source }, i) => {
+  // FileRef is present in the surface type table even without a source declaration.
+  // Preserve explicit declarations (and their refinements) verbatim.
+  let hasFileRef = false;
+  const schemaSources = sources.map(({ source }, i) => {
     const parsed = parse(source);
     if (parsed.errors.length) throw new Error(parsed.errors[0]!.message);
     const declarations = toSExprMany(parsed.redTree).filter(expr =>
       headSym(expr) === "type" && expr._tag === "List" && expr.items[1]?._tag === "Sym" && active.has(expr.items[1].name));
+    if (declarations.some(e => e._tag === "List" && name(e.items[1]) === "FileRef")) hasFileRef = true;
     return { sourceId: "types-" + i + ".lisp", source: declarations.map(e => source.slice(e.loc.start, e.loc.end)).join("\n") };
-  }));
+  });
+  if (active.has("FileRef") && !hasFileRef) {
+    schemaSources.push({ sourceId: "builtin:FileRef", source: `(type FileRef ${FILE_REF_TYPE})` });
+  }
+  const schemas = generateTypeSchemas(schemaSources);
   if (!schemas.ok) throw new Error(schemas.diagnostics.map(d => d.message).join("\n"));
   const builders = generateFormBuilders({
     ...options, descriptors, sources, forms: selected, mode: "ir", imports: [],

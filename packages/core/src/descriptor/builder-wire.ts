@@ -1,11 +1,12 @@
 import type { SExpr } from "../reader/types.js";
 import { splitTypeMetadata } from "../surface/domain.js";
 import { head } from "../surface/effect.js";
-import { optionalType, resolveTypeAlias } from "../surface/type-alias.js";
+import { resolveTypeAlias } from "../surface/type-alias.js";
 import { mapKey } from "./ir-lowering.js";
 
 interface Node {
   optional?: string[];
+  optionalJson?: string[];
   fields?: [string, number][];
   item?: number;
   variants?: number[];
@@ -39,8 +40,12 @@ export function wirePlan(root: SExpr, types: ReadonlyMap<string, SExpr>): Node[]
       node.required = [];
       for (const [key, field] of t.pairs) {
         const k = mapKey(key);
-        if (optionalType(field, types)) (node.optional ??= []).push(k);
-        else node.required.push(k);
+        const fieldType = bare(field);
+        if (fieldType._tag === "List" && head(fieldType) === "Option") {
+          (node.optional ??= []).push(k);
+          const inner = bare(fieldType.items[1]!);
+          if (inner._tag === "Sym" && inner.name === "Json") (node.optionalJson ??= []).push(k);
+        } else node.required.push(k);
         if (field._tag === "Str") (node.tags ??= []).push([k, field.value]);
         const child = visit(field);
         if (child >= 0) (node.fields ??= []).push([k, child]);
