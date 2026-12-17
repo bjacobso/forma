@@ -92,3 +92,25 @@ test("failed checks preserve structured fixes and typed completions", async t =>
   assert.equal(error.fix[0].span.startOffset, bad.indexOf("guid"));
   assert.deepEqual(completionsAt(s, "reviews.md", bad.indexOf("guid")).map(x => x.name), ["guide", "sample"]);
 });
+
+import { authoringReference, checkAuthoringExample } from "@forma-language/forma/analysis";
+
+test("offline help and examples follow the prelude", async t => {
+  const documented = source.replace("(sign key doc)", "(sign key doc {:keys [note]})")
+    .replace(":doc (Refers Doc)", ":doc (Refers Doc) :note (Option String)")
+    .replace(":ir SignIR", `:ir SignIR
+      :examples [[(doc a "A") (sign b a)]]
+      :rejects [[(sign b missing) :elaborate/hole-type]]`);
+  const language = await createLanguage({ preludes: [{ id: "p.lisp", source: documented }] });
+  t.after(() => language.close());
+  const ref = JSON.parse(JSON.stringify(authoringReference(language)));
+  const sign = ref.forms.find(f => f.name === "sign");
+  assert.match(ref.markdown, /Refers Doc/);
+  assert.deepEqual(sign.parameters.map(p => p.required), [true, true, false]);
+  assert.equal(sign.fixtures.length, 2);
+  for (const fixture of [...sign.fixtures, { sources }]) {
+    const result = await checkAuthoringExample(language, fixture);
+    assert.ok(result.passed, JSON.stringify(result.snapshot.diagnostics));
+  }
+  assert.equal((await checkAuthoringExample(language, { sources, expectedCode: "parse/syntax" })).passed, false);
+});
