@@ -27,18 +27,16 @@ function head(expr: SExpr) {
 }
 
 /** Only interpret slots classified by the prelude. Arbitrary expressions are opaque. */
-export function indexResources(forms: readonly FormDescriptor[], inputs: readonly LanguageBatchSource[]) {
+export function resourceIndexer(forms: readonly FormDescriptor[]) {
   const registry = new FormDescriptorRegistry();
   for (const form of forms) registry.register(form);
-  const symbols: WorkspaceSymbol[] = [];
-  let hasModules = false;
-  for (const { path, source } of inputs) {
+  return ({path, source}: LanguageBatchSource) => {
+    const symbols: WorkspaceSymbol[] = [];
     const parsed = parse(source);
-    if (parsed.errors.length) continue;
+    if (parsed.errors.length) return {symbols, hasModules: false};
     const exprs = toSExprMany(parsed.redTree, path);
     if (hasTopLevelModuleForms(source, exprs)) {
-      hasModules = true;
-      continue;
+      return {symbols, hasModules: true};
     }
     function visit(expr: SExpr, parent?: string) {
       const form = registry.get(head(expr) ?? "");
@@ -85,8 +83,8 @@ export function indexResources(forms: readonly FormDescriptor[], inputs: readonl
       for (const child of children) visit(child, owner);
     }
     for (const expr of exprs) visit(expr);
-  }
-  return { symbols, hasModules };
+    return {symbols, hasModules: false};
+  };
 }
 
 export function symbolAt(snapshot: WorkspaceSnapshot, path: string, offset: number) {

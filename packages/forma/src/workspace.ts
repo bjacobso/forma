@@ -1,4 +1,4 @@
-import { indexResources, type WorkspaceSymbol } from "./navigation.js";
+import { resourceIndexer, type WorkspaceSymbol } from "./navigation.js";
 import { extractMarkdownBlocks, hashSourceText, isMarkdownPath, type ExtractedMarkdownBlock } from "@forma-language/core/source";
 import type { Language, LanguageBatchEmitDeclaration, LanguageBatchEmitResult, LanguageBatchSource } from "@forma-language/host";
 
@@ -52,7 +52,7 @@ function freeze<T>(value: T): T {
 }
 
 export async function createWorkspace(language: Language, options: WorkspaceOptions = {}): Promise<Workspace> {
-  const forms = language.formDescriptors?.() ?? [];
+  const indexResources = resourceIndexer(language.formDescriptors?.() ?? []);
   const documents = new Map<string, LanguageBatchSource>();
   // Updates replace the document object. Removed revisions can be collected.
   const cache = new WeakMap<LanguageBatchSource, ReturnType<typeof prepare> & ReturnType<typeof indexResources>>();
@@ -60,7 +60,7 @@ export async function createWorkspace(language: Language, options: WorkspaceOpti
     let cached = cache.get(doc);
     if (!cached) {
       const result = prepare(doc);
-      cached = { ...result, ...indexResources(forms, [result.input]) };
+      cached = { ...result, ...indexResources(result.input) };
       cache.set(doc, cached);
     }
     return cached;

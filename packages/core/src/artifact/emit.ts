@@ -1,15 +1,15 @@
+import { activeFileResolution } from "../source/files.js";
 import { diagnosticLocator } from "../diagnostic/locations.js";
 import { resolveModuleGraph, sourceModuleResolver, relativeModuleId } from "../modules/graph.js";
 import { moduleMechanicsDeclarations } from "../modules/link.js";
 import { LanguageSession } from "../session/session.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import { diagnosticFromUnknown } from "../diagnostic/diagnostic.js";
-import { bootstrapFromSources } from "../descriptor/bootstrap.js";
-import { elaborateSources, sourceLocator } from "../descriptor/elaborate.js";
-import { parse, toSExprMany } from "../reader/index.js";
+import { bootstrapFromSources, preludeUnits } from "../descriptor/bootstrap.js";
+import { elaborateUnits, prepareProgramSource, sourceLocator } from "../descriptor/elaborate.js";
 import { mechanicsPackageableDeclarations } from "../mechanics/artifact.js";
 import type { ArtifactValidatorRegistry } from "./validator-registry.js";
-import { payloadContractsFromSources } from "./descriptor-contracts.js";
+import { payloadContractsFromExpressions } from "./descriptor-contracts.js";
 import { canonicalPayload, packageArtifact, validateDeclarations, type ArtifactPackage, type PackageableDeclaration } from "./artifact.js";
 
 export interface EmitRequest {
@@ -36,7 +36,107 @@ export function emitBackends() {
 }
 
 /** Explicit elaboration → validation → immutable packaging boundary. */
-function emitUnlocated(request: EmitRequest): EmitResult {
+interface EmissionBatch { plan?: ReturnType<typeof prepareEmission> }
+
+function prepareEmission(request: EmitRequest) {
+  const preludes = request.session.orderedSources("prelude").map(s => s.text);
+  const sources = request.session.orderedSources("source").map(s => prepareProgramSource({sourceId:s.id, source:s.text}));
+  const bySource = new Map(sources.map(s => [s.sourceId, s]));
+  const syntaxOf = (id: string) => bySource.get(id)?.syntax;
+  const legacy = sources.map(({source, syntax}) => syntax.filter(e =>
+    e._tag === "List" && e.items[0]?._tag === "Sym" && ["__form-descriptor", "__form-hook", "__payload-contract"].includes(e.items[0].name)
+  ).map(e => source.slice(e.loc.start, e.loc.end)).join("\n"));
+  const prelude = bootstrapFromSources("", "", {additionalSources: [...preludes, ...legacy]});
+  // Module directives belong to the linker. Preserve masked text for digests and positions.
+  const inputs = sources.map(unit => {
+    const syntax = unit.syntax.filter(e => e._tag !== "List" || e.items[0]?._tag !== "Sym" ||
+      !["use", "import", "export", "export-from"].includes(e.items[0].name));
+    if (syntax.length === unit.syntax.length) return unit;
+    const kept = new Set(syntax);
+    const characters = unit.source.split("");
+    for (const e of unit.syntax) if (!kept.has(e)) {
+      for (let i = e.loc.start; i < e.loc.end; i++) if (characters[i] !== "\n" && characters[i] !== "\r") characters[i] = " ";
+    }
+    return {...unit, source: characters.join(""), syntax, expressions: syntax};
+  });
+  const projected = elaborateUnits(inputs, {
+    prelude,
+    // Explicit prelude contracts take priority over same-named legacy clauses.
+    payloadContracts: payloadContractsFromExpressions(preludeUnits(prelude).slice(2, 2 + preludes.length).flatMap(u => u.expressions)),
+    ...(request.validatorRegistry ? {validatorRegistry: request.validatorRegistry} : {}),
+  });
+  const domainNames = new Map(sources.map(s => [s.sourceId, new Set<string>()]));
+  const offsets = new Map(sources.map(s => [s.sourceId, new Set<number>()]));
+  for (const d of projected.declarations) {
+    offsets.get(d.sourceId)!.add(d.span.startOffset);
+    if (d.summary.name) domainNames.get(d.sourceId)!.add(d.summary.name);
+  }
+  const mechanics = new Map(sources.map(({sourceId, syntax}) => [sourceId, syntax.filter(e =>
+    !offsets.get(sourceId)!.has(e.loc.start) && !(e._tag === "List" && e.items[0]?._tag === "Sym" &&
+      ["define", ":"].includes(e.items[0].name) && e.items[1]?._tag === "Sym" && domainNames.get(sourceId)!.has(e.items[1].name))
+  )]));
+  // Domain re-exports remain domain-owned through barrels as well.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const input of sources) for (const e of input.syntax) {
+      if (e._tag !== "List" || e.items[0]?._tag !== "Sym" || e.items[0].name !== "export-from" || e.items[1]?._tag !== "Str" || e.items[2]?._tag !== "Vector") continue;
+      const target = domainNames.get(relativeModuleId(e.items[1].value, input.sourceId));
+      const local = domainNames.get(input.sourceId)!;
+      for (const n of e.items[2].items) if (n._tag === "Sym" && target?.has(n.name) && !local.has(n.name)) { local.add(n.name); changed = true; }
+    }
+  }
+  // Descriptor projection owns these forms and their exports. Resolve only
+  // mechanics/kernel syntax here, preserving every author offset. The domain
+  // declarations and original module manifest are packaged independently.
+  const moduleSources = sources.map(s => {
+    const kept = new Set(mechanics.get(s.sourceId)!.map(e => e.loc.start));
+    const characters = s.source.split("");
+    const blank = (start: number, end: number) => {
+      for (let i = start; i < end; i++) if (characters[i] !== "\n" && characters[i] !== "\r") characters[i] = " ";
+    };
+    for (const e of s.syntax) {
+      const h = e._tag === "List" && e.items[0]?._tag === "Sym" ? e.items[0].name : undefined;
+      if (!kept.has(e.loc.start) || h === "use") { blank(e.loc.start, e.loc.end); continue; }
+      if (e._tag !== "List") continue;
+      const target = e.items[1];
+      const omitted = h === "export" ? domainNames.get(s.sourceId) :
+        ["import", "export-from"].includes(h ?? "") && target?._tag === "Str" ? domainNames.get(relativeModuleId(target.value, s.sourceId)) : undefined;
+      if (!omitted?.size) continue;
+      const names = h === "export" ? e.items.slice(1) : e.items[2]?._tag === "Vector" ? e.items[2].items : [];
+      if (h === "export" && names.every(n => n._tag === "Sym" && omitted.has(n.name))) {
+        blank(e.loc.start, e.loc.end);
+        continue;
+      }
+      for (const n of names) if (n._tag === "Sym" && omitted.has(n.name)) blank(n.loc.start, n.loc.end);
+    }
+    return {id: s.sourceId, source: characters.join("")};
+  });
+
+  const hasDirectives = (id: string) => syntaxOf(id)?.some(e => e._tag === "List" && e.items[0]?._tag === "Sym" && ["import", "export", "export-from"].includes(e.items[0].name)) ?? false;
+  const moduleClosure = (id: string, found = new Set<string>()): Set<string> => {
+    if (found.has(id)) return found;
+    found.add(id);
+    for (const e of syntaxOf(id) ?? []) if (e._tag === "List" && e.items[0]?._tag === "Sym" && ["import", "export-from"].includes(e.items[0].name) && e.items[1]?._tag === "Str") moduleClosure(relativeModuleId(e.items[1].value, id), found);
+    return found;
+  };
+  const hasMechanics = (id: string) => mechanics.get(id)?.some(e => e._tag === "List" && e.items[0]?._tag === "Sym" &&
+    ["type", "class", "error", "service", "layer", "__schema", "__error", "__class", "__service", "__layer", "__operation", ":"].includes(e.items[0].name)) ?? false;
+  const plainSources = sources.filter(s => !hasDirectives(s.sourceId));
+  const context = plainSources.flatMap(s => mechanics.get(s.sourceId)!);
+  const results = new Map<string, ReturnType<typeof mechanicsPackageableDeclarations>>();
+  function projectMechanics(id: string) {
+    let result = results.get(id);
+    if (!result) {
+      result = mechanicsPackageableDeclarations(mechanics.get(id)!, id, false, context, {lowerOntology:false});
+      results.set(id, result);
+    }
+    return result;
+  }
+  return { projected, syntaxOf, bySource, moduleSources, hasDirectives, moduleClosure, hasMechanics, plainSources, projectMechanics };
+}
+
+function emitUnlocated(request: EmitRequest, batch: EmissionBatch): EmitResult {
   if (request.source !== undefined) {
     const { source, ...options } = request;
     const session = new LanguageSession({ id: request.session.id, env: request.session.env, projects: request.session.projects });
@@ -52,96 +152,20 @@ function emitUnlocated(request: EmitRequest): EmitResult {
   if (request.backend !== undefined && request.backend !== "canonical-ir") return error("abi/unsupported-backend", `Unsupported emit backend ${JSON.stringify(request.backend)}.`);
   for (const id of sourceIds) if (!request.session.source(id)) return error("abi/unknown-source", `Unknown loaded source ${JSON.stringify(id)}.`);
   try {
-    const preludes = request.session.orderedSources("prelude").map(s => s.text);
-    const contracts = payloadContractsFromSources(preludes);
-    const sources = request.session.orderedSources("source").map(s => ({ sourceId: s.id, source: s.text }));
-    const legacy = sources.map(({ source }) => toSExprMany(parse(source).redTree).filter(e => e._tag === "List" && e.items[0]?._tag === "Sym" && ["__form-descriptor", "__form-hook", "__payload-contract"].includes(e.items[0].name)).map(e => source.slice(e.loc.start, e.loc.end)).join("\n"));
-    const prelude = bootstrapFromSources("", "", { additionalSources: [...preludes, ...legacy] });
-    // Module directives belong to the module stage, even when a domain prelude
-    // also declares a form with the same head (for example viewspec's `use`).
-    // Mask their text while retaining offsets and lines for author diagnostics.
-    const projectionSources = sources.map(({ sourceId, source }) => {
-      const characters = source.split("");
-      for (const expression of toSExprMany(parse(source).redTree)) {
-        if (expression._tag !== "List" || expression.items[0]?._tag !== "Sym" ||
-          !["use", "import", "export", "export-from"].includes(expression.items[0].name)) continue;
-        for (let offset = expression.loc.start; offset < expression.loc.end; offset++) {
-          if (characters[offset] !== "\n" && characters[offset] !== "\r") characters[offset] = " ";
-        }
-      }
-      return { sourceId, source: characters.join("") };
-    });
+    const { projected, syntaxOf, bySource, moduleSources, hasDirectives, moduleClosure, hasMechanics, plainSources, projectMechanics } =
+      batch.plan ??= prepareEmission(request);
+    const resolver = sourceModuleResolver(moduleSources);
     const selected = new Set(sourceIds);
-    const projected = elaborateSources(projectionSources, { prelude, payloadContracts: contracts, ...(request.validatorRegistry ? { validatorRegistry: request.validatorRegistry } : {}) });
-    const originalForms = new Map(sources.map(s => [s.sourceId, toSExprMany(parse(s.source).redTree)]));
     // Module forms and typed mechanics are handled by their own stages.
     const diagnostics = projected.diagnostics.filter(d => d.code !== "elaborate/unknown-form" &&
       (!d.span || selected.has(d.span.sourceId) || d.code.startsWith("artifact/descriptor-") || d.code === "artifact/unknown-validator"));
     if (diagnostics.some(d => d.severity === "error")) return { ok: false, diagnostics };
     const declarations: PackageableDeclaration[] = projected.declarations.filter(d => selected.has(d.sourceId)).map(d => ({
       ...d,
-      formIndex: originalForms.get(d.sourceId)!.findIndex(e => e.loc.start === d.span.startOffset),
+      formIndex: syntaxOf(d.sourceId)!.findIndex(e => e.loc.start === d.span.startOffset),
     }));
-    const mechanicsExpressions = (sourceId: string, source: string) => {
-      const domain = projected.declarations.filter(d => d.sourceId === sourceId);
-      return toSExprMany(parse(source).redTree).filter(e => {
-        if (domain.some(d => d.span.startOffset === e.loc.start)) return false;
-        if (e._tag === "List" && e.items[0]?._tag === "Sym" && ["define", ":"].includes(e.items[0].name) && e.items[1]?._tag === "Sym" && domain.some(d => d.summary.name === (e.items[1] as { name: string }).name)) return false;
-        return true;
-      });
-    };
-    const domainNames = new Map(sources.map(s => [s.sourceId, new Set(projected.declarations.filter(d => d.sourceId === s.sourceId).flatMap(d => d.summary.name ? [d.summary.name] : []))]));
-    // Domain re-exports remain domain-owned through barrels as well.
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const input of sources) for (const e of originalForms.get(input.sourceId)!) {
-        if (e._tag !== "List" || e.items[0]?._tag !== "Sym" || e.items[0].name !== "export-from" || e.items[1]?._tag !== "Str" || e.items[2]?._tag !== "Vector") continue;
-        const target = domainNames.get(relativeModuleId(e.items[1].value, input.sourceId));
-        const local = domainNames.get(input.sourceId)!;
-        for (const n of e.items[2].items) if (n._tag === "Sym" && target?.has(n.name) && !local.has(n.name)) { local.add(n.name); changed = true; }
-      }
-    }
-    // Descriptor projection owns these forms and their exports. Resolve only
-    // mechanics/kernel syntax here, preserving every author offset. The domain
-    // declarations and original module manifest are packaged independently.
-    const moduleSources = sources.map(s => {
-      const kept = new Set(mechanicsExpressions(s.sourceId, s.source).map(e => e.loc.start));
-      const characters = s.source.split("");
-      const blank = (start: number, end: number) => {
-        for (let i = start; i < end; i++) if (characters[i] !== "\n" && characters[i] !== "\r") characters[i] = " ";
-      };
-      for (const e of originalForms.get(s.sourceId)!) {
-        const h = e._tag === "List" && e.items[0]?._tag === "Sym" ? e.items[0].name : undefined;
-        if (!kept.has(e.loc.start) || h === "use") { blank(e.loc.start, e.loc.end); continue; }
-        if (e._tag !== "List") continue;
-        const target = e.items[1];
-        const omitted = h === "export" ? domainNames.get(s.sourceId) :
-          ["import", "export-from"].includes(h ?? "") && target?._tag === "Str" ? domainNames.get(relativeModuleId(target.value, s.sourceId)) : undefined;
-        if (!omitted?.size) continue;
-        const names = h === "export" ? e.items.slice(1) : e.items[2]?._tag === "Vector" ? e.items[2].items : [];
-        if (h === "export" && names.every(n => n._tag === "Sym" && omitted.has(n.name))) {
-          blank(e.loc.start, e.loc.end);
-          continue;
-        }
-        for (const n of names) if (n._tag === "Sym" && omitted.has(n.name)) blank(n.loc.start, n.loc.end);
-      }
-      return {id: s.sourceId, source: characters.join("")};
-    });
-    const resolver = sourceModuleResolver(moduleSources);
-    const hasDirectives = (id: string) => originalForms.get(id)?.some(e => e._tag === "List" && e.items[0]?._tag === "Sym" && ["import", "export", "export-from"].includes(e.items[0].name)) ?? false;
-    const moduleClosure = (id: string, found = new Set<string>()): Set<string> => {
-      if (found.has(id)) return found;
-      found.add(id);
-      for (const e of originalForms.get(id) ?? []) if (e._tag === "List" && e.items[0]?._tag === "Sym" && ["import", "export-from"].includes(e.items[0].name) && e.items[1]?._tag === "Str") moduleClosure(relativeModuleId(e.items[1].value, id), found);
-      return found;
-    };
-    const hasMechanics = (id: string) => sources.some(s => s.sourceId === id && mechanicsExpressions(id, s.source).some(e => e._tag === "List" && e.items[0]?._tag === "Sym" &&
-      ["type", "class", "error", "service", "layer", "__schema", "__error", "__class", "__service", "__layer", "__operation", ":"].includes(e.items[0].name)));
     const mechanicsContext: PackageableDeclaration[] = [];
     const seenModules = new Set<string>();
-    const plainSources = sources.filter(s => !hasDirectives(s.sourceId));
-    const context = plainSources.flatMap(s => mechanicsExpressions(s.sourceId, s.source));
     for (const id of sourceIds) {
       const closure = moduleClosure(id);
       if (hasDirectives(id) && [...closure].some(hasMechanics)) {
@@ -151,7 +175,7 @@ function emitUnlocated(request: EmitRequest): EmitResult {
         });
         for (const module of graph.modules) {
           const bindings: Record<string,string> = Object.fromEntries([...module.bindings.values(), ...module.imports.values()].map(b => [b.name, b.symbol]));
-          for (const e of originalForms.get(module.id) ?? []) {
+          for (const e of syntaxOf(module.id) ?? []) {
             if (e._tag !== "List" || e.items[0]?._tag !== "Sym" || e.items[0].name !== "import" || e.items[1]?._tag !== "Str" || e.items[2]?._tag !== "Sym" || e.items[2].name !== ":as" || e.items[3]?._tag !== "Sym") continue;
             const target = graph.modules.find(m => m.id === relativeModuleId((e.items[1] as {value:string}).value, module.id));
             for (const b of target?.interface.exports ?? []) bindings[`${e.items[3].name}/${b.name}`] = b.symbol;
@@ -167,7 +191,7 @@ function emitUnlocated(request: EmitRequest): EmitResult {
           const key = `${d.sourceId}:${d.formIndex}:${d.summary.name}`;
           if (seenModules.has(key)) continue;
           seenModules.add(key);
-          const originals = originalForms.get(d.sourceId) ?? [];
+          const originals = syntaxOf(d.sourceId) ?? [];
           const formIndex = originals.findIndex(e => e.loc.start === d.span?.startOffset);
           const binding = [...(graph.modules.find(m => m.id === d.sourceId)?.bindings.values() ?? [])].find(b => b.symbol === d.summary.name);
           const declaration = {...d, ...(binding ? {authoredName:binding.name} : {}), formIndex: formIndex < 0 ? d.formIndex : formIndex,
@@ -179,13 +203,14 @@ function emitUnlocated(request: EmitRequest): EmitResult {
         continue;
       }
       const source = request.session.sourceText(id)!;
-      const parsed = parse(source);
+      const parsed = bySource.get(id);
+      if (!parsed) return error("abi/unknown-source", `Unknown program source ${JSON.stringify(id)}.`);
       if (parsed.errors.length) return error("parse/syntax", parsed.errors[0]!.message);
-      const mechanics = mechanicsPackageableDeclarations(mechanicsExpressions(id, source), id, false, context, { lowerOntology: false });
-      if (!mechanics.ok) return { ok: false, diagnostics: mechanics.diagnostics.map(d => ({ ...d, severity: "error", phase: "emit" })) };
-      const originals = originalForms.get(id)!;
+      const result = projectMechanics(id);
+      if (!result.ok) return { ok: false, diagnostics: result.diagnostics.map(d => ({ ...d, severity: "error", phase: "emit" })) };
+      const originals = syntaxOf(id)!;
       const locate = sourceLocator(source, id);
-      declarations.push(...mechanics.declarations.map(d => {
+      declarations.push(...result.declarations.map(d => {
         const formIndex = originals.findIndex(e => e.loc.start === d.span?.startOffset);
         return { ...d, formIndex, span: formIndex < 0 ? d.span : locate(originals[formIndex]!.loc) };
       }));
@@ -195,7 +220,7 @@ function emitUnlocated(request: EmitRequest): EmitResult {
     // of the selected declarations; unrelated sources do not fail emitMany.
     const available: PackageableDeclaration[] = [];
     for (const input of plainSources.filter(s => !selected.has(s.sourceId))) {
-      const result = mechanicsPackageableDeclarations(mechanicsExpressions(input.sourceId, input.source), input.sourceId, false, context, {lowerOntology:false});
+      const result = projectMechanics(input.sourceId);
       if (result.ok) available.push(...result.declarations);
     }
     const byName = new Map<string, PackageableDeclaration[]>();
@@ -227,7 +252,10 @@ function emitUnlocated(request: EmitRequest): EmitResult {
 
 export function emitMany(request: EmitRequest) {
   const ids = request.sourceId ? [request.sourceId] : request.sourceIds ?? request.session.orderedSources("source").map(s => s.id).sort();
-  const results = ids.map(sourceId => ({ sourceId, ...emit({ ...request, sourceId }) }));
+  // Share only within a synchronous batch. Host callbacks may have observable effects.
+  const batch: EmissionBatch | undefined = activeFileResolution() || request.session.fileResolver || request.validatorRegistry || request.source !== undefined
+    ? undefined : {};
+  const results = ids.map(sourceId => ({ sourceId, ...emitLocated({ ...request, sourceId }, batch) }));
   const emittedCount = results.filter(r => r.ok).length;
   const declarationCount = results.reduce((count, r) => count + (r.ok ? r.artifacts[0]!.content.declarationCount : 0), 0);
   return { ok: results.every(r => r.ok), backend: "canonical-ir" as const, sourceCount: results.length, emittedCount, succeededCount: emittedCount, declarationCount, results };
@@ -255,7 +283,11 @@ export function canonicalIrProjection(artifact: ArtifactPackage) {
 }
 
 export function emit(request: EmitRequest): EmitResult {
-  const result = emitUnlocated(request);
+  return emitLocated(request);
+}
+
+function emitLocated(request: EmitRequest, batch: EmissionBatch = {}): EmitResult {
+  const result = emitUnlocated(request, batch);
   return { ...result, diagnostics: result.diagnostics.map(diagnosticLocator(id =>
     id === (request.sourceId ?? "request") && request.source !== undefined ? request.source : request.session.sourceText(id))) };
 }
