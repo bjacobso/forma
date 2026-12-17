@@ -1,4 +1,4 @@
-import { emitCheckedHelper } from "./checked-helper.js";
+import { CheckedHelperError, emitCheckedHelpers } from "./checked-helper.js";
 import { tarjanSccs } from "../internal/scc.js";
 import { patternBindings } from "../surface/members.js";
 import { visitFreeSymbols } from "../surface/helpers.js";
@@ -757,13 +757,17 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
     if (helper.checked) {
       let id = recursiveState.emittedNames.get(helper.name);
       if (!id) {
-        id = "__formaCore" + recursiveState.emittedNames.size;
         try {
-          const {code, usesStr} = emitCheckedHelper(helper, id, adapters, helperDefs);
-          if (usesStr) recursiveState.runtime.add("str");
-          recursiveState.emittedNames.set(helper.name, id);
-          recursiveState.emittedCode.set(helper.name, code);
+          for (const fn of emitCheckedHelpers(helper, adapters, helperDefs, recursiveState.emittedNames, trace?.usedHelpers)) {
+            if (fn.usesStr) recursiveState.runtime.add("str");
+            recursiveState.emittedNames.set(fn.name, fn.identifier);
+            recursiveState.emittedCode.set(fn.name, fn.code);
+          }
+          id = recursiveState.emittedNames.get(helper.name)!;
         } catch (error) {
+          if (error instanceof CheckedHelperError) {
+            return reportUnsupported(error.expression, "checked Core: " + error.message, [...helperPath, ...error.path]);
+          }
           return reportUnsupported(helper.body, "checked Core: " + (error instanceof Error ? error.message : String(error)),
             [...helperPath, helper.name]);
         }
