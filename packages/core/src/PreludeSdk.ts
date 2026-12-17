@@ -135,4 +135,4 @@ export type {
   EvidenceTrustAccount,
   VerificationEvidencePayload,
 } from "./store/types.js";
-export { generateEffectSdk, type EffectSdkOptions } from "./descriptor/effect-sdk.js";
+export { generateEffectSdk, type EffectSdkOptions, type EffectFacadeOptions } from "./descriptor/effect-sdk.js";

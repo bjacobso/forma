@@ -715,11 +715,78 @@ before coercions such as str.
 Select forms with named IR contracts supported by both generators. Declare
 literal discriminants in the IR type when a parent expects a specific child
 variant. Wider schema types can lose literal precision. Generic type families,
-external adapter imports and ambiguous constructors are outside this profile.
+external lowering imports and ambiguous constructors are outside this profile.
 Keep adapter code self-contained. Checked forms require explicit allowCheckedForms.
 Source hooks, reference resolution and behavioral verification still require
 the normal compiler pipeline. Compile the resulting modules strictly and
 run parity fixtures for your selected forms before adopting a generated SDK.
+
+#### Functional entry point
+
+Pass `facade: true` to also emit `facade.ts`. The default SDK keeps its
+namespace API. The facade calls the same synchronous `make` and returns
+the decoded IR. Use the SDK namespace for `makeEffect` or decoding.
+
+```ts
+import { note, type NoteOptions, schemas } from "./generated/facade.js"
+
+const options: NoteOptions = { title: "Guide" }
+const guide: schemas.NoteIR = note("guide", options)
+```
+
+Positional arguments follow the authored pattern. Keywords become a
+camelCase options object. If every keyword is optional it defaults to
+`{}`. Pass `{}` before any variadic children in that case. A keyword like
+`:package` remains `package` on the public object. A reserved function name
+gets a trailing underscore unless overridden. Pass children as decoded IR.
+
+For a host with a different input representation, provide a relative ESM
+module exporting a unary function. This variant of the example accepts
+`note("guide", { title: { text: "Guide" } })`.
+
+```ts
+// labels.ts beside the generated directory
+export function label(value: { text: string }) { return value.text }
+
+// generation
+generateEffectSdk({
+  prelude, forms: ["note"],
+  facade: {
+    names: { note: "note" },
+    inputs: { "note.title": { from: "../labels.js", export: "label" } },
+  },
+})
+```
+
+The conversion receives a present argument. Omitted or undefined optional
+arguments skip it. The facade uses its parameter type and TypeScript checks
+its return value against the SDK input. Repeated slots take IR directly.
+Use `expressionInputs` for the lowered contract of an expression. Host
+conversions live outside the generated modules and must be supplied by the
+consumer. Without conversions the only external runtime dependency is Effect.
+
+#### Shared and recursive schemas
+
+`schemas` re-exports the shared schema module as a namespace. Use
+`schemaRoots: ["Predicate"]` to include a named contract that is otherwise
+unreachable. The following options are independent of facade generation.
+
+- `jsonContracts: { "Node.children": "Node" }` narrows a named record's
+  `Json` leaf, for example from `(List Json)` to `(List Node)`. It preserves
+  list, dictionary and presence wrappers. Use this only where the host
+  requires the stronger contract. The original prelude still accepts JSON.
+- `recursiveResults: { gather: "Catalog" }` checks a recursive helper's
+  projected result against a named schema at the outer call. For a direct
+  `(get (reduce f seed xs) :out)` with a nonempty record literal at
+  `seed.out`, the generator selects those fields from a concrete struct
+  schema. Other shapes require a complete result contract. A recursive
+  schema without exposed struct fields cannot serve as a field selection.
+  This boundary check gives callers typed values. It does not prove the
+  implementation of the recursive helper.
+
+Use named contracts or an explicit adapter for opaque inputs. These options
+do not infer business invariants, execute source checks or create inverse
+printers. Test host conversions separately from the SDK parity run.
 
 #### Adapted expression inputs
 
@@ -742,28 +809,6 @@ Keys use the original form and hole spellings. Values must name reachable
 schemas. The generated input uses the schema's TypeScript type, preserving
 optional arguments. The adapter still owns the translation. The SDK checks
 the resulting IR and cannot establish that a predicate matches its source.
-
-#### Shared and recursive schemas
-
-Use `schemaRoots: ["Predicate"]` to include another named contract in
-`_schemas.ts` even if the selected forms do not reference it.
-
-- `jsonContracts: { "Node.children": "Node" }` narrows a named record's
-  `Json` leaf, for example from `(List Json)` to `(List Node)`. It preserves
-  list, dictionary and presence wrappers. Use this only where the host
-  requires the stronger contract. The original prelude still accepts JSON.
-- `recursiveResults: { gather: "Catalog" }` checks a recursive helper's
-  projected result against a named schema at the outer call. For a direct
-  `(get (reduce f seed xs) :out)` with a nonempty record literal at
-  `seed.out`, the generator selects those fields from a concrete struct
-  schema. Other shapes require a complete result contract. A recursive
-  schema without exposed struct fields cannot serve as a field selection.
-  This boundary check gives callers typed values. It does not prove the
-  implementation of the recursive helper.
-
-Use named contracts or an explicit adapter for opaque inputs. These options
-do not infer business invariants, execute source checks or create inverse
-printers. Test host conversions separately from the SDK parity run.
 
 #### Check inputs before projection
 
