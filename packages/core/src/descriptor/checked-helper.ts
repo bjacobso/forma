@@ -3,6 +3,7 @@ import type { CoreExpr } from "../type/core-expr.js";
 import { lower } from "../type/lower-core.js";
 import { checkLoweredProgram } from "../type/checked-program.js";
 import { applyType } from "../type/substitution.js";
+import { lowerEntryFold, projectionScheme } from "./entry-fold.js";
 import { head, list, name, sym, vector } from "../surface/effect.js";
 import type { SExpr } from "../reader/types.js";
 import type { HelperFunctionDef, FormBuilderLoweringAdapter, RecursiveHelperEmissionState } from "./ir-lowering.js";
@@ -44,7 +45,7 @@ function prepare(
         throw Error("unsupported or overridden call " + op);
       }
       const dependency = definitions.get(op);
-      const builtin = ["let", "if", "str"].includes(op);
+      const builtin = ["let", "if", "str", "nil?", "keyword/name"].includes(op);
       if (builtin ? dependency : !dependency?.checked || op === "__vector") {
         throw Error("unsupported or overridden call " + op);
       }
@@ -67,14 +68,17 @@ function prepare(
     } else if (e._tag === "Vector") e.items.forEach(arg => validate(arg, scope));
     else if (!["Sym","Str","Bool"].includes(e._tag)) throw Error("unsupported literal " + e._tag);
   }
-  validate(body, new Set(params.filter(p => p !== undefined)));
+  const scope = new Set(params.filter(p => p !== undefined));
+  const normalized = lowerEntryFold(body, scope, op => definitions.has(op) ||
+    !!adapters && Object.hasOwn(adapters, op), validate);
+  if (normalized === body) validate(body, scope);
   // Constrain form parameters before checking calls, keeping the original body spans.
   // The generated ascriptions are erased by the emitter after inference.
   const typedBody = inputs ? list(body, [
     sym(body, "let"),
     vector(body, fixedParams.flatMap(p => [p, list(p, [sym(p, ":"), p, inputs.get(name(p)!)!])])),
-    body,
-  ]) : body;
+    normalized,
+  ]) : normalized;
   const fn = list(body, [sym(body, "fn"), vector(body, fixedParams), typedBody]);
   return list(body, [sym(body, "define"), sym(body, helper.name), fn]);
 }
@@ -109,7 +113,8 @@ export function emitCheckedHelpers(
   }
   collect(root, []);
   const syntax = group.map(item => item.syntax);
-  const result = Effect.runSync(Effect.result(checkLoweredProgram(syntax.map(lower), syntax, undefined, {})));
+  const result = Effect.runSync(Effect.result(checkLoweredProgram(syntax.map(lower), syntax, undefined,
+    {builtinScheme: projectionScheme})));
   if (result._tag === "Failure") {
     const span = result.failure.origin?.span;
     for (const {expressions, path} of group) {
@@ -138,6 +143,7 @@ export function emitCheckedHelpers(
   });
   for (const fn of functions) {
     if (fn.usesStr) state.runtime.add("str");
+    if (fn.usesFold) state.runtime.add("fold");
     state.emittedNames.set(fn.name, fn.identifier);
     state.emittedCode.set(fn.name, fn.code);
   }
@@ -158,17 +164,22 @@ function emitFunction(
     const arg = type.arg;
     if (arg._tag === "TCon" && arg.name === "Bool") types.push("boolean");
     else if (arg._tag === "TCon" && arg.name === "String") types.push("string");
+    // An unchecked caller may supply a Syntax hole. __formaFold validates
+    // its representation before exposing a single entry to the callback.
+    else if (arg._tag === "TApp" && arg.con._tag === "TCon" && arg.con.name === "Map") types.push("");
     else if (arg._tag === "TVar" || (arg._tag === "TCon" && arg.name === "Unknown")) types.push("");
     else throw Error("unsupported inferred parameter type");
     type = type.res;
   }
 
   let usesStr = false;
+  let usesFold = false;
   let next = 0;
   function emit(expr: CoreExpr, scope: ReadonlyMap<string, string>): string {
     switch (expr._tag) {
       case "Ascribe": return emit(expr.expr, scope);
       case "Var": {
+        if (expr.name === "@skip") return "undefined";
         const local = scope.get(expr.name);
         if (!local) throw Error("free variable " + expr.name);
         return local;
@@ -197,6 +208,21 @@ function emitFunction(
       }
       case "App": {
         if (expr.fn._tag !== "Var" || scope.has(expr.fn.name)) break;
+        if (expr.fn.name === "@fold") {
+          const [record, fn] = expr.args;
+          if (!record || fn?._tag !== "Lam") throw Error("invalid record fold");
+          usesFold = true;
+          const inner = new Map(scope);
+          const args = fn.params.map(p => {
+            const local = "v" + next++;
+            inner.set(p.name, local);
+            return local;
+          });
+          return `__formaFold(${emit(record, scope)}, (${args.join(", ")}) => ${emit(fn.body, inner)})`;
+        }
+        if (expr.fn.name === "@write") return `([${expr.args.map(a => emit(a, scope)).join(", ")}] as const)`;
+        if (expr.fn.name === "nil?") return `(${emit(expr.args[0]!, scope)} == null)`;
+        if (expr.fn.name === "keyword/name") return `(${emit(expr.args[0]!, scope)}).replace(/^:/, "")`;
         const callee = names.get(expr.fn.name);
         if (callee) return `${callee}(${expr.args.map(a => emit(a, scope)).join(", ")})`;
         if (expr.fn.name === "__vector" && !expr.args.length) return "([] as const)";
@@ -213,5 +239,5 @@ function emitFunction(
   const generics = types.map((t,i) => "const T" + i + (t ? " extends " + t : ""));
   const args = types.map((_,i) => `p${i}: T${i}`);
   const code = `function ${identifier}<${generics.join(", ")}>(${args.join(", ")}) { return ${result}; }`;
-  return { code, usesStr };
+  return { code, usesStr, usesFold };
 }

@@ -40,6 +40,22 @@ const entries = `function __formaEntries<const V>(record: Readonly<Record<string
 }
 `;
 
+const fold = `function __formaFold<const T, const E extends readonly [string, unknown] | undefined>(
+  record: T, step: (key: string, value: T[Extract<keyof T, string | number>] | (unknown extends T ? unknown : never)) => E,
+): Readonly<Record<string, NonNullable<E>[1]>> {
+  if (!record || typeof record !== "object" || Array.isArray(record) ||
+      (Object.getPrototypeOf(record) !== Object.prototype && Object.getPrototypeOf(record) !== null)) {
+    throw new TypeError("meta/entries expects a record");
+  }
+  const writes: (readonly [string, NonNullable<E>[1]])[] = [];
+  for (const key of __formaKeys(record)) {
+    const entry = step(key, record[key as Extract<keyof T, string | number>]);
+    if (entry) writes.push(entry);
+  }
+  return __formaRemember(Object.fromEntries(writes), writes.map(([key]) => key));
+}
+`;
+
 const merge = `function __formaMerge<const A extends object, const B extends object>(left: A, right: B): Omit<A, keyof B> & B {
   return __formaRemember({ ...left, ...right }, [...__formaKeys(left), ...__formaKeys(right)]);
 }
@@ -52,10 +68,11 @@ const str = `function __formaStr(...parts: readonly unknown[]): string {
 
 export function builderRuntime(used: RecursiveHelperEmissionState["runtime"]): string[] {
   const lines: string[] = [];
-  const needsKeys = used.has("keys") || used.has("entries") || used.has("merge");
+  const needsKeys = used.has("keys") || used.has("entries") || used.has("merge") || used.has("fold");
   if (needsKeys || used.has("remember")) lines.push(order);
   if (needsKeys) lines.push(keys);
   if (used.has("entries")) lines.push(entries);
+  if (used.has("fold")) lines.push(fold);
   if (used.has("merge")) lines.push(merge);
   if (used.has("str")) lines.push(str);
   if (used.has("contains")) lines.push(contains);
