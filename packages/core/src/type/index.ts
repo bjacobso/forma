@@ -13,13 +13,12 @@
  *   const type = Effect.runPromise(inferSourceStr("(fn [x] (+ x 1))"))
  *   // => "Num -> Num"
  */
-import { Effect, Layer, Ref } from "effect";
+import { Effect } from "effect";
 import { parseManyToSExpr, type ParseError } from "../reader/index.js";
 import type { Type } from "./types.js";
 import { showType, tNil } from "./types.js";
-import { inferProgramAll } from "./infer.js";
-import { hasHoles } from "./holes.js";
-import { InferContext, makeOwnedInferContext, type NodeTypeMap } from "./context.js";
+import { checkLoweredProgram } from "./checked-program.js";
+import type { NodeTypeMap } from "./context.js";
 import type { BuiltinSchemeProvider } from "./builtin-schemes.js";
 import { InferenceError } from "./errors.js";
 import { unifiedFormProvider } from "./unified-form-provider.js";
@@ -323,36 +322,14 @@ function inferSourceCore(
       },
     });
 
-    const ctxService = yield* makeOwnedInferContext({
+    const {types, nodeTypes, diagnostics} = yield* checkLoweredProgram(coreExprs, exprs, dslProvider, {
       sccMemoSession: options?.sccMemoSession,
       ...(options?.sourceId ? { sourceId: options.sourceId } : {}),
       sourceText: source,
       ...(options?.builtinScheme ? { builtinScheme: options.builtinScheme } : {}),
       ...(options?.unboundSymbolType ? { unboundSymbolType: options.unboundSymbolType } : {}),
     });
-    const layer = Layer.succeed(InferContext, ctxService);
-
-    const errors: InferenceError[] = [];
-    const types = yield* Effect.provide(
-      inferProgramAll(coreExprs, undefined, dslProvider, exprs, undefined, hasHoles(coreExprs) ? {
-        onFormError: error => Effect.sync(() => void errors.push(error)),
-      } : {}),
-      layer,
-    );
-    const nodeTypes = yield* Ref.get(ctxService.nodeTypes);
-    const diagnostics = [...(yield* Ref.get(ctxService.diagnostics))];
-    if (errors.length && !diagnostics.some(d => d.code === "typecheck/hole")) return yield* Effect.fail(errors[0]!);
-    for (const error of errors) diagnostics.push({
-      code: typeof error.details.code === "string" ? error.details.code : "typecheck/type-mismatch",
-      message: error.message, severity: "error", source: "hm", details: error.details,
-      ...(error.origin?.span ? {span: error.origin.span} : {}),
-      ...(error.fix ? {fix: error.fix} : {}),
-      ...(error.repairs ? {repairs: error.repairs} : {}),
-      ...(error.related ? {related: error.related} : {}),
-    });
-
-    // Publish a stable snapshot rather than the operation's mutable builder.
-    return { types, nodeTypes: new Map(nodeTypes), diagnostics };
+    return {types, nodeTypes, diagnostics};
   });
 }
 
