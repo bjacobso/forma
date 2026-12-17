@@ -142,3 +142,22 @@ test("payload changes and known dependents are distinct", async t => {
   assert.equal(failed.comparable, false);
   assert.deepEqual(failed.removed, []);
 });
+
+import { proveBoolean, distinguishBoolean } from "@forma-language/forma/verification";
+
+test("finite claims require satisfiable assumptions and replay both directions", async () => {
+  const model = { variables: ["draft", "approved"] };
+  const diff = await distinguishBoolean(model, "draft", "approved");
+  assert.equal(diff.equivalent, false);
+  for (const [result, expected] of [[diff.lost, true], [diff.gained, false]]) {
+    assert.equal(result.status, "counterexample", JSON.stringify(result.report.diagnostics));
+    assert.equal(result.witness.revalidated, true);
+    assert.equal(result.witness.assignments.draft, expected);
+    assert.equal(result.witness.assignments.approved, !expected);
+  }
+  assert.equal((await distinguishBoolean(model, "draft", "(not (not draft))")).equivalent, true);
+  assert.equal((await proveBoolean({ ...model, when: "false" }, "draft")).status, "unsatisfiable-assumptions");
+  assert.equal((await proveBoolean({ ...model, maxAssignments: 3 }, "true")).status, "limit");
+  assert.equal((await proveBoolean(model, "(missing draft)")).status, "unsupported");
+  assert.equal((await proveBoolean(model, "true false")).status, "unsupported");
+});

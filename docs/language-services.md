@@ -631,3 +631,25 @@ order. Key changes are removals and additions. Contract or runtime changes alone
 are outside payload comparison. Affected lists other known transitive dependents
 in either graph, with the same limits as resource navigation. It cannot predict
 behavior. Use dependenciesOf or dependentsOf without true for direct edges.
+
+### Compare Boolean requirements
+
+```ts
+import { proveBoolean, distinguishBoolean } from "@forma-language/forma/verification"
+const model = { variables: ["signed", "reviewed"] }
+const invariant = await proveBoolean(model, "(or signed (not signed))")
+const change = await distinguishBoolean(model, "signed", "(or signed reviewed)")
+if (change.gained.status === "counterexample") console.log(change.gained.witness)
+```
+
+The model is the full nonempty list of Boolean variables with an optional
+when expression. Use simple ASCII letter-led names with digits or hyphens,
+true, false, unary not and binary and/or. This covers implication, exclusion
+and coverage by composition. For satisfiability check false under the requested
+premise. A counterexample supplies an assignment. The finite solver defaults
+to 65,536 assignments per obligation. Exhaustion, unsupported input, unknown
+and contradictory assumptions cannot establish equivalence. A successful
+proof requires a concretely replayed premise witness and exhaustive search.
+Lost checks before implies after. Gained checks the reverse. A null equivalent
+means inconclusive. Inspect report for solver assumptions and replay evidence.
+For richer symbolic sorts use verifyWithBackends and inspect bounds explicitly.
