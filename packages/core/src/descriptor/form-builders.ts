@@ -53,6 +53,8 @@ export interface GenerateFormBuildersOptions {
    * - `"ir"`: does not require `:emit` hooks and generates typed IR record builders directly.
    */
   readonly mode?: "emit" | "ir" | undefined;
+  /** Experimental IR mode. Compile these pure helpers from checked Core once per module. */
+  readonly checkedCoreHelpers?: readonly string[] | undefined;
   /**
    * Allow forms with `:check`, `:scope`, or computed `(fn ...)` `:type` hooks.
    * Always enabled when `mode === "ir"`. When allowed, generated builders include
@@ -772,7 +774,7 @@ function buildTypeResolutionContext(options: GenerateFormBuildersOptions): TypeR
     ...(options.sources ?? []),
   ];
   const { typeDefs, genericDefs, helperDefs, constantDefs, recursiveHelpers } =
-    collectPreludeDefinitions(allSources);
+    collectPreludeDefinitions(allSources, options.checkedCoreHelpers);
   return {
     formNames,
     returnTypeOverrides: options.returnTypeOverrides,
@@ -901,6 +903,7 @@ export function analyzeFormBuilders(
  */
 export function generateFormBuilders(options: GenerateFormBuildersOptions): GenerateFormBuildersResult {
   const mode = options.mode ?? "emit";
+  if (mode !== "ir" && options.checkedCoreHelpers?.length) throw Error("checkedCoreHelpers requires IR mode");
   const allowChecked = options.allowCheckedForms === true || mode === "ir";
   const descriptors = options.forms.map((n) => {
     const descriptor = options.descriptors.find((d) => d.name === n);

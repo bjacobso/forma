@@ -1,3 +1,4 @@
+import { emitCheckedHelper } from "./checked-helper.js";
 import { tarjanSccs } from "../internal/scc.js";
 import { patternBindings } from "../surface/members.js";
 import { visitFreeSymbols } from "../surface/helpers.js";
@@ -37,6 +38,7 @@ export interface GenericTypeDef {
 }
 
 export interface HelperFunctionDef {
+  readonly checked?: boolean;
   readonly name: string;
   readonly fixedParams: readonly SExpr[];
   readonly restParam?: string | undefined;
@@ -201,15 +203,13 @@ function findRecursiveHelpers(helpers: ReadonlyMap<string, HelperFunctionDef>): 
 
 export function collectPreludeDefinitions(
   sources: readonly FormBuilderTypeSource[] | undefined,
+  checkedCoreHelpers: readonly string[] = [],
 ): CollectedPreludeDefinitions {
   const typeDefs = new Map<string, SExpr>();
   const genericDefs = new Map<string, GenericTypeDef>();
   const helperDefs = new Map<string, HelperFunctionDef>();
   const constantDefs = new Map<string, SExpr>();
-  if (!sources || sources.length === 0) {
-    return { typeDefs, genericDefs, helperDefs, constantDefs, recursiveHelpers: new Set() };
-  }
-  for (const entry of sources) {
+  for (const entry of sources ?? []) {
     const sourceId = entry.sourceId ?? entry.id ?? "<prelude-source>";
     let exprs = entry.expressions;
     if (!exprs) {
@@ -260,6 +260,11 @@ export function collectPreludeDefinitions(
         constantDefs.set(helperName, first);
       }
     }
+  }
+  for (const id of checkedCoreHelpers) {
+    const helper = helperDefs.get(id);
+    if (!helper) throw Error("Unknown checked Core helper " + id);
+    helperDefs.set(id, {...helper, checked: true});
   }
   const recursiveHelpers = findRecursiveHelpers(helperDefs);
   return { typeDefs, genericDefs, helperDefs, constantDefs, recursiveHelpers };
@@ -749,18 +754,27 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       );
     }
 
-    if (recursiveHelpers.has(helper.name)) {
-      const fnName = ensureRecursiveHelperEmitted(helper, helperPath);
-      if (inTypePos) {
-        return inferRecursiveHelperReturnType(helper.body);
+    if (helper.checked) {
+      let id = recursiveState.emittedNames.get(helper.name);
+      if (!id) {
+        id = "__formaCore" + recursiveState.emittedNames.size;
+        try {
+          const {code, usesStr} = emitCheckedHelper(helper, id, adapters, helperDefs);
+          if (usesStr) recursiveState.runtime.add("str");
+          recursiveState.emittedNames.set(helper.name, id);
+          recursiveState.emittedCode.set(helper.name, code);
+        } catch (error) {
+          return reportUnsupported(helper.body, "checked Core: " + (error instanceof Error ? error.message : String(error)),
+            [...helperPath, helper.name]);
+        }
       }
-      const loweredArgs = args.map((a) =>
-        projectExpr(a, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams),
-      );
-      return `${fnName}(${loweredArgs.join(", ")})`;
+      const inputs = args.map(a => projectExpr(a, inTypePos ? currentTypeBindings : bindings, currentTypeBindings,
+        activeHelpers, helperPath, inTypePos, !inTypePos, unknownParams));
+      const call = inputs.join(", ");
+      return inTypePos ? `ReturnType<typeof ${id}<${call}>>` : `${id}(${call})`;
     }
 
-    if (activeHelpers.has(helper.name)) {
+    if (recursiveHelpers.has(helper.name) || activeHelpers.has(helper.name)) {
       const fnName = ensureRecursiveHelperEmitted(helper, helperPath);
       if (inTypePos) return inferRecursiveHelperReturnType(helper.body);
       const loweredArgs = args.map((a) =>
