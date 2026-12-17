@@ -10,7 +10,7 @@ import {
 } from "./form-builders.js";
 import { computeActiveTypes } from "./type-to-schema.js";
 
-export interface EffectSdkOptions extends Pick<GenerateFormBuildersOptions, "allowCheckedForms" | "adapters" | "checkedCoreHelpers"> {
+export interface EffectSdkOptions extends Pick<GenerateFormBuildersOptions, "allowCheckedForms" | "adapters" | "checkedCoreHelpers" | "checkedCoreForms"> {
   readonly prelude: BootstrappedPrelude;
   readonly forms: readonly string[];
 }

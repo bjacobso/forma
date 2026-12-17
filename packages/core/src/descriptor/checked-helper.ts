@@ -5,7 +5,7 @@ import { checkLoweredProgram } from "../type/checked-program.js";
 import { applyType } from "../type/substitution.js";
 import { head, list, name, sym, vector } from "../surface/effect.js";
 import type { SExpr } from "../reader/types.js";
-import type { HelperFunctionDef, FormBuilderLoweringAdapter } from "./ir-lowering.js";
+import type { HelperFunctionDef, FormBuilderLoweringAdapter, RecursiveHelperEmissionState } from "./ir-lowering.js";
 
 export class CheckedHelperError extends Error {
   constructor(message: string, readonly expression: SExpr, readonly path: readonly string[]) {
@@ -20,6 +20,7 @@ function prepare(
   definitions: ReadonlyMap<string, HelperFunctionDef>,
   visit: (dependency: HelperFunctionDef) => void,
   expressions: SExpr[],
+  inputs?: ReadonlyMap<string, SExpr>,
 ) {
   const {body, fixedParams} = helper;
   const params = fixedParams.map(p => name(p));
@@ -67,7 +68,14 @@ function prepare(
     else if (!["Sym","Str","Bool"].includes(e._tag)) throw Error("unsupported literal " + e._tag);
   }
   validate(body, new Set(params.filter(p => p !== undefined)));
-  const fn = list(body, [sym(body, "fn"), vector(body, fixedParams), body]);
+  // Constrain form parameters before checking calls, keeping the original body spans.
+  // The generated ascriptions are erased by the emitter after inference.
+  const typedBody = inputs ? list(body, [
+    sym(body, "let"),
+    vector(body, fixedParams.flatMap(p => [p, list(p, [sym(p, ":"), p, inputs.get(name(p)!)!])])),
+    body,
+  ]) : body;
+  const fn = list(body, [sym(body, "fn"), vector(body, fixedParams), typedBody]);
   return list(body, [sym(body, "define"), sym(body, helper.name), fn]);
 }
 
@@ -75,20 +83,23 @@ export function emitCheckedHelpers(
   root: HelperFunctionDef,
   adapters: Readonly<Record<string, FormBuilderLoweringAdapter>> | undefined,
   definitions: ReadonlyMap<string, HelperFunctionDef>,
-  existing: ReadonlyMap<string, string>,
+  state: RecursiveHelperEmissionState,
   used?: Set<string>,
+  inputs?: ReadonlyMap<string, SExpr>,
 ) {
+  const existing = state.emittedNames;
   const names = new Map<string, string>();
   const group: { helper: HelperFunctionDef; path: string[]; syntax: SExpr; expressions: SExpr[] }[] = [];
   let next = existing.size;
   function collect(helper: HelperFunctionDef, parents: string[]) {
-    const path = [...parents, helper.name];
+    const isForm = inputs && helper === root;
+    const path = isForm ? [] : [...parents, helper.name];
     if (parents.includes(helper.name)) throw new CheckedHelperError("recursive call", helper.body, parents);
     if (names.has(helper.name)) return;
-    used?.add(helper.name);
+    if (!isForm) used?.add(helper.name);
     const expressions: SExpr[] = [];
     try {
-      const syntax = prepare(helper, adapters, definitions, dep => collect(dep, path), expressions);
+      const syntax = prepare(helper, adapters, definitions, dep => collect(dep, path), expressions, isForm ? inputs : undefined);
       names.set(helper.name, existing.get(helper.name) ?? "__formaCore" + next++);
       group.push({helper, path, syntax, expressions});
     } catch (error) {
@@ -114,7 +125,7 @@ export function emitCheckedHelpers(
   }
   const checked = result.success;
   if (checked.diagnostics.length) throw Error(checked.diagnostics[0]!.message);
-  return group.flatMap(({helper, path}, i) => {
+  const functions = group.flatMap(({helper, path}, i) => {
     if (existing.has(helper.name)) return [];
     const def = checked.core[i]!;
     if (def._tag !== "Def" || def.expr._tag !== "Lam") throw Error("expected a function definition");
@@ -125,6 +136,12 @@ export function emitCheckedHelpers(
       throw new CheckedHelperError(String(error), helper.body, path);
     }
   });
+  for (const fn of functions) {
+    if (fn.usesStr) state.runtime.add("str");
+    state.emittedNames.set(fn.name, fn.identifier);
+    state.emittedCode.set(fn.name, fn.code);
+  }
+  return names.get(root.name)!;
 }
 
 function emitFunction(
@@ -140,6 +157,7 @@ function emitFunction(
     if (type._tag !== "TFun" || type.rest || (type.effect && type.effect._tag !== "EEmpty")) throw Error("expected a pure function");
     const arg = type.arg;
     if (arg._tag === "TCon" && arg.name === "Bool") types.push("boolean");
+    else if (arg._tag === "TCon" && arg.name === "String") types.push("string");
     else if (arg._tag === "TVar" || (arg._tag === "TCon" && arg.name === "Unknown")) types.push("");
     else throw Error("unsupported inferred parameter type");
     type = type.res;
@@ -149,6 +167,7 @@ function emitFunction(
   let next = 0;
   function emit(expr: CoreExpr, scope: ReadonlyMap<string, string>): string {
     switch (expr._tag) {
+      case "Ascribe": return emit(expr.expr, scope);
       case "Var": {
         const local = scope.get(expr.name);
         if (!local) throw Error("free variable " + expr.name);

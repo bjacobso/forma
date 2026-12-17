@@ -137,3 +137,67 @@ test("reject dynamic, overridden and unselected nested calls", () => {
   expect(analyzeFormBuilders({...opts, checkedCoreHelpers: ["entry-data"]}).unsupported).toEqual(["row"]);
   expect(analyzeFormBuilders(chain("(let [label flag] (label flag))")).unsupported).toEqual(["row"]);
 });
+
+function bodies(flagType = "Bool") {
+  const source = `
+    (define label [flag] (if flag "published" "draft"))
+    (type DocIR {:title String :status String})
+    (form (doc title flag) :types {:title String :flag ${flagType}}
+      :ir DocIR {:title title :status (label flag)})
+    (form (draft title) :types {:title String}
+      :ir DocIR {:title title :status "draft"})`;
+  const sources = [{sourceId: "docs.lisp", source}];
+  const prelude = bootstrapFromSources(sources);
+  const forms = ["doc", "draft"];
+  return { prelude, sources, descriptors: prelude.descriptions.list(), forms, checkedCoreForms: forms,
+    checkedCoreHelpers: ["label"], mode: "ir" as const, imports: [] };
+}
+
+test("emit whole typed form bodies with and without helper calls", () => {
+  const opts = bodies();
+  const analysis = analyzeFormBuilders(opts);
+  expect(analysis.diagnostics).toEqual([]);
+  expect(analysis.forms.map(f => f.usedHelpers)).toEqual([["label"], []]);
+  const { files } = generateEffectSdk(opts);
+  expect(files["_builders.ts"]?.match(/function __formaCore/g)).toHaveLength(3);
+  const result = runSdkExport(files, `
+    import { Doc, Draft } from "./_builders.js";
+    import { Doc as SDK } from "./index.js";
+    const item = Doc.make("Guide", true);
+    const title: "Guide" = item.title;
+    const status: "draft" | "published" = item.status;
+    const draft: "draft" = Draft.make("Test").status;
+    // @ts-expect-error Only booleans are accepted.
+    const invalid = () => Doc.make("Test", "false");
+    export default [item, SDK.make({ title: "Test", flag: false }), Draft.make("Third")];
+  `);
+  const concrete = elaborateSources([{ sourceId: "example.lisp",
+    source: '(doc "Guide" true) (doc "Test" false) (draft "Third")' }], opts);
+  expect(concrete.diagnostics).toEqual([]);
+  expect(concrete.declarations).toHaveLength(3);
+  expect(result).toStrictEqual(concrete.declarations.map(d => d.payload));
+}, 30_000);
+
+test("use the declared hole type to reject an invalid call in the form body", () => {
+  const opts = bodies("String");
+  const report = analyzeFormBuilders(opts);
+  expect(report.unsupported).toEqual(["doc"]);
+  expect(report.diagnostics[0]).toMatchObject({
+    code: "codegen/unsupported-lowering", details: { helperPath: ["doc", "label"] },
+    span: { sourceId: "docs.lisp", startOffset: opts.sources[0]!.source.indexOf("(label flag)") + "(label ".length },
+  });
+  const result = generateFormBuilders(opts);
+  expect(result.skippedForms).toEqual(["doc"]);
+  expect(result.code.match(/function __formaCore/g)).toHaveLength(1);
+  expect(() => generateEffectSdk(opts)).toThrow();
+});
+
+test("checked form selection fails closed without affecting unselected builders", () => {
+  const opts = bodies();
+  expect(() => generateFormBuilders({...opts, mode: "emit"})).toThrow(/checkedCoreForms requires IR/);
+  expect(() => analyzeFormBuilders({...opts, checkedCoreForms: ["typo"]})).toThrow(/typo/);
+  expect(analyzeFormBuilders(bodies("Int")).unsupported).toEqual(["doc"]);
+  expect(analyzeFormBuilders({...opts, checkedCoreHelpers: []}).unsupported).toEqual(["doc"]);
+  expect(analyzeFormBuilders({...opts, typeOverrides: {"doc.flag": "string"}}).unsupported).toEqual(["doc"]);
+  expect(analyzeFormBuilders({...opts, checkedCoreForms: ["draft"], checkedCoreHelpers: []}).unsupported).toEqual([]);
+});

@@ -758,12 +758,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       let id = recursiveState.emittedNames.get(helper.name);
       if (!id) {
         try {
-          for (const fn of emitCheckedHelpers(helper, adapters, helperDefs, recursiveState.emittedNames, trace?.usedHelpers)) {
-            if (fn.usesStr) recursiveState.runtime.add("str");
-            recursiveState.emittedNames.set(fn.name, fn.identifier);
-            recursiveState.emittedCode.set(fn.name, fn.code);
-          }
-          id = recursiveState.emittedNames.get(helper.name)!;
+          id = emitCheckedHelpers(helper, adapters, helperDefs, recursiveState, trace?.usedHelpers);
         } catch (error) {
           if (error instanceof CheckedHelperError) {
             return reportUnsupported(error.expression, "checked Core: " + error.message, [...helperPath, ...error.path]);
