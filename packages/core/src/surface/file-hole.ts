@@ -16,7 +16,7 @@ export function fileHoleMediaTypes(type: SExpr): readonly string[] {
 }
 
 /** The built-in record a `File` hole projects. Fields other than `:path` are absent without a resolver. */
-export const FILE_REF_TYPE = "{:path String :id (Option String) :sha256 (Option String) :size (Option Int) :media-type (Option String)}";
+export const FILE_REF_TYPE = "{:path String :id (Optional String) :sha256 (Optional String) :size (Optional Int) :media-type (Optional String)}";
 
 const str = (value: string, loc: Loc): SExpr => ({ _tag: "Str", value, loc });
 const key = (field: string, loc: Loc): SExpr => ({ _tag: "Sym", name: `:${field}`, loc });
@@ -40,7 +40,7 @@ export function declarationHoleValues(holeTypes: ReadonlyMap<string, SExpr>, hol
   const values = new Map(holes);
   for (const [hole, value] of holes) {
     let type = holeTypes.get(hole);
-    if (type && head(type) === "Option" && type._tag === "List") type = type.items[1]!;
+    if (type && head(type) === "Optional" && type._tag === "List") type = type.items[1]!;
     if (type && isFileHole(type) && value._tag === "Str") values.set(hole, resolveFileHole(value, type, value.loc.sourceId, hole).ref);
   }
   return values;

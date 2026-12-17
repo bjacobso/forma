@@ -952,6 +952,9 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
     if (e._tag === "Sym") {
       if (bindings.has(e.name)) return bindings.get(e.name)!;
       if (e.name === "nil") return "undefined";
+      if (e.name === "None" || e.name === "Option.None") {
+        return inTypePos ? '{ readonly _tag: "None"; readonly [__formaOption]: true }' : '({ _tag: "None", [__formaOption]: true } as const)';
+      }
       if (e.name.startsWith(":")) return JSON.stringify(e.name.slice(1));
       if (constantDefs.has(e.name) && !activeHelpers.has(e.name)) {
         const nextActive = new Set(activeHelpers);
@@ -1010,6 +1013,11 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         return invokeAdapter(op, adapters[op]!, args, bindings, currentTypeBindings, activeHelpers, helperPath, inTypePos, unknownParams);
       }
 
+      if ((op === "Some" || op === "Option.Some") && args.length === 1) {
+        return inTypePos
+          ? `{ readonly _tag: "Some"; readonly [__formaOption]: true; readonly value: ${typeOf(args[0]!)} }`
+          : `({ _tag: "Some", [__formaOption]: true, value: ${project(args[0]!)} } as const)`;
+      }
       if (op === "let" && args.length >= 2 && args[0]?._tag === "Vector") {
         const pairItems = args[0].items;
         if (pairItems.length % 2 !== 0) {

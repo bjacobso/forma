@@ -92,8 +92,18 @@ async function replay(options: EffectSdkParityOptions, source: string, sourceId:
       stage = "input";
       const t = resolveTypeAlias(type, spec.types);
       const op = head(t);
-      if (t._tag === "List" && (op === "Option" || op === "Optional")) {
+      if (t._tag === "List" && op === "Optional") {
         return lower(t.items[1]!, value, hole, at);
+      }
+      if (t._tag === "List" && op === "Nullable") {
+        return name(value) === "nil" ? null : lower(t.items[1]!,value,hole,at);
+      }
+      if (t._tag === "List" && op === "Option") {
+        if (name(value) === "None" || name(value) === "Option.None") return {_tag:"None"};
+        if (value._tag === "List" && ["Some","Option.Some"].includes(head(value) ?? "") && value.items.length === 2) {
+          return {_tag:"Some",value:lower(t.items[1]!,value.items[1]!,hole,at)};
+        }
+        throw new Unsupported("Expected None or (Some value) for " + hole);
       }
       if (t._tag === "List" && op === "List") {
         if (value._tag !== "Vector") throw new Unsupported("Expected a vector or repeated child calls");

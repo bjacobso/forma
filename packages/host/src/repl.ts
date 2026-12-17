@@ -295,7 +295,7 @@ function typeSource(type: MechanicsType): string | undefined {
     case "named": case "brand": case "error": case "class": return type.name;
     case "literal": return typeof type.value === "string" ? "String" : typeof type.value === "boolean" ? "Bool" : type.numericKind === "float" ? "Float" : "Int";
     case "struct": {
-      const fields = type.fields.map(f => { const t = typeSource(f.type); return t === undefined ? undefined : `:${f.name} ${f.optional ? `(Option ${t})` : t}`; });
+      const fields = type.fields.map(f => { const t = typeSource(f.type); return t === undefined ? undefined : `:${f.name} ${f.optional ? `(Optional ${t})` : t}`; });
       return fields.every(f => f !== undefined) ? `{${fields.join(" ")}}` : undefined;
     }
     case "array": return wrap("List", [type.item]);

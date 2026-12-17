@@ -50,7 +50,7 @@ export class FormDescriptorRegistry {
     const spec = this.get(formName)?.surface;
     let type = spec?.holes.get(holeName);
     if (!spec || !type) return [];
-    if (headSym(type) === "Option" && type._tag === "List") type = type.items[1];
+    if (headSym(type) === "Optional" && type._tag === "List") type = type.items[1];
     const repeated = type && headSym(type) === "List" && type._tag === "List";
     if (repeated && type?._tag === "List") type = type.items[1];
     const childName = type?._tag === "Sym" && (repeated || /^[a-z]/.test(type.name)) ? type.name : undefined;

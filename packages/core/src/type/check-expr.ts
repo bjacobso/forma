@@ -264,11 +264,11 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
       present.add(f.label);
       const t=fields.fields.get(f.label);
       let actual: Type;
-      if (t && t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Option" && t.args.length === 1) {
+      if (t && t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Optional" && t.args.length === 1) {
         const snapshot = yield* Ref.get(ctx.subst);
-        const asOption = yield* checkExpr(env, f.value, t).pipe(Effect.result);
+        const asOption = yield* checkExpr(env, f.value, TApp(TCon("Option"), t.args)).pipe(Effect.result);
         if (asOption._tag === "Success") {
-          actual = asOption.success;
+          actual = t;
         } else if (asOption.failure.details["code"] === "typecheck/refinement") {
           return yield* Effect.fail(asOption.failure);
         } else {
@@ -287,7 +287,7 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
       row=RExtend(f.label,actual,row);
     }
     for (const [label, t] of fields.fields) {
-      if (!present.has(label) && t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Option" && t.args.length === 1) {
+      if (!present.has(label) && t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Optional" && t.args.length === 1) {
         row = RExtend(label, t, row);
       }
     }

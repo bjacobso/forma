@@ -33,7 +33,7 @@ export const effectKeywordDocs: readonly KeywordDoc[] = [
   // Declarations.
   { name: "type", signature: "(type Name Schema)", summary: "Declares a schema: a record, brand, union, tagged union, list, map or refined primitive. Generates a Schema constant and a TypeScript type.",
     options: { ":pattern": "regular expression a String must match", ":min-length": "minimum String or List length", ":max-length": "maximum String or List length", ":min": "minimum Int or Float", ":max": "maximum Int or Float", ":finite": "a Float must be finite" },
-    example: "(type UserId (Brand String))\n(type Role (Union :admin :member))\n(type User {:id UserId :name (String :min-length 1) :role Role :nick (Option String)})" },
+    example: "(type UserId (Brand String))\n(type Role (Union :admin :member))\n(type User {:id UserId :name (String :min-length 1) :role Role :nick (Optional String)})" },
   { name: "class", signature: "(class Name {:field Type ...})", summary: "Declares a nominal record class (Schema.Class). Construct it with (Name {...}).",
     example: "(class Customer {:name String})\n(: ada Customer)\n(define ada (Customer {:name \"Ada\"}))" },
   { name: "error", signature: "(error Name {:field Type ...})", summary: "Declares a tagged error (Schema.TaggedError). Fail with (fail (Name {...})) and recover with catch.",

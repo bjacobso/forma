@@ -154,7 +154,7 @@ export function moduleDataValue(value: KValue): ModuleDataValue {
   throw new Error("Value is not inspectable pure data.");
 }
 const unwrap = (e: SExpr): SExpr =>
-  head(e) === "Option" && e._tag === "List" ? e.items[1]! : e;
+  head(e) === "Optional" && e._tag === "List" ? e.items[1]! : e;
 export function isSyntaxHole(type: SExpr): boolean {
   type = unwrap(type);
   return (

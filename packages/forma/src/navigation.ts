@@ -55,7 +55,7 @@ export function resourceIndexer(forms: readonly FormDescriptor[]) {
         if (type._tag === "List" && type.items[1]) {
           const tag = head(type);
           const item = type.items[1];
-          if (tag === "Option") return bind(item, value, hole);
+          if (tag === "Optional") return bind(item, value, hole);
           if (tag === "List" && (value._tag === "List" || value._tag === "Vector")) {
             for (const child of value.items) bind(item, child, hole);
             return;

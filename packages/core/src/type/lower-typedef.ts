@@ -437,7 +437,7 @@ function schemaExprToTypeExpr(expr: SExpr): TypeExpr {
         if (expr.items.length < 2 || !hasOnlyMetadataPairs(expr.items, 2)) {
           throw new InferenceError({ message: "Optional schema expects exactly one item schema" });
         }
-        return TEApp(spanOf(expr), TESym(spanOf(expr.items[0]!), "Option"), [
+        return TEApp(spanOf(expr), TESym(spanOf(expr.items[0]!), "Optional"), [
           schemaExprToTypeExpr(expr.items[1]!),
         ]);
       }

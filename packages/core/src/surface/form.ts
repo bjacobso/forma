@@ -184,7 +184,7 @@ const holeMismatch = (expression: SExpr, expected: Type, environment: SemanticEn
 });
 const typeName = (e: SExpr | undefined): Type | undefined => name(e) ? {_tag:"TCon",name:name(e)!} : undefined;
 const fieldName = (e: SExpr): string | undefined => name(e)?.replace(/^:/, "");
-const unwrapOption = (t: SExpr): SExpr => head(t) === "Option" && t._tag === "List" ? t.items[1]! : t;
+const unwrapOptional = (t: SExpr): SExpr => head(t) === "Optional" && t._tag === "List" ? t.items[1]! : t;
 const arg = (t: SExpr): SExpr | undefined => t._tag === "List" ? t.items[1] : undefined;
 
 /** Resolve a check's first parameter without evaluating its body. */
@@ -260,9 +260,10 @@ function parseUnifiedFormInner(e: SExpr, types: ReadonlyMap<string, SExpr>, help
     const n = fieldName(k);
     if (!n || !name(k)?.startsWith(":")) throw surfaceError("form :types keys must be keywords", k, "elaborate/form-definition");
     if (holes.has(n)) throw surfaceError(`Duplicate hole type ${n}`, k, "elaborate/form-definition");
-    const errors = retiredNumericTypeErrors(t);
+    const errors = [...retiredNumericTypeErrors(t),
+      ...typeSyntaxErrors(t, typeHoleMetadata, new Map(), true).filter(message => message.startsWith("Optional "))];
     if (errors.length) throw surfaceError(errors.join("; "), t, "elaborate/form-definition");
-    const u = unwrapOption(t);
+    const u = unwrapOptional(t);
     if (head(u) === "Expr" && u._tag === "List" && u.items.length !== 2) {
       throw surfaceError("Expr takes 1 type argument; supply variable bindings via :scope.", u, "elaborate/form-definition");
     }
@@ -280,12 +281,12 @@ function parseUnifiedFormInner(e: SExpr, types: ReadonlyMap<string, SExpr>, help
       loc: at.loc,
       help: `Add :${n} and its type to the form's :types map.`,
     });
-    const u = unwrapOption(t);
+    const u = unwrapOptional(t);
     const h = head(u);
     if (positional && (h === "Declares" || h === "Refers" || name(u) === "Symbol")) {
       identifiers.push({ name: n, kind: h === "Declares" && u._tag === "List" && name(u.items[2]) === "String" ? "String" : "Symbol", ...(h === "Declares" ? { declaration: true } : {}) });
       if (h === "Declares") declares = name(arg(u));
-    } else slots.push({ name: n, mode: h === "Expr" ? "expr" : many ? "form" : "value", required: head(t) !== "Option" && !many, ...(many ? { many: true } : {}), ...(h === "Expr" && name(arg(u)) ? { type: name(arg(u))! } : {}) });
+    } else slots.push({ name: n, mode: h === "Expr" ? "expr" : many ? "form" : "value", required: head(t) !== "Optional" && !many, ...(many ? { many: true } : {}), ...(h === "Expr" && name(arg(u)) ? { type: name(arg(u))! } : {}) });
   };
   const patterns = pattern.items.slice(1);
   for (const {at, kind} of patternEntries(patterns)) {
@@ -306,7 +307,7 @@ function parseUnifiedFormInner(e: SExpr, types: ReadonlyMap<string, SExpr>, help
   };
   return {
     name: formName, phase: "domain", ...(doc ? { doc } : {}), ...(examples ? { examples } : {}), ...(rejects ? { rejects } : {}), identifiers, slots,
-    bindings: declares ? { kind: "static", rules: identifiers.filter(i => i.declaration).map(i => ({ kind: "declaration" as const, identifier: i.name, type: name(arg(unwrapOption(holes.get(i.name)!)))! })) } : { kind: "none" },
+    bindings: declares ? { kind: "static", rules: identifiers.filter(i => i.declaration).map(i => ({ kind: "declaration" as const, identifier: i.name, type: name(arg(unwrapOptional(holes.get(i.name)!)))! })) } : { kind: "none" },
     validation: { kind: "hook", fn: `form/${formName}/validate` },
     elaboration: { kind: "hook", fn: `form/${formName}/construct` },
     resultType: head(resultType) === "fn" ? {kind:"hook",fn:`form/${formName}/result-type`} : { kind: "constant", type: name(resultType) ?? declares ?? "Unit" },
@@ -354,7 +355,7 @@ export function formPatternSlots(spec: Pick<UnifiedForm, "pattern" | "holes">) {
   return Array.from(patternEntries(spec.pattern), ({at, kind}) => {
     const hole = name(at)!;
     const type = spec.holes.get(hole)!;
-    return { hole, kind, type, optional: head(type) === "Option" || head(type) === "Optional" };
+    return { hole, kind, type, optional: head(type) === "Optional" };
   });
 }
 
@@ -411,7 +412,7 @@ function matchFormItems(spec: UnifiedForm, expr: SExpr & { _tag: "List" }): Read
         if (!value) throw surfaceError(`Option :${key} needs a value`, expr, "elaborate/malformed-form");
         result.set(key, value);
       }
-      for (const n of accepted) if (!result.has(n) && head(spec.holes.get(n)) !== "Option") throw surfaceError(`Missing required option :${n}`, expr, "elaborate/malformed-form");
+      for (const n of accepted) if (!result.has(n) && head(spec.holes.get(n)) !== "Optional") throw surfaceError(`Missing required option :${n}`, expr, "elaborate/malformed-form");
     } else {
       const n = name(p)!;
       if (name(spec.pattern[i + 1]) === "...") {
@@ -419,12 +420,12 @@ function matchFormItems(spec: UnifiedForm, expr: SExpr & { _tag: "List" }): Read
         at = expr.items.length;
         i++;
       } else {
-        const optional = head(spec.holes.get(n)) === "Option";
+        const optional = head(spec.holes.get(n)) === "Optional";
         // An optional String hole (a docstring) only consumes a string literal.
         const skipsString = optional && name(arg(spec.holes.get(n)!)) === "String" && expr.items[at]?._tag !== "Str";
         const value = optional && (skipsString || accepted.has(fieldName(expr.items[at]!) ?? "")) ? undefined : expr.items[at++];
         if (value) result.set(n, value);
-        else if (head(spec.holes.get(n)) !== "Option") throw surfaceError(`Missing positional argument ${n}`, expr, "elaborate/malformed-form");
+        else if (head(spec.holes.get(n)) !== "Optional") throw surfaceError(`Missing positional argument ${n}`, expr, "elaborate/malformed-form");
       }
     }
   }
@@ -481,6 +482,8 @@ export function normalizeUnifiedForm(descriptor: FormDescriptor, expr: SExpr) {
 
 const projectionBuiltins: Record<string, BuiltinFn> = {
   List: args => Effect.succeed([KSymbol("List"), ...args]),
+  Optional: args => Effect.succeed([KSymbol("Optional"), ...args]),
+  Nullable: args => Effect.succeed([KSymbol("Nullable"), ...args]),
   Option: args => Effect.succeed([KSymbol("Option"), ...args]),
   Map: args => Effect.succeed([KSymbol("Map"), ...args]),
 
@@ -500,12 +503,30 @@ function syntaxKind(e: SExpr): string {
   }
 }
 
+// Read constructors only in a declared value position. Syntax and Expr holes keep their AST.
+function literalDatum(e: SExpr, type: SExpr, types: ReadonlyMap<string,SExpr>): KValue {
+  const t = resolveTypeAlias(type,types);
+  if (t._tag === "List" && t.items[1]) {
+    if (head(t) === "Nullable") return name(e) === "nil" ? null : literalDatum(e,t.items[1],types);
+    if (head(t) === "Option") {
+      if (name(e) === "None" || name(e) === "Option.None") return new Map([[":_tag","None"]]);
+      if (e._tag === "List" && ["Some","Option.Some"].includes(head(e) ?? "") && e.items.length === 2) {
+        return new Map<string,KValue>([[":_tag","Some"],[":value",literalDatum(e.items[1]!,t.items[1],types)]]);
+      }
+    }
+  }
+  return datum(e);
+}
+
 function validLiteral(e: SExpr, type: SExpr, types: ReadonlyMap<string,SExpr> = new Map()): boolean {
-  let t = stripTypeMetadata(unwrapOption(type));
+  let t = stripTypeMetadata(unwrapOptional(type));
   if (name(t) && types.has(name(t)!)) {
     try { return validLiteral(e, resolveTypeAlias(t, types), types); } catch { return true; }
   }
   const h = head(t);
+  if (h === "Nullable" && t._tag === "List") return name(e) === "nil" || validLiteral(e,t.items[1]!,types);
+  if (h === "Option" && t._tag === "List") return name(e) === "None" || name(e) === "Option.None" ||
+    e._tag === "List" && ["Some","Option.Some"].includes(head(e) ?? "") && e.items.length === 2 && validLiteral(e.items[1]!,t.items[1]!,types);
   if (h === "Declares" && t._tag === "List" && name(t.items[2]) === "String") return e._tag === "Str";
   if (h === "Declares" || h === "Refers" || name(t) === "Symbol") return e._tag === "Sym" && !e.name.startsWith(":");
   if (name(t) === "String" || h === "File" || name(t) === "File") return e._tag === "Str";
@@ -602,7 +623,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
     const fileDiagnostics = new Map<string, readonly Diagnostic[]>();
     for (const [n,t] of spec.holes) {
       const e = values.get(n);
-      const u = unwrapOption(t);
+      const u = unwrapOptional(t);
       if (e && isFileHole(u) && e._tag === "Str") {
         // RFC 0035: paths resolve from the file that wrote them, like imports.
         const resolved = resolveFileHole(e, u, e.loc.sourceId, n);
@@ -613,7 +634,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
       }
       const childSyntax = linked && (registry?.getChildForms(descriptor.name,n).length ?? 0) > 0 &&
         (head(u) === "List" ? e?._tag === "Vector" : e?._tag === "List");
-      let value: KValue = e ? linked && !childSyntax ? linked.evaluateHole(e, u) : datum(e) : null;
+      let value: KValue = e ? linked && !childSyntax ? linked.evaluateHole(e, u) : literalDatum(e,u,spec.types) : null;
       if (e && head(u) === "Record" && e._tag === "Map") value = e.pairs.map(([k,v])=>[datum(k),datum(v)]);
 
       converted.set(`:${n}`,value); env = env.bind(n,value);
@@ -691,7 +712,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
             return field === undefined ? [] : referenceErrors(field, type);
           });
           if (head(type) === "List" && type._tag === "List" && Array.isArray(value)) return value.flatMap(value => referenceErrors(value, type.items[1]!));
-          if (head(type) === "Option" && type._tag === "List" && value !== null) return referenceErrors(value, type.items[1]!);
+          if (head(type) === "Optional" && type._tag === "List" && value !== null) return referenceErrors(value, type.items[1]!);
           return [];
         };
         const errors = [...contractErrors(args[1]!, schema, spec.types, "fields"), ...referenceErrors(args[1]!, schema)];
@@ -718,7 +739,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
       });
     const invoke = (fn: SExpr): Effect.Effect<KValue, KernelError | ElaborationError> => run(list(fn,[fn,sym(fn,"__holes")]),fn);
     for (const [n,t] of spec.holes) {
-      const e = values.get(n), u = unwrapOption(t);
+      const e = values.get(n), u = unwrapOptional(t);
       const repeatedChildren = head(u) === "List";
       const childName = repeatedChildren ? name(arg(u)) : name(u)?.match(/^[a-z]/) ? name(u) : undefined;
       const childForm = childName ? registry?.get(childName) : undefined;
@@ -779,7 +800,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
       const diagnostics: Diagnostic[] = [...childDiagnostics];
       for (const [n, e] of values) {
         const t = spec.holes.get(n)!;
-        const u = unwrapOption(t);
+        const u = unwrapOptional(t);
         const syntaxHole = ["Declares","Refers","Expr"].includes(head(u) ?? "") || ["Symbol","Type","Syntax","RuntimeExpr"].includes(name(u) ?? "") || isFileHole(u);
         const childHole = name(u) !== undefined && /^[a-z]/.test(name(u)!) && !spec.types.has(name(u)!);
         const literal = !syntaxHole && !childHole && (e._tag === "Str" || e._tag === "Num" || e._tag === "Bool");
@@ -806,13 +827,13 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
         }
         const typeHoles = name(u) === "Type" ? [e] : head(u) === "Record" && name(arg(u)) === "Type" && e._tag === "Map" ? e.pairs.map(([,v]) => v) : head(u) === "List" && name(arg(u)) === "Type" && e._tag === "Vector" ? e.items : [];
         for (const syntax of typeHoles) {
-          for (const message of typeSyntaxErrors(syntax, typeHoleMetadata)) diagnostics.push({severity: "error", message, loc: syntax.loc, details: {...holeDetails, expected: "Type", actual: formatSExprMany([syntax]).trim()} });
+          for (const message of typeSyntaxErrors(syntax, typeHoleMetadata, new Map(), head(u) === "Record")) diagnostics.push({severity: "error", message, loc: syntax.loc, details: {...holeDetails, expected: "Type", actual: formatSExprMany([syntax]).trim()} });
           for (const problem of refinementTargetErrors(syntax, authoredType)) diagnostics.push({severity: "error", message: problem.message, loc: problem.expression.loc, details: {...holeDetails, expected: "Type", actual: formatSExprMany([syntax]).trim()}, help: "Refine String with :pattern or lengths, List with lengths, Int and Float with :min and :max, and Float with :finite."});
           const candidates = [...new Set([...primitiveTypeNames, ...spec.types.keys(), ...input.semanticEnv.getDeclaredNames().keys()])];
           for (const unknown of unknownTypeReferences(syntax, n => spec.types.has(n) || input.semanticEnv.getDeclaredNames().has(n) || input.semanticEnv.getFact("type-kind", n) !== undefined)) diagnostics.push({severity:"error",message:`Unknown type ${unknown.name}`,loc:unknown.loc,details:{...holeDetails,name:unknown.name,expected:"Type",actual:unknown.name,candidates},help:"Declare or import the type, or use a type already in scope."});
         }
         const checkReferences = (value: SExpr, type: SExpr): void => {
-          type = unwrapOption(linked ? resolveTypeAlias(type,spec.types) : type);
+          type = unwrapOptional(linked ? resolveTypeAlias(type,spec.types) : type);
           if (linked && type._tag === "Map" && value._tag === "Map") {
             for (const [key,fieldType] of type.pairs) {
               const field = value.pairs.find(([k])=>fieldName(k) === fieldName(key))?.[1];

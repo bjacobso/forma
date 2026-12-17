@@ -684,7 +684,7 @@ function resolveSortFromSExpr(
 
   if (expr._tag === "List" && expr.items.length > 0 && expr.items[0]?._tag === "Sym") {
     const head = expr.items[0].name;
-    if (head === "Nullable" || head === "Optional" || head === "Option" || head === "OptionalNullable") {
+    if (head === "Nullable" || head === "Optional" || head === "OptionalNullable") {
       if (expr.items.length !== 2) {
         ctx.diagnostics.push(
           makeDiag(
@@ -698,7 +698,7 @@ function resolveSortFromSExpr(
       const inner = resolveSortFromSExpr(expr.items[1]!, ctx, hintName, visited);
       if (!inner) return undefined;
       const addNullable = head === "Nullable" || head === "OptionalNullable";
-      const addOptional = head === "Optional" || head === "Option" || head === "OptionalNullable";
+      const addOptional = head === "Optional" || head === "OptionalNullable";
       if (inner.kind === "Presence") {
         return {
           kind: "Presence",

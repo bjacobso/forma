@@ -106,7 +106,7 @@ export function generateBuilderParityCases(
       for (const {hole: k, type: t, inOptions} of holes) {
         const v = values.get(k);
         if (v) {
-          const type = resolveTypeAlias(head(t) === "Option" && t._tag === "List" ? t.items[1]! : t, spec.types);
+          const type = resolveTypeAlias(head(t) === "Optional" && t._tag === "List" ? t.items[1]! : t, spec.types);
           ok(!["Expr", "Syntax", "RuntimeExpr"].includes(head(type) ?? name(type) ?? ""),
             `${formName}.${k} requires an explicit assertBuilderParity case`);
         }
@@ -123,7 +123,7 @@ export function generateBuilderParityCases(
     add(target, "original");
     for (const [k, t] of spec.holes) {
       const current = bindings.get(k);
-      const optional = t._tag === "List" && head(t) === "Option";
+      const optional = t._tag === "List" && head(t) === "Optional";
       const inner = resolveTypeAlias(optional ? t.items[1]! : t, spec.types);
       const at = current ? target.items.indexOf(current) : -1;
       if (optional && option(k) && current) {

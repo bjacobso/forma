@@ -19,15 +19,15 @@ const httpApi = preludeSource("http-api.lisp");
 describe("form-printer", () => {
   test("auto-inverts simple declarative forms and round-trips through elaboration", () => {
     const preludeSrc = `
-(type JobIR {:kind "Job" :name Symbol :queue String :retries Int :urgent Bool :owner (Option String) :tags (Option (List String))})
+(type JobIR {:kind "Job" :name Symbol :queue String :retries Int :urgent Bool :owner (Optional String) :tags (Optional (List String))})
 
 (form (job name queue {:keys [retries urgent owner tags]})
   :types {:name (Declares JobDecl)
           :queue String
           :retries Int
           :urgent Bool
-          :owner (Option String)
-          :tags (Option (List String))}
+          :owner (Optional String)
+          :tags (Optional (List String))}
   :ir JobIR
   {:kind "Job" :name name :queue queue :retries retries :urgent urgent :owner owner :tags tags})
 `;
@@ -249,4 +249,16 @@ describe("form-printer", () => {
     const source = readFileSync(printerPath, "utf8");
     expect(source).not.toMatch(/["']node:/);
   });
+});
+
+test("inverts tagged options and nullable literals through typed form arguments", () => {
+  const prelude = bootstrapFromSources("", `
+    (type Selection {:choice (Option (Nullable String))})
+    (form (selection x) :types {:x (Option (Nullable String))} :ir Selection {:choice x})`);
+  const descriptor = prelude.descriptions.get("selection")!;
+  for (const source of ['(selection None)', '(selection (Some nil))', '(selection (Some "Ada"))']) {
+    const result = elaborateProgram(source,{prelude});
+    expect(result.diagnostics).toEqual([]);
+    expect(emitFormLisp(descriptor,result.declarations[0]!.payload,prelude.descriptions.list())).toBe(source);
+  }
 });

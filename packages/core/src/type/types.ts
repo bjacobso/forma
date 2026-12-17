@@ -533,6 +533,11 @@ export interface FlatRow {
   readonly tail: Row;
 }
 
+export function fieldReadType(field: Type): Type {
+  return field._tag === "TApp" && field.con._tag === "TCon" && field.con.name === "Optional"
+    ? TApp(TCon("Option"),field.args) : field;
+}
+
 export function flattenRow(r: Row): FlatRow {
   const fields = new Map<string, Type>();
   let cur: Row = r;

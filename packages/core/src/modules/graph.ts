@@ -224,7 +224,7 @@ export const coreTypeNames = new Set([
   "DateTime",
   "Duration",
   "List",
-  "Option",
+  "Option", "Optional", "Nullable",
   "Map",
   "Record",
   "Union",
@@ -1037,7 +1037,7 @@ function resolveModuleGraphUnlocated(
         catch { return e; } // Descriptor checking owns malformed-form diagnostics.
         const replacements = new Map<SExpr, SExpr>();
         const hole = (node: SExpr, type: SExpr): void => {
-          if (headSym(type) === "Option" && type._tag === "List" && type.items[1]) return hole(node, type.items[1]);
+          if (headSym(type) === "Optional" && type._tag === "List" && type.items[1]) return hole(node, type.items[1]);
           if (headSym(type) === "List" && type._tag === "List" && type.items[1] && (node._tag === "Vector" || node._tag === "List")) {
             node.items.forEach(child => hole(child, type.items[1]!));
             return;

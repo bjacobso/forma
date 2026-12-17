@@ -108,7 +108,14 @@ function wireSchema(node: JsonValue, names: ReadonlySet<string>, field = false):
     return node;
   }
   if (kind === "Ref" && !names.has(String(node["name"]))) unsupported(`Unknown schema type ${node["name"]}.`);
-  if (kind === "Option" || kind === "Optional" && !field) unsupported("Option is supported only as an optional record field.");
+  if (kind === "Optional" && !field) unsupported("Optional requires a record field.");
+  if (kind === "Option") {
+    const tag = (value: string) => ({name:"_tag", schema:{kind:"Literal", values:[value]}});
+    return {kind:"Union", variants:[
+      {kind:"Struct",fields:[tag("None")]},
+      {kind:"Struct",fields:[tag("Some"), {name:"value",schema:wireSchema(node["item"]!,names)}]},
+    ]};
+  }
   if (kind && !["Struct","Array","Optional","Map","Ref","Brand","Literal","Tuple","Union","Intersect","TaggedUnion","Annotated"].includes(String(kind))) unsupported(`No JSON data encoding for ${kind}.`);
   const isStringMapKey = (key: JsonValue): boolean => {
     if (!Predicate.isObject(key)) return false;
