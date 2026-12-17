@@ -753,6 +753,14 @@ called from a `Syntax` input. Use `formaOrderedRecord` for ambiguous numeric
 keys. The example omits null and undefined because of its explicit nil test.
 Other folds can retain or transform those entries.
 
+With both selectors enabled, a checked body can call a checked fold directly
+with a literal such as `(compact {:title title :active active})`. The checker
+checks each field expression and treats the iterated values as opaque, so
+copying and nil tests work even with a mix of String and Bool. A callback
+requiring a Bool for every field is rejected. This conversion applies only
+to a literal passed directly at the fold's source parameter. It does not
+coerce arbitrary records or extend the supported form parameter syntax.
+
 In ordinary generated TypeScript builders, tuple destructuring uses indexed
 types. An empty-record reduction infers the union of values written across
 branches. This describes possible values, without guaranteeing which keys
