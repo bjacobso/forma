@@ -1,10 +1,10 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
 const root = resolve(import.meta.dirname, "..");
-const namespaces = new Set("abi artifact bundle cluster descriptor edit edit-script effect-system elaborate email elm evaluation file host-effect http http-api internal io lower mechanics metakit module ontology parse read reader rpc semantic session surface symbolic tensor typecheck value-ref".split(" "));
+const namespaces = new Set("abi artifact bundle cluster descriptor edit edit-script effect-system elaborate email elm evaluation file host-effect http http-api internal io lower mechanics module ontology parse read reader rpc semantic session surface symbolic tensor typecheck value-ref".split(" "));
 
 function files(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
@@ -24,7 +24,7 @@ export function diagnosticCodes() {
     if (codePattern.test(value) && (explicit || namespaces.has(value.split("/")[0]))) found.add(value);
   };
   const preludeSrcDirs = readdirSync(resolve(root, "packages"), { withFileTypes: true })
-    .filter(entry => entry.isDirectory() && entry.name.startsWith("prelude-"))
+    .filter(entry => entry.isDirectory() && entry.name.startsWith("prelude-") && existsSync(resolve(root, "packages", entry.name, "package.json")))
     .map(entry => `packages/${entry.name}/src`);
   for (const directory of ["packages/core/src", "packages/host/src", "packages/semantic/src", "packages/semantic-host/src", ...preludeSrcDirs]) for (const path of files(resolve(root, directory))) {
     if (!path.endsWith(".ts") || path.includes("/diagnostic/catalog")) continue;
@@ -33,7 +33,7 @@ export function diagnosticCodes() {
       if (ts.isStringLiteralLike(node)) add(node.text, ts.isPropertyAssignment(node.parent) && node.parent.name.getText(source) === "code");
       // Bundled adapters construct namespaced codes from local suffixes.
       const normalizedPath = path.replaceAll("\\", "/");
-      const adapter = normalizedPath.match(/packages\/prelude-(cluster|elm|email|http-api|metakit|rpc|tensor-expr)\/src\/(cluster|elm|email|http-api|metakit|rpc|tensor-expr)\.ts$/)?.[1];
+      const adapter = normalizedPath.match(/packages\/prelude-(cluster|elm|email|http-api|rpc|tensor-expr)\/src\/(cluster|elm|email|http-api|rpc|tensor-expr)\.ts$/)?.[1];
       if (adapter && ts.isCallExpression(node) && node.expression.getText(source) === "report") {
         const prefix = adapter === "tensor-expr" ? "tensor" : adapter;
         const suffix = node.arguments[1];

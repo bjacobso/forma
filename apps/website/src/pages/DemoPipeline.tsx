@@ -245,7 +245,6 @@ export function DemoPipeline() {
               preview: pipeline.preview,
               target: pipeline.target,
               generatedCode: runResult?.generatedCode,
-              metakit: runResult?.metakit,
               context: pipeline.context,
               selectedSpan,
               setSelectedSpan,
@@ -346,7 +345,6 @@ function renderOutputPane({
   preview,
   target,
   generatedCode,
-  metakit,
   context,
   selectedSpan,
   setSelectedSpan,
@@ -364,7 +362,6 @@ function renderOutputPane({
   readonly preview: ReturnType<typeof getPipeline>["preview"];
   readonly target: ReturnType<typeof getPipeline>["target"];
   readonly generatedCode: RunResult["generatedCode"];
-  readonly metakit: RunResult["metakit"];
   readonly context: ReturnType<typeof getPipeline>["context"];
   readonly selectedSpan: SpanRange | null;
   readonly setSelectedSpan: (span: SpanRange | null) => void;
@@ -420,7 +417,6 @@ function renderOutputPane({
           target={target}
           evaluation={evaluateResult}
           generatedCode={generatedCode}
-          metakit={metakit}
         />
       );
   }

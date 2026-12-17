@@ -1,5 +1,5 @@
 /**
- * Cross-reader adversarial conformance suite (MetaKit Rule-24 inspired).
+ * Cross-reader adversarial conformance suite.
  *
  * Verifies exact observable agreement across Forma's independent readers:
  *   1. Tree-walk Evaluator (`Evaluator.evaluateCompileTimeExprs`)

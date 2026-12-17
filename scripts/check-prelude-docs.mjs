@@ -42,8 +42,12 @@ const packagesDir = resolve(repoRoot, "packages");
 const preludePackageDirs = readdirSync(packagesDir, { withFileTypes: true })
   .filter(entry => entry.isDirectory() && entry.name.startsWith("prelude-"))
   .map(entry => entry.name)
+  .filter(dir => existsSync(resolve(packagesDir, dir, "package.json")) || existsSync(resolve(packagesDir, dir, "src")))
   .sort();
-assert.ok(preludePackageDirs.length >= 10, `Expected at least 10 packages/prelude-* packages, found ${preludePackageDirs.length}`);
+// Require the documented packages even if a directory is removed entirely.
+for (const path of Object.values(packageSources)) {
+  assert.ok(preludePackageDirs.includes(path.split("/")[1]), `Missing prelude package for ${path}`);
+}
 for (const dirName of preludePackageDirs) {
   const pkgDir = resolve(packagesDir, dirName);
   assert.equal(existsSync(resolve(pkgDir, "forma.json")), false, `${dirName}: stray forma.json must not coexist with package.json#forma`);
