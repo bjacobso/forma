@@ -37,6 +37,7 @@ export function sdkContracts(sources: readonly PreludeUnit[], types: Map<string,
 
   const decoders: Record<string,string> = Object.create(null);
   const imports: string[] = [];
+  const fieldSelections = new Map<string, string>();
   if (Object.keys(results).length) {
     const defs = collectPreludeDefinitions(units);
     imports.push('import { Schema as __S } from "effect";','import * as __contracts from "./_schemas.js";');
@@ -57,8 +58,15 @@ export function sdkContracts(sources: readonly PreludeUnit[], types: Map<string,
         const keys = result.pairs.map(([k]) => mapKey(k));
         const pairs = row.pairs.filter(([k]) => keys.includes(mapKey(k)));
         if (pairs.length !== keys.length) throw new Error(helper + " needs fields " + keys.join(", ") + " on " + contract);
-        row = {...row,pairs};
-        schema = "__S.Struct({" + keys.map(k => "["+JSON.stringify(k)+"]: "+schema+".fields["+JSON.stringify(k)+"]").join(", ") + "})";
+        if (pairs.length !== row.pairs.length) {
+          fieldSelections.set(contract, helper);
+          row = {...row, pairs};
+          const fields = keys.map(k => {
+            const key = JSON.stringify(k);
+            return `[${key}]: ${schema}.fields[${key}]`;
+          });
+          schema = "__S.Struct({" + fields.join(", ") + "})";
+        }
       }
       const id = "__decodeResult" + Object.keys(decoders).length;
       decoders[helper] = id;
@@ -67,5 +75,5 @@ export function sdkContracts(sources: readonly PreludeUnit[], types: Map<string,
         `function ${id}(raw: unknown) { return ${id}Schema(__formaProject(raw, ${plan})); }`);
     }
   }
-  return {units,decoders,imports};
+  return {units, decoders, imports, fieldSelections};
 }

@@ -5,6 +5,7 @@ import { runSdkExport } from "./run-generated-sdk.js";
 
 test("a recursive fold projects only its declared result fields before typed access", () => {
   const prelude = bootstrapFromSources("", `
+    (type Branch {:items (List String) :counts (List Int) :sub (List Branch)})
     (type Catalog {:items (List String) :counts (List Int) :name String})
     (define gather [xs]
       (get (reduce (fn [a v]
@@ -26,6 +27,8 @@ test("a recursive fold projects only its declared result fields before typed acc
     export default [items, counts, Catalog.make([]).items];
   `);
   expect(result).toStrictEqual([["one"],[1],[]]);
+  expect(() => generateEffectSdk({...options, recursiveResults:{gather:"Branch"}}))
+    .toThrow(/recursive schema Branch for gather/);
   expect(() => generateEffectSdk({...options,recursiveResults:{typo:"Catalog"}})).toThrow(/recursive helper/);
 },30000);
 

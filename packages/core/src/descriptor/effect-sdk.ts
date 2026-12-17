@@ -120,7 +120,7 @@ export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonC
     if (!missing.has(id)) continue;
     units.push({sourceId: "builtin:" + id, expressions: [list(body, [sym(body, "type"), sym(body, id), body])]});
   }
-  const schemas = emitTypeSchemas(units);
+  const schemas = emitTypeSchemas(units, [], { fieldSelections: contracts.fieldSelections });
   if (!schemas.ok) throw new Error(schemas.diagnostics.map(d => d.message).join("\n"));
   const typeOverrides: Record<string, string> = Object.create(null);
   for (const [input, contract] of Object.entries(expressionInputs)) {

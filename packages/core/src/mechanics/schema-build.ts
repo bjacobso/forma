@@ -6,7 +6,7 @@ import type { ProgramSource } from "../descriptor/elaborate.js";
 import { parse, toSExprMany } from "../reader/index.js";
 import { headSym, type SExpr } from "../reader/types.js";
 import { mechanicsPackageableDeclarations } from "./artifact.js";
-import { renderEffectSchemaModule, inlineBrands, isFiniteMapKey, orderSchemaDeclarations, schemaTypeTs } from "./effect-schema.js";
+import { renderEffectSchemaModule, inlineBrands, isFiniteMapKey, orderSchemaDeclarations, recursiveSchemaNames, schemaTypeTs } from "./effect-schema.js";
 import { isIdentifierName, typeName } from "./naming.js";
 
 const effectPrimitives = ["Unknown", "Number", "String", "Boolean"] as const;
@@ -75,7 +75,7 @@ function generateTypeSchemasUnlocated(sources: readonly ProgramSource[], options
 export function emitTypeSchemas(
   units: readonly { sourceId: string; expressions: readonly SExpr[] }[],
   diagnostics: Diagnostic[] = [],
-  options: TypeSchemaOptions = {},
+  options: TypeSchemaOptions & { readonly fieldSelections?: ReadonlyMap<string, string> } = {},
 ): TypeSchemaBuild {
   const declarations: PackageableDeclaration[] = [];
   for (const {sourceId, expressions} of units) {
@@ -110,6 +110,17 @@ export function emitTypeSchemas(
     const declared = new Set(schemas.map(s => s.name));
     const brands = inlineBrands(schemas.map(s => s.schema)).filter(b => !declared.has(b.name));
     const ordered = orderSchemaDeclarations([...brands,...schemas]);
+    // Recursive schemas are annotated as Codec<T> and expose no struct fields.
+    const { fieldSelections } = options;
+    if (fieldSelections?.size) {
+      const recursive = recursiveSchemaNames(ordered);
+      for (const [name, helper] of fieldSelections) {
+        if (recursive.has(name)) return {ok: false, diagnostics: [{
+          code: "schema/unsupported", severity: "error", phase: "emit",
+          message: `Cannot select fields of recursive schema ${name} for ${helper}. Supply a complete result contract.`,
+        }]};
+      }
+    }
     const definitions = new Map(ordered.map(s => [s.name,s.schema]));
     const aliases = (node: JsonValue): readonly string[] => {
       if (!Predicate.isObject(node)) return [];
