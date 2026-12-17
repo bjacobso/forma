@@ -1,5 +1,20 @@
 # @forma-language/forma
 
+## 0.18.0
+
+### Minor Changes
+
+- 013b7fa: Allow adapted Effect SDK expression inputs to reference generated schema types via expressionInputs.
+- bfc29b3: Expose formPatternSlots from the descriptor entry point for consumers inspecting typed authoring patterns.
+- 3b19b52: Retire the experimental MetaKit prelude, playground pipeline and associated diagnostics.
+- d5f43c1: Remove the experimental tensor-expression example, private prelude and corresponding diagnostic entries.
+
+### Patch Changes
+
+- c969aa9: Infer refined primitive builder inputs from their underlying scalars while keeping Effect schema validation.
+- 67d1d73: Consolidate bundled syntax lowering and skip rebuilding programs with no action signatures.
+- 376ff58: Resolve relative File holes from each importing document in a shared workspace.
+
 ## 0.17.0
 
 ### Minor Changes
