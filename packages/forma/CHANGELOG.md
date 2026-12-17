@@ -1,5 +1,12 @@
 # @forma-language/forma
 
+## 0.16.1
+
+### Patch Changes
+
+- 70e0916: Include the built-in FileRef contract in generated Effect SDKs when referenced. Type File inputs as projected records and preserve explicit FileRef declarations.
+- 83db81b: Preserve explicit JavaScript null in generated (Option Json) fields, including nested rules. Omitted properties and undefined stay absent. Use (Some nil) for an explicitly present null in the corresponding Forma helper.
+
 ## 0.16.0
 
 ### Minor Changes
