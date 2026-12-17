@@ -11,3 +11,5 @@ import { renameAt } from "@forma-language/forma/analysis";
 const edits: readonly { path: string; newText: string }[] = renameAt(snapshot, "a.md", 1, "new");
 import { authoringReference } from "@forma-language/forma/analysis";
 const markdown: string = authoringReference(language).markdown;
+import { compareSnapshots } from "@forma-language/forma/analysis";
+const affected: string[] = compareSnapshots(snapshot, snapshot, { identity: d => d.summary.name }).affected;

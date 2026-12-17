@@ -612,3 +612,22 @@ Markdown as author content when rendering. Pass explicit sources for multi-file
 setup. A negative fixture requires exactly one error matching expectedCode.
 This checks emission. Use generateBuilderParityCases and assertBuilderParity
 separately for generated TypeScript parity.
+
+### Compare payloads
+
+```ts
+import { compareSnapshots, workspaceDependencies } from "@forma-language/forma/analysis"
+const diff = compareSnapshots(before, after)
+const graph = workspaceDependencies(after)
+for (const key of diff.modified) console.log(key, graph.dependentsOf(key, true))
+```
+
+Check comparable before interpreting results. Failed revisions report diagnostics
+and no classifications. Anonymous counts unmatched declarations across both
+inputs. Ambiguous keys are excluded. Custom identity and canonicalize callbacks
+can supply domain keys and JSON payloads. Default comparison uses canonical
+artifact JSON, preserving array order and ignoring prose, location and object key
+order. Key changes are removals and additions. Contract or runtime changes alone
+are outside payload comparison. Affected lists other known transitive dependents
+in either graph, with the same limits as resource navigation. It cannot predict
+behavior. Use dependenciesOf or dependentsOf without true for direct edges.
