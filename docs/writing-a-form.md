@@ -713,6 +713,67 @@ schemas. The generated input uses the schema's TypeScript type, preserving
 optional arguments. The adapter still owns the translation. The SDK checks
 the resulting IR and cannot establish that a predicate matches its source.
 
+#### Verify compiled SDKs in Node
+
+Compile the generated files with strict TypeScript and exact optional property
+types. Load the resulting module namespace in a Node test. The test uses the
+same source-backed prelude, selected forms and expression contract names as
+generation. The emitted modules still depend only on Effect and each other.
+
+```ts
+import { verifyEffectSdk, type EffectSdkExpressionAdapter } from "@forma-language/forma/node"
+import * as sdk from "./generated/index.js"
+
+// This sample accepts Boolean literals for a prelude whose Rule includes Bool.
+// Hosts supply the translation for their own expression language.
+const predicate: EffectSdkExpressionAdapter<sdk.Policy.Input["appliesWhen"]> =
+  (expression, { contract }) => {
+    if (contract !== "Rule" || expression._tag !== "Bool") {
+      throw new Error("Expected a literal Boolean rule")
+    }
+    return expression.value
+  }
+
+const report = await verifyEffectSdk({
+  prelude, forms: ["policy", "requires"], sdk,
+  expressionInputs: { "policy.applies-when": "Rule", "requires.when": "Rule" },
+  expressionAdapters: { "policy.applies-when": predicate, "requires.when": predicate },
+})
+if (!report.ok) throw new Error(JSON.stringify(report, null, 2))
+```
+
+The helper reads `:examples` in selection and declaration order. To run
+specific programs instead, pass `examples: [{sourceId, source}]`. Each program
+elaborates independently. Earlier declarations provide setup and references.
+The final expression must be a directly authored surface declaration. The
+helper matches that expression by its position in the program, builds its
+inputs from the syntax and runs child calls in order. Use `fileResolver` for
+host-resolved file metadata. Otherwise File inputs carry only their path.
+
+For each enclosing declaration, `make` and `makeEffect` must equal the raw
+elaborated payload. Both decoders receive independent copies of that payload.
+Deep strict comparison runs before serialization, so an own property with
+value `undefined` differs from an absent property. For a nested call the
+helper checks consistency of all four methods against the child's `make`
+result. Only the enclosing payload has an independent Forma oracle. A parent
+that discards a child field can hide a difference. Add a direct case when
+that distinction matters.
+
+`passed`, `failed` and `unsupported` count programs. `direct`, `nestedOnly` and
+`uncovered` describe form coverage. Only passing cases earn coverage. An empty
+run, failed or unsupported case, or uncovered selection makes `ok` false.
+Inspect `cases` for the first failing stage and call path per program.
+Elaboration failures retain compiler codes and spans in
+`diagnostic.sourceDiagnostics`. Check `missingAdapters` for unhandled Expr holes. Adapter keys use the original
+spelling even when the SDK uses camel case. `expressionInputs` supplies
+contract names to adapters. The host must implement the translation.
+
+Syntax data uses arrays for lists and vectors, strings for symbol names and
+plain objects for records. Write explicit parity cases for identity-sensitive
+syntax, ordered numeric keys, macros or computed inputs. This checks examples,
+not every possible input. Reference lookup and source hooks run during Forma
+elaboration. The SDK alone does not validate cross-resource links or scope.
+
 #### Experimental checked helpers
 
 For a pure constructor used in many builders, you can ask the compiler to
