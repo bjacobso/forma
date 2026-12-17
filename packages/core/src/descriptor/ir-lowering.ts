@@ -68,7 +68,7 @@ export class UnsupportedLoweringError extends Error {
 export interface RecursiveHelperEmissionState {
   readonly emittedCode: Map<string, string>;
   readonly emittedNames: Map<string, string>;
-  readonly runtime: Set<"keys" | "entries" | "fold" | "merge" | "str" | "remember" | "contains" | "wire">;
+  readonly runtime: Set<"keys" | "entries" | "fold" | "merge" | "str" | "remember" | "contains" | "wire" | "get" | "list" | "Element" | "Values" | "Seed">;
 }
 
 export interface LoweringTrace {
@@ -327,93 +327,6 @@ function allocateFreshLocal(rawName: string, usedNames: Set<string>): string {
   return fresh;
 }
 
-export function extractElementTsType(collectionType: string): string {
-  const trimmed = collectionType.trim();
-  if (trimmed === "unknown" || trimmed === "any") return "unknown";
-  const tupleMatch = /^readonly \[(.+),\s*\.\.\.\((.+)\)\[\]\]$/.exec(trimmed);
-  if (tupleMatch?.[2]) return tupleMatch[2];
-  const arrayMatch = /^readonly \((.+)\)\[\]$/.exec(trimmed);
-  if (arrayMatch?.[1]) return arrayMatch[1];
-  const simpleArrayMatch = /^readonly ([A-Za-z0-9_$.]+)\[\]$/.exec(trimmed);
-  if (simpleArrayMatch?.[1]) return simpleArrayMatch[1];
-  return `(${collectionType})[number]`;
-}
-
-export function recordValueTsType(recordType: string): string {
-  const trimmed = recordType.trim();
-  if (trimmed === "unknown" || trimmed === "any" || trimmed === "{}" || trimmed === "{ }") return "unknown";
-  const roRecord = /^Readonly<Record<[^,]+,\s*(.+)>>$/.exec(trimmed);
-  if (roRecord?.[1]) return roRecord[1];
-  const plainRecord = /^Record<[^,]+,\s*(.+)>$/.exec(trimmed);
-  if (plainRecord?.[1]) return plainRecord[1];
-  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-    return `(${trimmed})[keyof (${trimmed})]`;
-  }
-  return "unknown";
-}
-
-function extractTupleElementTsTypes(tupleType: string, count: number): readonly string[] {
-  const trimmed = tupleType.trim();
-  if (trimmed.startsWith("readonly [") && trimmed.endsWith("]")) {
-    const inner = trimmed.slice("readonly [".length, -1);
-    const parts: string[] = [];
-    let depth = 0;
-    let start = 0;
-    for (let i = 0; i < inner.length; i++) {
-      const ch = inner[i]!;
-      if (ch === "(" || ch === "[" || ch === "{" || ch === "<") depth++;
-      else if (ch === ")" || ch === "]" || ch === "}" || ch === ">") depth--;
-      else if (ch === "," && depth === 0) {
-        parts.push(inner.slice(start, i).trim());
-        start = i + 1;
-      }
-    }
-    parts.push(inner.slice(start).trim());
-    if (parts.length >= count) {
-      return parts.slice(0, count);
-    }
-  }
-  return Array.from({ length: count }, (_, idx) =>
-    trimmed === "unknown" ? "unknown" : `(${trimmed})[${idx}]`,
-  );
-}
-
-function widenReduceInitType(tsType: string): string {
-  const trimmed = tsType.trim();
-  if (trimmed === "true" || trimmed === "false") return "boolean";
-  if (trimmed === "readonly []") return "readonly unknown[]";
-  if (/^"(?:[^"\\]|\\.)*"$/.test(trimmed)) return "string";
-  if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) return "number";
-  if (trimmed === "string | undefined" || trimmed === "(string) | undefined") return "string | undefined";
-  return trimmed
-    .replace(/:\s*(true|false)(?=\s*[;}])/g, ": boolean")
-    .replace(/:\s*readonly \[\](?=\s*[;}])/g, ": readonly unknown[]");
-}
-
-function findAssocValueExprInReduce(body: SExpr): SExpr | undefined {
-  if (body._tag !== "List") return undefined;
-  const op = head(body);
-  if (op === "assoc" && body.items.length >= 4) {
-    return body.items[3];
-  }
-  if (op === "if" && body.items.length >= 3) {
-    return findAssocValueExprInReduce(body.items[2]!) ?? (body.items[3] ? findAssocValueExprInReduce(body.items[3]!) : undefined);
-  }
-  if (op === "let" && body.items.length >= 3) {
-    return findAssocValueExprInReduce(body.items[body.items.length - 1]!);
-  }
-  return undefined;
-}
-
-function isNilFilterReduce(body: SExpr, valSym: string): boolean {
-  if (body._tag !== "List" || head(body) !== "if" || body.items.length !== 4) return false;
-  const cond = body.items[1]!;
-  if (cond._tag === "List" && head(cond) === "nil?" && cond.items[1]?._tag === "Sym" && cond.items[1].name === valSym) {
-    return true;
-  }
-  return false;
-}
-
 export interface ProjectIRCodeOptions {
   readonly descriptor: FormDescriptor;
   readonly initialBindings: ReadonlyMap<string, string>;
@@ -445,6 +358,15 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
     collectAllErrors,
   } = options;
   const spec = descriptor.surface!;
+  // Keep type expressions opaque. TypeScript distributes projections over
+  // unions and preserves quoted keys and named aliases without parsing text.
+  function collectionType(kind: "Element" | "Values" | "Seed", type: string) {
+    if (type === "unknown" || type === "any") return "unknown";
+    recursiveState.runtime.add(kind);
+    return `__Forma${kind}<${type}>`;
+  }
+  const extractElementTsType = (type: string) => collectionType("Element", type);
+  const recordValueTsType = (type: string) => collectionType("Values", type);
   const formName = descriptor.name;
   const usedNames = new Set<string>(["options"]);
   // Symbol holes use string names in the public SDK. Follow direct aliases
@@ -559,7 +481,8 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       return;
     }
     if (pattern._tag === "Vector") {
-      const elemTypes = extractTupleElementTsTypes(valType, pattern.items.length);
+      const elemTypes = pattern.items.map((_, index) =>
+        valType === "unknown" ? "unknown" : `(${valType})[${index}]`);
       if (!inTypePos) {
         const tmp = allocateFreshLocal("tuple", usedNames);
         const tupleExpr = unknownParams || valType === "unknown" ? `(${valExpr} as readonly unknown[])` : valExpr;
@@ -1159,43 +1082,20 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
 
           let accTsType: string;
           if (initExpr._tag === "Map" && initExpr.pairs.length === 0) {
-            // Empty record accumulator (e.g. `compact` or `choice/labels`):
-            // infer value type from the assoc value expression inside the callback!
-            const probeBindings = new Map(currentTypeBindings);
-            probeBindings.set(accParam.name, "Record<string, unknown>");
-            const probeStmts: string[] = [];
-            bindPatternValue(itemParam, elemType, elemType, probeBindings, probeBindings, probeStmts, helperPath, true, unknownParams);
-            const assocValExpr = findAssocValueExprInReduce(fnExpr.items[2]!);
-            let valueType = "unknown";
-            if (assocValExpr) {
-              const rawValType = projectExpr(
-                assocValExpr,
-                probeBindings,
-                probeBindings,
-                activeHelpers,
-                helperPath,
-                true,
-                false,
-                unknownParams,
-              );
-              if (assocValExpr._tag === "Sym" && isNilFilterReduce(fnExpr.items[2]!, assocValExpr.name)) {
-                valueType =
-                  rawValType === "unknown" || rawValType.includes("[keyof ")
-                    ? "unknown"
-                    : `Exclude<${rawValType}, undefined | null>`;
-              } else {
-                valueType = rawValType;
-              }
-            }
-            accTsType = `Record<string, ${valueType}>`;
+            // Project the entire step so each branch and every write
+            // contributes to the value union. The empty seed contributes never.
+            const probe = new Map(currentTypeBindings);
+            probe.set(accParam.name, "{}");
+            bindPatternValue(itemParam, elemType, elemType, probe, probe, [], helperPath, true, unknownParams);
+            const step = projectExpr(fnExpr.items[2]!, probe, probe, activeHelpers, helperPath, true, false, unknownParams);
+            accTsType = `Record<string, ${recordValueTsType(step)}>`;
           } else if (initExpr._tag === "Vector" && initExpr.items.length === 0) {
             accTsType = "readonly unknown[]";
           } else {
             if (unknownParams || collType === "unknown") {
               accTsType = "unknown";
             } else {
-              const rawInitType = typeOf(initExpr);
-              accTsType = widenReduceInitType(rawInitType);
+              accTsType = collectionType("Seed", typeOf(initExpr));
             }
           }
 
@@ -1239,7 +1139,8 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         if (inTypePos) {
           if (op === "keys") return "readonly string[]";
           const value = recordValueTsType(recType);
-          return op === "vals" ? `readonly (${value})[]` : `readonly (readonly [string, ${value}])[]`;
+          if (op === "vals") return `readonly (${value})[]`;
+          return `readonly (readonly [string, ${value}])[]`;
         }
         recursiveState.runtime.add(op === "keys" ? "keys" : "entries");
         const recVal = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, true, unknownParams);
@@ -1319,26 +1220,14 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           .join(", ")}]`;
       }
 
-      if (op === "first" && args.length === 1) {
+      if ((op === "first" || op === "rest") && args.length === 1) {
         if (inTypePos) {
-          const collType = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
-          return `(${extractElementTsType(collType)}) | undefined`;
+          const element = extractElementTsType(typeOf(args[0]!));
+          return op === "first" ? `(${element}) | undefined` : `readonly (${element})[]`;
         }
-        const collType = typeOf(args[0]!);
-        const collVal = valueOf(args[0]!);
-        const safeColl = unknownParams || collType === "unknown" ? `(${collVal} as readonly unknown[])` : `(${collVal})`;
-        return `${safeColl}[0]`;
-      }
-
-      if (op === "rest" && args.length === 1) {
-        if (inTypePos) {
-          const collType = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
-          return `readonly (${extractElementTsType(collType)})[]`;
-        }
-        const collType = typeOf(args[0]!);
-        const collVal = valueOf(args[0]!);
-        const safeColl = unknownParams || collType === "unknown" ? `(${collVal} as readonly unknown[])` : `(${collVal})`;
-        return `${safeColl}.slice(1)`;
+        recursiveState.runtime.add("list");
+        const list = `__formaList(${valueOf(args[0]!)})`;
+        return op === "first" ? `${list}[0]` : `${list}.slice(1)`;
       }
 
       if (op === "count" && args.length === 1) {
@@ -1535,10 +1424,20 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
 
       if (op === "if" && (args.length === 2 || args.length === 3)) {
         const thenVal = project(args[1]!);
-        const elseVal =
-          args.length === 3
-            ? project(args[2]!)
-            : "undefined";
+        // Mirror the emitted nullish check in the false branch. Narrow the
+        // binding, not the whole fold (other writes may still include nil).
+        const condition = args[0]!;
+        let elseVal = "undefined";
+        if (args[2]) {
+          const tested = inTypePos && condition._tag === "List" && condition.items.length === 2 &&
+            head(condition) === "nil?" && !Object.hasOwn(adapters ?? {}, "nil?") && !helperDefs.has("nil?")
+            ? condition.items[1] : undefined;
+          const original = tested?._tag === "Sym" && currentTypeBindings.get(tested.name);
+          if (tested?._tag === "Sym" && original) {
+            const narrowed = new Map(currentTypeBindings).set(tested.name, `NonNullable<${original}>`);
+            elseVal = projectExpr(args[2], narrowed, narrowed, activeHelpers, helperPath, true, false, unknownParams);
+          } else elseVal = project(args[2]);
+        }
         if (inTypePos) {
           return `(${thenVal} | ${elseVal})`;
         }
@@ -1591,27 +1490,21 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       }
 
       if (op === "get" && (args.length === 2 || args.length === 3)) {
-        const targetType = typeOf(args[0]!);
+        recursiveState.runtime.add("get");
         const target = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, inTypePos, false, unknownParams);
         const isStatic = isStaticKeyExpr(args[1]!);
         const keyLiteral = isStatic ? JSON.stringify(mapKey(args[1]!)) : undefined;
-        const indexed = /^(?:Readonly<)?Record</.test(targetType);
         if (inTypePos) {
-          const propType = indexed ? `(${recordValueTsType(targetType)} | undefined)`
-            : targetType === "unknown" || !keyLiteral ? "unknown" : `(${target})[${keyLiteral}]`;
+          const propType = `__FormaGet<${target}, ${keyLiteral ?? "string"}>`;
           if (args.length === 3) {
             const fallbackType = projectExpr(args[2]!, bindings, currentTypeBindings, activeHelpers, helperPath, true, false, unknownParams);
             return `(Exclude<${propType}, undefined> | ${fallbackType})`;
           }
           return propType;
         }
-        const safeTarget = unknownParams || targetType === "unknown" ? `(${target} as Record<string, unknown> | undefined)` : `(${target})`;
         const keyAccess =
           keyLiteral ?? `String(${valueOf(args[1]!)})`;
-        const dictionary = unknownParams || targetType === "unknown" || indexed || !keyLiteral;
-        const access = !dictionary
-          ? `${safeTarget}?.[${keyAccess}]`
-          : `((__target, __key: string) => __target != null && Object.prototype.hasOwnProperty.call(__target, __key) ? __target[__key] : undefined)(${safeTarget}, ${keyAccess})`;
+        const access = `__formaGet(${target}, ${keyAccess})`;
         if (args.length === 3) {
           const fallback = valueOf(args[2]!);
           return `(${access} ?? ${fallback})`;

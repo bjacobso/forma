@@ -148,3 +148,78 @@ test("checked folds infer the union of both writes before projecting their value
   expect(result.diagnostics).toEqual([]);
   deepStrictEqual(actual, result.declarations[0]!.payload);
 });
+
+test("only the non-nil branch narrows an optional entry value", () => {
+  const prelude = bootstrapFromSources("", `
+    (define compact [record]
+      (reduce (fn [out [k v]] (if (nil? v) out (assoc out k v)))
+        {} (meta/entries record)))
+    (define keep [record]
+      (reduce (fn [out [k v]] (if (nil? v) (assoc out k v) out))
+        {} (meta/entries record)))
+    (type LabelIR {:fields Json :absent Json})
+    (form (label name {:keys [note]}) :types {:name String :note (Option String)} :ir LabelIR
+      {:fields (compact {:name name :note note}) :absent (keep {:note note})})`);
+  for (const checkedCoreHelpers of [[], ["compact"]]) {
+    const { files } = generateEffectSdk({ prelude, forms: ["label"], checkedCoreHelpers });
+    const actual = runSdkExport(files, `
+      import { Label } from "./_builders.js";
+      const build = (options: { note?: string }) => Label.make("Guide", options);
+      const fields: Readonly<Record<string, string>> = build({}).fields;
+      // @ts-expect-error present entries are strings, never numbers
+      const bad: number = build({}).fields.name;
+      // @ts-expect-error the other fold deliberately writes nil, projected to JSON null
+      const invalid: string = build({}).absent.note;
+      export default [fields, build({ note: "" }).fields, build({}).absent];
+    `);
+    deepStrictEqual(actual, [{name: "Guide"}, {name: "Guide", note: ""}, {note: null}]);
+  }
+});
+
+test("infer all reducer writes and tuple slots without splitting printed types", () => {
+  const prelude = bootstrapFromSources("", `
+    (define copy [record]
+      (reduce (fn [out [key value]] (if (nil? value) out (assoc out key value)))
+        {} (meta/entries record)))
+    (type ReportIR {:out Json :empty Json :category String :enabled Bool})
+    (form (report a b) :types {:a Bool :b Bool} :ir ReportIR
+      (let [[category enabled] ["open,closed" true]
+            rows {:first a :second b}]
+        {:category category :enabled enabled :empty (copy {})
+         :out (reduce (fn [out [key flag]]
+                        (if flag (assoc out key "present") (assoc out key false)))
+                      {} (meta/entries rows))}))`);
+  const { files } = generateEffectSdk({ prelude, forms: ["report"] });
+  const actual = runSdkExport(files, `
+    import { Report, type ReportIR } from "./_builders.js";
+    const result = Report.make(true, false);
+    const contract: ReportIR = result;
+    const category: "open,closed" = contract.category;
+    const enabled: true = contract.enabled;
+    const second: false | "present" = result.out.second;
+    // @ts-expect-error the second branch can write false
+    const firstOnly: "present" = result.out.second;
+    // @ts-expect-error neither branch writes a number
+    const number: number = result.out.first;
+    export default result;
+  `);
+  const result = elaborateSources([{ sourceId: "example.lisp",
+    source: "(report true false)" }], { prelude });
+  expect(result.diagnostics).toEqual([]);
+  deepStrictEqual(actual, result.declarations[0]!.payload);
+});
+
+test("opaque entries stay guarded through mapping and tuple destructuring", () => {
+  const prelude = bootstrapFromSources("", `
+    (type IndexIR {:values Json :labels Json})
+    (define title [[key entry]] (rest (get entry :titles)))
+    (form (index-rows rows fields) :types {:rows (List Json) :fields Syntax} :ir IndexIR
+      {:values (map (fn [row] (get row :title)) rows)
+       :labels (map title (meta/entries fields))})`);
+  const { files } = generateEffectSdk({ prelude, forms: ["index-rows"] });
+  const result = runSdkExport(files, `
+    import { IndexRows } from "./_builders.js";
+    export default IndexRows.make([{title: "first"}], { k: { titles: ["skip", "second"] } });
+  `);
+  deepStrictEqual(result, { values: ["first"], labels: [["second"]] });
+});
