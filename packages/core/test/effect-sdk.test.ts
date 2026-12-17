@@ -160,3 +160,24 @@ test("source FileRef declarations win and unrelated SDKs remain independent", ()
   expect(schema).not.toContain("sha256");
   expect(generateEffectSdk({ prelude, forms: ["note"] }).files["_schemas.ts"]).not.toContain("FileRef");
 });
+
+test("infer refined scalar inputs without weakening the generated decoder", () => {
+  const prelude = bootstrapFromSources("", `
+    (type Label (String :min-length 1))
+    (type BatchIR {:label Label :count (Int :min 1)})
+    (form (batch label count) :types {:label Label :count (Int :min 1)}
+      :ir BatchIR {:label label :count count})`);
+  const { files } = generateEffectSdk({ prelude, forms: ["batch"] });
+  expect(runSdkExport(files, `
+    import { Batch } from "./index.js";
+    import { Effect, Exit } from "effect";
+    // @ts-expect-error refined label must still be a string
+    const badLabel: Batch.Input = { label: 1, count: 1 };
+    // @ts-expect-error refined integer must still be a number
+    const badCount: Batch.Input = { label: "a", count: "1" };
+    for (const input of [{label: "", count: 1}, {label: "a", count: 0}]) {
+      if (!Exit.isFailure(await Effect.runPromiseExit(Batch.makeEffect(input)))) throw Error("lost refinement");
+    }
+    export default Batch.make({label: "a", count: 1});
+  `)).toStrictEqual({label: "a", count: 1});
+}, 30000);

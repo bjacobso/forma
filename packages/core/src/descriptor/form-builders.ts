@@ -1,3 +1,5 @@
+import { splitTypeMetadata } from "../surface/domain.js";
+import { primitiveEffectSchema } from "./schema-naming.js";
 import { wirePlan } from "./builder-wire.js";
 import { CheckedHelperError, emitCheckedHelpers } from "./checked-helper.js";
 import { builderRuntime } from "./builder-runtime.js";
@@ -357,7 +359,8 @@ function irHoleTsType(
     return `{ ${entries.join("; ")} }`;
   }
 
-  const symName = name(t);
+  // The schema owns validation. Builder inputs use the underlying scalar.
+  const symName = name(op && primitiveEffectSchema(op) ? splitTypeMetadata(t).type : t);
   if (symName === "String" || symName === "Symbol" || symName === "Keyword") return "string";
   if (symName === "Int" || symName === "Float" || symName === "Number") return "number";
   if (symName === "Bool" || symName === "Boolean") return "boolean";
