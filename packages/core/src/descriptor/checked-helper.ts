@@ -151,13 +151,14 @@ export function emitCheckedHelpers(
     if (def._tag !== "Def" || def.expr._tag !== "Lam") throw Error("expected a function definition");
     const identifier = names.get(helper.name)!;
     try {
-      return [{name: helper.name, identifier, ...emitFunction(def.expr, identifier, names, checked, i)}];
+      return [{name: helper.name, identifier, ...emitFunction(def.expr, identifier, names, checked, i, state.observeKeys)}];
     } catch (error) {
       throw new CheckedHelperError(String(error), helper.body, path);
     }
   });
   for (const fn of functions) {
     if (fn.usesStr) state.runtime.add("str");
+    if (fn.usesRecord) state.runtime.add("remember");
     if (fn.usesFold) state.runtime.add("fold");
     state.emittedNames.set(fn.name, fn.identifier);
     state.emittedCode.set(fn.name, fn.code);
@@ -171,6 +172,7 @@ function emitFunction(
   names: ReadonlyMap<string, string>,
   checked: Effect.Success<ReturnType<typeof checkLoweredProgram>>,
   index: number,
+  observeKeys = false,
 ) {
   const types: string[] = [];
   let type = applyType(checked.subst, checked.types[index]!);
@@ -189,6 +191,8 @@ function emitFunction(
 
   let usesStr = false;
   let usesFold = false;
+  let usesRecord = false;
+  const entryKeys = new Set<string>();
   let next = 0;
   function emit(expr: CoreExpr, scope: ReadonlyMap<string, string>): string {
     switch (expr._tag) {
@@ -213,8 +217,13 @@ function emitFunction(
         });
         return `(() => { ${statements.join(" ")} return ${emit(expr.body, inner)}; })()`;
       }
-      case "Record":
-        return `({${expr.fields.map(f => `[${JSON.stringify(f.label.slice(1))}]: ${emit(f.value, scope)}`).join(", ")}} as const)`;
+      case "Record": {
+        const literal = `({${expr.fields.map(f => `[${JSON.stringify(f.label.slice(1))}]: ${emit(f.value, scope)}`).join(", ")}} as const)`;
+        if (!observeKeys) return literal;
+        usesRecord = true;
+        const keys = JSON.stringify(expr.fields.map(f => f.label.slice(1)));
+        return `__formaRemember(${literal}, ${keys}, ${keys})`;
+      }
       case "If": {
         const condition = checked.nodeTypes.get(expr.cond.id);
         const resolved = condition && applyType(checked.subst, condition);
@@ -237,9 +246,13 @@ function emitFunction(
             inner.set(p.name, local);
             return local;
           });
+          entryKeys.add(args[0]!);
           return `__formaFold(${emit(record, scope)}, (${args.join(", ")}) => ${emit(fn.body, inner)})`;
         }
-        if (expr.fn.name === "@write") return `([${expr.args.map(a => emit(a, scope)).join(", ")}] as const)`;
+        if (expr.fn.name === "@write") {
+          const [key, value] = expr.args.map(a => emit(a, scope));
+          return `([${key}, ${value}, ${entryKeys.has(key!)}] as const)`;
+        }
         if (expr.fn.name === "nil?") return `(${emit(expr.args[0]!, scope)} == null)`;
         if (expr.fn.name === "keyword/name") return `(${emit(expr.args[0]!, scope)}).replace(/^:/, "")`;
         const callee = names.get(expr.fn.name);
@@ -258,5 +271,5 @@ function emitFunction(
   const generics = types.map((t,i) => "const T" + i + (t ? " extends " + t : ""));
   const args = types.map((_,i) => `p${i}: T${i}`);
   const code = `function ${identifier}<${generics.join(", ")}>(${args.join(", ")}) { return ${result}; }`;
-  return { code, usesStr, usesFold };
+  return { code, usesStr, usesFold, usesRecord };
 }

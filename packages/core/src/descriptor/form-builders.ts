@@ -1,5 +1,6 @@
 import { wirePlan } from "./builder-wire.js";
 import { CheckedHelperError, emitCheckedHelpers } from "./checked-helper.js";
+import { visitFreeSymbols } from "../surface/helpers.js";
 import { builderRuntime } from "./builder-runtime.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import type { KValue } from "../evaluator/types.js";
@@ -928,12 +929,21 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
 
   if (mode === "ir") {
     const typeCtx = buildTypeResolutionContext(options);
+    // A shared helper can be emitted before the form observing its keys.
+    // Avoid wrapping ordinary record literals in modules without observers.
+    let observeKeys = false;
+    visitFreeSymbols([
+      ...descriptors.map(d => d.surface!.body),
+      ...[...typeCtx.helperDefs.values()].map(helper => helper.body),
+      ...typeCtx.constantDefs.values(),
+    ], id => { if (id === "keys") observeKeys = true; });
     let recursiveState = createRecursiveHelperState();
 
     for (const descriptor of descriptors) {
       const formLines: string[] = [];
       // Only commit helper reservations and runtime dependencies for successful forms.
       const next = {
+        observeKeys,
         emittedNames: new Map(recursiveState.emittedNames),
         emittedCode: new Map(recursiveState.emittedCode),
         runtime: new Set(recursiveState.runtime),

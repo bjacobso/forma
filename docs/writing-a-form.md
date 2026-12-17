@@ -753,6 +753,14 @@ called from a `Syntax` input. Use `formaOrderedRecord` for ambiguous numeric
 keys. The example omits null and undefined because of its explicit nil test.
 Other folds can retain or transform those entries.
 
+When `keys` is projected to JSON, a literal `{:a title "b" title}` yields
+`[":a", "b"]`. The record itself serializes with fields `a` and `b`.
+Generated builders preserve this distinction for a direct key copy in
+an entry fold. A transformed key such as `(keyword/name k)` is a string.
+Plain JavaScript inputs have no keyword metadata. Arbitrary key aliases,
+collisions between a keyword and its normalized string field, and passing
+keyword identity through JSON are outside this guarantee.
+
 With both selectors enabled, a checked body can call a checked fold directly
 with a literal such as `(compact {:title title :active active})`. The checker
 checks each field expression and treats the iterated values as opaque, so

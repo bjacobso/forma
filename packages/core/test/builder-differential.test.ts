@@ -257,3 +257,26 @@ test("a checked fold cannot assume every field in a mixed record is a Bool", () 
   expect(() => generateEffectSdk({ prelude, forms: ["panel"], checkedCoreForms: ["panel"],
     checkedCoreHelpers: ["enabled"] })).toThrow(/Bool/);
 });
+
+test("keys retains keyword spelling through entry folds without changing IR field names", () => {
+  const prelude = bootstrapFromSources("", `
+    (define copy [input]
+      (reduce (fn [out [k v]] (assoc out k v)) {} (meta/entries input)))
+    (type ListingIR {:fields Json :names Json :present Bool})
+    (form (listing title) :types {:title String} :ir ListingIR
+      (let [l (copy {:a title "b" title})]
+        {:fields l :names (keys l) :present (contains? (keys l) :a)}))`);
+  const result = elaborateSources([{ sourceId: "example.lisp",
+    source: '(listing "Guide")' }], { prelude });
+  expect(result.diagnostics).toEqual([]);
+  const expected = result.declarations[0]!.payload;
+  deepStrictEqual(expected, { fields: { a: "Guide", b: "Guide" }, names: [":a", "b"], present: true });
+  for (const checkedCoreHelpers of [[], ["copy"]]) {
+    const { files } = generateEffectSdk({ prelude, forms: ["listing"], checkedCoreHelpers });
+    const actual = runSdkExport(files, `
+      import { Listing } from "./_builders.js";
+      export default Listing.make("Guide");
+    `);
+    deepStrictEqual(actual, expected);
+  }
+});

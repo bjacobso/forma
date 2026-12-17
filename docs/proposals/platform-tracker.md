@@ -50,3 +50,17 @@ pnpm --filter @forma-language/core exec vitest run \
 The fixture exercises eight authored cases through three compiler configurations and four output paths. Only the decode path intentionally round-trips through JSON. The fixture tests the supported fragment and does not establish whole-program equivalence.
 
 For each PR record the base revision, scope, tests run, first unsupported case and what remains unchecked. Run `pnpm check` for integration and the site checks for website changes.
+
+## Stack review
+
+- [ ] [#297](https://github.com/bjacobso/forma/pull/297) **Composition** — Pass a mixed record literal from a checked form to a checked fold. Reject field-specific assumptions. The checked-helper corpus uses ordinary form bodies and cannot establish this result.
+- [ ] **Key identity** — Compare keyword and string keys through direct entry copies against concrete JSON. Test membership separately from field names.
+
+F removes collection type parsers only. The ordinary translator remains the default. The checked fold recognizes one write-only shape without a macro expansion pass.
+
+A downstream probe selected each of 58 forms individually with
+`checkedCoreForms: [name]` in addition to the selected helpers. All 58
+stopped at the required positional Bool/String guard before body checking.
+No checked-form compilation or parity result follows from the helper run.
+Choose a real input signature as the next fixture before expanding the
+checked fragment.

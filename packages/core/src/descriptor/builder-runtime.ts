@@ -8,7 +8,8 @@ import type { RecursiveHelperEmissionState } from "./ir-lowering.js";
 const order = `
 const __formaOrder = new WeakMap<object, readonly string[]>();
 
-function __formaRemember<T extends object>(record: T, keys: readonly string[]): T {
+function __formaRemember<const T extends object>(record: T, keys: readonly string[], keywords?: Iterable<string>): T {
+  if (keywords) __formaKeywords.set(record, new Set([...keywords].filter(k => Object.hasOwn(record, k))));
   __formaOrder.set(record, [...new Set(keys)]);
   return record;
 }
@@ -35,12 +36,25 @@ const keys = `function __formaKeys(record: object): readonly string[] {
 }
 `;
 
-const entries = `function __formaEntries<const V>(record: Readonly<Record<string, V>>): [string, V][] {
-  return __formaKeys(record).map(key => [key, record[key]!]);
+const names = `function __formaNames(record: object): readonly string[] {
+  const keywords = __formaKeywords.get(record);
+  const labels = __formaKeys(record).map(key => keywords?.has(key) ? ":" + key : key);
+  if (keywords) __formaKeywords.set(labels, keywords);
+  return labels;
 }
 `;
 
-const fold = `function __formaFold<const T, const E extends readonly [string, unknown] | undefined>(
+const entries = `const __formaKeywordEntries = new WeakSet<object>();
+function __formaEntries<const V>(record: Readonly<Record<string, V>>): [string, V][] {
+  return __formaKeys(record).map(key => {
+    const pair: [string, V] = [key, record[key]!];
+    if (__formaKeywords.get(record)?.has(key)) __formaKeywordEntries.add(pair);
+    return pair;
+  });
+}
+`;
+
+const fold = `function __formaFold<const T, const E extends readonly [string, unknown, boolean] | undefined>(
   record: T, step: (key: string, value: T[Extract<keyof T, string | number>] | (unknown extends T ? unknown : never)) => E,
 ): Readonly<Record<string, NonNullable<E>[1]>> {
   if (!record || typeof record !== "object" || Array.isArray(record) ||
@@ -48,16 +62,27 @@ const fold = `function __formaFold<const T, const E extends readonly [string, un
     throw new TypeError("meta/entries expects a record");
   }
   const writes: (readonly [string, NonNullable<E>[1]])[] = [];
+  const keywords = new Set<string>();
   for (const key of __formaKeys(record)) {
     const entry = step(key, record[key as Extract<keyof T, string | number>]);
-    if (entry) writes.push(entry);
+    if (!entry) continue;
+    const [label, value, forwarded] = entry;
+    if (forwarded && __formaKeywords.get(record)?.has(key)) keywords.add(label);
+    else keywords.delete(label);
+    writes.push([label, value]);
   }
-  return __formaRemember(Object.fromEntries(writes), writes.map(([key]) => key));
+  return __formaRemember(Object.fromEntries(writes), writes.map(([key]) => key), keywords);
 }
 `;
 
-const merge = `function __formaMerge<const A extends object, const B extends object>(left: A, right: B): Omit<A, keyof B> & B {
-  return __formaRemember({ ...left, ...right }, [...__formaKeys(left), ...__formaKeys(right)]);
+const merge = `function __formaMerge<const A extends object, const B extends object>(left: A, right: B, keyword = false): Omit<A, keyof B> & B {
+  const keywords = new Set(__formaKeywords.get(left));
+  const keys = __formaKeys(right);
+  for (const key of keys) {
+    if (keyword || __formaKeywords.get(right)?.has(key)) keywords.add(key);
+    else keywords.delete(key);
+  }
+  return __formaRemember({ ...left, ...right }, [...__formaKeys(left), ...keys], keywords);
 }
 `;
 
@@ -101,8 +126,12 @@ export function builderRuntime(used: RecursiveHelperEmissionState["runtime"]): s
   if (used.has("Values")) lines.push(values);
   if (used.has("Seed")) lines.push(seed);
   const needsKeys = used.has("keys") || used.has("entries") || used.has("merge") || used.has("fold");
+  if (needsKeys || used.has("remember") || used.has("contains")) {
+    lines.push("const __formaKeywords = new WeakMap<object, ReadonlySet<string>>();");
+  }
   if (needsKeys || used.has("remember")) lines.push(order);
   if (needsKeys) lines.push(keys);
+  if (used.has("keys")) lines.push(names);
   if (used.has("entries")) lines.push(entries);
   if (used.has("fold")) lines.push(fold);
   if (used.has("merge")) lines.push(merge);
@@ -112,7 +141,7 @@ export function builderRuntime(used: RecursiveHelperEmissionState["runtime"]): s
   return lines;
 }
 
-const contains = `function __formaContains(collection: unknown, key: unknown): boolean {
+const contains = `function __formaContains(collection: unknown, key: unknown, keyword = false): boolean {
   function same(a: unknown, b: unknown): boolean {
     if (a === b) return true;
     if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
@@ -120,7 +149,12 @@ const contains = `function __formaContains(collection: unknown, key: unknown): b
     return keys.length === Object.keys(b).length && keys.every(k =>
       Object.prototype.hasOwnProperty.call(b, k) && same(Reflect.get(a, k), Reflect.get(b, k)));
   }
-  if (Array.isArray(collection)) return collection.some(item => same(item, key));
+  if (Array.isArray(collection)) {
+    if (keyword && typeof key === "string" && __formaKeywords.has(collection)) {
+      return __formaKeywords.get(collection)!.has(key);
+    }
+    return collection.some(item => same(item, key));
+  }
   if (typeof collection === "string" && typeof key === "string") return collection.includes(key);
   if (collection && typeof collection === "object") return typeof key === "string" && Object.prototype.hasOwnProperty.call(collection, key);
   throw new TypeError("contains? requires a collection and a compatible key");

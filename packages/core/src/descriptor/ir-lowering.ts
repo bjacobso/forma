@@ -66,6 +66,7 @@ export class UnsupportedLoweringError extends Error {
 }
 
 export interface RecursiveHelperEmissionState {
+  readonly observeKeys?: boolean;
   readonly emittedCode: Map<string, string>;
   readonly emittedNames: Map<string, string>;
   readonly runtime: Set<"keys" | "entries" | "fold" | "merge" | "str" | "remember" | "contains" | "wire" | "get" | "list" | "Element" | "Values" | "Seed">;
@@ -372,6 +373,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
   // Symbol holes use string names in the public SDK. Follow direct aliases
   // through let and inlined helper bindings without reclassifying syntax strings.
   const symbolNames = new Set<string>();
+  const entryKeys = new Map<string, string>();
   for (const [hole, type] of spec.holes) {
     const binding = initialBindings.get(hole);
     if (binding && name(type) === "Symbol") symbolNames.add(binding);
@@ -995,9 +997,10 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         return `${inTypePos ? "readonly " : ""}${property}: ${project(v)}`;
       });
       const literal = formatObject(entries, inTypePos, useAsConst);
-      if (!inTypePos && e.pairs.some(([k]) => /^\d+$/.test(mapKey(k)))) {
+      if (!inTypePos && e.pairs.some(([k]) => (recursiveState.observeKeys && k._tag === "Sym") || /^\d+$/.test(mapKey(k)))) {
+        const keywords = e.pairs.filter(([k]) => k._tag === "Sym").map(([k]) => mapKey(k));
         recursiveState.runtime.add("remember");
-        return `__formaRemember(${literal}, ${JSON.stringify(e.pairs.map(([k]) => mapKey(k)))})`;
+        return `__formaRemember(${literal}, ${JSON.stringify(e.pairs.map(([k]) => mapKey(k)))}, ${JSON.stringify(keywords)})`;
       }
       return literal;
     }
@@ -1116,6 +1119,11 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           const initVal = valueOf(initExpr);
           const rawCollVal = valueOf(collExpr);
           const collVal = unknownParams || collType === "unknown" ? `(${rawCollVal} as readonly unknown[])` : `(${rawCollVal})`;
+          if (recursiveState.observeKeys && head(collExpr) === "meta/entries" && itemParam._tag === "Vector") {
+            const key = itemParam.items[0];
+            const local = key?._tag === "Sym" && key.name !== "_" && innerBindings.get(key.name);
+            if (local) entryKeys.set(local, paramName);
+          }
           const bodyVal = projectExpr(
             fnExpr.items[2]!,
             innerBindings,
@@ -1145,7 +1153,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         recursiveState.runtime.add(op === "keys" ? "keys" : "entries");
         const recVal = projectExpr(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, false, true, unknownParams);
         const safeRec = unknownParams || recType === "unknown" ? `(${recVal} as Record<string, unknown>)` : recVal;
-        if (op === "keys") return `__formaKeys(${safeRec})`;
+        if (op === "keys") return `__formaNames(${safeRec})`;
         const entries = `__formaEntries(${safeRec})`;
         return op === "vals" ? `${entries}.map(([, value]) => value)` : entries;
       }
@@ -1252,7 +1260,9 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         const target = valueOf(args[0]!);
         const key = valueOf(args[1]!);
         recursiveState.runtime.add("contains");
-        return `__formaContains(${target}, ${key})`;
+        const needle = args[1]!;
+        const keyword = needle._tag === "Sym" && needle.name.startsWith(":");
+        return `__formaContains(${target}, ${key}, ${keyword})`;
       }
 
       if (op === "list?" && args.length === 1) {
@@ -1292,6 +1302,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         const staticEntries: string[] = [];
         const dynamicValueTypes: string[] = [];
         const valueEntries: string[] = [];
+        const keywordFlags: string[] = [];
 
         for (let i = 1; i < args.length; i += 2) {
           const keyNode = args[i]!;
@@ -1301,12 +1312,15 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
             const key = mapKey(keyNode);
             staticKeys.push(JSON.stringify(key));
             staticEntries.push(`readonly ${JSON.stringify(key)}: ${val}`);
+            keywordFlags.push(String(keyNode._tag === "Sym"));
             valueEntries.push(`[${JSON.stringify(key)}]: ${val}`);
           } else {
             if (inTypePos) {
               dynamicValueTypes.push(val);
             } else {
               const keyCode = valueOf(keyNode);
+              const pair = entryKeys.get(keyCode);
+              keywordFlags.push(pair ? `__formaKeywordEntries.has(${pair})` : "false");
               valueEntries.push(`[String(${keyCode})]: ${val}`);
             }
           }
@@ -1320,7 +1334,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           return resultType;
         }
         recursiveState.runtime.add("merge");
-        return valueEntries.reduce((result, entry) => `__formaMerge(${result}, { ${entry} })`, safeBase);
+        return valueEntries.reduce((result, entry, i) => `__formaMerge(${result}, { ${entry} }, ${keywordFlags[i]})`, safeBase);
       }
 
       if (op === "dissoc" && args.length >= 2) {
@@ -1340,7 +1354,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         const destruct = keys.map((k, idx) => `${k}: __drop_${idx}`).join(", ");
         const target = unknownParams || baseType === "unknown" ? `(${base} as Record<string, unknown>)` : base;
         recursiveState.runtime.add("keys");
-        return `((__source) => { const { ${destruct}, ...__rest } = __source; return __formaRemember(__rest, __formaKeys(__source).filter(key => ![${keys.join(", ")}].includes(key))); })(${target})`;
+        return `((__source) => { const { ${destruct}, ...__rest } = __source; return __formaRemember(__rest, __formaKeys(__source).filter(key => ![${keys.join(", ")}].includes(key)), __formaKeywords.get(__source)); })(${target})`;
       }
 
       if (op === "merge" && args.length >= 1) {
