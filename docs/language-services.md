@@ -653,3 +653,33 @@ proof requires a concretely replayed premise witness and exhaustive search.
 Lost checks before implies after. Gained checks the reverse. A null equivalent
 means inconclusive. Inspect report for solver assumptions and replay evidence.
 For richer symbolic sorts use verifyWithBackends and inspect bounds explicitly.
+
+### Measure a workspace
+
+After building the facade run `node packages/forma/test/workspace-benchmark.mjs`.
+It creates 100 Markdown documents with 500 documents and 500 signoffs as
+declarations, shared prelude helpers and cross-file references. It checks each
+edited result against a new workspace. For the full review loop see
+`examples/workspace/review.mjs` exercised by the workspace test.
+
+Local medians of three separate Node 24.14.1 runs in milliseconds, before and
+after caching extraction and typed resource indexing by immutable document.
+
+| Operation | Full preparation | Cached preparation |
+| --- | ---: | ---: |
+| Prelude | 21.4 | 21.4 |
+| Load | 0.30 | 0.25 |
+| First check | 252.2 | 252.7 |
+| One file rechecked in context | 199.3 | 197.4 |
+| Prose edit rechecked | 195.2 | 191.1 |
+| Find references | 0.21 | 0.19 |
+| Completion | 0.10 | 0.09 |
+| Rename proposal | 0.28 | 0.29 |
+| Impact comparison | 2.8 | 4.6 |
+| Delete and recheck | 159.2 | 148.8 |
+
+Observed heap delta with four revisions alive was 74 versus 52 MiB. GC timing
+was uncontrolled. These are observations, not guarantees. Rechecks still
+perform full shared elaboration so dependent diagnostics stay current. The
+small latency difference does not justify a second incremental compiler.
+Discard stale async responses in the host. No compiler cancellation is implied.

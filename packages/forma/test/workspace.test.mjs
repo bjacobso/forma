@@ -161,3 +161,18 @@ test("finite claims require satisfiable assumptions and replay both directions",
   assert.equal((await proveBoolean(model, "(missing draft)")).status, "unsupported");
   assert.equal((await proveBoolean(model, "true false")).status, "unsupported");
 });
+
+import { review } from "../../../examples/workspace/review.mjs";
+
+test("document review from authoring through replay", async () => {
+  const result = await review(await import("@forma-language/forma"), await import("@forma-language/forma/analysis"),
+    await import("@forma-language/forma/verification"));
+  assert.ok(result.example);
+  assert.equal(result.diagnostic.code, "elaborate/hole-type");
+  assert.equal(result.diff.modified.length, 1);
+  assert.equal(result.diff.added.length, 1);
+  assert.equal(result.diff.removed.length, 1);
+  assert.equal(result.invariant.status, "proven");
+  assert.equal(result.change.gained.witness.assignments.signed, false);
+  assert.match(result.reference, /sign/);
+});

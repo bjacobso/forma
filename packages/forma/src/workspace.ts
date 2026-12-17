@@ -54,6 +54,17 @@ function freeze<T>(value: T): T {
 export async function createWorkspace(language: Language, options: WorkspaceOptions = {}): Promise<Workspace> {
   const forms = language.formDescriptors?.() ?? [];
   const documents = new Map<string, LanguageBatchSource>();
+  // Updates replace the document object. Removed revisions can be collected.
+  const cache = new WeakMap<LanguageBatchSource, ReturnType<typeof prepare> & ReturnType<typeof indexResources>>();
+  function prepareDocument(doc: LanguageBatchSource) {
+    let cached = cache.get(doc);
+    if (!cached) {
+      const result = prepare(doc);
+      cached = { ...result, ...indexResources(forms, [result.input]) };
+      cache.set(doc, cached);
+    }
+    return cached;
+  }
   function update({ path, source, format }: LanguageBatchSource) {
     if (!path || typeof source !== "string") throw new TypeError("Expected a path and source text");
     documents.set(path, { path, source, format: format ?? documents.get(path)?.format ?? "auto" });
@@ -71,8 +82,11 @@ export async function createWorkspace(language: Language, options: WorkspaceOpti
     async check() {
       const sources = [...documents.keys()].sort().map(path => documents.get(path)!);
       const revision = hashSourceText(JSON.stringify(sources));
-      const prepared = new Map(sources.map(doc => [doc.path, prepare(doc)]));
-      const inputs = [...prepared.values()].map(doc => doc.input);
+      const prepared = new Map(sources.map(doc => [doc.path, prepareDocument(doc)]));
+      const files = [...prepared.values()];
+      const inputs = files.map(doc => doc.input);
+      const symbols = files.flatMap(doc => doc.symbols);
+      const hasModules = files.some(doc => doc.hasModules);
       const { ok, diagnostics, declarations } = inputs.length
         ? await language.emitMany(inputs, { sharedScope: true })
         : { ok: true, diagnostics: [], declarations: [] };
@@ -89,7 +103,7 @@ export async function createWorkspace(language: Language, options: WorkspaceOpti
           provenance: { path, span, origin, sourceMap, resolvedBindings, ...(fence && { fence }) },
         };
       });
-      return freeze(structuredClone({ revision, sources, ok, diagnostics, declarations: results, ...indexResources(forms, inputs) }));
+      return freeze(structuredClone({ revision, sources, ok, diagnostics, declarations: results, symbols, hasModules }));
     },
   };
 }
