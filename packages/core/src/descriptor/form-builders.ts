@@ -53,6 +53,8 @@ export interface GenerateFormBuildersOptions {
    * - `"ir"`: does not require `:emit` hooks and generates typed IR record builders directly.
    */
   readonly mode?: "emit" | "ir" | undefined;
+  /** Experimental IR mode. Compile these pure helpers from checked Core once per module. */
+  readonly checkedCoreHelpers?: readonly string[] | undefined;
   /**
    * Allow forms with `:check`, `:scope`, or computed `(fn ...)` `:type` hooks.
    * Always enabled when `mode === "ir"`. When allowed, generated builders include
@@ -607,22 +609,18 @@ function emitIRFormBuilder(
   const irTypeBindings = new Map(
     [...spec.holes].map(([h, t]) => [h, irHoleTsType(t, typeCtx)]),
   );
-  const irTypeExpr =
-    returnOverride ??
-    projectIRCode({
-      descriptor,
-      initialBindings: irTypeBindings,
-      typeBindings: irTypeBindings,
+  function lowerIR(initialBindings: ReadonlyMap<string, string>, isTypePosition = false) {
+    return projectIRCode({
+      descriptor, initialBindings, typeBindings: irTypeBindings,
       adapters: options.adapters,
       helperDefs: typeCtx.helperDefs,
       constantDefs: typeCtx.constantDefs,
       recursiveHelpers: typeCtx.recursiveHelpers,
-      recursiveState,
-      isTypePosition: true,
-      asConst: false,
-      trace,
-      collectAllErrors,
+      recursiveState, isTypePosition, asConst: !isTypePosition && !returnOverride,
+      trace, collectAllErrors,
     });
+  }
+  const irTypeExpr = returnOverride ?? lowerIR(irTypeBindings, true);
   const plan = spec.ir && wirePlan(spec.ir, spec.types);
   const planName = `__wire${className}`;
   if (plan) {
@@ -642,29 +640,16 @@ function emitIRFormBuilder(
     const childIsBuilder = Boolean(
       repeatedInfo.childDescriptor && analyzeRepeatedForm(repeatedInfo.childDescriptor, descriptors),
     );
-    const childInputType = childIsBuilder ? `${childIRType} | { readonly ir: ${childIRType} }` : childIRType;
-    const irBody = projectIRCode({
-      descriptor,
-      initialBindings: new Map([
-        [repeatedInfo.id, "this.name"],
-        [
-          repeatedInfo.childHole,
-          childIsBuilder
-            ? `this.children.map((child): ${childIRType} => ("ir" in child ? child.ir : child))`
-            : "this.children",
-        ],
-      ]),
-      typeBindings: irTypeBindings,
-      adapters: options.adapters,
-      helperDefs: typeCtx.helperDefs,
-      constantDefs: typeCtx.constantDefs,
-      recursiveHelpers: typeCtx.recursiveHelpers,
-      recursiveState,
-      isTypePosition: false,
-      asConst: !returnOverride,
-      trace,
-      collectAllErrors,
-    });
+    // Keep one copy of the child contract across the class, add() and make().
+    const childInputType = `__${className}ChildInput`;
+    const constraint = childIsBuilder ? `${childIRType} | { readonly ir: ${childIRType} }` : childIRType;
+    lines.push(`type ${childInputType} = ${constraint};`, "");
+    const irBody = lowerIR(new Map([
+      [repeatedInfo.id, "this.name"],
+      [repeatedInfo.childHole, childIsBuilder
+        ? `this.children.map((child): ${childIRType} => ("ir" in child ? child.ir : child))`
+        : "this.children"],
+    ]));
     emitRepeatedBuilderClass(lines, {
       jsDoc,
       className,
@@ -708,20 +693,7 @@ function emitIRFormBuilder(
       emittedOptionsInterface = true;
     }
     if (variant && enumHole) bindings.set(enumHole[0], JSON.stringify(variantName));
-    const irBody = projectIRCode({
-      descriptor,
-      initialBindings: bindings as Map<string, string>,
-      typeBindings: irTypeBindings,
-      adapters: options.adapters,
-      helperDefs: typeCtx.helperDefs,
-      constantDefs: typeCtx.constantDefs,
-      recursiveHelpers: typeCtx.recursiveHelpers,
-      recursiveState,
-      isTypePosition: false,
-      asConst: !returnOverride,
-      trace,
-      collectAllErrors,
-    });
+    const irBody = lowerIR(bindings as Map<string, string>);
     methodLines.push(
       `  ${camelIdentifier(variantName)}: ${generics.length ? `<${generics.join(", ")}>` : ""}(${params.join(", ")})${returnOverride ? `: ${returnOverride}` : ""} => (${project(irBody)})${returnOverride ? ` as ${returnOverride}` : ""},`,
     );
@@ -742,20 +714,7 @@ function emitIRFormBuilder(
     const unifiedGenerics = [`const ${variantGeneric} extends ${variantUnion}`, ...generics];
     const unifiedParams = [`${variantLocal}: ${variantGeneric}`, ...params];
     bindings.set(enumHole[0], variantLocal);
-    const irBody = projectIRCode({
-      descriptor,
-      initialBindings: bindings as Map<string, string>,
-      typeBindings: irTypeBindings,
-      adapters: options.adapters,
-      helperDefs: typeCtx.helperDefs,
-      constantDefs: typeCtx.constantDefs,
-      recursiveHelpers: typeCtx.recursiveHelpers,
-      recursiveState,
-      isTypePosition: false,
-      asConst: !returnOverride,
-      trace,
-      collectAllErrors,
-    });
+    const irBody = lowerIR(bindings as Map<string, string>);
     methodLines.push(
       `  make: <${unifiedGenerics.join(", ")}>(${unifiedParams.join(", ")})${returnOverride ? `: ${returnOverride}` : ""} => (${project(irBody)})${returnOverride ? ` as ${returnOverride}` : ""},`,
     );
@@ -772,7 +731,7 @@ function buildTypeResolutionContext(options: GenerateFormBuildersOptions): TypeR
     ...(options.sources ?? []),
   ];
   const { typeDefs, genericDefs, helperDefs, constantDefs, recursiveHelpers } =
-    collectPreludeDefinitions(allSources);
+    collectPreludeDefinitions(allSources, options.checkedCoreHelpers);
   return {
     formNames,
     returnTypeOverrides: options.returnTypeOverrides,
@@ -901,6 +860,7 @@ export function analyzeFormBuilders(
  */
 export function generateFormBuilders(options: GenerateFormBuildersOptions): GenerateFormBuildersResult {
   const mode = options.mode ?? "emit";
+  if (mode !== "ir" && options.checkedCoreHelpers?.length) throw Error("checkedCoreHelpers requires IR mode");
   const allowChecked = options.allowCheckedForms === true || mode === "ir";
   const descriptors = options.forms.map((n) => {
     const descriptor = options.descriptors.find((d) => d.name === n);
