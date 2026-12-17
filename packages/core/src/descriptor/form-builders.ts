@@ -383,7 +383,7 @@ function declaredKind(typeExpr: SExpr | undefined): string {
   return typeExpr?._tag === "List" ? (name(typeExpr.items[1]) ?? "") : "";
 }
 
-export function isHoleInOptionsMap(pattern: readonly SExpr[], hole: string): boolean {
+function isHoleInOptionsMap(pattern: readonly SExpr[], hole: string): boolean {
   return pattern.some(
     (p) =>
       p._tag === "Map" &&
@@ -455,7 +455,7 @@ function emitRepeatedBuilderClass(
   );
 }
 
-export function resolveEnumVariants(descriptor: FormDescriptor, strictSingleUnion: boolean) {
+function resolveEnumVariants(descriptor: FormDescriptor, strictSingleUnion: boolean) {
   const enums = [...descriptor.surface!.holes].filter(([, t]) => head(t) === "Union");
   if (strictSingleUnion && enums.length > 1) {
     throw new Error(`Builder ${descriptor.name} supports one literal union hole`);
@@ -485,42 +485,35 @@ function emitModeHoleType(t: SExpr, forArgConstraint: boolean): string | undefin
   return undefined;
 }
 
-export function orderedBuilderHoles(
-  spec: NonNullable<FormDescriptor["surface"]>,
-  enumHoleName?: string,
-  repeatedHole?: string,
-) {
-  // Required type parameters must precede defaulted optional/repeated parameters.
-  return [...spec.holes]
-    .filter(([n]) => n !== enumHoleName)
-    .sort(
-      (a, b) =>
-        Number(head(a[1]) === "Option" || head(a[1]) === "Optional" || a[0] === repeatedHole) -
-        Number(head(b[1]) === "Option" || head(b[1]) === "Optional" || b[0] === repeatedHole),
-    );
+/** Shared calling convention for native builders, SDK wrappers and example replay. */
+export function builderLayout(descriptor: FormDescriptor, emit = false) {
+  const spec = descriptor.surface!;
+  const { enumHole, variants } = resolveEnumVariants(descriptor, emit);
+  const index = spec.pattern.findIndex(p => name(p) === "...");
+  const repeatedHole = index > 0 ? name(spec.pattern[index - 1]) : undefined;
+  const holes = [...spec.holes].filter(([hole]) => hole !== enumHole?.[0]).map(([hole, type]) => ({
+    hole, type, optional: head(type) === "Option" || head(type) === "Optional",
+    inOptions: isHoleInOptionsMap(spec.pattern, hole), repeated: hole === repeatedHole,
+  }));
+  // Required generic parameters must precede defaulted parameters.
+  holes.sort((a, b) => Number(a.optional || a.repeated) - Number(b.optional || b.repeated));
+  const options = holes.filter(h => h.inOptions);
+  return { enumHole, variants, repeatedHole, holes, options };
 }
 
 function buildVariantParams(
   mode: "ir" | "emit",
   descriptor: FormDescriptor,
   variantName: string,
-  enumHoleName: string | undefined,
+  layout: ReturnType<typeof builderLayout>,
   options: GenerateFormBuildersOptions,
   typeCtx?: TypeResolutionContext,
-  repeatedHole?: string,
 ) {
   const isIR = mode === "ir";
-  const spec = descriptor.surface!;
   const formName = descriptor.name;
   const lookup = (map: Readonly<Record<string, string>> | undefined, hole: string) =>
     map?.[`${formName}.${variantName}.${hole}`] ?? (isIR ? map?.[`${formName}.${hole}`] : undefined);
-  const holes = orderedBuilderHoles(spec, enumHoleName, repeatedHole);
-  const allOptionsOptional =
-    isIR &&
-    holes.every(
-      ([hole, t]) =>
-        !isHoleInOptionsMap(spec.pattern, hole) || head(t) === "Option" || head(t) === "Optional",
-    );
+  const allOptionsOptional = isIR && layout.options.every(h => h.optional);
 
   const generics: string[] = [];
   const params: string[] = [];
@@ -530,9 +523,7 @@ function buildVariantParams(
   const bindings = new Map<string, string | KValue>();
   let repeatedParam: string | undefined;
 
-  for (const [hole, t] of holes) {
-    const inOptions = isHoleInOptionsMap(spec.pattern, hole);
-    const optional = head(t) === "Option" || head(t) === "Optional";
+  for (const {hole, type: t, inOptions, optional, repeated: isRepeatedHole} of layout.holes) {
     const inner = optional && t._tag === "List" ? t.items[1]! : t;
     const local = camelIdentifier(hole);
     const generic = typeName(hole);
@@ -541,7 +532,6 @@ function buildVariantParams(
       : emitModeHoleType(inner, true);
     if (!baseConstraint) throw new Error(`Unsupported builder hole ${formName}.${hole}`);
     const constraint = lookup(options.typeOverrides, hole) ?? baseConstraint;
-    const isRepeatedHole = hole === repeatedHole;
     const isRefers = head(inner) === "Refers" && inner._tag === "List";
     const refersKind = isRefers ? name(inner.items[1]) : undefined;
 
@@ -692,9 +682,8 @@ function emitIRFormBuilder(
     return;
   }
 
-  const repeated = spec.pattern.findIndex((p) => name(p) === "...");
-  const repeatedHole = repeated >= 0 ? name(spec.pattern[repeated - 1]) : undefined;
-  const { enumHole, variants } = resolveEnumVariants(descriptor, false);
+  const layout = builderLayout(descriptor);
+  const { enumHole, variants } = layout;
 
   const methodLines: string[] = [];
   let emittedOptionsInterface = false;
@@ -710,10 +699,9 @@ function emitIRFormBuilder(
       "ir",
       descriptor,
       variantName,
-      enumHole?.[0],
+      layout,
       options,
       typeCtx,
-      repeatedHole,
     );
     if (options.emitOptionTypes && !emittedOptionsInterface && namedOptionFields.length > 0) {
       lines.push(`export interface ${className}Options {`, ...namedOptionFields, "}", "");
@@ -744,10 +732,9 @@ function emitIRFormBuilder(
       "ir",
       descriptor,
       "make",
-      enumHole[0],
+      layout,
       options,
       typeCtx,
-      repeatedHole,
     );
     const variantUnion = variantNames.map((v) => JSON.stringify(v)).join(" | ");
     const variantLocal = camelIdentifier(enumHole[0]);
@@ -1040,12 +1027,13 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
       emittedForms.push(descriptor.name);
       continue;
     }
-    const { enumHole, variants } = resolveEnumVariants(descriptor, true);
+    const layout = builderLayout(descriptor, true);
+    const { enumHole, variants } = layout;
     lines.push(...checkJsDoc, `export const ${className} = {`);
     for (const variant of variants) {
       const variantName = variant ? name(variant)?.replace(/^:/, "") : "make";
       if (!variantName) throw new Error(`Builder ${descriptor.name} only supports keyword unions`);
-      const { generics, params, bindings } = buildVariantParams("emit", descriptor, variantName, enumHole?.[0], options);
+      const { generics, params, bindings } = buildVariantParams("emit", descriptor, variantName, layout, options);
       if (variant && enumHole) bindings.set(enumHole[0], datum(variant));
       const ir = projectBuilderIR(descriptor, bindings as Map<string, KValue>);
       let expression = emitFormExpression(descriptor, ir, options.descriptors);

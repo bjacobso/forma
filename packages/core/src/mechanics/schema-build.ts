@@ -4,7 +4,7 @@ import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js"
 import type { Diagnostic, Span } from "../diagnostic/diagnostic.js";
 import type { ProgramSource } from "../descriptor/elaborate.js";
 import { parse, toSExprMany } from "../reader/index.js";
-import { headSym } from "../reader/types.js";
+import { headSym, type SExpr } from "../reader/types.js";
 import { mechanicsPackageableDeclarations } from "./artifact.js";
 import { generateMechanicsEffectSchemaModule, inlineBrands, orderSchemaDeclarations, schemaTypeTs } from "./effect-schema.js";
 import { typeName } from "./naming.js";
@@ -16,12 +16,24 @@ export type TypeSchemaBuild =
 /** Generate data codecs and types from an explicit bundle of ordinary `type` declarations. */
 function generateTypeSchemasUnlocated(sources: readonly ProgramSource[]): TypeSchemaBuild {
   const diagnostics: Diagnostic[] = [];
-  const declarations: PackageableDeclaration[] = [];
+  const units = [];
   for (const {sourceId, source} of sources) {
     const parsed = parse(source);
     for (const error of parsed.errors) diagnostics.push({code:"parse/syntax",severity:"error",phase:"parse",message:error.message,
       ...(error.loc ? {span:{sourceId,startOffset:error.loc.start,endOffset:error.loc.end}} : {})});
-    const result = mechanicsPackageableDeclarations(toSExprMany(parsed.redTree).filter(e => headSym(e) === "type"), sourceId);
+    units.push({sourceId, expressions: toSExprMany(parsed.redTree)});
+  }
+  return emitTypeSchemas(units, diagnostics);
+}
+
+/** Use checked syntax directly, retaining the original locations and metadata. */
+export function emitTypeSchemas(
+  units: readonly { sourceId: string; expressions: readonly SExpr[] }[],
+  diagnostics: Diagnostic[] = [],
+): TypeSchemaBuild {
+  const declarations: PackageableDeclaration[] = [];
+  for (const {sourceId, expressions} of units) {
+    const result = mechanicsPackageableDeclarations(expressions.filter(e => headSym(e) === "type"), sourceId);
     if (result.ok) declarations.push(...result.declarations);
     else diagnostics.push(...result.diagnostics.map(d => ({...d,severity:"error" as const,phase:"emit" as const})));
   }

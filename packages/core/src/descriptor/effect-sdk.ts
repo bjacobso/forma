@@ -1,14 +1,12 @@
-import { FILE_REF_TYPE } from "../surface/file-hole.js";
-import { generateTypeSchemas } from "../mechanics/schema-build.js";
+import { intrinsicContracts } from "../surface/form.js";
+import { emitTypeSchemas } from "../mechanics/schema-build.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
 import { headSym } from "../reader/types.js";
-import { parse, toSExprMany } from "../reader/index.js";
-import { name } from "../surface/effect.js";
-import type { BootstrappedPrelude } from "./bootstrap.js";
+import { name, list, sym } from "../surface/effect.js";
+import { preludeUnits, type BootstrappedPrelude } from "./bootstrap.js";
 import type { FormDescriptor } from "./FormDescriptor.js";
 import {
-  analyzeRepeatedForm, generateFormBuilders, isHoleInOptionsMap,
-  orderedBuilderHoles, resolveEnumVariants, type GenerateFormBuildersOptions,
+  analyzeRepeatedForm, builderLayout, generateFormBuilders, type GenerateFormBuildersOptions,
 } from "./form-builders.js";
 import { computeActiveTypes } from "./type-to-schema.js";
 
@@ -20,13 +18,10 @@ export interface EffectSdkOptions extends Pick<GenerateFormBuildersOptions, "all
 function wrapper(form: FormDescriptor, descriptors: readonly FormDescriptor[]) {
   const spec = form.surface!;
   const repeated = analyzeRepeatedForm(form, descriptors);
-  const { enumHole, variants } = resolveEnumVariants(form, false);
+  const { enumHole, variants, holes, options, repeatedHole } = builderLayout(form);
   if (enumHole && (variants.length < 2 || variants.some(v => v && camelIdentifier(
     v._tag === "Str" ? v.value : name(v)?.replace(/^:/, "") ?? "") === "make")))
     throw new Error("Cannot generate an unambiguous make method for " + form.name);
-  const repeatIndex = spec.pattern.findIndex(p => name(p) === "...");
-  const last = repeatIndex > 0 ? name(spec.pattern[repeatIndex - 1]) : undefined;
-  const holes = orderedBuilderHoles(spec, enumHole?.[0], last);
   const fields: string[] = [];
   const args: string[] = [];
   const keys = new Set<string>();
@@ -41,14 +36,10 @@ function wrapper(form: FormDescriptor, descriptors: readonly FormDescriptor[]) {
     args.push(`input[${key}]`);
   }
   if (enumHole) positional(enumHole[0]);
-  for (const [hole, type] of holes) {
-    if (hole === last || isHoleInOptionsMap(spec.pattern, hole)) continue;
-    positional(hole, ["Option", "Optional"].includes(headSym(type) ?? ""));
-  }
-  const options = holes.some(([hole]) => isHoleInOptionsMap(spec.pattern, hole));
-  const optionType = options ? ` & NonNullable<Args[${args.length}]>` : "";
-  if (options) args.push("input");
-  if (last) positional(last, true);
+  for (const h of holes) if (!h.repeated && !h.inOptions) positional(h.hole, h.optional);
+  const optionType = options.length ? ` & NonNullable<Args[${args.length}]>` : "";
+  if (options.length) args.push("input");
+  if (repeatedHole) positional(repeatedHole, true);
   return `import { Effect, Schema as S } from "effect";
 import { ${typeName(form.name)} as Builder } from "./_builders.js";
 import { ${typeName(form.produces!)}Schema as Schema } from "./_schemas.js";
@@ -71,8 +62,8 @@ export const makeEffect = (input: Input) => Effect.flatMap(Effect.try(() => buil
 export function generateEffectSdk({ prelude, forms, ...options }: EffectSdkOptions): { files: Readonly<Record<string, string>> } {
   if (!forms.length) throw new Error("Select at least one surface form");
   const descriptors = prelude.descriptions.list();
-  const sources = prelude.sourceInputs ?? prelude.sources?.map(source => ({ source }));
-  if (!sources) throw new Error("Expected a source-backed prelude");
+  const sources = preludeUnits(prelude);
+  if (!sources.length) throw new Error("Expected a source-backed prelude");
   const files: Record<string, string> = {};
   const selected = [...forms].sort();
   const roots: string[] = [];
@@ -93,21 +84,22 @@ export function generateEffectSdk({ prelude, forms, ...options }: EffectSdkOptio
   }
   const active = computeActiveTypes(types, new Map(), Object.create(null), roots);
   for (const root of roots) if (!active.has(root)) throw new Error("Missing IR type " + root);
-  // FileRef is present in the surface type table even without a source declaration.
-  // Preserve explicit declarations (and their refinements) verbatim.
-  let hasFileRef = false;
-  const schemaSources = sources.map(({ source }, i) => {
-    const parsed = parse(source);
-    if (parsed.errors.length) throw new Error(parsed.errors[0]!.message);
-    const declarations = toSExprMany(parsed.redTree).filter(expr =>
-      headSym(expr) === "type" && expr._tag === "List" && expr.items[1]?._tag === "Sym" && active.has(expr.items[1].name));
-    if (declarations.some(e => e._tag === "List" && name(e.items[1]) === "FileRef")) hasFileRef = true;
-    return { sourceId: "types-" + i + ".lisp", source: declarations.map(e => source.slice(e.loc.start, e.loc.end)).join("\n") };
+  const missing = new Set(active);
+  const units = sources.map(({sourceId, expressions, errors}, i) => {
+    if (errors.length) throw new Error(errors[0]!.message);
+    const declarations = expressions.filter(e => {
+      if (e._tag !== "List" || headSym(e) !== "type" || e.items[1]?._tag !== "Sym") return false;
+      missing.delete(e.items[1].name);
+      return active.has(e.items[1].name);
+    });
+    return {sourceId: sourceId ?? "types-" + i + ".lisp", expressions: declarations};
   });
-  if (active.has("FileRef") && !hasFileRef) {
-    schemaSources.push({ sourceId: "builtin:FileRef", source: `(type FileRef ${FILE_REF_TYPE})` });
+  // Intrinsic contracts have no authored declaration. Reuse their resolved body.
+  for (const [id, body] of intrinsicContracts()) {
+    if (!missing.has(id)) continue;
+    units.push({sourceId: "builtin:" + id, expressions: [list(body, [sym(body, "type"), sym(body, id), body])]});
   }
-  const schemas = generateTypeSchemas(schemaSources);
+  const schemas = emitTypeSchemas(units);
   if (!schemas.ok) throw new Error(schemas.diagnostics.map(d => d.message).join("\n"));
   const builders = generateFormBuilders({
     ...options, descriptors, sources, forms: selected, mode: "ir", imports: [],

@@ -14,13 +14,26 @@ const definitionName = (expression: SExpr): string | undefined => expression._ta
 export function reachableHelpers(roots: readonly SExpr[], helpers: readonly SExpr[], rootBindings: ReadonlySet<string> = new Set()): readonly SExpr[] {
   const definitions = new Map(helpers.flatMap(expression => definitionName(expression) ? [[definitionName(expression)!, expression] as const] : []));
   const reachable = new Set<string>();
+  function follow(name: string) {
+    const definition = definitions.get(name);
+    if (!definition || reachable.has(name)) return;
+    reachable.add(name);
+    visitFreeSymbols([definition], follow);
+  }
+  visitFreeSymbols(roots, follow, rootBindings);
+  return [...definitions].filter(([name]) => reachable.has(name)).map(([,definition]) => definition);
+}
+
+/** A single lexical traversal for both reachability and code generation cycles. */
+export function visitFreeSymbols(
+  roots: readonly SExpr[],
+  onFree: (name: string) => void,
+  rootBindings: ReadonlySet<string> = new Set(),
+) {
   const extend = (bound: ReadonlySet<string>, patterns: readonly SExpr[]): ReadonlySet<string> => new Set([...bound, ...patterns.flatMap(bindingNames)]);
   const visit = (expression: SExpr, bound: ReadonlySet<string> = new Set()): void => {
     if (expression._tag === "Sym") {
-      if (!bound.has(expression.name) && definitions.has(expression.name) && !reachable.has(expression.name)) {
-        reachable.add(expression.name);
-        visit(definitions.get(expression.name)!);
-      }
+      if (!bound.has(expression.name)) onFree(expression.name);
     } else if (expression._tag === "Map") expression.pairs.forEach(([,value]) => visit(value, bound));
     else if (expression._tag === "Vector") expression.items.forEach(value => visit(value, bound));
     else if (expression._tag === "List") {
@@ -59,5 +72,4 @@ export function reachableHelpers(roots: readonly SExpr[], helpers: readonly SExp
     }
   };
   roots.forEach(root => visit(root,rootBindings));
-  return [...definitions].filter(([name]) => reachable.has(name)).map(([,definition]) => definition);
 }
