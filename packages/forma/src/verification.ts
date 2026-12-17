@@ -15,3 +15,4 @@ export {
   type SymbolicPresenceSort, type SymbolicPreludeInput, type SymbolicPreludeContributor,
   type ContributedObligationSpec, type SmtSolverAdapter,
 } from "@forma-language/prelude-symbolic";
+export * from "./boolean-verifier.js";
