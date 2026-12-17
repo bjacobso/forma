@@ -1,5 +1,22 @@
 # @forma-language/forma
 
+## 0.16.0
+
+### Minor Changes
+
+- 84c732c: Add `generateBuilderParityCases` to the Node entry point. Derive exact comparison cases from a form's declared examples, including one-input variations for optional arguments and literal unions. Use the cases with `assertBuilderParity`.
+- 89e227d: Generate Effect-native modules from selected prelude forms with typed inputs, generated IR schemas, construction and decoding.
+- 3285fce: Reuse Markdown extraction and typed symbol preparation for unchanged documents across workspace checks.
+- 179ab96: Compare workspace payloads by identity and trace known direct and transitive dependencies.
+- 39d55a8: Provide typed resource navigation and rename proposals, and relate duplicate errors to their first declaration.
+- 93d8f0c: Generate offline authoring help and check positive and negative examples against the live language.
+- 7ccd31e: Expose shared in-memory compilation with immutable snapshots and Markdown provenance through /analysis.
+- 222a1c5: Check finite Boolean invariants and distinguish predicates with concretely replayed counterexamples.
+
+### Patch Changes
+
+- 84c732c: Fix generated TypeScript IR builders so parent inputs accept child records that omit `Option` fields. This includes fields declared through type aliases. Regenerate your SDK to update its TypeScript constraints. Runtime payloads are unchanged.
+
 ## 0.15.0
 
 ### Minor Changes
