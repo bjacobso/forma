@@ -19,7 +19,7 @@
         },
         "sourceId": "surfaces/canonical-meta-entity-default",
         "span": {
-          "endOffset": 70,
+          "endOffset": 72,
           "sourceId": "surfaces/canonical-meta-entity-default",
           "startOffset": 0
         }
@@ -37,9 +37,9 @@
         },
         "sourceId": "surfaces/canonical-meta-entity-default",
         "span": {
-          "endOffset": 100,
+          "endOffset": 102,
           "sourceId": "surfaces/canonical-meta-entity-default",
-          "startOffset": 71
+          "startOffset": 73
         }
       }
     ]
