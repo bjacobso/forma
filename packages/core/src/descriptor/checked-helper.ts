@@ -67,7 +67,8 @@ export function emitCheckedHelper(
         return local;
       }
       case "Lit":
-        if (expr.lit._tag === "LString" || expr.lit._tag === "LBool") return JSON.stringify(expr.lit.value);
+        // A const assertion on the caller's record cannot undo return-type widening.
+        if (expr.lit._tag === "LString" || expr.lit._tag === "LBool") return `(${JSON.stringify(expr.lit.value)} as const)`;
         break;
       case "Let": {
         const inner = new Map(scope);

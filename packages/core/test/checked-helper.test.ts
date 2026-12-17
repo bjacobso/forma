@@ -5,8 +5,12 @@ import { elaborateSources } from "../src/descriptor/elaborate.js";
 import { evaluate } from "../src/Engine.js";
 import { runSdk } from "./run-generated-sdk.js";
 
+const decide = `(define decide [flag] (let [label (if flag "yes" "no") flag false] {:outcome label :enabled flag}))`;
 const source = `
-(define decide [flag] (let [label (if flag "yes" "no") flag false] {:outcome label :enabled flag}))
+${decide}
+(define tag [unused] "entry")
+(type Marker {:kind "entry"})
+(form (marker input) :types {:input String} :ir Marker {:kind (tag input)})
 (define wrap [key node] {:key (str key) :node node :children []})
 (type Decision {:outcome String :enabled Bool})
 (type Entry {:key String :node Decision :children (List String)})
@@ -14,17 +18,18 @@ const source = `
 (form (other key flag) :types {:key Symbol :flag Bool} :ir Entry (wrap key (decide flag)))
 `;
 const prelude = bootstrapFromSources([{ sourceId: "helpers.lisp", source }]);
-const options = { prelude, forms: ["entry", "other"], checkedCoreHelpers: ["wrap", "decide"] };
+const options = { prelude, forms: ["entry", "other", "marker"], checkedCoreHelpers: ["wrap", "decide", "tag"] };
 
 test("compile shared checked helpers once and compare both branches with the VM and elaboration", async () => {
   const {files} = generateEffectSdk(options);
-  expect(files).toEqual(generateEffectSdk({...options, forms:["other","entry"]}).files);
-  expect(files["_builders.ts"]?.match(/function __formaCore/g)).toHaveLength(2);
+  expect(files).toEqual(generateEffectSdk({...options, forms:["marker","other","entry"]}).files);
+  expect(files["_builders.ts"]?.match(/function __formaCore/g)).toHaveLength(3);
   expect(files["_builders.ts"]).not.toContain("@forma-language");
   const cases = runSdk(files, `
     import { Effect } from "effect";
     import { Entry, Other } from "./index.js";
-    import { Entry as Raw, type EntryIR } from "./_builders.js";
+    import { Entry as Raw, Marker, type EntryIR } from "./_builders.js";
+    const kind: "entry" = Marker.make("input").kind;
     const result = Raw.make("test", true);
     const compatible: EntryIR = result;
     const label: "yes" | "no" = result.node.outcome;
@@ -40,7 +45,7 @@ test("compile shared checked helpers once and compare both branches with the VM 
     const result = elaborateSources([{sourceId: "use.lisp", source: `(entry test ${flag})`}], {prelude});
     if (!result.ok) throw Error(JSON.stringify(result.diagnostics));
     const payload = result.declarations[0]!.payload;
-    const vm = await evaluate({source: source.slice(0, source.indexOf("(define wrap")) + `(decide ${flag})`});
+    const vm = await evaluate({source: `${decide} (decide ${flag})`});
     expect(vm.diagnostics).toEqual([]);
     if (!(vm.value instanceof Map)) throw Error("Expected record");
     expect(payload).toMatchObject({node: Object.fromEntries([...vm.value].map(([k,v]) => [k.slice(1),v]))});
