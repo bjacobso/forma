@@ -3,7 +3,7 @@ import { analyzeFormBuilders, generateEffectSdk, generateFormBuilders } from "..
 import { bootstrapFromSources } from "../src/descriptor/bootstrap.js";
 import { elaborateSources } from "../src/descriptor/elaborate.js";
 import { evaluate } from "../src/Engine.js";
-import { runSdk } from "./run-generated-sdk.js";
+import { runSdkExport } from "./run-generated-sdk.js";
 
 const decide = `(define decide [flag] (let [label (if flag "yes" "no") flag false] {:outcome label :enabled flag}))`;
 const source = `
@@ -25,7 +25,7 @@ test("compile shared checked helpers once and compare both branches with the VM 
   expect(files).toEqual(generateEffectSdk({...options, forms:["marker","other","entry"]}).files);
   expect(files["_builders.ts"]?.match(/function __formaCore/g)).toHaveLength(3);
   expect(files["_builders.ts"]).not.toContain("@forma-language");
-  const cases = runSdk(files, `
+  const cases = runSdkExport(files, `
     import { Effect } from "effect";
     import { Entry, Other } from "./index.js";
     import { Entry as Raw, Marker, type EntryIR } from "./_builders.js";
@@ -35,10 +35,10 @@ test("compile shared checked helpers once and compare both branches with the VM 
     const label: "yes" | "no" = result.node.outcome;
     // @ts-expect-error preserve literal discriminants
     const bad: "other" = result.node.outcome;
-    console.log(JSON.stringify(await Promise.all([true,false].map(async flag => {
+    export default await Promise.all([true,false].map(async flag => {
       const input = {key:"test",flag};
       return [Raw.make("test",flag), Entry.make(input), await Effect.runPromise(Other.makeEffect(input))];
-    }))));
+    }));
   `);
   const expected = [];
   for (const flag of [true,false]) {

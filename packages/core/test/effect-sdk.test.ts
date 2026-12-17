@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { runSdk } from "./run-generated-sdk.js";
+import { runSdk, runSdkExport } from "./run-generated-sdk.js";
 import { generateEffectSdk } from "../src/DescriptorCodegen.js";
 import { elaborateSources } from "../src/descriptor/elaborate.js";
 import { memoryFileResolver, withFileResolver } from "../src/source/files.js";
@@ -76,7 +76,7 @@ test("preserve present JSON null through recursive records and omit ordinary nil
     prelude, forms: ["entry"],
     adapters: { translate: { value: ([x], ctx) => ctx.lower(x!), type: () => "unknown" } },
   });
-  const actual = runSdk(files, `
+  const actual = runSdkExport(files, `
     import { Entry } from "./index.js";
     import { Entry as Builder } from "./_builders.js";
     import { Effect } from "effect";
@@ -95,7 +95,7 @@ test("preserve present JSON null through recursive records and omit ordinary nil
       if (!("all" in items) || !("not" in items.all[0])) throw Error("Lost nested rule");
       if ("operand" in items.all[1] || "label" in items.all[0].not) throw Error("Not omitted");
     }
-    console.log(JSON.stringify([raw, made, effect, decoded, Entry.decodeSync(raw)]));
+    export default [raw, made, effect, decoded, Entry.decodeSync(raw)];
   `);
   expect(actual).toStrictEqual(Array(5).fill(expected));
 }, 30000);
