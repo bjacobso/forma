@@ -1,4 +1,4 @@
-import { head, name, sym, list, vector, type SExpr, type LoweringContext } from "@forma-language/surface-syntax";
+import { head, name, sym, list, vector, type SExpr, type LoweringContext } from "./index.js";
 
 interface ActionSignature { readonly inputs: readonly SExpr[]; readonly result: SExpr; readonly at: SExpr }
 
@@ -19,6 +19,7 @@ export function lowerActionProgram(expressions: readonly SExpr[], { surfaceError
       signatures.set(n, {inputs: parts.slice(0, -1), result: result.items[1]!, at: e});
     }
   }
+  if (!signatures.size) return expressions;
   for (const n of signatures.keys()) {
     const definitions = expressions.filter(e => head(e) === "define" && e._tag === "List" && name(e.items[1]) === n);
     if (definitions.length !== 1) throw surfaceError(`Action ${n} requires exactly one definition`, signatures.get(n)!.at);

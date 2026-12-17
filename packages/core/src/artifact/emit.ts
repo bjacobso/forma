@@ -128,7 +128,7 @@ function prepareEmission(request: EmitRequest) {
   function projectMechanics(id: string) {
     let result = results.get(id);
     if (!result) {
-      result = mechanicsPackageableDeclarations(mechanics.get(id)!, id, false, context, {lowerOntology:false});
+      result = mechanicsPackageableDeclarations(mechanics.get(id)!, id, false, context, {lowerDomains:false});
       results.set(id, result);
     }
     return result;

@@ -1,5 +1,5 @@
 import { composeLowerings } from "@forma-language/surface-syntax";
-import { ontologyLowering } from "@forma-language/ontology-lowering";
+import { standardLowerings } from "@forma-language/surface-syntax/standard";
 import { surfaceError } from "./errors.js";
 import { patternBindings } from "./members.js";
 import { stripTypeMetadata } from "./domain.js";
@@ -10,4 +10,4 @@ export const domainLowering = composeLowerings({
   surfaceError: (message, at) => surfaceError(message, at),
   patternBindings: pattern => patternBindings(pattern),
   stripTypeMetadata: (type, keep) => stripTypeMetadata(type, keep),
-}, ontologyLowering);
+}, ...standardLowerings);

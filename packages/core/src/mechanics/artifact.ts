@@ -30,11 +30,11 @@ export function mechanicsPackageableDeclarations(
   sourceId: string,
   normalized = false,
   context?: readonly SExpr[],
-  options: { readonly lowerOntology?: boolean } = {},
+  options: { readonly lowerDomains?: boolean } = {},
 ): MechanicsArtifactResult {
   try {
-    exprs = normalizeEffectProgram(options.lowerOntology === false ? exprs : domainLowering.effects(exprs), !normalized);
-    if (context) context = normalizeEffectProgram(options.lowerOntology === false ? context : domainLowering.effects(context), !normalized);
+    exprs = normalizeEffectProgram(options.lowerDomains === false ? exprs : domainLowering.effects(exprs), !normalized);
+    if (context) context = normalizeEffectProgram(options.lowerDomains === false ? context : domainLowering.effects(context), !normalized);
   } catch (error) {
     const diagnostic = diagnosticFromUnknown(error, "elaborate", sourceId);
     return { ok: false, diagnostics: [{
