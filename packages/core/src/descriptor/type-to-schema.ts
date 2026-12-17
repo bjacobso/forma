@@ -1,3 +1,6 @@
+import { applySchemaMetadata } from "../mechanics/effect-schema.js";
+import { splitTypeMetadata } from "../surface/domain.js";
+import { schemaMetadata, refinementTargetErrors, typeSyntaxErrors } from "../surface/type-syntax.js";
 import { parse, toSExprMany } from "../reader/parser.js";
 import { tarjanSccs } from "../internal/scc.js";
 import type { SExpr, SMap } from "../reader/types.js";
@@ -32,24 +35,7 @@ export interface GeneratedTypeSchemasModule {
 
 const DEFAULT_UNKNOWN_SCHEMA = "Schema.Unknown";
 
-const METADATA_KEYS = new Set([
-  ":indexed",
-  ":doc",
-  ":description",
-  ":default",
-  ":pattern",
-  ":min",
-  ":max",
-  ":gt",
-  ":lt",
-  ":min-length",
-  ":max-length",
-  ":finite",
-  ":unique",
-  ":format",
-  ":title",
-  ":identifier",
-]);
+const METADATA_KEYS = new Set([...schemaMetadata, ":indexed", ":default", ":format"]);
 
 const RESERVED_CONSTRUCTORS = new Set([
   "Option",
@@ -74,6 +60,7 @@ interface GenericTypeDef {
 }
 
 interface EmitContext {
+  readonly declarations: ReadonlyMap<string, SExpr>;
   readonly activeNames: ReadonlySet<string>;
   readonly generics: ReadonlyMap<string, GenericTypeDef>;
   readonly overrides: Readonly<Record<string, string>>;
@@ -147,6 +134,7 @@ export function generateTypeSchemas(
     const recursiveScc = isRecursive ? new Set(scc) : new Set<string>();
 
     const ctx: EmitContext = {
+      declarations,
       activeNames,
       generics,
       overrides,
@@ -283,6 +271,8 @@ function unwrapMetadata(expr: SExpr): SExpr {
   if (expr._tag !== "List" || expr.items.length < 3) return expr;
   const head = headSym(expr);
   if (head === "Tagged" || head === "Variant" || head === "Enum") return expr;
+  // A union of keywords can contain literal values such as :min and :max.
+  if (head === "Union" && expr.items.slice(1).every(item => item._tag === "Sym" && item.name.startsWith(":"))) return expr;
 
   // For (Record :field Type ...), keyword pairs are struct fields, not metadata.
   if (
@@ -584,7 +574,7 @@ function makeStructField(name: string, rawType: SExpr): StructField {
   ) {
     return { name, optional: true, type: unwrapped.items[1]! };
   }
-  return { name, optional: false, type: unwrapped };
+  return { name, optional: false, type: rawType };
 }
 
 function extractScalarLiteral(expr: SExpr): string | number | boolean | undefined {
@@ -613,6 +603,25 @@ function emitSchemaExpr(
   expanding: ReadonlySet<string> = new Set(),
 ): string {
   const expr = unwrapMetadata(rawExpr);
+
+  if (expr !== rawExpr) {
+    const { metadata } = splitTypeMetadata(rawExpr);
+    const entries: [string, string | number | boolean][] = [];
+    for (const [key, value] of metadata) {
+      if (key._tag !== "Sym" || !schemaMetadata.has(key.name)) continue;
+      if (value._tag !== "Str" && value._tag !== "Bool" && value._tag !== "Num") {
+        throw new Error(`Expected a literal for ${key.name}`);
+      }
+      entries.push([key.name.slice(1), value.value]);
+    }
+    if (entries.length) {
+      const errors = typeSyntaxErrors(rawExpr, METADATA_KEYS);
+      const targets = refinementTargetErrors(rawExpr, name => ctx.declarations.get(name));
+      if (errors.length || targets.length) throw new Error(errors[0] ?? targets[0]!.message);
+      const base = emitSchemaExpr(expr, ctx, indent, expanding);
+      return applySchemaMetadata(base, Object.fromEntries(entries));
+    }
+  }
 
   // Scalar literals
   const literal = extractScalarLiteral(expr);

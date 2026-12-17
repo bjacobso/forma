@@ -81,6 +81,58 @@ function loadGeneratedSchemas(
 }
 
 describe("generateTypeSchemas", () => {
+  it("checks aliases and nested generics without mistaking keyword values for metadata", () => {
+    const { code } = generateTypeSchemas({
+      source: `
+        (type (Box T) {:value T})
+        (type Label String)
+        (type Choice (Union :min :max))
+        (type Data {:tag Choice :box (Box (Label :min-length 2)) :scalar (Float :finite true)})
+      `,
+    });
+    expect(typecheckGeneratedModule(code)).toEqual([]);
+    const mod = loadGeneratedSchemas(code);
+    const decode = Schema.decodeUnknownSync(mod.DataSchema as Schema.Codec<unknown>);
+    const data = { tag: "min", box: { value: "ok" }, scalar: 0 };
+    expect(decode(data)).toStrictEqual(data);
+    expect(() => decode({ ...data, box: { value: "" } })).toThrow();
+    expect(() => decode({ ...data, scalar: Infinity })).toThrow();
+  });
+
+  it("rejects invalid refinements instead of emitting an unchecked codec", () => {
+    for (const type of ['(String :pattern "[")', "(Int :gt true)", "(String :min 1)", "(List String :min-length -1)"]) {
+      expect(() => generateTypeSchemas({ source: `(type Bad ${type})` }), type).toThrow();
+    }
+  });
+
+  it("preserves checks on aliases, fields, optional values and nested lists", () => {
+    const { code } = generateTypeSchemas({
+      source: `
+        (type Key (String :pattern "^[a-z]+$" :title "lowercase"))
+        (type Count (Int :min 0 :max 2))
+        (type Entry {:key Key :name (String :min-length 1 :max-length 4)
+                     :count Count :score (Optional (Float :gt 0 :lt 5 :finite true))
+                     :groups (List (String :min-length 1) :min-length 1 :max-length 2 :unique true)
+                     :meta (Optional (Map String Json))})
+      `,
+      include: ["Entry"],
+    });
+    expect(typecheckGeneratedModule(code)).toEqual([]);
+    const mod = loadGeneratedSchemas(code);
+    const decode = Schema.decodeUnknownSync(mod.EntrySchema as Schema.Codec<unknown>, { onExcessProperty: "error" });
+    const valid = { key: "abc", name: "A", count: 0, groups: ["a"] };
+    expect(decode(valid)).toStrictEqual(valid);
+    const full = { ...valid, count: 2, score: 1, groups: ["a", "b"], meta: { source: "demo" } };
+    expect(decode(full)).toStrictEqual(full);
+    for (const patch of [
+      { key: "A" }, { name: "" }, { name: "12345" }, { count: -1 }, { count: 3 },
+      { score: 0 }, { score: 5 }, { score: Infinity }, { groups: [] }, { groups: [""] },
+      { groups: ["a", "a"] }, { groups: ["a", "b", "c"] }, { extra: 1 },
+    ]) {
+      expect(() => decode({ ...valid, ...patch }), JSON.stringify(patch)).toThrow();
+    }
+  });
+
   it("contains zero node:* imports so it remains 100% browser-safe", () => {
     const sourcePath = path.join(pkgRoot, "src/descriptor/type-to-schema.ts");
     const content = readFileSync(sourcePath, "utf8");

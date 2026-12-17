@@ -231,6 +231,11 @@ function annotatedSchema(schema: Readonly<Record<string, JsonValue>>, naming: Sc
   const base = isRecord(inner) && inner["kind"] === "Array" && Number(metadata["min-length"] ?? 0) >= 1
     ? `Schema.NonEmptyArray(${schemaExpressionTs(inner["item"], naming)})`
     : schemaExpressionTs(inner, naming, top);
+  return applySchemaMetadata(base, metadata);
+}
+
+/** Shared by checked schema declarations and standalone type-to-schema output. */
+export function applySchemaMetadata(base: string, metadata: Readonly<Record<string, JsonValue>>): string {
   const annotations: string[] = [];
   let checked = base;
   for (const [key, value] of Object.entries(metadata)) {
