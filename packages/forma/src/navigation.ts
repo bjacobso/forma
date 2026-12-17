@@ -1,4 +1,4 @@
-import { FormDescriptorRegistry, matchFormSyntax, type FormDescriptor } from "@forma-language/core/descriptor";
+import { FormDescriptorRegistry, formShape, matchFormSyntax, type FormDescriptor } from "@forma-language/core/descriptor";
 import { hasTopLevelModuleForms } from "@forma-language/core/modules";
 import { parse, toSExprMany, type SExpr } from "@forma-language/core/reader";
 import type { LanguageBatchSource } from "@forma-language/host";
@@ -11,6 +11,7 @@ export interface WorkspaceSymbol {
   readonly name: string;
   readonly kind: string;
   readonly form: string;
+  readonly syntax: string;
   readonly doc?: string;
   readonly identity: string;
   readonly role: "declaration" | "reference";
@@ -68,7 +69,7 @@ export function indexResources(forms: readonly FormDescriptor[], inputs: readonl
             if (tag === "Declares") owner ??= identity;
             symbols.push({
               path, startOffset: value.loc.start, endOffset: value.loc.end,
-              name, kind, identity, form: form!.name, ...(form!.doc && { doc: form!.doc }),
+              name, kind, identity, form: form!.name, syntax: formShape(form!.name, form!.surface!), ...(form!.doc && { doc: form!.doc }),
               role: tag === "Declares" ? "declaration" : "reference",
             });
             return;

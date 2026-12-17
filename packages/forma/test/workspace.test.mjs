@@ -66,6 +66,7 @@ test("typed navigation and rename ignore prose, code, strings and locals", async
   assert.equal(s.ok, true, JSON.stringify(s.diagnostics));
   const at = ["reviews.md", sources[1].source.indexOf("guide")];
   assert.equal(definitionAt(s, ...at).path, "docs.md");
+  assert.match(definitionAt(s, ...at).syntax, /doc/);
   assert.equal(referencesAt(s, ...at).length, 1);
   assert.deepEqual(completionsAt(s, ...at).map(x => x.name), ["guide", "sample"]);
   assert.throws(() => renameAt(s, ...at, "sample"), /Conflicting/);

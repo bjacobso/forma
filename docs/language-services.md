@@ -588,6 +588,9 @@ macros, string keys, incomplete argument lists or custom hooks. Modules are
 excluded from the resource index and disable rename. Use the existing lexical
 language services for local and module bindings. This API does not change LSP routing.
 
+Use descriptionMarkdown(language.describe()) for the same vocabulary help as the CLI.
+Each typed symbol also includes its defining form syntax for hover.
+
 ### Offline reference and fixture checks
 
 ```ts
