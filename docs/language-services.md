@@ -590,3 +590,25 @@ language services for local and module bindings. This API does not change LSP ro
 
 Use descriptionMarkdown(language.describe()) for the same vocabulary help as the CLI.
 Each typed symbol also includes its defining form syntax for hover.
+
+### Offline reference and fixture checks
+
+```ts
+import { authoringReference, checkAuthoringExample } from "@forma-language/forma/analysis"
+const reference = authoringReference(language)
+for (const form of reference.forms) {
+  for (const example of form.fixtures) {
+    const { passed, snapshot } = await checkAuthoringExample(language, example)
+    if (!passed) throw new Error(JSON.stringify(snapshot.diagnostics))
+  }
+}
+```
+
+Serialize the result as JSON, use markdown for offline help or context for compact
+signatures. Forms include syntax, hole types, child forms, hooks and examples
+where exposed by the descriptor. The catalog combines built-in and bundle entries.
+No inferred defaults, deprecation status or verification guarantees. Treat prelude
+Markdown as author content when rendering. Pass explicit sources for multi-file
+setup. A negative fixture requires exactly one error matching expectedCode.
+This checks emission. Use generateBuilderParityCases and assertBuilderParity
+separately for generated TypeScript parity.
