@@ -723,13 +723,23 @@ adding typechecking time during generation.
 
 #### Checked record folds
 
-Select a helper like the following with `checkedCoreHelpers: ["compact"]`.
+The descriptor environment provides `meta/entries` during elaboration.
+Bootstrap the helper as part of a prelude using the SDK imports above.
 
-```lisp
-(define compact [record]
-  (reduce (fn [out [key value]]
-            (if (nil? value) out (assoc out key value)))
-          {} (meta/entries record)))
+```ts
+const settings = bootstrapFromSources("", `
+  (define compact [record]
+    (reduce (fn [out [key value]]
+              (if (nil? value) out (assoc out key value)))
+            {} (meta/entries record)))
+  (type SettingIR {:options {:visible (Option Bool)}})
+  (form (setting {:keys [visible]}) :types {:visible (Option Bool)}
+    :ir SettingIR {:options (compact {:visible visible})})`)
+const settingsSdk = generateEffectSdk({
+  prelude: settings,
+  forms: ["setting"],
+  checkedCoreHelpers: ["compact"],
+})
 ```
 
 The supported fold is the helper body itself. It starts with an empty record
