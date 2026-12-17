@@ -386,6 +386,12 @@ objects that have lost their original identity.
 ### Compare an SDK with source elaboration
 
 In IR mode a declared record field typed as `Option` is omitted when nil.
+Generated parent builders accept that same omission in nested records.
+For example, a child field `:label (Option String)` becomes an optional
+property in the parent's TypeScript input. You can pass the child builder's
+result directly, without adding `label: undefined`. Regenerate both builders
+together when upgrading the SDK generator.
+
 A nil inside opaque JSON becomes `null`. The distinction survives nested
 records, lists and tagged record unions. Prefer literal string tags for
 variants with overlapping keys. Ambiguous record shapes can raise an error
@@ -409,6 +415,45 @@ The assertion checks successful elaboration, the form name and the entire
 payload before serialization. For source containing setup declarations,
 supply a zero-based `declarationIndex`. Include cases for omitted, empty
 and false values. Each test establishes parity only for that input.
+
+### Generate parity cases from declared examples
+
+For a top-level form with literal inputs, the Node helper can derive the
+builder calls from its `:examples`. For example, given a `device` form with
+a mode of `(Union "auto" "manual")` and an optional `:is-enabled` boolean:
+
+```ts
+import { assertBuilderParity, generateBuilderParityCases } from "@forma-language/forma/node"
+import { Device } from "./generated.js"
+
+const cases = generateBuilderParityCases(prelude, {
+  formName: "device",
+  builder: Device,
+  optionKeyStyle: "camelCase", // match the generated SDK
+})
+for (const example of cases) {
+  test(`device ${example.exampleIndex} / ${example.variation}`, () => {
+    assertBuilderParity(prelude, example)
+  })
+}
+```
+
+Each original example runs alongside deterministic variations that change
+one input at a time. The helper tries string and keyword union alternatives,
+omits present optional keyword arguments and tries booleans, an empty string
+or zero for simple optional inputs. It preserves setup declarations.
+The example must have exactly one top-level call to the selected form.
+
+Use `samples: { label: ['"Example"'], limits: ['{:count 2}'] }` to supply
+domain-specific Forma literals instead of the defaults for those holes.
+An empty sample list disables replacement values for that hole. Invalid
+examples or generated cases fail the test during elaboration. Review those
+failures and choose valid samples for refined inputs.
+
+This helper targets plain IR builders. Keep explicit `assertBuilderParity`
+cases for nested child declarations, repeated children, expressions, custom
+input adapters, and inputs that depend on syntax identity or record order.
+The helper does not search combinations or establish exhaustive coverage.
 
 ### Declarative `:emit` imports
 

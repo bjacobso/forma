@@ -223,3 +223,4 @@ export {
   type RenderPreludeBundleOptions,
 } from "./node/bundle-prelude.js";
 export { assertBuilderParity, type BuilderParityCase } from "./node/builder-parity.js";
+export { generateBuilderParityCases, type BuilderExampleOptions, type GeneratedBuilderCase } from "./node/builder-examples.js";

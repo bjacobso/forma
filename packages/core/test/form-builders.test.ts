@@ -1,3 +1,4 @@
+import { generateBuilderParityCases } from "../src/node/builder-examples.js";
 import { assertBuilderParity } from "../src/node/builder-parity.js";
 import { describe, expect, test } from "vitest";
 import ts from "typescript";
@@ -12,8 +13,8 @@ import {
 import { generateTypeSchemas } from "../src/descriptor/type-to-schema.js";
 import { hashSourceText } from "../src/Source.js";
 
-function typecheckTypeScript(source: string, fileName = "test/__form_builders_check__.ts"): readonly string[] {
-  const file = resolve(fileName);
+function typecheckTypeScript(source: string, exactOptionalPropertyTypes = false): readonly string[] {
+  const file = resolve("test/__form_builders_check__.ts");
   const host = ts.createCompilerHost({});
   const getSourceFile = host.getSourceFile.bind(host);
   host.getSourceFile = (path, version, onError, create) =>
@@ -24,6 +25,7 @@ function typecheckTypeScript(source: string, fileName = "test/__form_builders_ch
     [file],
     {
       strict: true,
+      exactOptionalPropertyTypes,
       noEmit: true,
       skipLibCheck: true,
       types: [],
@@ -986,6 +988,121 @@ describe("generateFormBuilders", () => {
         { from: "check", to: "no-task", branch: "no" },
       ]);
     });
+  });
+
+  test("child builders compose through record aliases with optional fields", () => {
+    const source = `
+(type MaybeLabel (Option String))
+(type ItemIR {:kind "item" :id String :enabled (Option Bool) :label MaybeLabel})
+(type Child ItemIR)
+(type CollectionIR {:items (List Child)})
+(form (item id {:keys [enabled label]})
+  :types {:id String :enabled (Option Bool) :label (Option String)}
+  :ir ItemIR
+  {:kind "item" :id id :enabled enabled :label label})
+(form (collection name {:keys [title]} child ...)
+  :types {:name String :title String :child (List Child)}
+  :ir CollectionIR
+  {:items child})`;
+    const prelude = bootstrapFromSources([{ sourceId: "composition.lisp", source }]);
+    const { code } = generateFormBuilders({
+      descriptors: prelude.descriptions.list(), forms: ["item", "collection"], mode: "ir",
+      imports: [], sources: prelude.sourceInputs, throwOnUnsupported: true,
+    });
+    const usage = `${code}
+      const a = Item.make("a");
+      const b = Item.make("b", { enabled: false, label: "" });
+      const result: CollectionIR = Collection.make("x", { title: "X" }, [a, b]);
+      const id: "a" = Collection.make("x", { title: "X" }, [a]).items[0].id;
+      // @ts-expect-error the child identifier is still required
+      Collection.make("x", { title: "X" }, [{ kind: "item" }]);
+      // @ts-expect-error a present field must have the declared type
+      Collection.make("x", { title: "X" }, [{ kind: "item", id: "a", enabled: "false" }]);
+      // @ts-expect-error the record discriminator must match
+      Collection.make("x", { title: "X" }, [{ kind: "other", id: "a" }]);
+    `;
+    expect(typecheckTypeScript(usage)).toEqual([]);
+    expect(typecheckTypeScript(usage, true)).toEqual([]);
+    const { Item, Collection } = executeGeneratedModule<{
+      Item: { make(id: string, options?: { enabled: boolean; label: string }): unknown };
+      Collection: { make(name: string, options: { title: string }, children: unknown[]): unknown };
+    }>(code, ["Item", "Collection"]);
+    assertBuilderParity(prelude, {
+      formName: "collection",
+      source: '(collection "x" :title "X" (item "a") (item "b" :enabled false :label ""))',
+      build: () => Collection.make("x", { title: "X" }, [Item.make("a"), Item.make("b", { enabled: false, label: "" })]),
+    });
+  });
+
+  test("variant builders compose with fluent parents across optional input combinations", () => {
+    const source = `
+(type (Maybe T) (Option T))
+(type PartIR {:style (Union "short" "long") :active (Maybe Bool) :note (Option String)})
+(type SetIR {:parts (List PartIR)})
+(form (part style {:keys [active note]})
+  :types {:style (Union "short" "long") :active (Option Bool) :note (Option String)}
+  :ir PartIR
+  {:style style :active active :note note})
+(type bundle-child PartIR)
+(form (bundle id child ...)
+  :examples [[(bundle first (part "short"))]]
+  :types {:id (Declares Bundle) :child (List bundle-child)}
+  :ir SetIR
+  {:parts child})`;
+    const prelude = bootstrapFromSources([{ sourceId: "variants.lisp", source }]);
+    const { code } = generateFormBuilders({
+      descriptors: prelude.descriptions.list(), forms: ["part", "bundle"], mode: "ir",
+      imports: [], typeSources: prelude.sourceInputs, throwOnUnsupported: true,
+      emitUnifiedConstructors: true,
+    });
+    type Options = { active?: boolean; note?: string };
+    const { Bundle, Part } = executeGeneratedModule<{
+      Bundle: { make(id: string): { add(part: unknown): { ir: unknown } } };
+      Part: Record<"short" | "long", (options: Options) => unknown>;
+    }>(code, ["Bundle", "Part"]);
+    const [example] = prelude.descriptions.getExamples("bundle");
+    assertBuilderParity(prelude, {
+      formName: "bundle", source: example!,
+      build: () => Bundle.make("first").add(Part.short({})).ir,
+    });
+    const checks: string[] = [];
+    for (const style of ["short", "long"] as const) {
+      for (const options of [{}, { active: false }, { note: "" }, { active: false, note: "" }]) {
+        const fields = Object.entries(options).map(([k, v]) => ` :${k} ${JSON.stringify(v)}`).join("");
+        const args = JSON.stringify(options);
+        checks.push(`Bundle.make("first").add(Part.${style}(${args}));`);
+        checks.push(`Bundle.make("first", [Part.make("${style}", ${args})]);`);
+        assertBuilderParity(prelude, {
+          formName: "bundle",
+          source: `(bundle first (part "${style}"${fields}))`,
+          build: () => Bundle.make("first").add(Part[style](options)).ir,
+        });
+      }
+    }
+    expect(typecheckTypeScript([code, ...checks].join("\n"))).toEqual([]);
+  });
+
+  test("runs declared examples and single-slot variants against a compiled SDK", () => {
+    const source = `
+(type DeviceIR {:mode String :enabled (Option Bool) :name String})
+(form (device name {:keys [mode is-enabled]})
+  :examples [[(device "demo" :mode "auto")]]
+  :types {:name String :mode (Union "auto" "manual") :is-enabled (Option Bool)}
+  :ir DeviceIR
+  {:mode mode :enabled is-enabled :name name})`;
+    const prelude = bootstrapFromSources([{ sourceId: "device.lisp", source }]);
+    const { code } = generateFormBuilders({
+      descriptors: prelude.descriptions.list(), forms: ["device"], mode: "ir",
+      imports: [], optionKeyStyle: "camelCase", throwOnUnsupported: true,
+    });
+    const { Device } = executeGeneratedModule<{ Device: object }>(code, ["Device"]);
+    const cases = generateBuilderParityCases(prelude, {
+      formName: "device", builder: Device, optionKeyStyle: "camelCase",
+    });
+    expect(cases.map(c => c.variation)).toEqual([
+      "original", 'mode: "manual"', "is-enabled: false", "is-enabled: true",
+    ]);
+    for (const c of cases) assertBuilderParity(prelude, c);
   });
 
   describe("whole payload parity", () => {
