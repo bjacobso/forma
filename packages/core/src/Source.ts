@@ -25,6 +25,16 @@ export {
 } from "./source/files.js";
 
 export {
+  activeEmbeddedLanguages,
+  withEmbeddedLanguages,
+  type EmbeddedCheckRequest,
+  type EmbeddedCheckResult,
+  type EmbeddedDiagnostic,
+  type EmbeddedLanguageChecker,
+  type EmbeddedLanguages,
+} from "./source/embedded.js";
+
+export {
   isMarkdownPath,
   extractMarkdownBlocks,
   extractMarkdownProgram,

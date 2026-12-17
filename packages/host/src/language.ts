@@ -80,6 +80,11 @@ export interface LanguageOptions {
    * type (RFC 0035). Without one, `File` paths are accepted unchecked.
    */
   readonly fileResolver?: FileResolver | undefined;
+  /**
+   * Experimental: checkers for `(Embedded "name" T)` holes, keyed by language
+   * name. Without them, embedded text is accepted unchecked.
+   */
+  readonly embeddedLanguages?: import("@forma-language/core/source").EmbeddedLanguages | undefined;
 }
 
 export interface LanguageSourceOptions {
@@ -382,6 +387,7 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
       sessionId: targetSessionId,
       hostBuiltins: toHostBuiltins(targetCaps),
       ...(options.fileResolver ? { fileResolver: options.fileResolver } : {}),
+      ...(options.embeddedLanguages ? { embeddedLanguages: options.embeddedLanguages } : {}),
     });
     let preludesToLoad: readonly { readonly id: string; readonly source: string }[] = preludes;
     if (
@@ -686,6 +692,7 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
         const batchSession = new LanguageSession({
           id: `${sessionId}:shared-emit`,
           fileResolver: options.fileResolver,
+          embeddedLanguages: options.embeddedLanguages,
           ...(modulePrelude
             ? {
                 projects: [

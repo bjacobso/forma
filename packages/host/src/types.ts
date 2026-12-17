@@ -379,6 +379,8 @@ export interface ConfigureSessionRequest {
   readonly packages?: PackageTable | undefined;
   /** Answers `File` holes relative to the file that wrote them (RFC 0035). Not part of the JSON ABI. */
   readonly fileResolver?: import("@forma-language/core/source").FileResolver | undefined;
+  /** Checkers for `Embedded` holes by language name (experimental). Not part of the JSON ABI. */
+  readonly embeddedLanguages?: import("@forma-language/core/source").EmbeddedLanguages | undefined;
   readonly sessionId: string;
   readonly variables?: readonly SessionVariable[] | undefined;
   readonly hostBuiltins?: readonly HostBuiltinDescriptor[] | undefined;

@@ -1,0 +1,52 @@
+{
+  "name": "@forma-language/prelude-expr",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Experimental Forma CEL adapter: checks CEL expressions in Embedded holes with effect-expr.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bjacobso/forma.git",
+    "directory": "packages/prelude-expr"
+  },
+  "homepage": "https://forma-lang.com",
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "src/prelude.lisp"
+  ],
+  "forma": {
+    "exports": {
+      ".": "./src/prelude.lisp"
+    },
+    "prelude": "./src/prelude.lisp"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@forma-language/core": "workspace:*",
+    "effect-expr": "0.2.0"
+  },
+  "peerDependencies": {
+    "effect": "^4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "effect": "4.2.1",
+    "typescript": "^6.0.3",
+    "vitest": "5.0.4"
+  },
+  "sideEffects": false
+}

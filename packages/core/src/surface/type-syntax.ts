@@ -310,7 +310,7 @@ export function typeSyntaxErrors(
   return errors;
 }
 
-export const primitiveTypeNames = ["String", "Int", "Float", "Bool", "Unit", "Null", "Json", "Any", "Unknown", "Never", "Symbol", "Keyword", "Type", "Syntax", "RuntimeExpr", "File", "Bytes", "DateTime", "Duration", "List", "Option", "Map", "Record", "Union", "Intersect", "&", "Tagged", "Variant", "Id", "Brand", "Opaque", "Result", "->", "Effect", "Stream", "Layer", "Fiber", "Ref", "RefCell", "Scope", "OntologyRuntime"];
+export const primitiveTypeNames = ["String", "Int", "Float", "Bool", "Unit", "Null", "Json", "Any", "Unknown", "Never", "Symbol", "Keyword", "Type", "Syntax", "RuntimeExpr", "File", "Embedded", "Bytes", "DateTime", "Duration", "List", "Option", "Map", "Record", "Union", "Intersect", "&", "Tagged", "Variant", "Id", "Brand", "Opaque", "Result", "->", "Effect", "Stream", "Layer", "Fiber", "Ref", "RefCell", "Scope", "OntologyRuntime"];
 
 /** Resolve names while retaining the exact offending syntax, not message fragments. */
 export function unknownTypeReferences(expression: SExpr, isKnown: (name: string) => boolean): readonly Extract<SExpr, { _tag: "Sym" }>[] {

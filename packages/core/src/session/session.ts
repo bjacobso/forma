@@ -8,6 +8,7 @@ import {
   type SourceInput,
 } from "../source/source.js";
 import { withFileResolver, type FileResolver, type FileSource } from "../source/files.js";
+import { withEmbeddedLanguages, type EmbeddedLanguages } from "../source/embedded.js";
 
 export type SessionSourceKind = "source" | "prelude";
 
@@ -44,6 +45,7 @@ export interface LanguageSessionOptions {
   readonly projects?: import("../modules/graph.js").ModuleCoreOptions["projects"];
   readonly packages?: import("../modules/packages.js").PackageTable | undefined;
   readonly fileResolver?: FileResolver | undefined;
+  readonly embeddedLanguages?: EmbeddedLanguages | undefined;
 }
 
 export class LanguageSession {
@@ -58,6 +60,8 @@ export class LanguageSession {
   packages: import("../modules/packages.js").PackageTable | undefined;
   /** Answers `File` holes (RFC 0035); without one, file paths are not checked. */
   fileResolver: FileResolver | undefined;
+  /** Checkers for `Embedded` holes by language name (experimental); without them, embedded text is not checked. */
+  embeddedLanguages: EmbeddedLanguages | undefined;
   /** Files resolved by the latest check or emit; part of the program's identity. */
   assets: readonly FileSource[] = [];
 
@@ -75,6 +79,7 @@ export class LanguageSession {
     this.projects = options.projects ?? [];
     this.packages = options.packages;
     this.fileResolver = options.fileResolver;
+    this.embeddedLanguages = options.embeddedLanguages;
   }
 
   rememberSource(input: SessionSourceInput): SessionSourceRecord {
@@ -176,6 +181,7 @@ export class LanguageSession {
       projects: this.projects,
       packages: this.packages,
       fileResolver: this.fileResolver,
+      embeddedLanguages: this.embeddedLanguages,
     });
     cloned.configurationEnv = this.configurationEnv;
     cloned.scope = this.scope;
@@ -189,10 +195,14 @@ export class LanguageSession {
     return cloned;
   }
 
-  /** Run synchronous checking or emitting with this session's file resolver, recording the files it resolved. */
+  /**
+   * Run synchronous checking or emitting with this session's file resolver and
+   * embedded-language checkers, recording the files it resolved.
+   */
   withFiles<T>(work: () => T, importerId?: string): T {
-    if (!this.fileResolver) return work();
-    const { value, files } = withFileResolver(this.fileResolver, work, importerId);
+    const embedded = () => withEmbeddedLanguages(this.embeddedLanguages, work);
+    if (!this.fileResolver) return embedded();
+    const { value, files } = withFileResolver(this.fileResolver, embedded, importerId);
     this.assets = files;
     return value;
   }
@@ -207,6 +217,7 @@ export class LanguageSession {
     this.projects = [];
     this.packages = undefined;
     this.fileResolver = undefined;
+    this.embeddedLanguages = undefined;
     this.assets = [];
     this.scope = emptyScope;
     this.#nextSourceOrder = 0;

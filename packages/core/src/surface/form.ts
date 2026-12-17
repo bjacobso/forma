@@ -34,6 +34,7 @@ import { head, name, sym, list } from "./effect.js";
 import { contractErrors, typeDescriptor, normalizeContractValue } from "./contract.js";
 import { resolveTypeAlias } from "./type-alias.js";
 import { FILE_REF_TYPE, isFileHole, resolveFileHole } from "./file-hole.js";
+import { checkEmbeddedHole, embeddedExpected, isEmbeddedHole, typeToSyntax, type EmbeddedHoleCheck } from "./embedded-hole.js";
 import type { FormDescriptorRegistry } from "../descriptor/FormDescriptorRegistry.js";
 import { SimpleSemanticEnvironment } from "../descriptor/SemanticEnvironment.js";
 import { toJsonValue } from "../descriptor/elaborate.js";
@@ -504,7 +505,7 @@ function validLiteral(e: SExpr, type: SExpr, types: ReadonlyMap<string,SExpr> = 
   const h = head(t);
   if (h === "Declares" && t._tag === "List" && name(t.items[2]) === "String") return e._tag === "Str";
   if (h === "Declares" || h === "Refers" || name(t) === "Symbol") return e._tag === "Sym" && !e.name.startsWith(":");
-  if (name(t) === "String" || h === "File" || name(t) === "File") return e._tag === "Str";
+  if (name(t) === "String" || h === "File" || name(t) === "File" || h === "Embedded") return e._tag === "Str";
   if (name(t) === "Int") return e._tag === "Num" && e.numericKind !== "float" && Number.isSafeInteger(e.value);
   if (name(t) === "Float") return e._tag === "Num";
   if (name(t) === "Bool") return e._tag === "Bool";
@@ -638,6 +639,17 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
         const syntax = authoredType(typeName);
         return Effect.succeed(syntax ? datum(stripTypeMetadata(syntax, option ? refinementMetadata : undefined)) : null);
       },
+      // Experimental: the result type and read paths an embedded checker reports for a hole.
+      "embedded/type": args => Effect.gen(function* () {
+        const checked = yield* embeddedCheck(String(isKKeyword(args[0]!) || isKSymbol(args[0]!) ? args[0]!.name : args[0]).replace(/^:/, ""));
+        const type = checked?.result?.type;
+        const syntax = type && typeToSyntax(type, input.rawExpr.loc);
+        return syntax ? datum(syntax) : null;
+      }),
+      "embedded/paths": args => Effect.gen(function* () {
+        const checked = yield* embeddedCheck(String(isKKeyword(args[0]!) || isKSymbol(args[0]!) ? args[0]!.name : args[0]).replace(/^:/, ""));
+        return [...checked?.result?.paths ?? []] as KValue;
+      }),
       "declarations-of": args => {
         const formName = String(isKSymbol(args[0]!) || isKKeyword(args[0]!) ? args[0]!.name : args[0]).replace(/^:/, "");
         return Effect.succeed([...input.semanticEnv.getDeclaredNames()].filter(([,declared]) => declared.formName === formName).map(([declaredName]) => KSymbol(declaredName)));
@@ -713,6 +725,31 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
         return (yield* evaluateExpandedExprs(expanded,{env,builtins,stepLimit:100_000})).value;
       });
     const invoke = (fn: SExpr): Effect.Effect<KValue, KernelError | ElaborationError> => run(list(fn,[fn,sym(fn,"__holes")]),fn);
+    // Experimental `(Embedded "language" T)` holes: the hole's `:scope` is the
+    // checker's environment and T its expected result type. Checked once per hook run.
+    const embeddedChecks = new Map<string, EmbeddedHoleCheck | undefined>();
+    const embeddedCheck = (n: string): Effect.Effect<EmbeddedHoleCheck | undefined, KernelError> => Effect.gen(function* () {
+      if (embeddedChecks.has(n)) return embeddedChecks.get(n);
+      const e = values.get(n), t = spec.holes.get(n);
+      const u = t && unwrapOption(t);
+      if (!e || !u || !isEmbeddedHole(u) || e._tag !== "Str") { embeddedChecks.set(n, undefined); return undefined; }
+      const environment = new Map<string, Type>();
+      const scope = spec.options.get(":scope");
+      const scopeFn = scope?._tag === "Map" ? scope.pairs.find(([k])=>fieldName(k)===n)?.[1] : undefined;
+      const failed = (error: unknown) => new KernelTypeError({message: error instanceof Error ? error.message : String(error), expected: "embedded hole scope", got: n});
+      if (scopeFn) {
+        const bindings = yield* invoke(scopeFn).pipe(Effect.mapError(failed));
+        if (bindings instanceof Map) for (const [key,value] of bindings)
+          environment.set(String(mapKeyValue(key)).replace(/^:/,""), yield* resolveType(value, e, spec.types, input.semanticEnv).pipe(Effect.mapError(failed)));
+      }
+      const expectedSyntax = embeddedExpected(u);
+      const expected = expectedSyntax && name(expectedSyntax) !== "Any"
+        ? yield* resolveType(converted.get(`:${name(expectedSyntax)}`) ?? datum(expectedSyntax), e, spec.types, input.semanticEnv).pipe(Effect.mapError(failed))
+        : undefined;
+      const checked = checkEmbeddedHole(e, u, n, environment, expected);
+      embeddedChecks.set(n, checked);
+      return checked;
+    });
     for (const [n,t] of spec.holes) {
       const e = values.get(n), u = unwrapOption(t);
       const repeatedChildren = head(u) === "List";
@@ -776,7 +813,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
       for (const [n, e] of values) {
         const t = spec.holes.get(n)!;
         const u = unwrapOption(t);
-        const syntaxHole = ["Declares","Refers","Expr"].includes(head(u) ?? "") || ["Symbol","Type","Syntax","RuntimeExpr"].includes(name(u) ?? "") || isFileHole(u);
+        const syntaxHole = ["Declares","Refers","Expr"].includes(head(u) ?? "") || ["Symbol","Type","Syntax","RuntimeExpr"].includes(name(u) ?? "") || isFileHole(u) || isEmbeddedHole(u);
         const childHole = name(u) !== undefined && /^[a-z]/.test(name(u)!) && !spec.types.has(name(u)!);
         const literal = !syntaxHole && !childHole && (e._tag === "Str" || e._tag === "Num" || e._tag === "Bool");
         const problems = linked && !syntaxHole ? contractErrors(converted.get(`:${n}`)!,holeValueContract(t,spec.types),spec.types,n)
@@ -840,6 +877,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
           }
         };
         checkReferences(e, u);
+        if (isEmbeddedHole(u)) diagnostics.push(...(yield* embeddedCheck(n))?.diagnostics ?? []);
         if (head(u) === "Expr") {
           let checkedExpression=e;
           let semanticEnv = input.semanticEnv;

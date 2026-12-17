@@ -85,6 +85,35 @@ require that a referenced asset is a PDF. `forma assets main.lisp --out dist`
 copies every resolved file into `dist` with an `assets.json` manifest. See
 [RFC 0035](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0035-file-assets.md).
 
+## Embedded-language holes (experimental)
+
+An `(Embedded "name" T)` hole takes a string literal written in another
+language, such as a Liquid template, that a host-registered checker checks
+against the hole's `:scope` and expected result type `T`:
+
+```lisp fragment
+(type Shift {:site String :hours Int})
+(type ReminderIR {:kind "Reminder" :name Symbol :reads (List String)})
+(form (reminder name body)
+  :types {:name (Declares Reminder) :body (Embedded "liquid" String)}
+  :scope {:body (fn [holes] {:shift (quote Shift)})}
+  :ir ReminderIR
+  {:kind "Reminder" :name name :reads (embedded/paths :body)})
+```
+
+Core knows only the language name. A host passes checkers keyed by name as
+`createLanguage({ embeddedLanguages })`; each receives the text, the scope's
+names with their Forma types, and `T`, and returns diagnostics located in the
+text, the inferred result type, and the paths the text reads. Diagnostics are
+reported inside the string literal. In hooks, `(embedded/paths :hole)` returns
+the read paths and `(embedded/type :hole)` the inferred type, so `:type` can
+give a declared name the text's result type. Without registered checkers the
+text is accepted unchecked; with checkers, a hole naming an unregistered
+language reports `embedded/unknown-language`. The unpublished packages
+`prelude-liquid`, `prelude-formula`, and `prelude-expr` in this repository
+provide Liquid, spreadsheet-formula, and CEL checkers. The hole type, hook
+builtins, and checker contract may change.
+
 ## Checking and scope
 
 Add `:check` when the syntax needs rules beyond its hole types. The function
