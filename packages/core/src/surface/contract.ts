@@ -9,7 +9,7 @@ import { head, name } from "./effect.js";
 import { splitTypeMetadata } from "./domain.js";
 import { InferenceError } from "../diagnostic/errors.js";
 
-const optional = (t: SExpr) => head(t) === "Option" && t._tag === "List";
+const optional = (t: SExpr) => head(t) === "Optional" && t._tag === "List";
 const isIntersect = (t: SExpr): boolean =>
   t._tag === "List" && (head(t) === "&" || head(t) === "Intersect");
 const field = (e: SExpr) => (name(e) ?? (e._tag === "Str" ? e.value : "")).replace(/^:/, "");
@@ -62,6 +62,11 @@ export function protocolType(t: SExpr, types: ReadonlyMap<string, SExpr> = new M
       return {array:descend(t.items[1]!)};
     }
     if (head(t) === "Map" || head(t) === "Record") return {record:descend(t.items.at(-1)!)};
+    if (head(t) === "Nullable") return {union:[descend(t.items[1]!),{type:"null"}]};
+    if (head(t) === "Option") return {union:[
+      {object:{_tag:{literal:["None"],required:true}}},
+      {object:{_tag:{literal:["Some"],required:true},value:{...(descend(t.items[1]!) as Record<string,DescriptorExtensionValue>),required:true}}},
+    ]};
     if (head(t) === "Union") return {union:t.items.slice(1).map(descend)};
     if (isIntersect(t)) {
       const mergedFields = collectIntersectedRecordFields(t.items.slice(1), types);
@@ -120,9 +125,23 @@ export function contractErrors(value: KValue, t: SExpr, types: ReadonlyMap<strin
   t=resolveTypeAlias(t,types);
   // An alias such as (type Slug (String :pattern "...")) resolves to a refined type.
   if (splitTypeMetadata(t).metadata.length) return contractErrors(value, t, types, path, seen, wire);
+  if (t._tag === "List" && head(t) === "Nullable") {
+    return value === null ? [] : contractErrors(value,t.items[1]!,types,path,seen,wire);
+  }
+  if (t._tag === "List" && head(t) === "Option") {
+    const tag = wire ? "_tag" : ":_tag", key = wire ? "value" : ":value";
+    if (value instanceof Map) {
+      if (value.get(tag) === "None" && value.size === 1) return [];
+      if (value.get(tag) === "Some" && value.size === 2 && value.has(key)) {
+        return contractErrors(value.get(key)!,t.items[1]!,types,path+".value",seen,wire);
+      }
+    }
+    return [path + " must be None or Some(value)"];
+  }
   if (optional(t) && t._tag === "List") {
-    if (value === null || value === undefined || !wire && value instanceof Map && value.get(":_tag") === "None") return [];
-    const inner = !wire && value instanceof Map && value.get(":_tag") === "Some" ? value.get(":value") : value;
+    if (wire || head(bareType(t.items[1]!, types)) === "Option") return contractErrors(value,t.items[1]!,types,path,seen,wire);
+    if (value === null || value === undefined || value instanceof Map && value.get(":_tag") === "None") return [];
+    const inner = value instanceof Map && value.get(":_tag") === "Some" ? value.get(":value") : value;
     return contractErrors(inner!, t.items[1]!, types, path, seen, wire);
   }
   const n = name(t);
@@ -234,12 +253,23 @@ export function refinementErrors(value: KValue, metadata: readonly (readonly [SE
   return errors;
 }
 
+function omittable(type: SExpr, types: ReadonlyMap<string,SExpr>) {
+  const t = bareType(type,types);
+  return t._tag === "List" && optional(t) && head(bareType(t.items[1]!,types)) !== "Option";
+}
+
 /** Optional fields are omitted from IR objects when the form leaves them absent. */
 export function normalizeContractValue(value: KValue, t: SExpr, types: ReadonlyMap<string,SExpr>, seen = new Set<string>()): KValue {
   t=bareType(t,types);
-  const n = name(t);
+  if (t._tag === "List" && head(t) === "Nullable") return value === null ? null : normalizeContractValue(value,t.items[1]!,types,seen);
+  if (t._tag === "List" && head(t) === "Option" && value instanceof Map && value.has(":value")) {
+    return new Map(value).set(":value",normalizeContractValue(value.get(":value")!,t.items[1]!,types,seen));
+  }
   if (optional(t) && t._tag === "List") {
+    if (head(bareType(t.items[1]!,types)) === "Option") return normalizeContractValue(value,t.items[1]!,types,seen);
     if (value === null || value instanceof Map && value.get(":_tag") === "None") return null;
+    // Keep explicit presence until the outermost projection, even across child forms.
+    if (value instanceof Map && value.get(":_tag") === "Some" && value.get(":value") === null) return value;
     const inner = value instanceof Map && value.get(":_tag") === "Some" ? value.get(":value") : value;
     return normalizeContractValue(inner!, t.items[1]!, types, seen);
   }
@@ -250,7 +280,7 @@ export function normalizeContractValue(value: KValue, t: SExpr, types: ReadonlyM
       const item = value.get(key);
       if (item !== undefined) {
         const normalized = normalizeContractValue(item, type, types, seen);
-        if (optionalType(type,types) && (item === null || item instanceof Map && item.get(":_tag") === "None")) result.delete(key);
+        if (omittable(type,types) && (item === null || item instanceof Map && item.get(":_tag") === "None")) result.delete(key);
         else result.set(key, normalized);
       }
     }
@@ -267,7 +297,7 @@ export function normalizeContractValue(value: KValue, t: SExpr, types: ReadonlyM
       for (const [key, { types: fieldTypes }] of merged) {
         const item = value.get(key);
         if (item !== undefined) {
-          const allOptional = fieldTypes.every(ft => optionalType(ft, types));
+          const allOptional = fieldTypes.every(ft => omittable(ft, types));
           if (allOptional && (item === null || item instanceof Map && item.get(":_tag") === "None")) {
             result.delete(key);
           } else {
@@ -291,7 +321,13 @@ export function projectContractValue(value: KValue, t: SExpr, types: ReadonlyMap
   const n = name(t);
   if (n === "RuntimeExpr" && value!==null) return new Map([[":kind","raw-expr"],[":expr",projectRuntimeExpression(value)]]);
   if (n === "Keyword" || n?.startsWith(":")) return isKKeyword(value) ? value.name.slice(1) : value;
-  if (optional(t) && t._tag === "List") return value === null ? value : projectContractValue(value,t.items[1]!,types);
+  if (t._tag === "List" && head(t) === "Option" && value instanceof Map && value.has(":value")) {
+    return new Map(value).set(":value",projectContractValue(value.get(":value")!,t.items[1]!,types));
+  }
+  if (t._tag === "List" && (optional(t) || head(t) === "Nullable")) {
+    if (omittable(t,types) && value instanceof Map && value.get(":_tag") === "Some" && value.get(":value") === null) return null;
+    return value === null ? null : projectContractValue(value,t.items[1]!,types);
+  }
   if (t._tag === "Map" && value instanceof Map) {
     return new Map([...value].map(([key,item])=>{
       const type=t.pairs.find(([k])=>contractKey(k) === key)?.[1];

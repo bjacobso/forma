@@ -11,9 +11,9 @@ import { generateEffectSdk } from "@forma-language/forma/descriptor-codegen";
 const source = `
   (type Label (String :min-length 1))
   (type DocumentIR {:key Label})
-  (type Rule {:all (List {:test Bool :value Json :extra (Option Json)})})
-  (type PartIR {:document Label :rule (Option Rule)})
-  (type BundleIR {:key Label :title Label :pdf (Option FileRef) :parts (List PartIR)})
+  (type Rule {:all (List {:test Bool :value Json :extra (Optional Json)})})
+  (type PartIR {:document Label :rule (Optional Rule)})
+  (type BundleIR {:key Label :title Label :pdf (Optional FileRef) :parts (List PartIR)})
   (define translate [x]
     (if (= (str x) "true")
       {:all [{:test true :value nil :extra (Some nil)}]}
@@ -21,12 +21,12 @@ const source = `
   (form (document key) :types {:key (Declares Document)}
     :ir DocumentIR {:key (str key)})
   (form (part document {:keys [when]})
-    :types {:document (Refers Document) :when (Option (Expr Bool))}
+    :types {:document (Refers Document) :when (Optional (Expr Bool))}
     :ir PartIR {:document (str document) :rule (if (nil? when) nil (translate when))})
   (form (bundle key {:keys [title pdf]} child ...)
     :examples [[(document guide) (document notes)
       (bundle kit :title "Kit" :pdf "../assets/a.pdf" (part notes :when false) (part guide))]]
-    :types {:key (Declares Bundle) :title Label :pdf (Option File) :child (List part)}
+    :types {:key (Declares Bundle) :title Label :pdf (Optional File) :child (List part)}
     :ir BundleIR {:key (str key) :title title :pdf pdf :parts child})`;
 
 test("strict external Effect SDK composes children, references, nested null and projected files", t => {
@@ -81,9 +81,6 @@ test("strict external Effect SDK composes children, references, nested null and 
   assert.deepEqual(authored.direct, ["bundle"]);
   assert.deepEqual(authored.nestedOnly, ["part"]);
   assert.equal(nullable.cases[0].status, "passed", JSON.stringify(nullable));
-  // Known discrepancy. An already projected child's Some(nil) becomes nil on
-  // the second projection. Keep this visible until the projector preserves it.
-  assert.equal(nullable.cases[1].diagnostic?.stage, "make", JSON.stringify(nullable));
-  assert.match(nullable.cases[1].diagnostic.message, /extra: null/);
+  assert.equal(nullable.cases[1].status, "passed", JSON.stringify(nullable));
   assert.deepEqual(checked.cases.map(c => c.status), ["passed", "failed", "failed"], JSON.stringify(checked));
 });

@@ -99,7 +99,7 @@ function runCoerceProgram(
       if (h === "if" || h === "match") {
         const branches = h === "if" ? expr.items.slice(2) : expr.items.filter((_, i) => i >= 3 && i % 2 === 1);
         const types = branches.map(branch => expressionType(branch, bindings));
-        return types.length && types.every(type => type && head(resolve(type)) === "Option") ? types[0] : undefined;
+        return types.length && types.every(type => type && ["Option", "Optional"].includes(head(resolve(type)) ?? "")) ? types[0] : undefined;
       }
       if (h === "do") return expressionType(expr.items.at(-1)!, bindings);
       if (h === "let" && expr.items[1]?._tag === "Vector") {
@@ -136,7 +136,7 @@ function runCoerceProgram(
     const h = head(expr) ?? name(expr);
     if (["Option.Some", "Option.None", "Some", "None"].includes(h ?? "")) return true;
     const type = expressionType(expr, bindings);
-    return type !== undefined && head(resolve(type)) === "Option";
+    return type !== undefined && ["Option", "Optional"].includes(head(resolve(type)) ?? "");
   };
   const numericKindFromType = (type: SExpr | undefined): NumericKind => {
     if (!type) return undefined;
@@ -284,7 +284,7 @@ function runCoerceProgram(
       return call(expr, "__dictionary", visit(expr, undefined, bindings));
     }
     const recurse = (value: SExpr, type?: SExpr) => visit(value, type, bindings);
-    if (!numericOnly && target?._tag === "List" && head(target) === "Option" && !isOption(expr, bindings)
+    if (!numericOnly && target?._tag === "List" && head(target) === "Optional" && !isOption(expr, bindings)
       && !["if", "match", "let", "do"].includes(head(expr) ?? "")) {
       return call(expr, "Option.Some", recurse(expr, target.items[1]));
     }
@@ -296,13 +296,13 @@ function runCoerceProgram(
       const pairs = expr.pairs.map(([key, value]) => {
         const field = declared.find(([label]) => fieldName(label) === fieldName(key))?.[1];
         const fieldType = field ? resolve(field) : undefined;
-        if (fieldType?._tag === "List" && head(fieldType) === "Option") {
+        if (fieldType?._tag === "List" && head(fieldType) === "Optional") {
           return [key, recurse(value, fieldType)] as const;
         }
         return [key, recurse(value, field)] as const;
       });
       for (const [key, field] of declared) {
-        if (head(resolve(field)) === "Option" && !pairs.some(([label]) => fieldName(label) === fieldName(key))) {
+        if (head(resolve(field)) === "Optional" && !pairs.some(([label]) => fieldName(label) === fieldName(key))) {
           pairs.push([key, sym(expr, "Option.None")]);
         }
       }

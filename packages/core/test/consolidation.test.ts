@@ -25,7 +25,7 @@ test("shared batch projections agree with isolated selections, including failure
 
 test("preparsed declarations and legacy snapshots preserve refinements and SDK output", () => {
   const prelude = bootstrapFromSources([
-    {sourceId: "types", source: '(type Label (String :min-length 2)) (type IR {:title Label :file (Option FileRef)})'},
+    {sourceId: "types", source: '(type Label (String :min-length 2)) (type IR {:title Label :file (Optional FileRef)})'},
     {sourceId: "forms", source: '(form (doc title) :types {:title String} :ir IR {:title title})'},
   ]);
   const {units, ...legacy} = prelude;

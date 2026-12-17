@@ -1,6 +1,6 @@
 import { Effect, Ref } from "effect";
 import type { Type } from "./types.js";
-import { TCon, TApp, TRow, RExtend, REmpty, type Row, flattenRow, buildRow, showType } from "./types.js";
+import { TCon, TApp, TRow, RExtend, REmpty, type Row, fieldReadType, flattenRow, buildRow, showType } from "./types.js";
 import { InferContext } from "./context.js";
 import { applyType } from "./substitution.js";
 import { typeMismatch } from "./diagnostic-types.js";
@@ -146,6 +146,10 @@ function toHmDataNode(type: Type): DataNode<Type> {
 export const assignType = (actual: Type, expected: Type, origin: Origin): Effect.Effect<void,InferenceError,InferContext> => Effect.gen(function* () {
   const ctx = yield* InferContext, subst = yield* Ref.get(ctx.subst);
   const a = applyType(subst,actual), b = applyType(subst,expected);
+  if (b._tag === "TApp" && b.con._tag === "TCon" && b.con.name === "Optional" &&
+      a._tag === "TApp" && a.con._tag === "TCon" && a.con.name === "Option") {
+    return yield* assignType(a.args[0]!,b.args[0]!,origin);
+  }
   if (a.numericOperator && b._tag === "TFun") {
     const params: Type[] = [];
     const count = a.arity ?? 2;
@@ -227,7 +231,7 @@ export const assignType = (actual: Type, expected: Type, origin: Origin): Effect
         if (mergedA) {
           const af = flattenRow(mergedA.row), bf = flattenRow(mergedB.row);
           if ([...bf.fields.entries()].every(([k, t]) =>
-            af.fields.has(k) || (t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Option" && t.args.length === 1),
+            af.fields.has(k) || (t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Optional" && t.args.length === 1),
           )) {
             for (const [label, expectedField] of bf.fields) {
               const actualField = af.fields.get(label);
@@ -252,7 +256,7 @@ export const assignType = (actual: Type, expected: Type, origin: Origin): Effect
       if (mergedA) {
         const af = flattenRow(mergedA.row), bf = flattenRow(b.row);
         const allCovered = [...bf.fields.entries()].every(([k, t]) =>
-          af.fields.has(k) || (t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Option" && t.args.length === 1),
+          af.fields.has(k) || (t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Optional" && t.args.length === 1),
         );
         if (allCovered) {
           for (const [label, expectedField] of bf.fields) {
@@ -261,7 +265,7 @@ export const assignType = (actual: Type, expected: Type, origin: Origin): Effect
             if (
               expectedField._tag === "TApp" &&
               expectedField.con._tag === "TCon" &&
-              expectedField.con.name === "Option" &&
+              expectedField.con.name === "Optional" &&
               expectedField.args.length === 1
             ) {
               const snapshot = yield* Ref.get(ctx.subst);
@@ -371,7 +375,10 @@ export const assignType = (actual: Type, expected: Type, origin: Origin): Effect
   if (a._tag === "TRow" && b._tag === "TRow") {
     const af = flattenRow(a.row), bf = flattenRow(b.row);
     if ([...bf.fields.keys()].every(k => af.fields.has(k)) && bf.tail._tag !== "REmpty") {
-      for (const [label, type] of bf.fields) yield* assignType(af.fields.get(label)!, type, origin);
+      // Inferred open rows constrain the value obtained by reading a field.
+      for (const [label, type] of bf.fields) {
+        yield* assignType(fieldReadType(af.fields.get(label)!),fieldReadType(type),origin);
+      }
       let remainder = af.tail;
       for (const [label, type] of [...af.fields].reverse()) if (!bf.fields.has(label)) remainder = RExtend(label, type, remainder);
       yield* unify(TRow(bf.tail), TRow(remainder), origin);
@@ -384,7 +391,7 @@ export const assignType = (actual: Type, expected: Type, origin: Origin): Effect
       [...bf.fields.entries()].every(
         ([k, t]) =>
           af.fields.has(k) ||
-          (t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Option" && t.args.length === 1),
+          (t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Optional" && t.args.length === 1),
       )
     ) {
       for (const [label, actualField] of af.fields) {
@@ -392,7 +399,7 @@ export const assignType = (actual: Type, expected: Type, origin: Origin): Effect
         if (
           expectedField._tag === "TApp" &&
           expectedField.con._tag === "TCon" &&
-          expectedField.con.name === "Option" &&
+          expectedField.con.name === "Optional" &&
           expectedField.args.length === 1
         ) {
           const snapshot = yield* Ref.get(ctx.subst);

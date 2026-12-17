@@ -21,7 +21,7 @@ describe("RFC 0026 typed holes — Stage 2 & Stage 3", () => {
   test("errored top-level definition does not leak into downstream hole candidates", () => {
     const source = `
       (type Tier (Union :standard :priority))
-      (type Invoice {:id String :subtotal Int :discount Int :tier Tier :note (Option String)})
+      (type Invoice {:id String :subtotal Int :discount Int :tier Tier :note (Optional String)})
       (type Summary {:id String :net Int :surcharge Int :total Int :label String})
 
       (: clamp-nonneg (-> Int Int))

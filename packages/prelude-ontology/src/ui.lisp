@@ -37,9 +37,9 @@
           :positional-prop "content"}}
   :types
     {
-      :content (Option (Expr a))
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))}
+      :content (Optional (Expr a))
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))}
   :ir ComponentIR
   (component "text" (named-map content visible bind) []))
 
@@ -56,7 +56,7 @@
           :compile {:expr-props ["visible"] :required-children true}
           :children "any"}}
   :types
-    {:gap (Option Float) :visible (Option (Expr Bool)) :child (List component)}
+    {:gap (Optional Float) :visible (Optional (Expr Bool)) :child (List component)}
   :ir ComponentIR
   (component "rows" (named-map gap visible) child))
 
@@ -73,7 +73,7 @@
           :compile {:expr-props ["visible"] :required-children true}
           :children "any"}}
   :types
-    {:gap (Option Float) :visible (Option (Expr Bool)) :child (List component)}
+    {:gap (Optional Float) :visible (Optional (Expr Bool)) :child (List component)}
   :ir ComponentIR
   (component "columns" (named-map gap visible) child))
 
@@ -99,12 +99,12 @@
           :children "any"}}
   :types
     {
-      :title (Option (Expr a))
-      :description (Option (Expr a))
-      :subject-mode (Option (Expr a))
-      :action (Option Syntax)
-      :footer (Option Syntax)
-      :visible (Option (Expr Bool))
+      :title (Optional (Expr a))
+      :description (Optional (Expr a))
+      :subject-mode (Optional (Expr a))
+      :action (Optional Syntax)
+      :footer (Optional Syntax)
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "card"
@@ -124,8 +124,8 @@
           :children "any"}}
   :types
     {
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))
       :child (List component)}
   :ir ComponentIR
   (component "item-group" (named-map visible bind) child))
@@ -151,16 +151,16 @@
           :events {:on-click "onClick"}}}
   :types
     {
-      :variant (Option (Union "default" "outline" "muted"))
-      :size (Option (Union "default" "sm" "xs"))
-      :icon (Option String)
-      :title (Option (Expr a))
-      :description (Option (Expr a))
-      :value (Option (Expr a))
-      :badge (Option (Expr a))
+      :variant (Optional (Union "default" "outline" "muted"))
+      :size (Optional (Union "default" "sm" "xs"))
+      :icon (Optional String)
+      :title (Optional (Expr a))
+      :description (Optional (Expr a))
+      :value (Optional (Expr a))
+      :badge (Optional (Expr a))
       :badge-variant
-        (Option (Union "default" "secondary" "outline" "destructive"))
-      :visible (Option (Expr Bool))
+        (Optional (Union "default" "secondary" "outline" "destructive"))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "item"
@@ -185,14 +185,14 @@
           :positional-prop "label"}}
   :types
     {
-      :label (Option (Expr a))
+      :label (Optional (Expr a))
       :variant
-        (Option
+        (Optional
           (Union "default" "destructive" "outline" "secondary" "ghost" "link"))
-      :size (Option (Union "default" "sm" "lg" "icon"))
-      :disabled (Option (Expr a))
-      :button-type (Option (Union "button" "submit" "reset"))
-      :visible (Option (Expr Bool))
+      :size (Optional (Union "default" "sm" "lg" "icon"))
+      :disabled (Optional (Expr a))
+      :button-type (Optional (Union "button" "submit" "reset"))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "button"
@@ -213,11 +213,11 @@
           :children "none"}}
   :types
     {
-      :value (Option (Expr a))
-      :label (Option (Expr a))
-      :hint (Option (Expr a))
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))}
+      :value (Optional (Expr a))
+      :label (Optional (Expr a))
+      :hint (Optional (Expr a))
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))}
   :ir ComponentIR
   (component "progress" (named-map value label hint visible bind) []))
 
@@ -235,9 +235,9 @@
           :compile {:required-children true}}}
   :types
     {
-      :title (Option (Expr a))
-      :description (Option (Expr a))
-      :visible (Option (Expr Bool))
+      :title (Optional (Expr a))
+      :description (Optional (Expr a))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "workflow-strip" (named-map title description visible) child))
@@ -256,10 +256,10 @@
   :types
     {
       :label (Expr a)
-      :description (Option (Expr a))
-      :status (Option (Expr a))
-      :icon (Option String)
-      :visible (Option (Expr Bool))}
+      :description (Optional (Expr a))
+      :status (Optional (Expr a))
+      :icon (Optional String)
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "workflow-step"
     (named-map label description status icon visible)
@@ -277,10 +277,10 @@
         {:allows-bind false :compile {:expr-props ["visible"]} :children "any"}}
   :types
     {
-      :icon (Option String)
-      :title (Option (Expr a))
-      :description (Option (Expr a))
-      :visible (Option (Expr Bool))
+      :icon (Optional String)
+      :title (Optional (Expr a))
+      :description (Optional (Expr a))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "empty-state" (named-map icon title description visible) child))
@@ -300,11 +300,11 @@
           :positional-prop "content"}}
   :types
     {
-      :content (Option (Expr a))
-      :variant (Option (Union "default" "secondary" "outline" "destructive"))
-      :dot (Option Json)
-      :dot-color (Option String)
-      :visible (Option (Expr Bool))}
+      :content (Optional (Expr a))
+      :variant (Optional (Union "default" "secondary" "outline" "destructive"))
+      :dot (Optional Json)
+      :dot-color (Optional String)
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "badge" (named-map content variant dot dot-color visible) []))
 
@@ -319,11 +319,11 @@
         {:allows-bind false :compile {:expr-props ["visible"]} :children "none"}}
   :types
     {
-      :src (Option (Expr a))
-      :alt (Option (Expr a))
-      :fallback (Option (Expr a))
-      :size (Option (Union "default" "sm" "lg"))
-      :visible (Option (Expr Bool))}
+      :src (Optional (Expr a))
+      :alt (Optional (Expr a))
+      :fallback (Optional (Expr a))
+      :size (Optional (Union "default" "sm" "lg"))
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "avatar" (named-map src alt fallback size visible) []))
 
@@ -339,7 +339,7 @@
           :compile {:expr-props ["visible"]}
           :children "none"
           :positional-prop "content"}}
-  :types {:content (Option (Expr a)) :visible (Option (Expr Bool))}
+  :types {:content (Optional (Expr a)) :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "kbd" (named-map content visible) []))
 
@@ -353,9 +353,9 @@
         {:allows-bind false :compile {:expr-props ["visible"]} :children "none"}}
   :types
     {
-      :label (Option (Expr a))
-      :size (Option (Union "sm" "default" "lg"))
-      :visible (Option (Expr Bool))}
+      :label (Optional (Expr a))
+      :size (Optional (Union "sm" "default" "lg"))
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "spinner" (named-map label size visible) []))
 
@@ -369,8 +369,8 @@
         {:allows-bind false :compile {:expr-props ["visible"]} :children "none"}}
   :types
     {
-      :orientation (Option (Union "horizontal" "vertical"))
-      :visible (Option (Expr Bool))}
+      :orientation (Optional (Union "horizontal" "vertical"))
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "separator" (named-map orientation visible) []))
 
@@ -390,7 +390,7 @@
           :allows-bind false
           :compile {:expr-props ["visible"] :required-children true}
           :children ["only" ["tab-panel"]]}}
-  :types {:visible (Option (Expr Bool)) :child (List component)}
+  :types {:visible (Optional (Expr Bool)) :child (List component)}
   :ir ComponentIR
   (component "tabs" (named-map visible) child))
 
@@ -421,8 +421,8 @@
           :parents ["tabs"]}}
   :types
     {
-      :label (Option (Expr a))
-      :visible (Option (Expr Bool))
+      :label (Optional (Expr a))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "tab-panel" (named-map label visible) child))
@@ -445,8 +445,8 @@
           :children ["only" ["accordion-item"]]}}
   :types
     {
-      :mode (Option (Union "single" "multiple"))
-      :visible (Option (Expr Bool))
+      :mode (Optional (Union "single" "multiple"))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "accordion" (named-map mode visible) child))
@@ -467,9 +467,9 @@
           :parents ["accordion"]}}
   :types
     {
-      :title (Option (Expr a))
-      :default-open (Option Json)
-      :visible (Option (Expr Bool))
+      :title (Optional (Expr a))
+      :default-open (Optional Json)
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "accordion-item" (named-map title default-open visible) child))
@@ -487,8 +487,8 @@
           :children "any"}}
   :types
     {
-      :columns (Option Float)
-      :visible (Option (Expr Bool))
+      :columns (Optional Float)
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "grid" (named-map columns visible) child))
@@ -506,8 +506,8 @@
           :children "any"}}
   :types
     {
-      :ratio (Option Float)
-      :visible (Option (Expr Bool))
+      :ratio (Optional Float)
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "aspect-ratio" (named-map ratio visible) child))
@@ -520,7 +520,7 @@
     {
       :view/component
         {:allows-bind false :compile {:expr-props ["visible"]} :children "none"}}
-  :types {:height (Option Float) :visible (Option (Expr Bool))}
+  :types {:height (Optional Float) :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "spacer" (named-map height visible) []))
 
@@ -545,9 +545,9 @@
           :children "any"}}
   :types
     {
-      :direction (Option (Union "horizontal" "vertical"))
-      :sizes (Option Json)
-      :visible (Option (Expr Bool))
+      :direction (Optional (Union "horizontal" "vertical"))
+      :sizes (Optional Json)
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "split-pane" (named-map direction sizes visible) child))
@@ -572,9 +572,9 @@
           :children "any"}}
   :types
     {
-      :empty-text (Option String)
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))
+      :empty-text (Optional String)
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))
       :child (List component)}
   :ir ComponentIR
   (component "for-each" (named-map empty-text visible bind) child))
@@ -592,7 +592,7 @@
           :allows-bind false
           :compile {:expr-props ["visible"] :required-children true}
           :children ["only" ["case" "else"]]}}
-  :types {:visible (Option (Expr Bool)) :child (List component)}
+  :types {:visible (Optional (Expr Bool)) :child (List component)}
   :ir ComponentIR
   (component "condition" (named-map visible) child))
 
@@ -613,7 +613,7 @@
               :slot-defaults {:when "false-expr-or-bind"}}
           :children "any"
           :parents ["condition"]}}
-  :types {:when (Expr a) :visible (Option (Expr Bool)) :child (List component)}
+  :types {:when (Expr a) :visible (Optional (Expr Bool)) :child (List component)}
   :ir ComponentIR
   (component "case" (named-map when visible) child))
 
@@ -633,7 +633,7 @@
           :compile {:expr-props ["visible"] :required-children true}
           :children "any"
           :parents ["condition"]}}
-  :types {:visible (Option (Expr Bool)) :child (List component)}
+  :types {:visible (Optional (Expr Bool)) :child (List component)}
   :ir ComponentIR
   (component "else" (named-map visible) child))
 
@@ -652,9 +652,9 @@
           :positional-prop "name"}}
   :types
     {
-      :name (Option String)
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))
+      :name (Optional String)
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))
       :child (List component)}
   :ir ComponentIR
   (component "slot" (named-map name visible bind) child))
@@ -675,8 +675,8 @@
   :types
     {
       :name String
-      :overrides (Option Json)
-      :visible (Option (Expr Bool))
+      :overrides (Optional Json)
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "use" (named-map name overrides visible) child))
@@ -700,8 +700,8 @@
   :types
     {
       :content (Expr a)
-      :side (Option (Union "top" "right" "bottom" "left"))
-      :visible (Option (Expr Bool))
+      :side (Optional (Union "top" "right" "bottom" "left"))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "tooltip" (named-map content side visible) child))
@@ -726,11 +726,11 @@
   :types
     {
       :trigger Syntax
-      :title (Option (Expr a))
-      :description (Option (Expr a))
-      :side (Option (Union "top" "right" "bottom" "left"))
-      :align (Option (Union "start" "center" "end"))
-      :visible (Option (Expr Bool))
+      :title (Optional (Expr a))
+      :description (Optional (Expr a))
+      :side (Optional (Union "top" "right" "bottom" "left"))
+      :align (Optional (Union "start" "center" "end"))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "popover"
@@ -757,9 +757,9 @@
   :types
     {
       :trigger Syntax
-      :side (Option (Union "top" "right" "bottom" "left"))
-      :align (Option (Union "start" "center" "end"))
-      :visible (Option (Expr Bool))
+      :side (Optional (Union "top" "right" "bottom" "left"))
+      :align (Optional (Union "start" "center" "end"))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "hover-card" (named-map trigger side align visible) child))
@@ -781,9 +781,9 @@
   :types
     {
       :dialog-id String
-      :title (Option (Expr a))
-      :description (Option (Expr a))
-      :visible (Option (Expr Bool))
+      :title (Optional (Expr a))
+      :description (Optional (Expr a))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "dialog" (named-map dialog-id title description visible) child))
@@ -824,13 +824,13 @@
           :events {:on-row-click "onRowClick"}}}
   :types
     {
-      :columns (Option Json)
-      :filters (Option Json)
-      :page-size (Option Float)
-      :default-sort (Option Json)
-      :empty-state (Option String)
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))}
+      :columns (Optional Json)
+      :filters (Optional Json)
+      :page-size (Optional Float)
+      :default-sort (Optional Json)
+      :empty-state (Optional String)
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))}
   :ir ComponentIR
   (component "table"
     (named-map columns filters page-size default-sort empty-state visible bind)
@@ -861,12 +861,12 @@
           :events {:on-node-click "onNodeClick"}}}
   :types
     {
-      :id-key (Option String)
-      :parent-id-key (Option String)
-      :label-key (Option String)
-      :default-expanded (Option Json)
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))
+      :id-key (Optional String)
+      :parent-id-key (Optional String)
+      :label-key (Optional String)
+      :default-expanded (Optional Json)
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))
       :child (List component)}
   :ir ComponentIR
   (component "tree"
@@ -893,11 +893,11 @@
           :children "none"}}
   :types
     {
-      :label (Option (Expr a))
-      :value (Option (Expr a))
-      :value-key (Option String)
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))}
+      :label (Optional (Expr a))
+      :value (Optional (Expr a))
+      :value-key (Optional String)
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))}
   :ir ComponentIR
   (component "metric" (named-map label value value-key visible bind) []))
 
@@ -922,13 +922,13 @@
           :children "none"}}
   :types
     {
-      :title (Option (Expr a))
+      :title (Optional (Expr a))
       :chart-type
-        (Option (Union "bar" "line" "area" "pie" "radar" "radial" "scatter"))
-      :category-key (Option String)
-      :series (Option Json)
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))}
+        (Optional (Union "bar" "line" "area" "pie" "radar" "radial" "scatter"))
+      :category-key (Optional String)
+      :series (Optional Json)
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))}
   :ir ComponentIR
   (component "chart"
     (named-map title chart-type category-key series visible bind)
@@ -953,9 +953,9 @@
           :positional-prop "content"}}
   :types
     {
-      :content (Option (Expr a))
-      :visible (Option (Expr Bool))
-      :bind (Option (Expr a))}
+      :content (Optional (Expr a))
+      :visible (Optional (Expr Bool))
+      :bind (Optional (Expr a))}
   :ir ComponentIR
   (component "markdown" (named-map content visible bind) []))
 
@@ -973,7 +973,7 @@
           :compile {:expr-props ["visible"] :required-children true}
           :children "any"}}
   :types
-    {:gap (Option Float) :visible (Option (Expr Bool)) :child (List component)}
+    {:gap (Optional Float) :visible (Optional (Expr Bool)) :child (List component)}
   :ir ComponentIR
   (component "stat-group" (named-map gap visible) child))
 
@@ -991,9 +991,9 @@
           :positional-prop "text"}}
   :types
     {
-      :text (Option (Expr a))
-      :level (Option Float)
-      :visible (Option (Expr Bool))}
+      :text (Optional (Expr a))
+      :level (Optional Float)
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "heading" (named-map text level visible) []))
 
@@ -1005,7 +1005,7 @@
     {
       :view/component
         {:allows-bind false :compile {:expr-props ["visible"]} :children "none"}}
-  :types {:visible (Option (Expr Bool))}
+  :types {:visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "divider" (named-map visible) []))
 
@@ -1026,8 +1026,8 @@
   :types
     {
       :message (Expr a)
-      :variant (Option (Union "default" "warning" "error" "info"))
-      :visible (Option (Expr Bool))}
+      :variant (Optional (Union "default" "warning" "error" "info"))
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "alert" (named-map message variant visible) []))
 
@@ -1050,9 +1050,9 @@
           :events {:on-submit "onSubmit"}}}
   :types
     {
-      :title (Option (Expr a))
-      :description (Option (Expr a))
-      :visible (Option (Expr Bool))
+      :title (Optional (Expr a))
+      :description (Optional (Expr a))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "form" (named-map title description visible) child))
@@ -1070,8 +1070,8 @@
           :children "any"}}
   :types
     {
-      :orientation (Option (Union "horizontal" "vertical"))
-      :visible (Option (Expr Bool))
+      :orientation (Optional (Union "horizontal" "vertical"))
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "button-group" (named-map orientation visible) child))
@@ -1088,7 +1088,7 @@
           :allows-bind false
           :compile {:expr-props ["visible"] :required-children true}
           :children ["only" ["breadcrumb-item"]]}}
-  :types {:visible (Option (Expr Bool)) :child (List component)}
+  :types {:visible (Optional (Expr Bool)) :child (List component)}
   :ir ComponentIR
   (component "breadcrumb" (named-map visible) child))
 
@@ -1110,9 +1110,9 @@
   :types
     {
       :label (Expr a)
-      :href (Option (Expr a))
-      :current (Option Json)
-      :visible (Option (Expr Bool))}
+      :href (Optional (Expr a))
+      :current (Optional Json)
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "breadcrumb-item" (named-map label href current visible) []))
 
@@ -1150,15 +1150,15 @@
   :types
     {
       :name String
-      :default-value (Option (Expr a))
-      :label (Option (Expr a))
-      :description (Option (Expr a))
-      :placeholder (Option String)
+      :default-value (Optional (Expr a))
+      :label (Optional (Expr a))
+      :description (Optional (Expr a))
+      :placeholder (Optional String)
       :input-type
-        (Option (Union "text" "email" "password" "number" "url" "date"))
-      :prefix (Option String)
-      :suffix (Option String)
-      :visible (Option (Expr Bool))}
+        (Optional (Union "text" "email" "password" "number" "url" "date"))
+      :prefix (Optional String)
+      :suffix (Optional String)
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "input"
     (named-map name default-value label description placeholder input-type
@@ -1182,11 +1182,11 @@
   :types
     {
       :name String
-      :default-value (Option (Expr a))
-      :label (Option (Expr a))
-      :description (Option (Expr a))
-      :placeholder (Option String)
-      :visible (Option (Expr Bool))}
+      :default-value (Optional (Expr a))
+      :label (Optional (Expr a))
+      :description (Optional (Expr a))
+      :placeholder (Optional String)
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "textarea"
     (named-map name default-value label description placeholder visible)
@@ -1209,10 +1209,10 @@
   :types
     {
       :name String
-      :default-value (Option (Expr a))
-      :label (Option (Expr a))
-      :description (Option (Expr a))
-      :visible (Option (Expr Bool))}
+      :default-value (Optional (Expr a))
+      :label (Optional (Expr a))
+      :description (Optional (Expr a))
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "checkbox"
     (named-map name default-value label description visible)
@@ -1234,10 +1234,10 @@
   :types
     {
       :name String
-      :default-value (Option (Expr a))
-      :label (Option (Expr a))
-      :description (Option (Expr a))
-      :visible (Option (Expr Bool))}
+      :default-value (Optional (Expr a))
+      :label (Optional (Expr a))
+      :description (Optional (Expr a))
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "switch"
     (named-map name default-value label description visible)
@@ -1272,12 +1272,12 @@
   :types
     {
       :name String
-      :default-value (Option (Expr a))
-      :label (Option (Expr a))
-      :description (Option (Expr a))
-      :placeholder (Option String)
-      :options (Option Json)
-      :visible (Option (Expr Bool))
+      :default-value (Optional (Expr a))
+      :label (Optional (Expr a))
+      :description (Optional (Expr a))
+      :placeholder (Optional String)
+      :options (Optional Json)
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "select"
@@ -1303,7 +1303,7 @@
                 [{:field "label" :keys ["label" "text" "value"] :kind "expr"}]}
           :children "none"
           :parents ["select"]}}
-  :types {:value String :label (Option (Expr a)) :visible (Option (Expr Bool))}
+  :types {:value String :label (Optional (Expr a)) :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "select-option" (named-map value label visible) []))
 
@@ -1338,11 +1338,11 @@
   :types
     {
       :name String
-      :default-value (Option (Expr a))
-      :label (Option (Expr a))
-      :description (Option (Expr a))
-      :options (Option Json)
-      :visible (Option (Expr Bool))
+      :default-value (Optional (Expr a))
+      :label (Optional (Expr a))
+      :description (Optional (Expr a))
+      :options (Optional Json)
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "radio-group"
@@ -1370,7 +1370,7 @@
                 [{:field "label" :keys ["label" "text" "value"] :kind "expr"}]}
           :children "none"
           :parents ["radio-group"]}}
-  :types {:value String :label (Option (Expr a)) :visible (Option (Expr Bool))}
+  :types {:value String :label (Optional (Expr a)) :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "radio-option" (named-map value label visible) []))
 
@@ -1394,13 +1394,13 @@
   :types
     {
       :name String
-      :default-value (Option (Expr a))
-      :label (Option (Expr a))
-      :description (Option (Expr a))
-      :min (Option Float)
-      :max (Option Float)
-      :step (Option Float)
-      :visible (Option (Expr Bool))}
+      :default-value (Optional (Expr a))
+      :label (Optional (Expr a))
+      :description (Optional (Expr a))
+      :min (Optional Float)
+      :max (Optional Float)
+      :step (Optional Float)
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "slider"
     (named-map name default-value label description min max step visible)
@@ -1433,11 +1433,11 @@
   :types
     {
       :name String
-      :default-value (Option (Expr a))
-      :mode (Option (Union "single" "multiple"))
-      :variant (Option (Union "default" "outline"))
-      :options (Option Json)
-      :visible (Option (Expr Bool))}
+      :default-value (Optional (Expr a))
+      :mode (Optional (Union "single" "multiple"))
+      :variant (Optional (Union "default" "outline"))
+      :options (Optional Json)
+      :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "toggle-group"
     (named-map name default-value mode variant options visible)
@@ -1455,7 +1455,7 @@
     {
       :view/component
         {:allows-bind false :compile {:expr-props ["visible"]} :children "none"}}
-  :types {:lines (Option Float) :visible (Option (Expr Bool))}
+  :types {:lines (Optional Float) :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "skeleton" (named-map lines visible) []))
 
@@ -1472,7 +1472,7 @@
           :compile {:expr-props ["visible"]}
           :children "none"
           :positional-prop "content"}}
-  :types {:content (Expr a) :visible (Option (Expr Bool))}
+  :types {:content (Expr a) :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "raw-html" (named-map content visible) []))
 
@@ -1489,7 +1489,7 @@
           :compile {:expr-props ["visible"]}
           :children "none"
           :positional-prop "content"}}
-  :types {:content (Expr a) :visible (Option (Expr Bool))}
+  :types {:content (Expr a) :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "raw-css" (named-map content visible) []))
 
@@ -1506,7 +1506,7 @@
           :compile {:expr-props ["visible"]}
           :children "none"
           :positional-prop "code"}}
-  :types {:code (Expr a) :visible (Option (Expr Bool))}
+  :types {:code (Expr a) :visible (Optional (Expr Bool))}
   :ir ComponentIR
   (component "raw-js" (named-map code visible) []))
 
@@ -1535,8 +1535,8 @@
   :types
     {
       :component-name String
-      :props (Option Json)
-      :visible (Option (Expr Bool))
+      :props (Optional Json)
+      :visible (Optional (Expr Bool))
       :child (List component)}
   :ir ComponentIR
   (component "custom" (named-map component-name props visible) child))

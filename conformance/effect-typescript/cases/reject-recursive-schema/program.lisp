@@ -6,5 +6,5 @@
 (type Category {:id CategoryId
  :children (List Category)})
 
-(class Folder {:name String :parent (Option Entry)})
+(class Folder {:name String :parent (Optional Entry)})
 (type Entry {:folder Folder})

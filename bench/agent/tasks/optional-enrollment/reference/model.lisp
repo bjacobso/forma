@@ -1,4 +1,4 @@
 (export Address Contact Member)
-(type Address {:city String :unit (Option String)})
-(type Contact {:email (Option String) :address (Option Address)})
-(type Member {:name String :contact (Option Contact) :credits (Option Int)})
+(type Address {:city String :unit (Optional String)})
+(type Contact {:email (Optional String) :address (Optional Address)})
+(type Member {:name String :contact (Optional Contact) :credits (Optional Int)})

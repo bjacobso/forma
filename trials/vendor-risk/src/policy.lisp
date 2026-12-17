@@ -23,8 +23,8 @@
 (type Review
   {:completed-on Int
    :questionnaire-complete Bool
-   :soc2-type2-issued-on (Option Int)
-   :exception (Option Exception)})
+   :soc2-type2-issued-on (Optional Int)
+   :exception (Optional Exception)})
 
 ;; Brief: "Every vendor that touches customer data"; "High-risk vendors (those
 ;; processing customer personal data) also need a data processing agreement".
@@ -33,7 +33,7 @@
    :touches-customer-data Bool
    :processes-customer-personal-data Bool
    :dpa-on-file Bool
-   :review (Option Review)})
+   :review (Optional Review)})
 
 (: review-validity-days Int)
 (define review-validity-days 365)

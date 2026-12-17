@@ -15,7 +15,7 @@ export const ontologyCrmStarter = `; Pure-IR CRM ontology: entities, typed relat
 (entity Contact
   {:full-name String
    :email String
-   :title (Option String)}
+   :title (Optional String)}
   :doc "A person associated with an account.")
 
 (entity Opportunity

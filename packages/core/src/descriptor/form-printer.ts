@@ -120,8 +120,8 @@ function findDescriptorByKind(
   return descriptors.find((d) => descriptorKind(d) === kind);
 }
 
-function unwrapOption(type: SExpr): SExpr {
-  return head(type) === "Option" && type._tag === "List" && type.items[1]
+function unwrapOptional(type: SExpr): SExpr {
+  return head(type) === "Optional" && type._tag === "List" && type.items[1]
     ? type.items[1]
     : type;
 }
@@ -386,7 +386,7 @@ function holeJsonToSExpr(
     return untypedJsonToSExpr(value, context);
   }
 
-  const stripped = stripTypeMetadata(unwrapOption(holeType));
+  const stripped = stripTypeMetadata(unwrapOptional(holeType));
   const rawName = name(stripped);
 
   // Check if a JS printer override is registered for this named hole type.
@@ -425,6 +425,19 @@ function holeJsonToSExpr(
 
   const h = head(stripped);
 
+  if (h === "Nullable") {
+    return value === null ? T.Sym("nil", synLoc) : holeJsonToSExpr(value, typeArg(stripped), types, context, seen);
+  }
+  if (h === "Option") {
+    if (isRecord(value) && value["_tag"] === "None" && Object.keys(value).length === 1) {
+      return T.Sym("None", synLoc);
+    }
+    if (isRecord(value) && value["_tag"] === "Some" && value["value"] !== undefined && Object.keys(value).length === 2) {
+      const inner = holeJsonToSExpr(value["value"], typeArg(stripped), types, context, seen);
+      return T.List([T.Sym("Some", synLoc), inner], synLoc);
+    }
+    throw new Error("Expected a tagged None or Some value");
+  }
   if (h === "Declares") {
     if (stripped._tag === "List" && name(stripped.items[2]) === "String") {
       return T.Str(String(value), synLoc);
@@ -535,7 +548,7 @@ function holeJsonToSExpr(
     const pairs: [SExpr, SExpr][] = [];
     for (const [k, v] of Object.entries(value)) {
       const ft = fieldTypes.get(k);
-      if (v === null && ft && head(ft) === "Option") continue;
+      if (v === null && ft && head(ft) === "Optional") continue;
       pairs.push([
         T.Sym(k.startsWith(":") ? k : `:${k}`, synLoc),
         holeJsonToSExpr(v, ft, types, context, seen),
@@ -620,7 +633,7 @@ function invertProjection(
             if (
               valTemplate._tag === "Sym" &&
               spec.holes.has(valTemplate.name) &&
-              head(spec.holes.get(valTemplate.name)) === "Option"
+              head(spec.holes.get(valTemplate.name)) === "Optional"
             ) {
               bindings.set(valTemplate.name, null);
               continue;
@@ -659,7 +672,7 @@ function invertProjection(
 
   // Ensure every required hole in the pattern was recovered from the IR.
   for (const [holeName, holeType] of spec.holes) {
-    if (!bindings.has(holeName) && head(holeType) !== "Option") {
+    if (!bindings.has(holeName) && head(holeType) !== "Optional") {
       throw new Error(
         `Form ${descriptor.name}: required hole "${holeName}" is not recoverable from its IR projection; define a :print hook or supply a custom printer override`,
       );
@@ -689,7 +702,7 @@ function autoInvertForm(
       for (const keySym of keysVec.items) {
         const holeName = name(keySym)!;
         const holeType = spec.holes.get(holeName)!;
-        const optional = head(holeType) === "Option";
+        const optional = head(holeType) === "Optional";
         const val = bindings.get(holeName);
         if (optional && (val === undefined || val === null)) {
           continue;
@@ -713,7 +726,7 @@ function autoInvertForm(
             `Form ${descriptor.name}: expected array for repeated hole "${holeName}"`,
           );
         }
-        const unwrapped = unwrapOption(holeType);
+        const unwrapped = unwrapOptional(holeType);
         const elemType = head(unwrapped) === "List" ? typeArg(unwrapped) : undefined;
         for (const item of val) {
           items.push(
@@ -721,7 +734,7 @@ function autoInvertForm(
           );
         }
       } else {
-        const optional = head(holeType) === "Option";
+        const optional = head(holeType) === "Optional";
         if (optional && (val === undefined || val === null)) {
           continue;
         }

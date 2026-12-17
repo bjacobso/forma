@@ -17,25 +17,25 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 925,
+                      "endOffset": 927,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 911
+                      "startOffset": 913
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "Float",
                       "span": {
-                        "endOffset": 924,
+                        "endOffset": 926,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 919
+                        "startOffset": 921
                       }
                     }
                   },
                   "kind": "Succeed",
                   "span": {
-                    "endOffset": 1041,
+                    "endOffset": 1043,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 991
+                    "startOffset": 993
                   },
                   "value": {
                     "items": [
@@ -43,17 +43,17 @@
                         "kind": "Var",
                         "name": "*",
                         "span": {
-                          "endOffset": 1002,
+                          "endOffset": 1004,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1001
+                          "startOffset": 1003
                         }
                       },
                       {
                         "kind": "Literal",
                         "span": {
-                          "endOffset": 1007,
+                          "endOffset": 1009,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1003
+                          "startOffset": 1005
                         },
                         "value": 3.14
                       },
@@ -63,18 +63,18 @@
                             "kind": "Var",
                             "name": "get",
                             "span": {
-                              "endOffset": 1012,
+                              "endOffset": 1014,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1009
+                              "startOffset": 1011
                             }
                           },
                           {
                             "kind": "Var",
                             "name": "c",
                             "span": {
-                              "endOffset": 1014,
+                              "endOffset": 1016,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1013
+                              "startOffset": 1015
                             }
                           },
                           {
@@ -84,17 +84,17 @@
                               "name": ":radius"
                             },
                             "span": {
-                              "endOffset": 1022,
+                              "endOffset": 1024,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1015
+                              "startOffset": 1017
                             }
                           }
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 1023,
+                          "endOffset": 1025,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1008
+                          "startOffset": 1010
                         }
                       },
                       {
@@ -103,18 +103,18 @@
                             "kind": "Var",
                             "name": "get",
                             "span": {
-                              "endOffset": 1028,
+                              "endOffset": 1030,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1025
+                              "startOffset": 1027
                             }
                           },
                           {
                             "kind": "Var",
                             "name": "c",
                             "span": {
-                              "endOffset": 1030,
+                              "endOffset": 1032,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1029
+                              "startOffset": 1031
                             }
                           },
                           {
@@ -124,25 +124,25 @@
                               "name": ":radius"
                             },
                             "span": {
-                              "endOffset": 1038,
+                              "endOffset": 1040,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1031
+                              "startOffset": 1033
                             }
                           }
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 1039,
+                          "endOffset": 1041,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1024
+                          "startOffset": 1026
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 1040,
+                      "endOffset": 1042,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1000
+                      "startOffset": 1002
                     }
                   }
                 },
@@ -152,32 +152,32 @@
                       "kind": "Var",
                       "name": "Circle",
                       "span": {
-                        "endOffset": 986,
+                        "endOffset": 988,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 976
+                        "startOffset": 978
                       }
                     },
                     {
                       "kind": "Var",
                       "name": "c",
                       "span": {
-                        "endOffset": 985,
+                        "endOffset": 987,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 984
+                        "startOffset": 986
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 986,
+                    "endOffset": 988,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 976
+                    "startOffset": 978
                   }
                 },
                 "span": {
-                  "endOffset": 986,
+                  "endOffset": 988,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 976
+                  "startOffset": 978
                 }
               },
               {
@@ -187,25 +187,25 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 925,
+                      "endOffset": 927,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 911
+                      "startOffset": 913
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "Float",
                       "span": {
-                        "endOffset": 924,
+                        "endOffset": 926,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 919
+                        "startOffset": 921
                       }
                     }
                   },
                   "kind": "Succeed",
                   "span": {
-                    "endOffset": 1108,
+                    "endOffset": 1110,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1064
+                    "startOffset": 1066
                   },
                   "value": {
                     "items": [
@@ -213,47 +213,7 @@
                         "kind": "Var",
                         "name": "*",
                         "span": {
-                          "endOffset": 1075,
-                          "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1074
-                        }
-                      },
-                      {
-                        "items": [
-                          {
-                            "kind": "Var",
-                            "name": "get",
-                            "span": {
-                              "endOffset": 1080,
-                              "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1077
-                            }
-                          },
-                          {
-                            "kind": "Var",
-                            "name": "r",
-                            "span": {
-                              "endOffset": 1082,
-                              "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1081
-                            }
-                          },
-                          {
-                            "kind": "Expr",
-                            "source": {
-                              "kind": "Symbol",
-                              "name": ":width"
-                            },
-                            "span": {
-                              "endOffset": 1089,
-                              "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1083
-                            }
-                          }
-                        ],
-                        "kind": "List",
-                        "span": {
-                          "endOffset": 1090,
+                          "endOffset": 1077,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
                           "startOffset": 1076
                         }
@@ -264,18 +224,58 @@
                             "kind": "Var",
                             "name": "get",
                             "span": {
-                              "endOffset": 1095,
+                              "endOffset": 1082,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1092
+                              "startOffset": 1079
                             }
                           },
                           {
                             "kind": "Var",
                             "name": "r",
                             "span": {
+                              "endOffset": 1084,
+                              "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
+                              "startOffset": 1083
+                            }
+                          },
+                          {
+                            "kind": "Expr",
+                            "source": {
+                              "kind": "Symbol",
+                              "name": ":width"
+                            },
+                            "span": {
+                              "endOffset": 1091,
+                              "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
+                              "startOffset": 1085
+                            }
+                          }
+                        ],
+                        "kind": "List",
+                        "span": {
+                          "endOffset": 1092,
+                          "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
+                          "startOffset": 1078
+                        }
+                      },
+                      {
+                        "items": [
+                          {
+                            "kind": "Var",
+                            "name": "get",
+                            "span": {
                               "endOffset": 1097,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1096
+                              "startOffset": 1094
+                            }
+                          },
+                          {
+                            "kind": "Var",
+                            "name": "r",
+                            "span": {
+                              "endOffset": 1099,
+                              "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
+                              "startOffset": 1098
                             }
                           },
                           {
@@ -285,25 +285,25 @@
                               "name": ":height"
                             },
                             "span": {
-                              "endOffset": 1105,
+                              "endOffset": 1107,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1098
+                              "startOffset": 1100
                             }
                           }
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 1106,
+                          "endOffset": 1108,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1091
+                          "startOffset": 1093
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 1107,
+                      "endOffset": 1109,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1073
+                      "startOffset": 1075
                     }
                   }
                 },
@@ -313,32 +313,32 @@
                       "kind": "Var",
                       "name": "Rectangle",
                       "span": {
-                        "endOffset": 1059,
+                        "endOffset": 1061,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1046
+                        "startOffset": 1048
                       }
                     },
                     {
                       "kind": "Var",
                       "name": "r",
                       "span": {
-                        "endOffset": 1058,
+                        "endOffset": 1060,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1057
+                        "startOffset": 1059
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 1059,
+                    "endOffset": 1061,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1046
+                    "startOffset": 1048
                   }
                 },
                 "span": {
-                  "endOffset": 1059,
+                  "endOffset": 1061,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1046
+                  "startOffset": 1048
                 }
               },
               {
@@ -348,25 +348,25 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 925,
+                      "endOffset": 927,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 911
+                      "startOffset": 913
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "Float",
                       "span": {
-                        "endOffset": 924,
+                        "endOffset": 926,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 919
+                        "startOffset": 921
                       }
                     }
                   },
                   "kind": "Succeed",
                   "span": {
-                    "endOffset": 1162,
+                    "endOffset": 1164,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1129
+                    "startOffset": 1131
                   },
                   "value": {
                     "items": [
@@ -374,9 +374,9 @@
                         "kind": "Var",
                         "name": "count",
                         "span": {
-                          "endOffset": 1144,
+                          "endOffset": 1146,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1139
+                          "startOffset": 1141
                         }
                       },
                       {
@@ -385,18 +385,18 @@
                             "kind": "Var",
                             "name": "get",
                             "span": {
-                              "endOffset": 1149,
+                              "endOffset": 1151,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1146
+                              "startOffset": 1148
                             }
                           },
                           {
                             "kind": "Var",
                             "name": "p",
                             "span": {
-                              "endOffset": 1151,
+                              "endOffset": 1153,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1150
+                              "startOffset": 1152
                             }
                           },
                           {
@@ -406,25 +406,25 @@
                               "name": ":points"
                             },
                             "span": {
-                              "endOffset": 1159,
+                              "endOffset": 1161,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1152
+                              "startOffset": 1154
                             }
                           }
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 1160,
+                          "endOffset": 1162,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1145
+                          "startOffset": 1147
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 1161,
+                      "endOffset": 1163,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1138
+                      "startOffset": 1140
                     }
                   }
                 },
@@ -434,32 +434,32 @@
                       "kind": "Var",
                       "name": "Polygon",
                       "span": {
-                        "endOffset": 1124,
+                        "endOffset": 1126,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1113
+                        "startOffset": 1115
                       }
                     },
                     {
                       "kind": "Var",
                       "name": "p",
                       "span": {
-                        "endOffset": 1123,
+                        "endOffset": 1125,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1122
+                        "startOffset": 1124
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 1124,
+                    "endOffset": 1126,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1113
+                    "startOffset": 1115
                   }
                 },
                 "span": {
-                  "endOffset": 1124,
+                  "endOffset": 1126,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1113
+                  "startOffset": 1115
                 }
               }
             ],
@@ -468,33 +468,33 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 925,
+                "endOffset": 927,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 911
+                "startOffset": 913
               },
               "success": {
                 "kind": "Primitive",
                 "name": "Float",
                 "span": {
-                  "endOffset": 924,
+                  "endOffset": 926,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 919
+                  "startOffset": 921
                 }
               }
             },
             "kind": "Match",
             "span": {
-              "endOffset": 1163,
+              "endOffset": 1165,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-              "startOffset": 955
+              "startOffset": 957
             },
             "value": {
               "kind": "Var",
               "name": "shape",
               "span": {
-                "endOffset": 971,
+                "endOffset": 973,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 966
+                "startOffset": 968
               }
             }
           },
@@ -503,17 +503,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 925,
+              "endOffset": 927,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-              "startOffset": 911
+              "startOffset": 913
             },
             "success": {
               "kind": "Primitive",
               "name": "Float",
               "span": {
-                "endOffset": 924,
+                "endOffset": 926,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 919
+                "startOffset": 921
               }
             }
           },
@@ -526,9 +526,9 @@
                 "kind": "Ref",
                 "name": "Shape",
                 "span": {
-                  "endOffset": 910,
+                  "endOffset": 912,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 905
+                  "startOffset": 907
                 }
               }
             }
@@ -536,9 +536,9 @@
         },
         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
         "span": {
-          "endOffset": 1164,
+          "endOffset": 1166,
           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-          "startOffset": 928
+          "startOffset": 930
         }
       },
       {
@@ -552,9 +552,9 @@
               {
                 "name": "drawing",
                 "span": {
-                  "endOffset": 1673,
+                  "endOffset": 1675,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1652
+                  "startOffset": 1654
                 },
                 "value": {
                   "args": [
@@ -562,9 +562,9 @@
                       "kind": "Var",
                       "name": "input",
                       "span": {
-                        "endOffset": 1672,
+                        "endOffset": 1674,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1667
+                        "startOffset": 1669
                       }
                     }
                   ],
@@ -575,35 +575,35 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 1345,
+                      "endOffset": 1347,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1309
+                      "startOffset": 1311
                     },
                     "success": {
                       "kind": "Ref",
                       "name": "Drawing",
                       "span": {
-                        "endOffset": 1324,
+                        "endOffset": 1326,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1317
+                        "startOffset": 1319
                       }
                     }
                   },
                   "kind": "OperationCall",
                   "operation": "parse-drawing",
                   "span": {
-                    "endOffset": 1673,
+                    "endOffset": 1675,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1652
+                    "startOffset": 1654
                   }
                 }
               },
               {
                 "name": "size",
                 "span": {
-                  "endOffset": 1718,
+                  "endOffset": 1720,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1691
+                  "startOffset": 1693
                 },
                 "value": {
                   "args": [
@@ -613,18 +613,18 @@
                           "kind": "Var",
                           "name": "get",
                           "span": {
-                            "endOffset": 1701,
+                            "endOffset": 1703,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1698
+                            "startOffset": 1700
                           }
                         },
                         {
                           "kind": "Var",
                           "name": "drawing",
                           "span": {
-                            "endOffset": 1709,
+                            "endOffset": 1711,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1702
+                            "startOffset": 1704
                           }
                         },
                         {
@@ -634,17 +634,17 @@
                             "name": ":shape"
                           },
                           "span": {
-                            "endOffset": 1716,
+                            "endOffset": 1718,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1710
+                            "startOffset": 1712
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 1717,
+                        "endOffset": 1719,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1697
+                        "startOffset": 1699
                       }
                     }
                   ],
@@ -653,35 +653,35 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 925,
+                      "endOffset": 927,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 911
+                      "startOffset": 913
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "Float",
                       "span": {
-                        "endOffset": 924,
+                        "endOffset": 926,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 919
+                        "startOffset": 921
                       }
                     }
                   },
                   "kind": "OperationCall",
                   "operation": "area",
                   "span": {
-                    "endOffset": 1718,
+                    "endOffset": 1720,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1691
+                    "startOffset": 1693
                   }
                 }
               },
               {
                 "name": "tone",
                 "span": {
-                  "endOffset": 1765,
+                  "endOffset": 1767,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1736
+                  "startOffset": 1738
                 },
                 "value": {
                   "args": [
@@ -691,18 +691,18 @@
                           "kind": "Var",
                           "name": "get",
                           "span": {
-                            "endOffset": 1748,
+                            "endOffset": 1750,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1745
+                            "startOffset": 1747
                           }
                         },
                         {
                           "kind": "Var",
                           "name": "drawing",
                           "span": {
-                            "endOffset": 1756,
+                            "endOffset": 1758,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1749
+                            "startOffset": 1751
                           }
                         },
                         {
@@ -712,17 +712,17 @@
                             "name": ":color"
                           },
                           "span": {
-                            "endOffset": 1763,
+                            "endOffset": 1765,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1757
+                            "startOffset": 1759
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 1764,
+                        "endOffset": 1766,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1744
+                        "startOffset": 1746
                       }
                     }
                   ],
@@ -731,26 +731,26 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 1200,
+                      "endOffset": 1202,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1185
+                      "startOffset": 1187
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "String",
                       "span": {
-                        "endOffset": 1199,
+                        "endOffset": 1201,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1193
+                        "startOffset": 1195
                       }
                     }
                   },
                   "kind": "OperationCall",
                   "operation": "warmth",
                   "span": {
-                    "endOffset": 1765,
+                    "endOffset": 1767,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1736
+                    "startOffset": 1738
                   }
                 }
               },
@@ -758,9 +758,9 @@
                 "name": "label",
                 "pure": true,
                 "span": {
-                  "endOffset": 1810,
+                  "endOffset": 1812,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1790
+                  "startOffset": 1792
                 },
                 "value": {
                   "effect": {
@@ -770,25 +770,25 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 1579,
+                      "endOffset": 1581,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1544
+                      "startOffset": 1546
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "String",
                       "span": {
-                        "endOffset": 1558,
+                        "endOffset": 1560,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1552
+                        "startOffset": 1554
                       }
                     }
                   },
                   "kind": "Pure",
                   "span": {
-                    "endOffset": 1810,
+                    "endOffset": 1812,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1790
+                    "startOffset": 1792
                   },
                   "value": {
                     "items": [
@@ -796,18 +796,18 @@
                         "kind": "Var",
                         "name": "get",
                         "span": {
-                          "endOffset": 1794,
+                          "endOffset": 1796,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1791
+                          "startOffset": 1793
                         }
                       },
                       {
                         "kind": "Var",
                         "name": "drawing",
                         "span": {
-                          "endOffset": 1802,
+                          "endOffset": 1804,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1795
+                          "startOffset": 1797
                         }
                       },
                       {
@@ -817,17 +817,17 @@
                           "name": ":label"
                         },
                         "span": {
-                          "endOffset": 1809,
+                          "endOffset": 1811,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1803
+                          "startOffset": 1805
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 1810,
+                      "endOffset": 1812,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1790
+                      "startOffset": 1792
                     }
                   }
                 }
@@ -841,25 +841,25 @@
                 "kind": "Effect",
                 "requirements": [],
                 "span": {
-                  "endOffset": 1579,
+                  "endOffset": 1581,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1544
+                  "startOffset": 1546
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "String",
                   "span": {
-                    "endOffset": 1558,
+                    "endOffset": 1560,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1552
+                    "startOffset": 1554
                   }
                 }
               },
               "kind": "Succeed",
               "span": {
-                "endOffset": 2045,
+                "endOffset": 2047,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1817
+                "startOffset": 1819
               },
               "value": {
                 "items": [
@@ -867,9 +867,9 @@
                     "kind": "Var",
                     "name": "str",
                     "span": {
-                      "endOffset": 1836,
+                      "endOffset": 1838,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1833
+                      "startOffset": 1835
                     }
                   },
                   {
@@ -878,18 +878,18 @@
                         "kind": "Var",
                         "name": "get",
                         "span": {
-                          "endOffset": 1849,
+                          "endOffset": 1851,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1846
+                          "startOffset": 1848
                         }
                       },
                       {
                         "kind": "Var",
                         "name": "drawing",
                         "span": {
-                          "endOffset": 1857,
+                          "endOffset": 1859,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1850
+                          "startOffset": 1852
                         }
                       },
                       {
@@ -899,25 +899,25 @@
                           "name": ":title"
                         },
                         "span": {
-                          "endOffset": 1864,
+                          "endOffset": 1866,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1858
+                          "startOffset": 1860
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 1865,
+                      "endOffset": 1867,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1845
+                      "startOffset": 1847
                     }
                   },
                   {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 1878,
+                      "endOffset": 1880,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1874
+                      "startOffset": 1876
                     },
                     "value": ": "
                   },
@@ -925,17 +925,17 @@
                     "kind": "Var",
                     "name": "tone",
                     "span": {
-                      "endOffset": 1891,
+                      "endOffset": 1893,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1887
+                      "startOffset": 1889
                     }
                   },
                   {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 1903,
+                      "endOffset": 1905,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1900
+                      "startOffset": 1902
                     },
                     "value": " "
                   },
@@ -945,9 +945,9 @@
                         "kind": "Var",
                         "name": "get",
                         "span": {
-                          "endOffset": 1916,
+                          "endOffset": 1918,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1913
+                          "startOffset": 1915
                         }
                       },
                       {
@@ -956,18 +956,18 @@
                             "kind": "Var",
                             "name": "get",
                             "span": {
-                              "endOffset": 1921,
+                              "endOffset": 1923,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1918
+                              "startOffset": 1920
                             }
                           },
                           {
                             "kind": "Var",
                             "name": "drawing",
                             "span": {
-                              "endOffset": 1929,
+                              "endOffset": 1931,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1922
+                              "startOffset": 1924
                             }
                           },
                           {
@@ -977,17 +977,17 @@
                               "name": ":shape"
                             },
                             "span": {
-                              "endOffset": 1936,
+                              "endOffset": 1938,
                               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                              "startOffset": 1930
+                              "startOffset": 1932
                             }
                           }
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 1937,
+                          "endOffset": 1939,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1917
+                          "startOffset": 1919
                         }
                       },
                       {
@@ -997,25 +997,25 @@
                           "name": ":kind"
                         },
                         "span": {
-                          "endOffset": 1943,
+                          "endOffset": 1945,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1938
+                          "startOffset": 1940
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 1944,
+                      "endOffset": 1946,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1912
+                      "startOffset": 1914
                     }
                   },
                   {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 1964,
+                      "endOffset": 1966,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1953
+                      "startOffset": 1955
                     },
                     "value": " of area "
                   },
@@ -1023,17 +1023,17 @@
                     "kind": "Var",
                     "name": "size",
                     "span": {
-                      "endOffset": 1977,
+                      "endOffset": 1979,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1973
+                      "startOffset": 1975
                     }
                   },
                   {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 1990,
+                      "endOffset": 1992,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1986
+                      "startOffset": 1988
                     },
                     "value": " ["
                   },
@@ -1043,52 +1043,52 @@
                         "kind": "Var",
                         "name": "get-or-else",
                         "span": {
-                          "endOffset": 2011,
+                          "endOffset": 2013,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 2000
+                          "startOffset": 2002
                         }
                       },
                       {
                         "kind": "Var",
                         "name": "label",
                         "span": {
-                          "endOffset": 2017,
+                          "endOffset": 2019,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 2012
+                          "startOffset": 2014
                         }
                       },
                       {
                         "kind": "Literal",
                         "span": {
-                          "endOffset": 2030,
+                          "endOffset": 2032,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 2018
+                          "startOffset": 2020
                         },
                         "value": "unlabelled"
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 2031,
+                      "endOffset": 2033,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1999
+                      "startOffset": 2001
                     }
                   },
                   {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 2043,
+                      "endOffset": 2045,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 2040
+                      "startOffset": 2042
                     },
                     "value": "]"
                   }
                 ],
                 "kind": "List",
                 "span": {
-                  "endOffset": 2044,
+                  "endOffset": 2046,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1832
+                  "startOffset": 1834
                 }
               }
             },
@@ -1099,25 +1099,25 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 1579,
+                "endOffset": 1581,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1544
+                "startOffset": 1546
               },
               "success": {
                 "kind": "Primitive",
                 "name": "String",
                 "span": {
-                  "endOffset": 1558,
+                  "endOffset": 1560,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1552
+                  "startOffset": 1554
                 }
               }
             },
             "kind": "Do",
             "span": {
-              "endOffset": 2046,
+              "endOffset": 2048,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-              "startOffset": 1621
+              "startOffset": 1623
             }
           },
           "effect": {
@@ -1127,17 +1127,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 1579,
+              "endOffset": 1581,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-              "startOffset": 1544
+              "startOffset": 1546
             },
             "success": {
               "kind": "Primitive",
               "name": "String",
               "span": {
-                "endOffset": 1558,
+                "endOffset": 1560,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1552
+                "startOffset": 1554
               }
             }
           },
@@ -1150,9 +1150,9 @@
                 "kind": "Primitive",
                 "name": "Json",
                 "span": {
-                  "endOffset": 1543,
+                  "endOffset": 1545,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1539
+                  "startOffset": 1541
                 }
               }
             }
@@ -1160,9 +1160,9 @@
         },
         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
         "span": {
-          "endOffset": 2047,
+          "endOffset": 2049,
           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-          "startOffset": 1582
+          "startOffset": 1584
         }
       },
       {
@@ -1178,17 +1178,17 @@
                 {
                   "kind": "TypeArg",
                   "span": {
-                    "endOffset": 1410,
+                    "endOffset": 1412,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1403
+                    "startOffset": 1405
                   },
                   "type": {
                     "kind": "Ref",
                     "name": "Drawing",
                     "span": {
-                      "endOffset": 1410,
+                      "endOffset": 1412,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1403
+                      "startOffset": 1405
                     }
                   }
                 },
@@ -1196,9 +1196,9 @@
                   "kind": "Var",
                   "name": "input",
                   "span": {
-                    "endOffset": 1416,
+                    "endOffset": 1418,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1411
+                    "startOffset": 1413
                   }
                 }
               ],
@@ -1209,26 +1209,26 @@
                 "kind": "Effect",
                 "requirements": [],
                 "span": {
-                  "endOffset": 1345,
+                  "endOffset": 1347,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1309
+                  "startOffset": 1311
                 },
                 "success": {
                   "kind": "Ref",
                   "name": "Drawing",
                   "span": {
-                    "endOffset": 1324,
+                    "endOffset": 1326,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1317
+                    "startOffset": 1319
                   }
                 }
               },
               "kind": "Combinator",
               "name": "decode",
               "span": {
-                "endOffset": 1417,
+                "endOffset": 1419,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1395
+                "startOffset": 1397
               }
             },
             "effect": {
@@ -1238,17 +1238,17 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 1345,
+                "endOffset": 1347,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1309
+                "startOffset": 1311
               },
               "success": {
                 "kind": "Ref",
                 "name": "Drawing",
                 "span": {
-                  "endOffset": 1324,
+                  "endOffset": 1326,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1317
+                  "startOffset": 1319
                 }
               }
             },
@@ -1261,17 +1261,17 @@
                 "kind": "Effect",
                 "requirements": [],
                 "span": {
-                  "endOffset": 1345,
+                  "endOffset": 1347,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1309
+                  "startOffset": 1311
                 },
                 "success": {
                   "kind": "Ref",
                   "name": "Drawing",
                   "span": {
-                    "endOffset": 1324,
+                    "endOffset": 1326,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1317
+                    "startOffset": 1319
                   }
                 }
               },
@@ -1288,17 +1288,17 @@
                           "name": ":message"
                         },
                         "span": {
-                          "endOffset": 1473,
+                          "endOffset": 1475,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1465
+                          "startOffset": 1467
                         }
                       },
                       "value": {
                         "kind": "Literal",
                         "span": {
-                          "endOffset": 1509,
+                          "endOffset": 1511,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 1474
+                          "startOffset": 1476
                         },
                         "value": "drawing does not match the schema"
                       }
@@ -1306,29 +1306,29 @@
                   ],
                   "kind": "Record",
                   "span": {
-                    "endOffset": 1510,
+                    "endOffset": 1512,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1464
+                    "startOffset": 1466
                   }
                 },
                 "span": {
-                  "endOffset": 1511,
+                  "endOffset": 1513,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1448
+                  "startOffset": 1450
                 }
               },
               "kind": "Fail",
               "span": {
-                "endOffset": 1512,
+                "endOffset": 1514,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1442
+                "startOffset": 1444
               }
             },
             "kind": "Catch",
             "span": {
-              "endOffset": 1513,
+              "endOffset": 1515,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-              "startOffset": 1384
+              "startOffset": 1386
             }
           },
           "effect": {
@@ -1338,17 +1338,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 1345,
+              "endOffset": 1347,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-              "startOffset": 1309
+              "startOffset": 1311
             },
             "success": {
               "kind": "Ref",
               "name": "Drawing",
               "span": {
-                "endOffset": 1324,
+                "endOffset": 1326,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1317
+                "startOffset": 1319
               }
             }
           },
@@ -1361,9 +1361,9 @@
                 "kind": "Primitive",
                 "name": "Json",
                 "span": {
-                  "endOffset": 1308,
+                  "endOffset": 1310,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1304
+                  "startOffset": 1306
                 }
               }
             }
@@ -1371,9 +1371,9 @@
         },
         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
         "span": {
-          "endOffset": 1514,
+          "endOffset": 1516,
           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-          "startOffset": 1348
+          "startOffset": 1350
         }
       },
       {
@@ -1391,32 +1391,32 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 1200,
+                      "endOffset": 1202,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1185
+                      "startOffset": 1187
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "String",
                       "span": {
-                        "endOffset": 1199,
+                        "endOffset": 1201,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1193
+                        "startOffset": 1195
                       }
                     }
                   },
                   "kind": "Succeed",
                   "span": {
-                    "endOffset": 1261,
+                    "endOffset": 1263,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1245
+                    "startOffset": 1247
                   },
                   "value": {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 1260,
+                      "endOffset": 1262,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1254
+                      "startOffset": 1256
                     },
                     "value": "warm"
                   }
@@ -1424,16 +1424,16 @@
                 "pattern": {
                   "kind": "Literal",
                   "span": {
-                    "endOffset": 1244,
+                    "endOffset": 1246,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1239
+                    "startOffset": 1241
                   },
                   "value": "red"
                 },
                 "span": {
-                  "endOffset": 1244,
+                  "endOffset": 1246,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1239
+                  "startOffset": 1241
                 }
               },
               {
@@ -1443,32 +1443,32 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 1200,
+                      "endOffset": 1202,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1185
+                      "startOffset": 1187
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "String",
                       "span": {
-                        "endOffset": 1199,
+                        "endOffset": 1201,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1193
+                        "startOffset": 1195
                       }
                     }
                   },
                   "kind": "Succeed",
                   "span": {
-                    "endOffset": 1280,
+                    "endOffset": 1282,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1264
+                    "startOffset": 1266
                   },
                   "value": {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 1279,
+                      "endOffset": 1281,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 1273
+                      "startOffset": 1275
                     },
                     "value": "cool"
                   }
@@ -1477,15 +1477,15 @@
                   "kind": "Var",
                   "name": "_",
                   "span": {
-                    "endOffset": 1263,
+                    "endOffset": 1265,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1262
+                    "startOffset": 1264
                   }
                 },
                 "span": {
-                  "endOffset": 1263,
+                  "endOffset": 1265,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1262
+                  "startOffset": 1264
                 }
               }
             ],
@@ -1494,33 +1494,33 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 1200,
+                "endOffset": 1202,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1185
+                "startOffset": 1187
               },
               "success": {
                 "kind": "Primitive",
                 "name": "String",
                 "span": {
-                  "endOffset": 1199,
+                  "endOffset": 1201,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1193
+                  "startOffset": 1195
                 }
               }
             },
             "kind": "Match",
             "span": {
-              "endOffset": 1281,
+              "endOffset": 1283,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-              "startOffset": 1226
+              "startOffset": 1228
             },
             "value": {
               "kind": "Var",
               "name": "color",
               "span": {
-                "endOffset": 1238,
+                "endOffset": 1240,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1233
+                "startOffset": 1235
               }
             }
           },
@@ -1529,17 +1529,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 1200,
+              "endOffset": 1202,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-              "startOffset": 1185
+              "startOffset": 1187
             },
             "success": {
               "kind": "Primitive",
               "name": "String",
               "span": {
-                "endOffset": 1199,
+                "endOffset": 1201,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1193
+                "startOffset": 1195
               }
             }
           },
@@ -1552,9 +1552,9 @@
                 "kind": "Ref",
                 "name": "Color",
                 "span": {
-                  "endOffset": 1184,
+                  "endOffset": 1186,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 1179
+                  "startOffset": 1181
                 }
               }
             }
@@ -1562,9 +1562,9 @@
         },
         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
         "span": {
-          "endOffset": 1282,
+          "endOffset": 1284,
           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-          "startOffset": 1203
+          "startOffset": 1205
         }
       },
       {
@@ -1580,15 +1580,15 @@
                   "kind": "Primitive",
                   "name": "String",
                   "span": {
-                    "endOffset": 682,
+                    "endOffset": 684,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 676
+                    "startOffset": 678
                   }
                 },
                 "span": {
-                  "endOffset": 682,
+                  "endOffset": 684,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 676
+                  "startOffset": 678
                 }
               }
             ],
@@ -1597,9 +1597,9 @@
         },
         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
         "span": {
-          "endOffset": 684,
+          "endOffset": 686,
           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-          "startOffset": 644
+          "startOffset": 646
         }
       },
       {
@@ -1615,9 +1615,9 @@
                     "name": ":id"
                   },
                   "span": {
-                    "endOffset": 774,
+                    "endOffset": 776,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 771
+                    "startOffset": 773
                   }
                 },
                 "value": {
@@ -1626,26 +1626,26 @@
                       "kind": "Var",
                       "name": "ShapeId",
                       "span": {
-                        "endOffset": 783,
+                        "endOffset": 785,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 776
+                        "startOffset": 778
                       }
                     },
                     {
                       "kind": "Var",
                       "name": "id",
                       "span": {
-                        "endOffset": 786,
+                        "endOffset": 788,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 784
+                        "startOffset": 786
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 787,
+                    "endOffset": 789,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 775
+                    "startOffset": 777
                   }
                 }
               },
@@ -1657,9 +1657,9 @@
                     "name": ":shape"
                   },
                   "span": {
-                    "endOffset": 798,
+                    "endOffset": 800,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 792
+                    "startOffset": 794
                   }
                 },
                 "value": {
@@ -1672,17 +1672,17 @@
                           "name": ":kind"
                         },
                         "span": {
-                          "endOffset": 805,
+                          "endOffset": 807,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 800
+                          "startOffset": 802
                         }
                       },
                       "value": {
                         "kind": "Literal",
                         "span": {
-                          "endOffset": 814,
+                          "endOffset": 816,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 806
+                          "startOffset": 808
                         },
                         "value": "Circle"
                       }
@@ -1695,27 +1695,27 @@
                           "name": ":radius"
                         },
                         "span": {
-                          "endOffset": 822,
+                          "endOffset": 824,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 815
+                          "startOffset": 817
                         }
                       },
                       "value": {
                         "kind": "Var",
                         "name": "radius",
                         "span": {
-                          "endOffset": 829,
+                          "endOffset": 831,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 823
+                          "startOffset": 825
                         }
                       }
                     }
                   ],
                   "kind": "Record",
                   "span": {
-                    "endOffset": 830,
+                    "endOffset": 832,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 799
+                    "startOffset": 801
                   }
                 }
               },
@@ -1727,17 +1727,17 @@
                     "name": ":color"
                   },
                   "span": {
-                    "endOffset": 841,
+                    "endOffset": 843,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 835
+                    "startOffset": 837
                   }
                 },
                 "value": {
                   "kind": "Literal",
                   "span": {
-                    "endOffset": 847,
+                    "endOffset": 849,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 842
+                    "startOffset": 844
                   },
                   "value": "red"
                 }
@@ -1750,18 +1750,18 @@
                     "name": ":tags"
                   },
                   "span": {
-                    "endOffset": 857,
+                    "endOffset": 859,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 852
+                    "startOffset": 854
                   }
                 },
                 "value": {
                   "entries": [],
                   "kind": "Record",
                   "span": {
-                    "endOffset": 860,
+                    "endOffset": 862,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 858
+                    "startOffset": 860
                   }
                 }
               },
@@ -1773,9 +1773,9 @@
                     "name": ":title"
                   },
                   "span": {
-                    "endOffset": 871,
+                    "endOffset": 873,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 865
+                    "startOffset": 867
                   }
                 },
                 "value": {
@@ -1784,17 +1784,17 @@
                       "kind": "Var",
                       "name": "str",
                       "span": {
-                        "endOffset": 876,
+                        "endOffset": 878,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 873
+                        "startOffset": 875
                       }
                     },
                     {
                       "kind": "Literal",
                       "span": {
-                        "endOffset": 886,
+                        "endOffset": 888,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 877
+                        "startOffset": 879
                       },
                       "value": "circle "
                     },
@@ -1802,26 +1802,26 @@
                       "kind": "Var",
                       "name": "id",
                       "span": {
-                        "endOffset": 889,
+                        "endOffset": 891,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 887
+                        "startOffset": 889
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 890,
+                    "endOffset": 892,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 872
+                    "startOffset": 874
                   }
                 }
               }
             ],
             "kind": "Record",
             "span": {
-              "endOffset": 891,
+              "endOffset": 893,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-              "startOffset": 765
+              "startOffset": 767
             }
           },
           "kind": "FunctionDef",
@@ -1833,9 +1833,9 @@
                 "kind": "Primitive",
                 "name": "String",
                 "span": {
-                  "endOffset": 710,
+                  "endOffset": 712,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 704
+                  "startOffset": 706
                 }
               }
             },
@@ -1845,9 +1845,9 @@
                 "kind": "Primitive",
                 "name": "Float",
                 "span": {
-                  "endOffset": 716,
+                  "endOffset": 718,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 711
+                  "startOffset": 713
                 }
               }
             }
@@ -1856,17 +1856,17 @@
             "kind": "Ref",
             "name": "Drawing",
             "span": {
-              "endOffset": 724,
+              "endOffset": 726,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-              "startOffset": 717
+              "startOffset": 719
             }
           }
         },
         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
         "span": {
-          "endOffset": 892,
+          "endOffset": 894,
           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-          "startOffset": 727
+          "startOffset": 729
         }
       },
       {
@@ -1960,20 +1960,20 @@
                     "kind": "Ref",
                     "name": "Label",
                     "span": {
-                      "endOffset": 562,
+                      "endOffset": 564,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 557
+                      "startOffset": 559
                     }
                   },
                   "kind": "Optional",
                   "span": {
-                    "endOffset": 563,
+                    "endOffset": 565,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
                     "startOffset": 549
                   }
                 },
                 "span": {
-                  "endOffset": 563,
+                  "endOffset": 565,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
                   "startOffset": 549
                 }
@@ -1985,31 +1985,31 @@
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 585,
+                      "endOffset": 587,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 579
+                      "startOffset": 581
                     }
                   },
                   "kind": "Map",
                   "span": {
-                    "endOffset": 593,
+                    "endOffset": 595,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 574
+                    "startOffset": 576
                   },
                   "value": {
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 592,
+                      "endOffset": 594,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 586
+                      "startOffset": 588
                     }
                   }
                 },
                 "span": {
-                  "endOffset": 593,
+                  "endOffset": 595,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 574
+                  "startOffset": 576
                 }
               },
               {
@@ -2023,27 +2023,27 @@
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 641,
+                      "endOffset": 643,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 605
+                      "startOffset": 607
                     }
                   },
                   "span": {
-                    "endOffset": 641,
+                    "endOffset": 643,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 605
+                    "startOffset": 607
                   }
                 },
                 "span": {
-                  "endOffset": 641,
+                  "endOffset": 643,
                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                  "startOffset": 605
+                  "startOffset": 607
                 }
               }
             ],
             "kind": "Struct",
             "span": {
-              "endOffset": 642,
+              "endOffset": 644,
               "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
               "startOffset": 486
             }
@@ -2051,7 +2051,7 @@
         },
         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
         "span": {
-          "endOffset": 643,
+          "endOffset": 645,
           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
           "startOffset": 468
         }
@@ -2934,25 +2934,25 @@
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 556,
+                          "endOffset": 558,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
                           "startOffset": 550
                         },
-                        "value": "Option"
+                        "value": "Optional"
                       },
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 562,
+                          "endOffset": 564,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 557
+                          "startOffset": 559
                         },
                         "value": "Label"
                       }
                     ],
                     "kind": "list",
                     "span": {
-                      "endOffset": 563,
+                      "endOffset": 565,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
                       "startOffset": 549
                     }
@@ -2962,9 +2962,9 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 573,
+                      "endOffset": 575,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 568
+                      "startOffset": 570
                     },
                     "value": ":tags"
                   },
@@ -2973,36 +2973,36 @@
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 578,
+                          "endOffset": 580,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 575
+                          "startOffset": 577
                         },
                         "value": "Map"
                       },
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 585,
+                          "endOffset": 587,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 579
+                          "startOffset": 581
                         },
                         "value": "String"
                       },
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 592,
+                          "endOffset": 594,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 586
+                          "startOffset": 588
                         },
                         "value": "String"
                       }
                     ],
                     "kind": "list",
                     "span": {
-                      "endOffset": 593,
+                      "endOffset": 595,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 574
+                      "startOffset": 576
                     }
                   }
                 },
@@ -3010,9 +3010,9 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 604,
+                      "endOffset": 606,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 598
+                      "startOffset": 600
                     },
                     "value": ":title"
                   },
@@ -3021,43 +3021,43 @@
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 612,
+                          "endOffset": 614,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 606
+                          "startOffset": 608
                         },
                         "value": "String"
                       },
                       {
                         "kind": "keyword",
                         "span": {
-                          "endOffset": 617,
+                          "endOffset": 619,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 613
+                          "startOffset": 615
                         },
                         "value": ":doc"
                       },
                       {
                         "kind": "string",
                         "span": {
-                          "endOffset": 640,
+                          "endOffset": 642,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 618
+                          "startOffset": 620
                         },
                         "value": "Human readable title"
                       }
                     ],
                     "kind": "list",
                     "span": {
-                      "endOffset": 641,
+                      "endOffset": 643,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 605
+                      "startOffset": 607
                     }
                   }
                 }
               ],
               "kind": "map",
               "span": {
-                "endOffset": 642,
+                "endOffset": 644,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
                 "startOffset": 486
               }
@@ -3065,7 +3065,7 @@
           ],
           "kind": "list",
           "span": {
-            "endOffset": 643,
+            "endOffset": 645,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
             "startOffset": 468
           }
@@ -3075,18 +3075,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 650,
+                "endOffset": 652,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 645
+                "startOffset": 647
               },
               "value": "error"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 665,
+                "endOffset": 667,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 651
+                "startOffset": 653
               },
               "value": "InvalidDrawing"
             },
@@ -3096,18 +3096,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 675,
+                      "endOffset": 677,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 667
+                      "startOffset": 669
                     },
                     "value": ":message"
                   },
                   "value": {
                     "kind": "symbol",
                     "span": {
-                      "endOffset": 682,
+                      "endOffset": 684,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 676
+                      "startOffset": 678
                     },
                     "value": "String"
                   }
@@ -3115,17 +3115,17 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 683,
+                "endOffset": 685,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 666
+                "startOffset": 668
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 684,
+            "endOffset": 686,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 644
+            "startOffset": 646
           }
         },
         {
@@ -3133,18 +3133,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 687,
+                "endOffset": 689,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 686
+                "startOffset": 688
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 699,
+                "endOffset": 701,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 688
+                "startOffset": 690
               },
               "value": "make-circle"
             },
@@ -3153,53 +3153,53 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 703,
+                    "endOffset": 705,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 701
+                    "startOffset": 703
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 710,
+                    "endOffset": 712,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 704
+                    "startOffset": 706
                   },
                   "value": "String"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 716,
+                    "endOffset": 718,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 711
+                    "startOffset": 713
                   },
                   "value": "Float"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 724,
+                    "endOffset": 726,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 717
+                    "startOffset": 719
                   },
                   "value": "Drawing"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 725,
+                "endOffset": 727,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 700
+                "startOffset": 702
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 726,
+            "endOffset": 728,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 685
+            "startOffset": 687
           }
         },
         {
@@ -3207,18 +3207,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 734,
+                "endOffset": 736,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 728
+                "startOffset": 730
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 748,
+                "endOffset": 750,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 737
+                "startOffset": 739
               },
               "value": "make-circle"
             },
@@ -3227,27 +3227,27 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 754,
+                    "endOffset": 756,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 752
+                    "startOffset": 754
                   },
                   "value": "id"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 761,
+                    "endOffset": 763,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 755
+                    "startOffset": 757
                   },
                   "value": "radius"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 762,
+                "endOffset": 764,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 751
+                "startOffset": 753
               }
             },
             {
@@ -3256,9 +3256,9 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 774,
+                      "endOffset": 776,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 771
+                      "startOffset": 773
                     },
                     "value": ":id"
                   },
@@ -3267,27 +3267,27 @@
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 783,
+                          "endOffset": 785,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 776
+                          "startOffset": 778
                         },
                         "value": "ShapeId"
                       },
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 786,
+                          "endOffset": 788,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 784
+                          "startOffset": 786
                         },
                         "value": "id"
                       }
                     ],
                     "kind": "list",
                     "span": {
-                      "endOffset": 787,
+                      "endOffset": 789,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 775
+                      "startOffset": 777
                     }
                   }
                 },
@@ -3295,9 +3295,9 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 798,
+                      "endOffset": 800,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 792
+                      "startOffset": 794
                     },
                     "value": ":shape"
                   },
@@ -3307,18 +3307,18 @@
                         "key": {
                           "kind": "keyword",
                           "span": {
-                            "endOffset": 805,
+                            "endOffset": 807,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 800
+                            "startOffset": 802
                           },
                           "value": ":kind"
                         },
                         "value": {
                           "kind": "string",
                           "span": {
-                            "endOffset": 814,
+                            "endOffset": 816,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 806
+                            "startOffset": 808
                           },
                           "value": "Circle"
                         }
@@ -3327,18 +3327,18 @@
                         "key": {
                           "kind": "keyword",
                           "span": {
-                            "endOffset": 822,
+                            "endOffset": 824,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 815
+                            "startOffset": 817
                           },
                           "value": ":radius"
                         },
                         "value": {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 829,
+                            "endOffset": 831,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 823
+                            "startOffset": 825
                           },
                           "value": "radius"
                         }
@@ -3346,9 +3346,9 @@
                     ],
                     "kind": "map",
                     "span": {
-                      "endOffset": 830,
+                      "endOffset": 832,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 799
+                      "startOffset": 801
                     }
                   }
                 },
@@ -3356,18 +3356,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 841,
+                      "endOffset": 843,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 835
+                      "startOffset": 837
                     },
                     "value": ":color"
                   },
                   "value": {
                     "kind": "string",
                     "span": {
-                      "endOffset": 847,
+                      "endOffset": 849,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 842
+                      "startOffset": 844
                     },
                     "value": "red"
                   }
@@ -3376,9 +3376,9 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 857,
+                      "endOffset": 859,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 852
+                      "startOffset": 854
                     },
                     "value": ":tags"
                   },
@@ -3386,9 +3386,9 @@
                     "entries": [],
                     "kind": "map",
                     "span": {
-                      "endOffset": 860,
+                      "endOffset": 862,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 858
+                      "startOffset": 860
                     }
                   }
                 },
@@ -3396,9 +3396,9 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 871,
+                      "endOffset": 873,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 865
+                      "startOffset": 867
                     },
                     "value": ":title"
                   },
@@ -3407,53 +3407,53 @@
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 876,
+                          "endOffset": 878,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 873
+                          "startOffset": 875
                         },
                         "value": "str"
                       },
                       {
                         "kind": "string",
                         "span": {
-                          "endOffset": 886,
+                          "endOffset": 888,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 877
+                          "startOffset": 879
                         },
                         "value": "circle "
                       },
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 889,
+                          "endOffset": 891,
                           "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                          "startOffset": 887
+                          "startOffset": 889
                         },
                         "value": "id"
                       }
                     ],
                     "kind": "list",
                     "span": {
-                      "endOffset": 890,
+                      "endOffset": 892,
                       "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                      "startOffset": 872
+                      "startOffset": 874
                     }
                   }
                 }
               ],
               "kind": "map",
               "span": {
-                "endOffset": 891,
+                "endOffset": 893,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 765
+                "startOffset": 767
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 892,
+            "endOffset": 894,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 727
+            "startOffset": 729
           }
         },
         {
@@ -3461,18 +3461,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 895,
+                "endOffset": 897,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 894
+                "startOffset": 896
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 900,
+                "endOffset": 902,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 896
+                "startOffset": 898
               },
               "value": "area"
             },
@@ -3481,18 +3481,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 904,
+                    "endOffset": 906,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 902
+                    "startOffset": 904
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 910,
+                    "endOffset": 912,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 905
+                    "startOffset": 907
                   },
                   "value": "Shape"
                 },
@@ -3501,43 +3501,43 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 918,
+                        "endOffset": 920,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 912
+                        "startOffset": 914
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 924,
+                        "endOffset": 926,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 919
+                        "startOffset": 921
                       },
                       "value": "Float"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 925,
+                    "endOffset": 927,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 911
+                    "startOffset": 913
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 926,
+                "endOffset": 928,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 901
+                "startOffset": 903
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 927,
+            "endOffset": 929,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 893
+            "startOffset": 895
           }
         },
         {
@@ -3545,18 +3545,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 935,
+                "endOffset": 937,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 929
+                "startOffset": 931
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 942,
+                "endOffset": 944,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 938
+                "startOffset": 940
               },
               "value": "area"
             },
@@ -3565,18 +3565,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 951,
+                    "endOffset": 953,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 946
+                    "startOffset": 948
                   },
                   "value": "shape"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 952,
+                "endOffset": 954,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 945
+                "startOffset": 947
               }
             },
             {
@@ -3584,18 +3584,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 961,
+                    "endOffset": 963,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 956
+                    "startOffset": 958
                   },
                   "value": "match"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 971,
+                    "endOffset": 973,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 966
+                    "startOffset": 968
                   },
                   "value": "shape"
                 },
@@ -3604,27 +3604,27 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 983,
+                        "endOffset": 985,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 977
+                        "startOffset": 979
                       },
                       "value": "Circle"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 985,
+                        "endOffset": 987,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 984
+                        "startOffset": 986
                       },
                       "value": "c"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 986,
+                    "endOffset": 988,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 976
+                    "startOffset": 978
                   }
                 },
                 {
@@ -3632,9 +3632,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 999,
+                        "endOffset": 1001,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 992
+                        "startOffset": 994
                       },
                       "value": "succeed"
                     },
@@ -3643,18 +3643,18 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1002,
+                            "endOffset": 1004,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1001
+                            "startOffset": 1003
                           },
                           "value": "*"
                         },
                         {
                           "kind": "float",
                           "span": {
-                            "endOffset": 1007,
+                            "endOffset": 1009,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1003
+                            "startOffset": 1005
                           },
                           "value": 3.14
                         },
@@ -3663,36 +3663,36 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1012,
+                                "endOffset": 1014,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1009
+                                "startOffset": 1011
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1014,
+                                "endOffset": 1016,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1013
+                                "startOffset": 1015
                               },
                               "value": "c"
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1022,
+                                "endOffset": 1024,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1015
+                                "startOffset": 1017
                               },
                               "value": ":radius"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1023,
+                            "endOffset": 1025,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1008
+                            "startOffset": 1010
                           }
                         },
                         {
@@ -3700,52 +3700,52 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1028,
+                                "endOffset": 1030,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1025
+                                "startOffset": 1027
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1030,
+                                "endOffset": 1032,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1029
+                                "startOffset": 1031
                               },
                               "value": "c"
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1038,
+                                "endOffset": 1040,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1031
+                                "startOffset": 1033
                               },
                               "value": ":radius"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1039,
+                            "endOffset": 1041,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1024
+                            "startOffset": 1026
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1040,
+                        "endOffset": 1042,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1000
+                        "startOffset": 1002
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1041,
+                    "endOffset": 1043,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 991
+                    "startOffset": 993
                   }
                 },
                 {
@@ -3753,27 +3753,27 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1056,
+                        "endOffset": 1058,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1047
+                        "startOffset": 1049
                       },
                       "value": "Rectangle"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1058,
+                        "endOffset": 1060,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1057
+                        "startOffset": 1059
                       },
                       "value": "r"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1059,
+                    "endOffset": 1061,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1046
+                    "startOffset": 1048
                   }
                 },
                 {
@@ -3781,9 +3781,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1072,
+                        "endOffset": 1074,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1065
+                        "startOffset": 1067
                       },
                       "value": "succeed"
                     },
@@ -3792,9 +3792,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1075,
+                            "endOffset": 1077,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1074
+                            "startOffset": 1076
                           },
                           "value": "*"
                         },
@@ -3803,36 +3803,36 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1080,
+                                "endOffset": 1082,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1077
+                                "startOffset": 1079
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1082,
+                                "endOffset": 1084,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1081
+                                "startOffset": 1083
                               },
                               "value": "r"
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1089,
+                                "endOffset": 1091,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1083
+                                "startOffset": 1085
                               },
                               "value": ":width"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1090,
+                            "endOffset": 1092,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1076
+                            "startOffset": 1078
                           }
                         },
                         {
@@ -3840,52 +3840,52 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1095,
+                                "endOffset": 1097,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1092
+                                "startOffset": 1094
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1097,
+                                "endOffset": 1099,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1096
+                                "startOffset": 1098
                               },
                               "value": "r"
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1105,
+                                "endOffset": 1107,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1098
+                                "startOffset": 1100
                               },
                               "value": ":height"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1106,
+                            "endOffset": 1108,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1091
+                            "startOffset": 1093
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1107,
+                        "endOffset": 1109,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1073
+                        "startOffset": 1075
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1108,
+                    "endOffset": 1110,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1064
+                    "startOffset": 1066
                   }
                 },
                 {
@@ -3893,27 +3893,27 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1121,
+                        "endOffset": 1123,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1114
+                        "startOffset": 1116
                       },
                       "value": "Polygon"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1123,
+                        "endOffset": 1125,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1122
+                        "startOffset": 1124
                       },
                       "value": "p"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1124,
+                    "endOffset": 1126,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1113
+                    "startOffset": 1115
                   }
                 },
                 {
@@ -3921,9 +3921,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1137,
+                        "endOffset": 1139,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1130
+                        "startOffset": 1132
                       },
                       "value": "succeed"
                     },
@@ -3932,9 +3932,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1144,
+                            "endOffset": 1146,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1139
+                            "startOffset": 1141
                           },
                           "value": "count"
                         },
@@ -3943,68 +3943,68 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1149,
+                                "endOffset": 1151,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1146
+                                "startOffset": 1148
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1151,
+                                "endOffset": 1153,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1150
+                                "startOffset": 1152
                               },
                               "value": "p"
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1159,
+                                "endOffset": 1161,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1152
+                                "startOffset": 1154
                               },
                               "value": ":points"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1160,
+                            "endOffset": 1162,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1145
+                            "startOffset": 1147
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1161,
+                        "endOffset": 1163,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1138
+                        "startOffset": 1140
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1162,
+                    "endOffset": 1164,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1129
+                    "startOffset": 1131
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1163,
+                "endOffset": 1165,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 955
+                "startOffset": 957
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1164,
+            "endOffset": 1166,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 928
+            "startOffset": 930
           }
         },
         {
@@ -4012,18 +4012,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 1167,
+                "endOffset": 1169,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1166
+                "startOffset": 1168
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1174,
+                "endOffset": 1176,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1168
+                "startOffset": 1170
               },
               "value": "warmth"
             },
@@ -4032,18 +4032,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1178,
+                    "endOffset": 1180,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1176
+                    "startOffset": 1178
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1184,
+                    "endOffset": 1186,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1179
+                    "startOffset": 1181
                   },
                   "value": "Color"
                 },
@@ -4052,43 +4052,43 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1192,
+                        "endOffset": 1194,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1186
+                        "startOffset": 1188
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1199,
+                        "endOffset": 1201,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1193
+                        "startOffset": 1195
                       },
                       "value": "String"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1200,
+                    "endOffset": 1202,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1185
+                    "startOffset": 1187
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1201,
+                "endOffset": 1203,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1175
+                "startOffset": 1177
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1202,
+            "endOffset": 1204,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 1165
+            "startOffset": 1167
           }
         },
         {
@@ -4096,18 +4096,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1210,
+                "endOffset": 1212,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1204
+                "startOffset": 1206
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1217,
+                "endOffset": 1219,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1211
+                "startOffset": 1213
               },
               "value": "warmth"
             },
@@ -4116,18 +4116,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1224,
+                    "endOffset": 1226,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1219
+                    "startOffset": 1221
                   },
                   "value": "color"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 1225,
+                "endOffset": 1227,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1218
+                "startOffset": 1220
               }
             },
             {
@@ -4135,27 +4135,27 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1232,
+                    "endOffset": 1234,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1227
+                    "startOffset": 1229
                   },
                   "value": "match"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1238,
+                    "endOffset": 1240,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1233
+                    "startOffset": 1235
                   },
                   "value": "color"
                 },
                 {
                   "kind": "string",
                   "span": {
-                    "endOffset": 1244,
+                    "endOffset": 1246,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1239
+                    "startOffset": 1241
                   },
                   "value": "red"
                 },
@@ -4164,35 +4164,35 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1253,
+                        "endOffset": 1255,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1246
+                        "startOffset": 1248
                       },
                       "value": "succeed"
                     },
                     {
                       "kind": "string",
                       "span": {
-                        "endOffset": 1260,
+                        "endOffset": 1262,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1254
+                        "startOffset": 1256
                       },
                       "value": "warm"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1261,
+                    "endOffset": 1263,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1245
+                    "startOffset": 1247
                   }
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1263,
+                    "endOffset": 1265,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1262
+                    "startOffset": 1264
                   },
                   "value": "_"
                 },
@@ -4201,43 +4201,43 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1272,
+                        "endOffset": 1274,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1265
+                        "startOffset": 1267
                       },
                       "value": "succeed"
                     },
                     {
                       "kind": "string",
                       "span": {
-                        "endOffset": 1279,
+                        "endOffset": 1281,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1273
+                        "startOffset": 1275
                       },
                       "value": "cool"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1280,
+                    "endOffset": 1282,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1264
+                    "startOffset": 1266
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1281,
+                "endOffset": 1283,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1226
+                "startOffset": 1228
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1282,
+            "endOffset": 1284,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 1203
+            "startOffset": 1205
           }
         },
         {
@@ -4245,18 +4245,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 1285,
+                "endOffset": 1287,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1284
+                "startOffset": 1286
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1299,
+                "endOffset": 1301,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1286
+                "startOffset": 1288
               },
               "value": "parse-drawing"
             },
@@ -4265,18 +4265,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1303,
+                    "endOffset": 1305,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1301
+                    "startOffset": 1303
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1308,
+                    "endOffset": 1310,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1304
+                    "startOffset": 1306
                   },
                   "value": "Json"
                 },
@@ -4285,18 +4285,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1316,
+                        "endOffset": 1318,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1310
+                        "startOffset": 1312
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1324,
+                        "endOffset": 1326,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1317
+                        "startOffset": 1319
                       },
                       "value": "Drawing"
                     },
@@ -4305,51 +4305,51 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1340,
+                            "endOffset": 1342,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1326
+                            "startOffset": 1328
                           },
                           "value": "InvalidDrawing"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 1341,
+                        "endOffset": 1343,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1325
+                        "startOffset": 1327
                       }
                     },
                     {
                       "items": [],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 1344,
+                        "endOffset": 1346,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1342
+                        "startOffset": 1344
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1345,
+                    "endOffset": 1347,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1309
+                    "startOffset": 1311
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1346,
+                "endOffset": 1348,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1300
+                "startOffset": 1302
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1347,
+            "endOffset": 1349,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 1283
+            "startOffset": 1285
           }
         },
         {
@@ -4357,18 +4357,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1355,
+                "endOffset": 1357,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1349
+                "startOffset": 1351
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1371,
+                "endOffset": 1373,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1358
+                "startOffset": 1360
               },
               "value": "parse-drawing"
             },
@@ -4377,18 +4377,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1380,
+                    "endOffset": 1382,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1375
+                    "startOffset": 1377
                   },
                   "value": "input"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 1381,
+                "endOffset": 1383,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1374
+                "startOffset": 1376
               }
             },
             {
@@ -4396,9 +4396,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1390,
+                    "endOffset": 1392,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1385
+                    "startOffset": 1387
                   },
                   "value": "catch"
                 },
@@ -4407,36 +4407,36 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1402,
+                        "endOffset": 1404,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1396
+                        "startOffset": 1398
                       },
                       "value": "decode"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1410,
+                        "endOffset": 1412,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1403
+                        "startOffset": 1405
                       },
                       "value": "Drawing"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1416,
+                        "endOffset": 1418,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1411
+                        "startOffset": 1413
                       },
                       "value": "input"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1417,
+                    "endOffset": 1419,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1395
+                    "startOffset": 1397
                   }
                 },
                 {
@@ -4444,27 +4444,27 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1434,
+                        "endOffset": 1436,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1423
+                        "startOffset": 1425
                       },
                       "value": "SchemaError"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1436,
+                        "endOffset": 1438,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1435
+                        "startOffset": 1437
                       },
                       "value": "_"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1437,
+                    "endOffset": 1439,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1422
+                    "startOffset": 1424
                   }
                 },
                 {
@@ -4472,9 +4472,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1447,
+                        "endOffset": 1449,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1443
+                        "startOffset": 1445
                       },
                       "value": "fail"
                     },
@@ -4483,9 +4483,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1463,
+                            "endOffset": 1465,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1449
+                            "startOffset": 1451
                           },
                           "value": "InvalidDrawing"
                         },
@@ -4495,18 +4495,18 @@
                               "key": {
                                 "kind": "keyword",
                                 "span": {
-                                  "endOffset": 1473,
+                                  "endOffset": 1475,
                                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                  "startOffset": 1465
+                                  "startOffset": 1467
                                 },
                                 "value": ":message"
                               },
                               "value": {
                                 "kind": "string",
                                 "span": {
-                                  "endOffset": 1509,
+                                  "endOffset": 1511,
                                   "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                  "startOffset": 1474
+                                  "startOffset": 1476
                                 },
                                 "value": "drawing does not match the schema"
                               }
@@ -4514,41 +4514,41 @@
                           ],
                           "kind": "map",
                           "span": {
-                            "endOffset": 1510,
+                            "endOffset": 1512,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1464
+                            "startOffset": 1466
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1511,
+                        "endOffset": 1513,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1448
+                        "startOffset": 1450
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1512,
+                    "endOffset": 1514,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1442
+                    "startOffset": 1444
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1513,
+                "endOffset": 1515,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1384
+                "startOffset": 1386
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1514,
+            "endOffset": 1516,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 1348
+            "startOffset": 1350
           }
         },
         {
@@ -4556,18 +4556,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 1517,
+                "endOffset": 1519,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1516
+                "startOffset": 1518
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1534,
+                "endOffset": 1536,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1518
+                "startOffset": 1520
               },
               "value": "describe-drawing"
             },
@@ -4576,18 +4576,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1538,
+                    "endOffset": 1540,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1536
+                    "startOffset": 1538
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1543,
+                    "endOffset": 1545,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1539
+                    "startOffset": 1541
                   },
                   "value": "Json"
                 },
@@ -4596,18 +4596,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1551,
+                        "endOffset": 1553,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1545
+                        "startOffset": 1547
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1558,
+                        "endOffset": 1560,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1552
+                        "startOffset": 1554
                       },
                       "value": "String"
                     },
@@ -4616,51 +4616,51 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1574,
+                            "endOffset": 1576,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1560
+                            "startOffset": 1562
                           },
                           "value": "InvalidDrawing"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 1575,
+                        "endOffset": 1577,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1559
+                        "startOffset": 1561
                       }
                     },
                     {
                       "items": [],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 1578,
+                        "endOffset": 1580,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1576
+                        "startOffset": 1578
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1579,
+                    "endOffset": 1581,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1544
+                    "startOffset": 1546
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1580,
+                "endOffset": 1582,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1535
+                "startOffset": 1537
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1581,
+            "endOffset": 1583,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 1515
+            "startOffset": 1517
           }
         },
         {
@@ -4668,18 +4668,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1589,
+                "endOffset": 1591,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1583
+                "startOffset": 1585
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1608,
+                "endOffset": 1610,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1592
+                "startOffset": 1594
               },
               "value": "describe-drawing"
             },
@@ -4688,18 +4688,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1617,
+                    "endOffset": 1619,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1612
+                    "startOffset": 1614
                   },
                   "value": "input"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 1618,
+                "endOffset": 1620,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1611
+                "startOffset": 1613
               }
             },
             {
@@ -4707,9 +4707,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1625,
+                    "endOffset": 1627,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1622
+                    "startOffset": 1624
                   },
                   "value": "do!"
                 },
@@ -4718,9 +4718,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1645,
+                        "endOffset": 1647,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1638
+                        "startOffset": 1640
                       },
                       "value": "drawing"
                     },
@@ -4729,35 +4729,35 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1666,
+                            "endOffset": 1668,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1653
+                            "startOffset": 1655
                           },
                           "value": "parse-drawing"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1672,
+                            "endOffset": 1674,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1667
+                            "startOffset": 1669
                           },
                           "value": "input"
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1673,
+                        "endOffset": 1675,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1652
+                        "startOffset": 1654
                       }
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1684,
+                        "endOffset": 1686,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1680
+                        "startOffset": 1682
                       },
                       "value": "size"
                     },
@@ -4766,9 +4766,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1696,
+                            "endOffset": 1698,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1692
+                            "startOffset": 1694
                           },
                           "value": "area"
                         },
@@ -4777,52 +4777,52 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1701,
+                                "endOffset": 1703,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1698
+                                "startOffset": 1700
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1709,
+                                "endOffset": 1711,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1702
+                                "startOffset": 1704
                               },
                               "value": "drawing"
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1716,
+                                "endOffset": 1718,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1710
+                                "startOffset": 1712
                               },
                               "value": ":shape"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1717,
+                            "endOffset": 1719,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1697
+                            "startOffset": 1699
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1718,
+                        "endOffset": 1720,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1691
+                        "startOffset": 1693
                       }
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1729,
+                        "endOffset": 1731,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1725
+                        "startOffset": 1727
                       },
                       "value": "tone"
                     },
@@ -4831,9 +4831,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1743,
+                            "endOffset": 1745,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1737
+                            "startOffset": 1739
                           },
                           "value": "warmth"
                         },
@@ -4842,52 +4842,52 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1748,
+                                "endOffset": 1750,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1745
+                                "startOffset": 1747
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1756,
+                                "endOffset": 1758,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1749
+                                "startOffset": 1751
                               },
                               "value": "drawing"
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1763,
+                                "endOffset": 1765,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1757
+                                "startOffset": 1759
                               },
                               "value": ":color"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1764,
+                            "endOffset": 1766,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1744
+                            "startOffset": 1746
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1765,
+                        "endOffset": 1767,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1736
+                        "startOffset": 1738
                       }
                     },
                     {
                       "kind": "keyword",
                       "span": {
-                        "endOffset": 1776,
+                        "endOffset": 1778,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1772
+                        "startOffset": 1774
                       },
                       "value": ":let"
                     },
@@ -4896,9 +4896,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1789,
+                            "endOffset": 1791,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1784
+                            "startOffset": 1786
                           },
                           "value": "label"
                         },
@@ -4907,52 +4907,52 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1794,
+                                "endOffset": 1796,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1791
+                                "startOffset": 1793
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1802,
+                                "endOffset": 1804,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1795
+                                "startOffset": 1797
                               },
                               "value": "drawing"
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1809,
+                                "endOffset": 1811,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1803
+                                "startOffset": 1805
                               },
                               "value": ":label"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1810,
+                            "endOffset": 1812,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1790
+                            "startOffset": 1792
                           }
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 1811,
+                        "endOffset": 1813,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1783
+                        "startOffset": 1785
                       }
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 1812,
+                    "endOffset": 1814,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1630
+                    "startOffset": 1632
                   }
                 },
                 {
@@ -4960,9 +4960,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1825,
+                        "endOffset": 1827,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1818
+                        "startOffset": 1820
                       },
                       "value": "succeed"
                     },
@@ -4971,9 +4971,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1836,
+                            "endOffset": 1838,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1833
+                            "startOffset": 1835
                           },
                           "value": "str"
                         },
@@ -4982,62 +4982,62 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1849,
+                                "endOffset": 1851,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1846
+                                "startOffset": 1848
                               },
                               "value": "get"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1857,
+                                "endOffset": 1859,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1850
+                                "startOffset": 1852
                               },
                               "value": "drawing"
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1864,
+                                "endOffset": 1866,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1858
+                                "startOffset": 1860
                               },
                               "value": ":title"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1865,
+                            "endOffset": 1867,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1845
+                            "startOffset": 1847
                           }
                         },
                         {
                           "kind": "string",
                           "span": {
-                            "endOffset": 1878,
+                            "endOffset": 1880,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1874
+                            "startOffset": 1876
                           },
                           "value": ": "
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1891,
+                            "endOffset": 1893,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1887
+                            "startOffset": 1889
                           },
                           "value": "tone"
                         },
                         {
                           "kind": "string",
                           "span": {
-                            "endOffset": 1903,
+                            "endOffset": 1905,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1900
+                            "startOffset": 1902
                           },
                           "value": " "
                         },
@@ -5046,9 +5046,9 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1916,
+                                "endOffset": 1918,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1913
+                                "startOffset": 1915
                               },
                               "value": "get"
                             },
@@ -5057,79 +5057,79 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1921,
+                                    "endOffset": 1923,
                                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                    "startOffset": 1918
+                                    "startOffset": 1920
                                   },
                                   "value": "get"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1929,
+                                    "endOffset": 1931,
                                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                    "startOffset": 1922
+                                    "startOffset": 1924
                                   },
                                   "value": "drawing"
                                 },
                                 {
                                   "kind": "keyword",
                                   "span": {
-                                    "endOffset": 1936,
+                                    "endOffset": 1938,
                                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                    "startOffset": 1930
+                                    "startOffset": 1932
                                   },
                                   "value": ":shape"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 1937,
+                                "endOffset": 1939,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1917
+                                "startOffset": 1919
                               }
                             },
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1943,
+                                "endOffset": 1945,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 1938
+                                "startOffset": 1940
                               },
                               "value": ":kind"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1944,
+                            "endOffset": 1946,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1912
+                            "startOffset": 1914
                           }
                         },
                         {
                           "kind": "string",
                           "span": {
-                            "endOffset": 1964,
+                            "endOffset": 1966,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1953
+                            "startOffset": 1955
                           },
                           "value": " of area "
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1977,
+                            "endOffset": 1979,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1973
+                            "startOffset": 1975
                           },
                           "value": "size"
                         },
                         {
                           "kind": "string",
                           "span": {
-                            "endOffset": 1990,
+                            "endOffset": 1992,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1986
+                            "startOffset": 1988
                           },
                           "value": " ["
                         },
@@ -5138,77 +5138,77 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 2011,
+                                "endOffset": 2013,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 2000
+                                "startOffset": 2002
                               },
                               "value": "get-or-else"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 2017,
+                                "endOffset": 2019,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 2012
+                                "startOffset": 2014
                               },
                               "value": "label"
                             },
                             {
                               "kind": "string",
                               "span": {
-                                "endOffset": 2030,
+                                "endOffset": 2032,
                                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                                "startOffset": 2018
+                                "startOffset": 2020
                               },
                               "value": "unlabelled"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 2031,
+                            "endOffset": 2033,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 1999
+                            "startOffset": 2001
                           }
                         },
                         {
                           "kind": "string",
                           "span": {
-                            "endOffset": 2043,
+                            "endOffset": 2045,
                             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                            "startOffset": 2040
+                            "startOffset": 2042
                           },
                           "value": "]"
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 2044,
+                        "endOffset": 2046,
                         "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                        "startOffset": 1832
+                        "startOffset": 1834
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 2045,
+                    "endOffset": 2047,
                     "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                    "startOffset": 1817
+                    "startOffset": 1819
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 2046,
+                "endOffset": 2048,
                 "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-                "startOffset": 1621
+                "startOffset": 1623
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 2047,
+            "endOffset": 2049,
             "sourceId": "surfaces/effect-typescript/schemas-and-decoding",
-            "startOffset": 1582
+            "startOffset": 1584
           }
         }
       ],

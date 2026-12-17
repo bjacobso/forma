@@ -31,7 +31,7 @@ import { createLanguageFromPackage } from "../src/node-language.js";
 
 const itemPreludeSource = `(type ItemIR {:kind "Item" :id String :value String})
 (form (item id value {:keys [doc]})
-  :types {:id (Declares Item String) :value String :doc (Option String)}
+  :types {:id (Declares Item String) :value String :doc (Optional String)}
   :ir ItemIR {:kind "Item" :id id :value value})`;
 
 const extraPreludeSource = `(: item-summary (-> ItemIR String))

@@ -12,7 +12,7 @@ Family relationships example in canonical ontology syntax.
 ```lisp
 (entity Household {:name String})
 (entity Person
-  {:name String :role (Option String) :household (Option (Id Household))})
+  {:name String :role (Optional String) :household (Optional (Id Household))})
 ```
 
 ```lisp

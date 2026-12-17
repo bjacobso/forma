@@ -12,7 +12,7 @@ type and in-scope candidates.
 
 Preserve every exported name, type, field, and function signature:
 - `Tier = (Union :standard :priority)`
-- `Invoice = {:id String :subtotal Int :discount Int :tier Tier :note (Option String)}`
+- `Invoice = {:id String :subtotal Int :discount Int :tier Tier :note (Optional String)}`
 - `Summary = {:id String :net Int :surcharge Int :total Int :label String}`
 - `net-amount : Invoice -> Int`
 - `tier-surcharge : Tier -> Int -> Int`

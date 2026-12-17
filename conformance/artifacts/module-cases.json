@@ -3,11 +3,11 @@
   "sources": [
     {
       "sourceId": "people.md",
-      "source": "(export Person)\n(entity Person {:name (Option String)})\n"
+      "source": "(export Person)\n(entity Person {:name (Optional String)})\n"
     },
     {
       "sourceId": "hiring.md",
-      "source": "(use ontology.alpha)\n(import \"./people.md\" :as people)\n(export Candidate)\n(entity Candidate {:name (Option String)})\n"
+      "source": "(use ontology.alpha)\n(import \"./people.md\" :as people)\n(export Candidate)\n(entity Candidate {:name (Optional String)})\n"
     },
     {
       "sourceId": "public.md",

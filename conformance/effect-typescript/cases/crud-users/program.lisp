@@ -5,7 +5,7 @@
 (type Role (Union :admin :member))
 (type
   User
-  {:id UserId :name String :email String :role Role :nickname (Option String)})
+  {:id UserId :name String :email String :role Role :nickname (Optional String)})
 (type NewUser {:name String :email String :role Role})
 (error UserNotFound {:id UserId})
 (error DuplicateEmail {:email String})

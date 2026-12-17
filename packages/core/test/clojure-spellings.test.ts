@@ -44,7 +44,7 @@ describe("Clojure spellings (RFC 0021 stage 0)", () => {
   // Spelling only: each Clojure habit below keeps Forma's meaning instead.
   test.each([
     ["truthiness.lisp", "Expected Bool, found Option<Int>", "coupon"],
-    ["nil-punning.lisp", "Expected Int, found Unit", "nil"],
+    ["nil-punning.lisp", "Expected Option<Int>, found Unit", "nil"],
     [
       "keyword-access.lisp",
       "found :customer",

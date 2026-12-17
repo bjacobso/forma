@@ -22,7 +22,7 @@
 
 (type QueryLiteralExpr {:kind "lit" :value Json})
 
-(type QueryAggregateExpr {:kind "agg" :fn AggFn :of (Option QueryValueExpr)})
+(type QueryAggregateExpr {:kind "agg" :fn AggFn :of (Optional QueryValueExpr)})
 
 (type QueryValueExpr
   (Union QueryVarExpr QueryFieldExpr QueryLiteralExpr QueryAggregateExpr))
@@ -60,7 +60,7 @@
 
 (type QueryOneHop {:kind "one"})
 
-(type QueryManyHop {:kind "many" :min (Option Float) :max Float})
+(type QueryManyHop {:kind "many" :min (Optional Float) :max Float})
 
 (type QueryClosureHop {:kind "closure" :limit Float})
 
@@ -69,14 +69,14 @@
 (type QueryJoin
   {
     :kind "link"
-    :as (Option String)
+    :as (Optional String)
     :from String
     :type RelationshipTypeRef
     :to String
-    :dir (Option LinkDir)
-    :optional (Option Bool)
-    :hop (Option QueryHop)
-    :where (Option QueryExpr)})
+    :dir (Optional LinkDir)
+    :optional (Optional Bool)
+    :hop (Optional QueryHop)
+    :where (Optional QueryExpr)})
 
 (type QueryObjectShape {:kind "object" :fields (Map String QueryShape)})
 
@@ -85,61 +85,61 @@
 (type QueryValueShape {:kind "value" :expr QueryValueExpr})
 
 (type QueryListShape
-  {:kind "list" :of QueryShape :limit (Option Float) :distinct (Option Bool)})
+  {:kind "list" :of QueryShape :limit (Optional Float) :distinct (Optional Bool)})
 
 (type QueryShape
   (Union QueryObjectShape QueryPickShape QueryValueShape QueryListShape))
 
-(type QueryOrder {:expr QueryValueExpr :dir SortDir :nulls (Option NullsOrder)})
+(type QueryOrder {:expr QueryValueExpr :dir SortDir :nulls (Optional NullsOrder)})
 
-(type QueryPage {:first Float :after (Option String)})
+(type QueryPage {:first Float :after (Optional String)})
 
 (type QueryOptions
   {
-    :maxJoins (Option Float)
-    :maxHops (Option Float)
-    :maxCost (Option Float)
-    :timeoutMs (Option Float)})
+    :maxJoins (Optional Float)
+    :maxHops (Optional Float)
+    :maxCost (Optional Float)
+    :timeoutMs (Optional Float)})
 
-(type QueryDefs {:ctes (Option (Map String SubqueryPlan))})
+(type QueryDefs {:ctes (Optional (Map String SubqueryPlan))})
 
 (type SubqueryPlan
   {
     :v 1
     :asOf String
-    :defs (Option QueryDefs)
+    :defs (Optional QueryDefs)
     :from QuerySource
-    :joins (Option (List QueryJoin))
-    :where (Option QueryExpr)
-    :groupBy (Option (List QueryValueExpr))
-    :having (Option QueryExpr)
+    :joins (Optional (List QueryJoin))
+    :where (Optional QueryExpr)
+    :groupBy (Optional (List QueryValueExpr))
+    :having (Optional QueryExpr)
     :select QueryShape})
 
 (type QueryPlan
   {
     :v 1
     :asOf String
-    :defs (Option QueryDefs)
+    :defs (Optional QueryDefs)
     :from QuerySource
-    :joins (Option (List QueryJoin))
-    :where (Option QueryExpr)
-    :groupBy (Option (List QueryValueExpr))
-    :having (Option QueryExpr)
+    :joins (Optional (List QueryJoin))
+    :where (Optional QueryExpr)
+    :groupBy (Optional (List QueryValueExpr))
+    :having (Optional QueryExpr)
     :select QueryShape
-    :orderBy (Option (List QueryOrder))
-    :page (Option QueryPage)
-    :options (Option QueryOptions)})
+    :orderBy (Optional (List QueryOrder))
+    :page (Optional QueryPage)
+    :options (Optional QueryOptions)})
 
-(type PageInfo {:nextCursor (Option String) :hasMore Bool})
+(type PageInfo {:nextCursor (Optional String) :hasMore Bool})
 
-(type QueryStats {:scannedFacts (Option Float) :elapsedMs (Option Float)})
+(type QueryStats {:scannedFacts (Optional Float) :elapsedMs (Optional Float)})
 
 (type QueryResult
   {
     :asOf String
     :rows (List (Map String Json))
-    :page (Option PageInfo)
-    :stats (Option QueryStats)})
+    :page (Optional PageInfo)
+    :stats (Optional QueryStats)})
 
 ; Aggregate function: count, countDistinct, sum, avg, min, max
 (type AggFn (Union "count" "countDistinct" "sum" "avg" "min" "max"))

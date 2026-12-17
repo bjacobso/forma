@@ -3,7 +3,7 @@
  */
 import { Effect, Ref } from "effect";
 import type { Type, Row } from "./types.js";
-import { TRow, REmpty, RExtend, tUnknown, TCon, TApp, flattenRow } from "./types.js";
+import { TRow, REmpty, RExtend, tUnknown, TCon, TApp, fieldReadType, flattenRow } from "./types.js";
 import { closestName, nearestNames } from "../diagnostic/closest-name.js";
 import { applyType, applyEnv, type TypeEnv } from "./substitution.js";
 import { assignType, isIntersectType, mergeIntersectRows } from "./assign.js";
@@ -88,7 +88,7 @@ export const inferGet = (
         let row = resolved.row;
         while (row._tag === "RExtend") {
           keyKinds.add(row.label.startsWith(":") ? "Keyword" : "String");
-          types.push(row.type);
+          types.push(fieldReadType(row.type));
           row = row.tail;
         }
         if (row._tag !== "REmpty") return yield* ctx.fail(originOf(expr,"get"),{message:"Computed lookup requires a closed record or a typed Map"});
@@ -183,5 +183,5 @@ export const inferGet = (
     yield* unify(expectedRecT, resolved, originOf(expr, "get"));
 
     const s = yield* Ref.get(ctx.subst);
-    return applyType(s, resultT);
+    return fieldReadType(applyType(s,resultT));
   });

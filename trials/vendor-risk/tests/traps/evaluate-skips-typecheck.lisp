@@ -1,5 +1,5 @@
 (type Risk (Union :low :high))
-(type Vendor {:name String :risk Risk :soc2-until (Option Int)})
+(type Vendor {:name String :risk Risk :soc2-until (Optional Int)})
 (: v Vendor)
 (define v {:name "Acme" :risk :high})
 (define soc2-ok? [vendor today]

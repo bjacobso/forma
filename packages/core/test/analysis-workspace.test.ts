@@ -6,10 +6,10 @@ import { preludeSources } from "../src/Preludes.js";
 
 const PRELUDE = `(macro (twice x) \`(+ ~x ~x))
 (define base 10)
-(type WorkflowIR {:trigger String :steps (Option (List String))})
+(type WorkflowIR {:trigger String :steps (Optional (List String))})
 (form (workflow name {:keys [trigger steps]})
   "A named sequence of steps."
-  :types {:name (Declares Workflow) :trigger String :steps (Option (List String))}
+  :types {:name (Declares Workflow) :trigger String :steps (Optional (List String))}
   :ir WorkflowIR {:trigger trigger :steps steps})
 `;
 

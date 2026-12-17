@@ -95,7 +95,7 @@ describe("stateful typed REPL", () => {
 describe("descriptor load contracts", () => {
   const prelude = `(type ItemIR {:kind "Item" :id String :value String})
 (form (item id value {:keys [doc]})
-  :types {:id (Declares Item String) :value String :doc (Option String)}
+  :types {:id (Declares Item String) :value String :doc (Optional String)}
   :ir ItemIR {:kind "Item" :id id :value value})`;
   it("rejects malformed applications and duplicate global identities across sources", async () => {
     const { host, sessionId } = await session();

@@ -35,109 +35,109 @@
   {
     :name String
     :status String
-    :repository-profile (Option String)
-    :default-delivery-channel (Option String)})
+    :repository-profile (Optional String)
+    :default-delivery-channel (Optional String)})
 (entity SectorBrand
   {
     :sectorbrand/name String
-    :sectorbrand/display-name (Option String)
-    :sectorbrand/branding-mode (Option String)
+    :sectorbrand/display-name (Optional String)
+    :sectorbrand/branding-mode (Optional String)
     :sectorbrand/status String})
 (entity WorkLocation
   {
     :worklocation/name String
-    :worklocation/sector (Option String)
-    :worklocation/city (Option String)
-    :worklocation/state (Option String)
+    :worklocation/sector (Optional String)
+    :worklocation/city (Optional String)
+    :worklocation/state (Optional String)
     :worklocation/status String})
 (entity Employee
   {
     :first-name String
     :last-name String
-    :email (Option String)
-    :phone (Option String)
+    :email (Optional String)
+    :phone (Optional String)
     :status String
-    :global-hr-id (Option String)
-    :hire-event-id (Option String)
-    :rehire-indicator (Option Bool)
-    :cba-id (Option String)
-    :address (Option String)
-    :union-card-signed (Option Bool)})
+    :global-hr-id (Optional String)
+    :hire-event-id (Optional String)
+    :rehire-indicator (Optional Bool)
+    :cba-id (Optional String)
+    :address (Optional String)
+    :union-card-signed (Optional Bool)})
 (entity Position
   {
     :title String
     :job-code String
     :status String
-    :cba-id (Option String)
-    :sector-brand (Option (Id SectorBrand))
-    :work-location (Option (Id WorkLocation))})
+    :cba-id (Optional String)
+    :sector-brand (Optional (Id SectorBrand))
+    :work-location (Optional (Id WorkLocation))})
 (entity Placement
   {
     :start-date Float
     :status String
-    :source-system (Option String)
-    :cba-id (Option String)
-    :employee (Option (Id Employee))
-    :position (Option (Id Position))
-    :employer (Option (Id Employer))})
+    :source-system (Optional String)
+    :cba-id (Optional String)
+    :employee (Optional (Id Employee))
+    :position (Optional (Id Position))
+    :employer (Optional (Id Employer))})
 (entity CollectiveBargainingAgreement
   {
     :cba/identifier String
     :cba/union-name String
-    :cba/local-label (Option String)
-    :cba/sector (Option String)
-    :cba/geographic-scope (Option String)
-    :cba/effective-start (Option Float)
-    :cba/effective-end (Option Float)
+    :cba/local-label (Optional String)
+    :cba/sector (Optional String)
+    :cba/geographic-scope (Optional String)
+    :cba/effective-start (Optional Float)
+    :cba/effective-end (Optional Float)
     :cba/status String
-    :cba/card-template (Option (Id AuthorizationCardTemplate))})
+    :cba/card-template (Optional (Id AuthorizationCardTemplate))})
 (entity AuthorizationCardTemplate
   {
     :authcardtemplate/template-id String
     :authcardtemplate/name String
     :authcardtemplate/version String
     :authcardtemplate/status String
-    :authcardtemplate/source-system (Option String)
-    :authcardtemplate/source-reference (Option String)
-    :authcardtemplate/form-mode (Option String)
-    :authcardtemplate/disclosure-summary (Option String)})
+    :authcardtemplate/source-system (Optional String)
+    :authcardtemplate/source-reference (Optional String)
+    :authcardtemplate/form-mode (Optional String)
+    :authcardtemplate/disclosure-summary (Optional String)})
 (entity UnionAuthorizationTask
   {
     :unionauthtask/title String
     :unionauthtask/status String
-    :unionauthtask/priority (Option String)
-    :unionauthtask/assignee-role (Option String)
-    :unionauthtask/delivery-channel (Option String)
-    :unionauthtask/due-date (Option Float)
-    :unionauthtask/completed-at (Option Float)
-    :unionauthtask/template-version (Option String)
-    :unionauthtask/runtime-task-id (Option String)
-    :unionauthtask/document-instance-id (Option String)
-    :unionauthtask/employee (Option (Id Employee))
-    :unionauthtask/placement (Option (Id Placement))
-    :unionauthtask/cba (Option (Id CollectiveBargainingAgreement))})
+    :unionauthtask/priority (Optional String)
+    :unionauthtask/assignee-role (Optional String)
+    :unionauthtask/delivery-channel (Optional String)
+    :unionauthtask/due-date (Optional Float)
+    :unionauthtask/completed-at (Optional Float)
+    :unionauthtask/template-version (Optional String)
+    :unionauthtask/runtime-task-id (Optional String)
+    :unionauthtask/document-instance-id (Optional String)
+    :unionauthtask/employee (Optional (Id Employee))
+    :unionauthtask/placement (Optional (Id Placement))
+    :unionauthtask/cba (Optional (Id CollectiveBargainingAgreement))})
 (entity ExecutedAuthorizationDocument
   {
     :executeddocument/name String
     :executeddocument/status String
-    :executeddocument/signed-at (Option Float)
-    :executeddocument/template-version (Option String)
-    :executeddocument/pdf-reference (Option String)
-    :executeddocument/structured-data-reference (Option String)
-    :executeddocument/routing-status (Option String)
-    :executeddocument/task (Option (Id UnionAuthorizationTask))
-    :executeddocument/employee (Option (Id Employee))
-    :executeddocument/cba (Option (Id CollectiveBargainingAgreement))})
+    :executeddocument/signed-at (Optional Float)
+    :executeddocument/template-version (Optional String)
+    :executeddocument/pdf-reference (Optional String)
+    :executeddocument/structured-data-reference (Optional String)
+    :executeddocument/routing-status (Optional String)
+    :executeddocument/task (Optional (Id UnionAuthorizationTask))
+    :executeddocument/employee (Optional (Id Employee))
+    :executeddocument/cba (Optional (Id CollectiveBargainingAgreement))})
 (entity IntegrationEvent
   {
     :integrationevent/event-type String
     :integrationevent/status String
-    :integrationevent/target-system (Option String)
-    :integrationevent/emitted-at (Option Float)
-    :integrationevent/payload-summary (Option String)
-    :integrationevent/task (Option (Id UnionAuthorizationTask))
-    :integrationevent/document (Option (Id ExecutedAuthorizationDocument))
-    :integrationevent/employee (Option (Id Employee))})
+    :integrationevent/target-system (Optional String)
+    :integrationevent/emitted-at (Optional Float)
+    :integrationevent/payload-summary (Optional String)
+    :integrationevent/task (Optional (Id UnionAuthorizationTask))
+    :integrationevent/document (Optional (Id ExecutedAuthorizationDocument))
+    :integrationevent/employee (Optional (Id Employee))})
 (relation brand-of SectorBrand Employer {})
 (relation location-for WorkLocation SectorBrand {})
 (relation placed-in Employee Placement {})

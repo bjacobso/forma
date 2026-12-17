@@ -50,7 +50,7 @@ Package resolution and compile-time library imports remain proposals.
 
 | Forma | Effect TypeScript |
 | --- | --- |
-| `(type User {:id UserId :nick (Option String)})` | `Schema.Struct({ id: UserId, nick: Schema.optionalKey(Schema.String) })` and `export type User = typeof User.Type` |
+| `(type User {:id UserId :nick (Optional String)})` | `Schema.Struct({ id: UserId, nick: Schema.optionalKey(Schema.String) })` and `export type User = typeof User.Type` |
 | `(type UserId (Brand String))` | `Schema.String.pipe(Schema.brand("UserId"))`; construct with `(UserId "u-1")` |
 | `(type Role (Union :admin :member))` | `Schema.Literals(["admin", "member"])` |
 | `(Tuple A B)`, `(Union A B)`, `(List T)`, `(Map String T)` | tuple, union, array, and dictionary schemas |
@@ -77,7 +77,7 @@ A zero-argument effect is a value: `(: ready (Effect Bool)) (define ready
 (succeed true))`. Refer to it as `ready`. Layer signatures use
 `(Layer [Provides...] [Errors...] [Requirements...])`.
 
-Records require fields by default. `(Option T)` fields may be absent and generate
+Records require fields by default. `(Optional T)` fields may be absent and generate
 optional wire keys. Class and error types are nominal. Refer to other schemas
 by their declared names. Schemas may refer to themselves, directly or through
 each other, as long as the cycle does not pass through a brand or a class:
@@ -142,7 +142,7 @@ Values use ordinary Forma expressions:
 - options: `get-or-else is-some is-none`;
 - durations: `millis seconds minutes`.
 
-Getting an `(Option T)` field or a `Map` key produces `(Option T)`. Map
+Getting an `(Optional T)` field or a `Map` key produces `(Option T)`. Map
 functions use Effect's `Record` module, which only sees own keys. A builtin
 with one signature can be passed as a function, as in `(map upcase names)`.
 

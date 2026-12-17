@@ -156,17 +156,17 @@ describe("generateFormBuilders", () => {
   describe('mode: "ir" on a real-world prelude without :emit', () => {
     const onboardingPreludeSource = `
       (type AccountIR
-        {:kind "Account" :name Symbol :tier String :region (Option String)})
+        {:kind "Account" :name Symbol :tier String :region (Optional String)})
       (type PolicyIR
-        {:kind "Policy" :name Symbol :account Symbol :description (Option String)})
+        {:kind "Policy" :name Symbol :account Symbol :description (Optional String)})
       (type FieldIR
-        {:kind "Field" :name Symbol :fieldType String :label (Option String) :required Bool})
+        {:kind "Field" :name Symbol :fieldType String :label (Optional String) :required Bool})
       (type SectionIR
         {:kind "Section" :name Symbol :fields (List FieldIR)})
       (type OnboardingFormIR
         {:kind "OnboardingForm" :name Symbol :sections (List SectionIR)})
       (type ChecklistIR
-        {:kind "Checklist" :name Symbol :title (Option String) :items (List FieldIR)})
+        {:kind "Checklist" :name Symbol :title (Optional String) :items (List FieldIR)})
 
       (define make-policy-ir [name account description]
         {:kind "Policy" :name name :account account :description description})
@@ -175,7 +175,7 @@ describe("generateFormBuilders", () => {
         "Declares an onboarded tenant account."
         :types {:name (Declares AccountDecl)
                 :tier (Union :free :pro :enterprise)
-                :region (Option String)}
+                :region (Optional String)}
         :ir AccountIR
         :check (fn [{:keys [name]}] [])
         {:kind "Account" :name name :tier tier :region region})
@@ -184,7 +184,7 @@ describe("generateFormBuilders", () => {
         "Defines an access policy scoped to a declared account."
         :types {:name (Declares PolicyDecl)
                 :account (Refers AccountDecl)
-                :description (Option String)}
+                :description (Optional String)}
         :ir PolicyIR
         :scope {:account (fn [{:keys [name]}] {})}
         :type (fn [{:keys [name]}] String)
@@ -194,8 +194,8 @@ describe("generateFormBuilders", () => {
         "Declares a typed form field with an optional label and required flag."
         :types {:name (Declares FieldDecl)
                 :field-type (Union :text :email :number :date)
-                :label (Option String)
-                :required (Option Bool)}
+                :label (Optional String)
+                :required (Optional Bool)}
         :ir FieldIR
         :check (fn [{:keys [name]}] [])
         {:kind "Field"
@@ -222,7 +222,7 @@ describe("generateFormBuilders", () => {
       (form (checklist name {:keys [title]} item ...)
         "A checklist with an optional title and repeated field items."
         :types {:name (Declares ChecklistDecl)
-                :title (Option String)
+                :title (Optional String)
                 :item (List field)}
         :ir ChecklistIR
         {:kind "Checklist" :name name :title title :items item})
@@ -533,9 +533,9 @@ describe("generateFormBuilders", () => {
 
     test("lowers assoc and optional branches distinguishing omitted undefined from false", () => {
       const source = `(define some? [x] (not (nil? x)))
-(type SettingIR {:kind "Setting" :key Symbol :enabled (Option Bool) :note (Option String)})
+(type SettingIR {:kind "Setting" :key Symbol :enabled (Optional Bool) :note (Optional String)})
 (form (setting key {:keys [enabled note]})
-  :types {:key (Declares SettingDecl) :enabled (Option Bool) :note (Option String)}
+  :types {:key (Declares SettingDecl) :enabled (Optional Bool) :note (Optional String)}
   :ir SettingIR
   (let [base {:kind "Setting" :key key}
         with-enabled (if (some? enabled) (assoc base :enabled enabled) base)]
@@ -748,7 +748,7 @@ describe("generateFormBuilders", () => {
     test("optional list defaults like (or yes []) pass strict TypeScript without TS2367", () => {
       const source = `(type BranchIR {:kind "Branch" :key Symbol :yes (List String) :hasYes Bool})
 (form (branch key {:keys [yes]})
-  :types {:key (Declares BranchDecl) :yes (Option (List String))}
+  :types {:key (Declares BranchDecl) :yes (Optional (List String))}
   :ir BranchIR
   {:kind "Branch"
    :key key
@@ -803,7 +803,7 @@ describe("generateFormBuilders", () => {
    :count (count steps)})
 
 (type FieldIR {:kind String :key String :label String :version Int :translated Bool})
-(type StepIR {:id String :title String :next (Option String)})
+(type StepIR {:id String :title String :next (Optional String)})
 (type FlowIR {:kind "Flow" :key Symbol :graph {:nodes (List String) :count Int}})
 
 (form (text-field key {:keys [label]})
@@ -812,7 +812,7 @@ describe("generateFormBuilders", () => {
   (field/translated "text" key label))
 
 (form (workflow-step id {:keys [title next]})
-  :types {:id (Declares StepDecl) :title String :next (Option String)}
+  :types {:id (Declares StepDecl) :title String :next (Optional String)}
   :ir StepIR
   (step id {:title title :next next}))
 
@@ -992,12 +992,12 @@ describe("generateFormBuilders", () => {
 
   test("child builders compose through record aliases with optional fields", () => {
     const source = `
-(type MaybeLabel (Option String))
-(type ItemIR {:kind "item" :id String :enabled (Option Bool) :label MaybeLabel})
+(type Label String)
+(type ItemIR {:kind "item" :id String :enabled (Optional Bool) :label (Optional Label)})
 (type Child ItemIR)
 (type CollectionIR {:items (List Child)})
 (form (item id {:keys [enabled label]})
-  :types {:id String :enabled (Option Bool) :label (Option String)}
+  :types {:id String :enabled (Optional Bool) :label (Optional String)}
   :ir ItemIR
   {:kind "item" :id id :enabled enabled :label label})
 (form (collection name {:keys [title]} child ...)
@@ -1036,11 +1036,11 @@ describe("generateFormBuilders", () => {
 
   test("variant builders compose with fluent parents across optional input combinations", () => {
     const source = `
-(type (Maybe T) (Option T))
-(type PartIR {:style (Union "short" "long") :active (Maybe Bool) :note (Option String)})
+(type (Identity T) T)
+(type PartIR {:style (Union "short" "long") :active (Optional (Identity Bool)) :note (Optional String)})
 (type SetIR {:parts (List PartIR)})
 (form (part style {:keys [active note]})
-  :types {:style (Union "short" "long") :active (Option Bool) :note (Option String)}
+  :types {:style (Union "short" "long") :active (Optional Bool) :note (Optional String)}
   :ir PartIR
   {:style style :active active :note note})
 (type bundle-child PartIR)
@@ -1084,10 +1084,10 @@ describe("generateFormBuilders", () => {
 
   test("runs declared examples and single-slot variants against a compiled SDK", () => {
     const source = `
-(type DeviceIR {:mode String :enabled (Option Bool) :name String})
+(type DeviceIR {:mode String :enabled (Optional Bool) :name String})
 (form (device name {:keys [mode is-enabled]})
   :examples [[(device "demo" :mode "auto")]]
-  :types {:name String :mode (Union "auto" "manual") :is-enabled (Option Bool)}
+  :types {:name String :mode (Union "auto" "manual") :is-enabled (Optional Bool)}
   :ir DeviceIR
   {:mode mode :enabled is-enabled :name name})`;
     const prelude = bootstrapFromSources([{ sourceId: "device.lisp", source }]);
@@ -1107,9 +1107,9 @@ describe("generateFormBuilders", () => {
 
   describe("whole payload parity", () => {
     const source = `
-(type EventIR {:key String :note (Option String) :extra Json :matched Bool})
+(type EventIR {:key String :note (Optional String) :extra Json :matched Bool})
 (form (event key {:keys [tags note]})
-  :types {:key String :tags (List String) :note (Option String)}
+  :types {:key String :tags (List String) :note (Optional String)}
   :ir EventIR
   {:key key :note note :extra {:present false :raw note}
    :matched (contains? tags "created")})`;
@@ -1136,7 +1136,7 @@ describe("generateFormBuilders", () => {
 
     test("projects nested optionals through a tagged union and recursive lists", () => {
       const source = `
-(type Tree {:items (List (Union {:kind "raw" :note Json} {:kind "typed" :note (Option String)}))
+(type Tree {:items (List (Union {:kind "raw" :note Json} {:kind "typed" :note (Optional String)}))
             :children (List Tree)})
 (form (tree label) :types {:label String} :ir Tree
   {:items [{:kind "raw" :note nil} {:kind "typed" :note nil}]
@@ -1314,12 +1314,12 @@ describe("generateFormBuilders", () => {
 
 (type FieldIR {:kind "Select" :options Any :values (List String) :labels Any})
 (form (select-field {:keys [flag count text items nested omitted choices]})
-  :types {:flag (Option Bool)
-          :count (Option Int)
-          :text (Option String)
-          :items (Option (List String))
-          :nested (Option (Record String))
-          :omitted (Option String)
+  :types {:flag (Optional Bool)
+          :count (Optional Int)
+          :text (Optional String)
+          :items (Optional (List String))
+          :nested (Optional (Record String))
+          :omitted (Optional String)
           :choices (Record String)}
   :ir FieldIR
   {:kind "Select"
@@ -1464,12 +1464,12 @@ describe("generateFormBuilders", () => {
 
   describe("public contracts, camelCase options, unified constructors, and analyzeFormBuilders", () => {
     test("emits named Options interfaces, camelCase option keys, and unified make constructors", () => {
-      const source = `(type GroupIR {:kind "Group" :key Symbol :tier String :accessWhen (Option String)})
+      const source = `(type GroupIR {:kind "Group" :key Symbol :tier String :accessWhen (Optional String)})
 (form (group key tier {:keys [access-when share-with]})
   :types {:key (Declares GroupDecl)
           :tier (Union :free :pro)
-          :access-when (Option String)
-          :share-with (Option (List String))}
+          :access-when (Optional String)
+          :share-with (Optional (List String))}
   :ir GroupIR
   {:kind "Group" :key key :tier tier :accessWhen access-when :shareWith (or share-with [])})`;
       const prelude = bootstrapFromSources([{ sourceId: "contracts.lisp", source }]);

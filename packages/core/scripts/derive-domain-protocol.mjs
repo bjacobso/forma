@@ -55,7 +55,7 @@ const collection=kind=>plural(kind[0].toLowerCase()+kind.slice(1));
 const quote=JSON.stringify;
 const catalog=records.map((r,i)=>{
   const index=r.fields.has(':name') ? 'name' : r.fields.has(':id') ? 'id' : 'composite';
-  const keys=[...r.fields].filter(([k,t])=>k!==':kind' && head(t)!=='Option' && ['Symbol','String','Keyword'].includes(t.value)).map(([k])=>k.slice(1));
+  const keys=[...r.fields].filter(([k,t])=>k!==':kind' && head(t)!=='Optional' && ['Symbol','String','Keyword'].includes(t.value)).map(([k])=>k.slice(1));
   return `{:kind ${quote(r.kind)} :schema ${quote(r.name+'Schema')} :collection ${quote(collection(r.kind))} :flatten-order ${i+1} :index-order ${i+1} :index-name ${quote(index)} :index-fields [${keys.map(quote).join(' ')}]}`;
 });
 const result=[

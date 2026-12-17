@@ -198,7 +198,7 @@ export function runtimeTypeDefinitions(expr: SExpr): readonly SExpr[] | undefine
     const n = expr.items[1]!, value = sym(expr, "__record_value");
     const error = name(expr.items[3]) === "error";
     const tag: SExpr = {_tag: "Str", value: name(n)!, loc: n.loc};
-    const spec: SExpr = {_tag: "Map",loc:expr.loc,pairs:[[sym(expr, ":discriminator"),{_tag:"Str",value:"_tag",loc:expr.loc}],[sym(expr, ":record"),{_tag:"Bool",value:true,loc:expr.loc}],[sym(expr, ":class"),{_tag:"Bool",value:!error,loc:expr.loc}],[sym(expr, ":arity"),{_tag:"Num",value:1,loc:expr.loc}],[sym(expr, ":fields"),vector(expr, expr.items[2]?._tag === "Map" ? expr.items[2].pairs.filter(([,type]) => head(type)!=="Option").map(([key]) => key) : [])]]};
+    const spec: SExpr = {_tag: "Map",loc:expr.loc,pairs:[[sym(expr, ":discriminator"),{_tag:"Str",value:"_tag",loc:expr.loc}],[sym(expr, ":record"),{_tag:"Bool",value:true,loc:expr.loc}],[sym(expr, ":class"),{_tag:"Bool",value:!error,loc:expr.loc}],[sym(expr, ":arity"),{_tag:"Num",value:1,loc:expr.loc}],[sym(expr, ":fields"),vector(expr, expr.items[2]?._tag === "Map" ? expr.items[2].pairs.filter(([,type]) => head(type)!=="Optional").map(([key]) => key) : [])]]};
     return [call(expr,"define",sym(expr,`__constructor/${name(n)}`),spec), call(expr,"define",n,call(expr,"fn",vector(expr,[value]),error ? call(expr,"assoc",value,sym(expr,":_tag"),tag) : value))];
   }
   if (head(expr) !== "__sum-type" || expr._tag !== "List") return undefined;

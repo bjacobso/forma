@@ -12,10 +12,10 @@ const sources = [{ sourceId: "settings.lisp", source: `
     (reduce (fn [result [key value]]
               (if (nil? value) result (assoc result key value)))
             {} (meta/entries record)))
-  (type Options {:note (Option String) :limit (Option Int) :visible (Option Bool)})
+  (type Options {:note (Optional String) :limit (Optional Int) :visible (Optional Bool)})
   (type SettingIR {:status String :options Options})
   (form (setting enabled {:keys [note limit visible]})
-    :types {:enabled Bool :note (Option String) :limit (Option Int) :visible (Option Bool)}
+    :types {:enabled Bool :note (Optional String) :limit (Optional Int) :visible (Optional Bool)}
     :ir SettingIR
     (wrap (status enabled) (compact {:note note :limit limit :visible visible})))
 ` }];
@@ -158,7 +158,7 @@ test("only the non-nil branch narrows an optional entry value", () => {
       (reduce (fn [out [k v]] (if (nil? v) (assoc out k v) out))
         {} (meta/entries record)))
     (type LabelIR {:fields Json :absent Json})
-    (form (label name {:keys [note]}) :types {:name String :note (Option String)} :ir LabelIR
+    (form (label name {:keys [note]}) :types {:name String :note (Optional String)} :ir LabelIR
       {:fields (compact {:name name :note note}) :absent (keep {:note note})})`);
   for (const checkedCoreHelpers of [[], ["compact"]]) {
     const { files } = generateEffectSdk({ prelude, forms: ["label"], checkedCoreHelpers });

@@ -10,8 +10,8 @@ preludes:
 Fantasy realm example in canonical ontology syntax.
 
 ```lisp
-(entity Realm {:name String :element (Option String)})
-(entity Hero {:name String :class (Option String) :realm (Option (Id Realm))})
+(entity Realm {:name String :element (Optional String)})
+(entity Hero {:name String :class (Optional String) :realm (Optional (Id Realm))})
 ```
 
 ```lisp

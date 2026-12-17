@@ -15,17 +15,17 @@
     :type Type
     :required Bool
     :indexed Bool
-    :description (Option String)
-    :default (Option Json)})
+    :description (Optional String)
+    :default (Optional Json)})
 
 (type EntityIR
   {
     :kind "Entity"
     :name Symbol
     :fields (List EntityFieldIR)
-    :doc (Option String)
-    :role (Option String)
-    :idPattern (Option String)})
+    :doc (Optional String)
+    :role (Optional String)
+    :idPattern (Optional String)})
 
 (type RelationIR
   {
@@ -60,12 +60,12 @@
     :name Symbol
     :valueType Type
     :required Bool
-    :doc (Option String)})
+    :doc (Optional String)})
 
-; Recognizes the outer Option constructor in authored type syntax.
-(define optional-type? [t] (and (list? t) (= (str (first t)) "Option")))
+; Recognizes the outer Optional constructor in authored type syntax.
+(define optional-type? [t] (and (list? t) (= (str (first t)) "Optional")))
 
-; Removes Option and field metadata from an attribute's value-type contract.
+; Removes Optional and field metadata from an attribute's value-type contract.
 (define field-base-type [t] (type/base (if (optional-type? t) (nth t 1) t)))
 
 ; Qualifies attribute names and projects required, indexed, description, and
@@ -99,24 +99,24 @@
     :kind "MetaEntity"
     :name Symbol
     :fields (List EntityFieldIR)
-    :doc (Option String)
-    :role (Option String)
-    :idPattern (Option String)})
+    :doc (Optional String)
+    :role (Optional String)
+    :idPattern (Optional String)})
 
 (type EntityDeclarationIR (Union EntityIR MetaEntityIR))
 
 (form (entity name fields {:keys [doc role id-pattern tier]})
   "A named record of attributes."
   :examples
-    [[(entity Person {:name String :age (Option Int)})]]
+    [[(entity Person {:name String :age (Optional Int)})]]
   :types
     {
       :name (Declares SchemaDecl)
       :fields (Record Type)
-      :doc (Option String)
-      :role (Option String)
-      :id-pattern (Option String)
-      :tier (Option (Union :user :meta))}
+      :doc (Optional String)
+      :role (Optional String)
+      :id-pattern (Optional String)
+      :tier (Optional (Union :user :meta))}
   :ir EntityDeclarationIR
   :extensions {:artifact {:validators ["domain-payload"]}}
   {
@@ -255,7 +255,7 @@
   "A shared attribute."
   :examples
     [[(attribute created-at Float :doc "Creation time in milliseconds")]]
-  :types {:name (Declares SchemaDecl) :value-type Type :doc (Option String)}
+  :types {:name (Declares SchemaDecl) :value-type Type :doc (Optional String)}
   :ir SystemAttributeIR
   {
     :kind "SystemAttribute"
@@ -272,8 +272,8 @@
     :kind "Query"
     :name Symbol
     :from Symbol
-    :where (Option RuntimeExpr)
-    :datalog (Option RuntimeExpr)
+    :where (Optional RuntimeExpr)
+    :datalog (Optional RuntimeExpr)
     :select (List Keyword)})
 
 ; Exposes entity attributes under short names for scoped expressions.
@@ -288,7 +288,7 @@
     (assoc
       (assoc
         (reduce
-          (fn [scope key] (assoc scope key (type/base (meta/get fields key))))
+          (fn [scope key] (let [t (meta/get fields key)] (assoc scope key (if (optional-type? t) (list 'Option (field-base-type t)) (type/base t)))))
           {}
           (keys fields))
         (str entity)
@@ -305,8 +305,8 @@
     {
       :name (Declares QueryDef)
       :from (Refers SchemaDecl)
-      :where (Option (Expr Bool))
-      :select (Option (List Symbol))}
+      :where (Optional (Expr Bool))
+      :select (Optional (List Symbol))}
   :scope {:where (fn [{:keys [from]}] (entity-fields from))}
   :type (fn [{:keys [from select]}] (List (row-of from select)))
   :ir QueryIR
@@ -326,10 +326,10 @@
   {
     :kind "Workspace"
     :name Symbol
-    :title (Option String)
-    :persona (Option String)
-    :subject (Option Symbol)
-    :home (Option Symbol)
+    :title (Optional String)
+    :persona (Optional String)
+    :subject (Optional Symbol)
+    :home (Optional Symbol)
     :views (List Symbol)})
 
 (form (workspace name {:keys [title persona subject home views]})
@@ -341,11 +341,11 @@
   :types
     {
       :name (Declares WorkspaceDef)
-      :title (Option String)
-      :persona (Option String)
-      :subject (Option Symbol)
-      :home (Option (Refers ViewDef))
-      :views (Option (List (Refers ViewDef)))}
+      :title (Optional String)
+      :persona (Optional String)
+      :subject (Optional Symbol)
+      :home (Optional (Refers ViewDef))
+      :views (Optional (List (Refers ViewDef)))}
   :ir WorkspaceIR
   :extensions {:artifact {:validators ["domain-payload"]}}
   {
@@ -362,12 +362,12 @@
     :kind "IdentityDeclaration"
     :identityKind String
     :name Symbol
-    :description (Option String)
-    :member (Option Symbol)
-    :group (Option Symbol)
-    :principal (Option Symbol)
-    :resource (Option Symbol)
-    :resolver (Option RuntimeExpr)})
+    :description (Optional String)
+    :member (Optional Symbol)
+    :group (Optional Symbol)
+    :principal (Optional Symbol)
+    :resource (Optional Symbol)
+    :resolver (Optional RuntimeExpr)})
 
 (form
   (identity name
@@ -379,13 +379,13 @@
   :types
     {
       :name (Declares IdentityDef)
-      :kind (Option (Union :role :group :membership :contextual-role))
-      :description (Option String)
-      :member (Option Symbol)
-      :group (Option (Refers IdentityDef))
-      :principal (Option (Refers IdentityDef))
-      :resource (Option (Refers SchemaDecl))
-      :resolver (Option Syntax)}
+      :kind (Optional (Union :role :group :membership :contextual-role))
+      :description (Optional String)
+      :member (Optional Symbol)
+      :group (Optional (Refers IdentityDef))
+      :principal (Optional (Refers IdentityDef))
+      :resource (Optional (Refers SchemaDecl))
+      :resolver (Optional Syntax)}
   :ir IdentityDeclarationIR
   {
     :kind "IdentityDeclaration"
@@ -406,8 +406,8 @@
     :action Symbol
     :resource Symbol
     :effect String
-    :condition (Option RuntimeExpr)
-    :description (Option String)})
+    :condition (Optional RuntimeExpr)
+    :description (Optional String)})
 
 (form
   (permission name
@@ -426,9 +426,9 @@
       :principal (Refers IdentityDef)
       :action (Refers ActionDef)
       :resource (Refers SchemaDecl)
-      :effect (Option (Union :allow :deny))
-      :condition (Option (Expr Bool))
-      :description (Option String)}
+      :effect (Optional (Union :allow :deny))
+      :condition (Optional (Expr Bool))
+      :description (Optional String)}
   :ir PermissionDeclarationIR
   {
     :kind "PermissionDeclaration"
@@ -482,14 +482,14 @@
   {
     :kind "Node"
     :id Symbol
-    :action (Option Symbol)
-    :actionRef (Option {:kind "Action" :name Symbol})
-    :join (Option String)
-    :fanOut (Option String)
+    :action (Optional Symbol)
+    :actionRef (Optional {:kind "Action" :name Symbol})
+    :join (Optional String)
+    :fanOut (Optional String)
     :inputs (List ProcessInputIR)})
 
 (type ProcessEdgeIR
-  {:kind "Edge" :from Symbol :to Symbol :guard (Option RuntimeExpr)})
+  {:kind "Edge" :from Symbol :to Symbol :guard (Optional RuntimeExpr)})
 
 ; Child-form category for the mixed node and edge children of a process.
 (type process-child (Union ProcessNodeIR ProcessEdgeIR))
@@ -511,10 +511,10 @@
   :types
     {
       :id Symbol
-      :action (Option (Refers ActionDef))
-      :join (Option String)
-      :fan-out (Option String)
-      :input (Option (Record Syntax))}
+      :action (Optional (Refers ActionDef))
+      :join (Optional String)
+      :fan-out (Optional String)
+      :input (Optional (Record Syntax))}
   :ir ProcessNodeIR
   {
     :kind "Node"
@@ -534,7 +534,7 @@
         :trigger (on-create Person)
         (node review)
         (edge start review))]]
-  :types {:from Symbol :to Symbol :guard (Option (Expr Bool))}
+  :types {:from Symbol :to Symbol :guard (Optional (Expr Bool))}
   :ir ProcessEdgeIR
   {:kind "Edge" :from from :to to :guard guard})
 
@@ -542,7 +542,7 @@
   {
     :kind "Process"
     :name Symbol
-    :description (Option String)
+    :description (Optional String)
     :trigger TriggerIR
     :nodes (List ProcessNodeIR)
     :edges (List ProcessEdgeIR)})
@@ -626,7 +626,7 @@
   :types
     {
       :name (Declares ProcessDef)
-      :description (Option String)
+      :description (Optional String)
       :trigger process-trigger
       :child (List process-child)}
   :check (fn [{:keys [child]}] (process/check child))
@@ -668,8 +668,8 @@
     :kind "AttributeBinding"
     :attribute Keyword
     :entity Symbol
-    :transform (Option String)
-    :cardinality (Option String)})
+    :transform (Optional String)
+    :cardinality (Optional String)})
 
 ; Finds a declared field by its full name or final path segment.
 (define binding/key [owner field]
@@ -718,11 +718,11 @@
     :kind "Field"
     :type String
     :path Keyword
-    :label (Option String)
-    :description (Option String)
-    :content (Option String)
+    :label (Optional String)
+    :description (Optional String)
+    :content (Optional String)
     :required Bool
-    :binding (Option AttributeBindingIR)
+    :binding (Optional AttributeBindingIR)
     :options (List DocumentOptionIR)})
 
 ; Child-form category for document input fields and static content.
@@ -743,13 +743,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -778,13 +778,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -813,13 +813,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -848,13 +848,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -883,13 +883,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -918,13 +918,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -953,13 +953,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -988,13 +988,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -1023,13 +1023,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -1058,13 +1058,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -1093,13 +1093,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -1128,13 +1128,13 @@
     {
       :path Keyword
       :label String
-      :description (Option String)
-      :required (Option Bool)
-      :bind (Option Symbol)
+      :description (Optional String)
+      :required (Optional Bool)
+      :bind (Optional Symbol)
       :transform
-        (Option
+        (Optional
           (Union :identity :string :number :boolean :date :datetime :json :ref))
-      :cardinality (Option (Union :one :many))
+      :cardinality (Optional (Union :one :many))
       :option (List document-option)}
   :check (fn [{:keys [bind]}] (binding/check bind))
   :ir DocumentFieldIR
@@ -1169,8 +1169,8 @@
     :kind "CompletionMutation"
     :mutation Symbol
     :mutationRef {:kind "Action" :name Symbol}
-    :entity (Option Symbol)
-    :entityRef (Option {:kind "Entity" :name Symbol})})
+    :entity (Optional Symbol)
+    :entityRef (Optional {:kind "Entity" :name Symbol})})
 
 ; Child-form category for page completion actions.
 (type document-completion DocumentCompletionIR)
@@ -1189,7 +1189,7 @@
           :completion
           (completion save)
           (text :profile/name "Name")))]]
-  :types {:action (Refers ActionDef) :entity (Option (Refers SchemaDecl))}
+  :types {:action (Refers ActionDef) :entity (Optional (Refers SchemaDecl))}
   :ir DocumentCompletionIR
   {
     :kind "CompletionMutation"
@@ -1203,9 +1203,9 @@
     :kind "Page"
     :sectionId Symbol
     :assignee Symbol
-    :description (Option String)
+    :description (Optional String)
     :dependsOn (List Symbol)
-    :completion (Option DocumentCompletionIR)
+    :completion (Optional DocumentCompletionIR)
     :fields (List DocumentFieldIR)})
 
 ; Child-form category for assigned pages within a document.
@@ -1225,9 +1225,9 @@
     {
       :name Symbol
       :assignee Symbol
-      :description (Option String)
-      :depends-on (Option (List Symbol))
-      :completion (Option document-completion)
+      :description (Optional String)
+      :depends-on (Optional (List Symbol))
+      :completion (Optional document-completion)
       :child (List document-field)}
   :ir DocumentPageIR
   {
@@ -1276,7 +1276,7 @@
   {
     :kind "Document"
     :name Symbol
-    :description (Option String)
+    :description (Optional String)
     :pages (List DocumentPageIR)})
 
 (form (document name {:keys [description]} page ...)
@@ -1288,7 +1288,7 @@
   :types
     {
       :name (Declares DocumentDef)
-      :description (Option String)
+      :description (Optional String)
       :page (List document-page)}
   :check (fn [{:keys [page]}] (document/check page))
   :ir DocumentIR
@@ -1305,13 +1305,13 @@
     :kind "TaskDefinition"
     :name Symbol
     :title String
-    :description (Option String)
-    :documentRef (Option {:kind "Document" :name Symbol})
+    :description (Optional String)
+    :documentRef (Optional {:kind "Document" :name Symbol})
     :sectionRefs (List Symbol)
-    :defaultAssignee (Option Json)
-    :guidanceRef (Option Symbol)
+    :defaultAssignee (Optional Json)
+    :guidanceRef (Optional Symbol)
     :inputs (List TaskInputIR)
-    :scope (Option Json)})
+    :scope (Optional Json)})
 
 (form
   (task name fields
@@ -1327,12 +1327,12 @@
       :name (Declares TaskDef)
       :fields (Record Type)
       :title String
-      :description (Option String)
-      :document (Option (Refers DocumentDef))
-      :sections (Option (List Symbol))
-      :default-assignee (Option Json)
-      :guidance (Option Symbol)
-      :scope (Option Json)}
+      :description (Optional String)
+      :document (Optional (Refers DocumentDef))
+      :sections (Optional (List Symbol))
+      :default-assignee (Optional Json)
+      :guidance (Optional Symbol)
+      :scope (Optional Json)}
   :ir TaskDefinitionIR
   :extensions {:artifact {:validators ["domain-payload"]}}
   {
@@ -1361,22 +1361,22 @@
   {
     :kind "Role"
     :name Symbol
-    :label (Option String)
-    :description (Option String)})
+    :label (Optional String)
+    :description (Optional String)})
 
 (type DocumentSectionLocaleIR
   {
     :kind "Section"
     :name Symbol
-    :label (Option String)
-    :description (Option String)})
+    :label (Optional String)
+    :description (Optional String)})
 
 (type DocumentFieldLocaleIR
   {
     :kind "LocaleField"
     :path Keyword
-    :label (Option String)
-    :description (Option String)
+    :label (Optional String)
+    :description (Optional String)
     :options (List DocumentOptionIR)})
 
 ; Child-form category for role, section, and field locale overrides.
@@ -1389,7 +1389,7 @@
     [[(document Profile
         (page details :assignee author (text :profile/name "Name")))
       (document-locale Profile "fr" (role author :label "Auteur"))]]
-  :types {:name Symbol :label (Option String) :description (Option String)}
+  :types {:name Symbol :label (Optional String) :description (Optional String)}
   :ir DocumentRoleLocaleIR
   {:kind "Role" :name name :label label :description description})
 
@@ -1399,7 +1399,7 @@
     [[(document Profile
         (page details :assignee author (text :profile/name "Name")))
       (document-locale Profile "fr" (section details :label "Détails"))]]
-  :types {:name Symbol :label (Option String) :description (Option String)}
+  :types {:name Symbol :label (Optional String) :description (Optional String)}
   :ir DocumentSectionLocaleIR
   {:kind "Section" :name name :label label :description description})
 
@@ -1413,8 +1413,8 @@
   :types
     {
       :path Keyword
-      :label (Option String)
-      :description (Option String)
+      :label (Optional String)
+      :description (Optional String)
       :option (List document-option)}
   :ir DocumentFieldLocaleIR
   {
@@ -1506,7 +1506,7 @@
     :documentName Symbol
     :documentRef {:kind "Document" :name Symbol}
     :locales (List String)
-    :defaultLocale (Option String)})
+    :defaultLocale (Optional String)})
 
 (form (document-localized document locales {:keys [default-locale]})
   "Lists a document's supported locales and optional default. Checks that
@@ -1519,7 +1519,7 @@
     {
       :document (Refers DocumentDef)
       :locales (List String)
-      :default-locale (Option String)}
+      :default-locale (Optional String)}
   :ir DocumentLocalizedIR
   :extensions {:artifact {:validators ["domain-payload"]}}
   :check
@@ -1572,14 +1572,14 @@
   {:kind "Case" :when value :assignments assignment})
 
 (type PdfDirectIR
-  {:kind "Direct" :source Keyword :pdfField String :transform (Option Symbol)})
+  {:kind "Direct" :source Keyword :pdfField String :transform (Optional Symbol)})
 
 (type PdfComputedIR
   {
     :kind "Computed"
     :expr RuntimeExpr
     :pdfField String
-    :transform (Option Symbol)})
+    :transform (Optional Symbol)})
 
 (type PdfSwitchIR {:kind "Switch" :source Keyword :cases (List PdfCaseIR)})
 
@@ -1595,7 +1595,7 @@
     [[(pdf-mapping ProfilePdf
         :template-blob "profile.pdf"
         (direct :profile/name "Name"))]]
-  :types {:source Keyword :field String :transform (Option Symbol)}
+  :types {:source Keyword :field String :transform (Optional Symbol)}
   :ir PdfDirectIR
   {:kind "Direct" :source source :pdfField field :transform transform})
 
@@ -1606,7 +1606,7 @@
     [[(pdf-mapping ProfilePdf
         :template-blob "profile.pdf"
         (computed (str "Hello") "Greeting"))]]
-  :types {:expression Syntax :field String :transform (Option Symbol)}
+  :types {:expression Syntax :field String :transform (Optional Symbol)}
   :ir PdfComputedIR
   {:kind "Computed" :expr expression :pdfField field :transform transform})
 
@@ -1625,13 +1625,13 @@
   {
     :kind "PdfMapping"
     :name Symbol
-    :displayName (Option String)
-    :description (Option String)
+    :displayName (Optional String)
+    :description (Optional String)
     :templateBlob String
-    :templateFile (Option String)
-    :templateFilename (Option String)
-    :documentName (Option Symbol)
-    :documentRef (Option {:kind "Document" :name Symbol})
+    :templateFile (Optional String)
+    :templateFilename (Optional String)
+    :documentName (Optional Symbol)
+    :documentRef (Optional {:kind "Document" :name Symbol})
     :mappings (List PdfMappingEntryIR)})
 
 (form
@@ -1656,12 +1656,12 @@
   :types
     {
       :name (Declares PdfMappingDef)
-      :display-name (Option String)
-      :description (Option String)
+      :display-name (Optional String)
+      :description (Optional String)
       :template-blob String
-      :template-file (Option String)
-      :template-filename (Option String)
-      :document (Option (Refers DocumentDef))
+      :template-file (Optional String)
+      :template-filename (Optional String)
+      :document (Optional (Refers DocumentDef))
       :mapping (List pdf-entry)}
   :ir PdfMappingIR
   :extensions {:artifact {:validators ["domain-payload"]}}
@@ -1712,8 +1712,8 @@
     {
       :label String
       :action (Refers ActionDef)
-      :auto (Option Bool)
-      :input (Option (Record Syntax))}
+      :auto (Optional Bool)
+      :input (Optional (Record Syntax))}
   :ir ResolutionIR
   {
     :kind "Resolution"
@@ -1731,9 +1731,9 @@
   {
     :kind "TaskAssignment"
     :role Symbol
-    :priority (Option String)
-    :title (Option RuntimeExpr)
-    :body (Option RuntimeExpr)})
+    :priority (Optional String)
+    :title (Optional RuntimeExpr)
+    :body (Optional RuntimeExpr)})
 
 (form (constraint-child/assigns-task-to role {:keys [priority title body]})
   "Adds a role assignment with optional priority and scoped title and body
@@ -1749,9 +1749,9 @@
   :types
     {
       :role Symbol
-      :priority (Option String)
-      :title (Option (Expr String))
-      :body (Option (Expr String))}
+      :priority (Optional String)
+      :title (Optional (Expr String))
+      :body (Optional (Expr String))}
   :ir ConstraintTaskAssignmentIR
   {:kind "TaskAssignment" :role role :priority priority :title title :body body})
 
@@ -1797,10 +1797,10 @@
     :entity Symbol
     :entityRef {:kind "Entity" :name Symbol}
     :severity String
-    :description (Option String)
-    :category (Option String)
-    :when (Option RuntimeExpr)
-    :query (Option RuntimeExpr)
+    :description (Optional String)
+    :category (Optional String)
+    :when (Optional RuntimeExpr)
+    :query (Optional RuntimeExpr)
     :message RuntimeExpr
     :taskAssignments (List ConstraintTaskAssignmentIR)
     :resolutions (List ResolutionIR)})
@@ -1824,10 +1824,10 @@
       :name (Declares ConstraintDef)
       :entity (Refers SchemaDecl)
       :severity (Union :error :warning :info)
-      :description (Option String)
-      :category (Option String)
-      :when (Option (Expr Bool))
-      :query (Option Syntax)
+      :description (Optional String)
+      :category (Optional String)
+      :when (Optional (Expr Bool))
+      :query (Optional Syntax)
       :message (Expr String)
       :child (List constraint-child)}
   :scope
@@ -1888,7 +1888,7 @@
       :name (Declares QueryPresetDef)
       :query (Refers QueryDef)
       :defaults (Record Syntax)
-      :merge-policy (Option (Union :caller-overrides :preset-overrides))}
+      :merge-policy (Optional (Union :caller-overrides :preset-overrides))}
   :ir QueryPresetIR
   {
     :kind "QueryPreset"
@@ -1914,7 +1914,7 @@
 ; SECTION 11 — VIEWS AND LAYOUTS
 ; =============================================================================
 (type ViewColumnIR
-  {:name Keyword :label (Option String) :expr (Option RuntimeExpr)})
+  {:name Keyword :label (Optional String) :expr (Optional RuntimeExpr)})
 
 ; Child-form category for optional view column descriptors.
 (type view-column ViewColumnIR)
@@ -1926,7 +1926,7 @@
     [[(view People
         :layout (text "People")
         (column :person/name :label "Name"))]]
-  :types {:name Keyword :label (Option String) :expr (Option Syntax)}
+  :types {:name Keyword :label (Optional String) :expr (Optional Syntax)}
   :ir ViewColumnIR
   {:name name :label label :expr expr})
 
@@ -1936,24 +1936,24 @@
   {
     :kind "View"
     :name Symbol
-    :doc (Option String)
-    :query (Option Symbol)
-    :queryRef (Option {:kind "Query" :name Symbol})
-    :title (Option String)
-    :subject (Option Symbol)
-    :mode (Option String)
+    :doc (Optional String)
+    :query (Optional Symbol)
+    :queryRef (Optional {:kind "Query" :name Symbol})
+    :title (Optional String)
+    :subject (Optional Symbol)
+    :mode (Optional String)
     :fragment Bool
-    :emptyState (Option String)
-    :where (Option RuntimeExpr)
-    :defaultSort (Option ViewSortIR)
-    :rowAction (Option RuntimeExpr)
+    :emptyState (Optional String)
+    :where (Optional RuntimeExpr)
+    :defaultSort (Optional ViewSortIR)
+    :rowAction (Optional RuntimeExpr)
     :columns (List ViewColumnIR)
-    :state (Option Json)
-    :input (Option Json)
-    :queries (Option Json)
-    :defs (Option Json)
-    :root (Option Json)
-    :layout (Option Json)})
+    :state (Optional Json)
+    :input (Optional Json)
+    :queries (Optional Json)
+    :defs (Optional Json)
+    :root (Optional Json)
+    :layout (Optional Json)})
 
 ; Preserves absence while converting a captured record into an ordinary map.
 (define optional-record [entries]
@@ -2016,21 +2016,21 @@
   :types
     {
       :name (Declares ViewDef)
-      :query (Option (Refers QueryDef))
-      :title (Option String)
-      :description (Option String)
-      :subject (Option Symbol)
-      :mode (Option String)
-      :fragment (Option Bool)
-      :empty-state (Option String)
-      :where (Option Syntax)
-      :default-sort (Option (List Json))
-      :row-action (Option Syntax)
-      :state (Option (Record Json))
-      :input (Option (Record Type))
-      :queries (Option (Record Json))
-      :defs (Option (Record Syntax))
-      :layout (Option Syntax)
+      :query (Optional (Refers QueryDef))
+      :title (Optional String)
+      :description (Optional String)
+      :subject (Optional Symbol)
+      :mode (Optional String)
+      :fragment (Optional Bool)
+      :empty-state (Optional String)
+      :where (Optional Syntax)
+      :default-sort (Optional (List Json))
+      :row-action (Optional Syntax)
+      :state (Optional (Record Json))
+      :input (Optional (Record Type))
+      :queries (Optional (Record Json))
+      :defs (Optional (Record Syntax))
+      :layout (Optional Syntax)
       :column (List view-column)}
   :ir ViewIR
   :extensions {:artifact {:validators ["domain-payload"]}}
@@ -2126,7 +2126,7 @@
     :do body})
 
 ; Reifies an entity field row, optionally wrapping every base field type in
-; Option.
+; Optional.
 (define action/record [entity optional]
   (reduce
     (fn [record key]
@@ -2134,7 +2134,7 @@
         (assoc
           record
           (keyword key)
-          (if optional (list 'Option (field-base-type type)) (type/base type)))))
+          (if optional (list 'Optional (field-base-type type)) (type/base type)))))
     {}
     (keys (declaration-fields entity))))
 
@@ -2263,12 +2263,12 @@
     :name Symbol
     :method String
     :path String
-    :payload (Option Type)
+    :payload (Optional Type)
     :query (Map String Type)
     :headers (Map String Type)
     :success Type
     :errors (List Type)
-    :openapi (Option Json)})
+    :openapi (Optional Json)})
 
 ; Child-form category for the ontology API; distinct from http-api.lisp's
 ; Effect vocabulary.
@@ -2289,12 +2289,12 @@
       :name Symbol
       :method (Union :get :post :put :patch :delete :head :options)
       :path String
-      :payload (Option Type)
-      :query (Option (Record Type))
-      :headers (Option (Record Type))
+      :payload (Optional Type)
+      :query (Optional (Record Type))
+      :headers (Optional (Record Type))
       :success Type
-      :errors (Option (List Type))
-      :openapi (Option Json)}
+      :errors (Optional (List Type))
+      :openapi (Optional Json)}
   :ir HttpEndpointIR
   {
     :kind "Endpoint"
@@ -2340,7 +2340,7 @@
     (if (map? t)
       (flat-map (fn [[key value]] (http/type-check value)) (meta/entries t))
       (if (list? t)
-        (if (contains? ["List" "Option" "Map" "Union" "Brand"] (str (first t)))
+        (if (contains? ["List" "Option" "Optional" "Nullable" "Map" "Union" "Brand"] (str (first t)))
           (flat-map http/type-check (rest t))
           [
             {
@@ -2419,7 +2419,7 @@
     :name Symbol
     :pathParams (Map String Type)
     :endpoints (List HttpEndpointIR)
-    :openapi (Option Json)})
+    :openapi (Optional Json)})
 
 (form (api name {:keys [path-params openapi]} endpoint ...)
   "Declares an ontology HTTP API. Checks endpoint names, path parameters,
@@ -2431,8 +2431,8 @@
   :types
     {
       :name (Declares HttpApiDecl)
-      :path-params (Option (Record Type))
-      :openapi (Option Json)
+      :path-params (Optional (Record Type))
+      :openapi (Optional Json)
       :endpoint (List http-endpoint)}
   :check
     (fn [{:keys [path-params endpoint]}] (http/api-check path-params endpoint))

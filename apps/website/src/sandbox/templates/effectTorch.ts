@@ -21,16 +21,16 @@ export const effectTorchPrelude = `; torch.lisp
    :name Symbol
    :shape (List Int)
    :dtype DType
-   :device (Option Device)
-   :requiresGrad (Option Bool)})
+   :device (Optional Device)
+   :requiresGrad (Optional Bool)})
 
 (type LayerIR
   {:kind "Layer"
    :name Symbol
    :inFeatures Int
    :outFeatures Int
-   :activation (Option Activation)
-   :bias (Option Bool)})
+   :activation (Optional Activation)
+   :bias (Optional Bool)})
 
 (type ModelIR
   {:kind "Model"
@@ -38,7 +38,7 @@ export const effectTorchPrelude = `; torch.lisp
    :target String
    :input Symbol
    :layers (List Symbol)
-   :loss (Option LossKind)})
+   :loss (Optional LossKind)})
 
 (form (tensor name {:keys [shape dtype device requires-grad]})
   "Declares a typed tensor specification with static shape and element dtype."
@@ -48,8 +48,8 @@ export const effectTorchPrelude = `; torch.lisp
     {:name (Declares TensorDef)
      :shape (List Int)
      :dtype DType
-     :device (Option Device)
-     :requires-grad (Option Bool)}
+     :device (Optional Device)
+     :requires-grad (Optional Bool)}
   :ir TensorIR
   {:kind "Tensor"
    :name name
@@ -66,8 +66,8 @@ export const effectTorchPrelude = `; torch.lisp
     {:name (Declares LayerDef)
      :in Int
      :out Int
-     :activation (Option Activation)
-     :bias (Option Bool)}
+     :activation (Optional Activation)
+     :bias (Optional Bool)}
   :ir LayerIR
   {:kind "Layer"
    :name name
@@ -86,7 +86,7 @@ export const effectTorchPrelude = `; torch.lisp
     {:name (Declares ModelDef)
      :input (Refers TensorDef)
      :layers (List (Refers LayerDef))
-     :loss (Option LossKind)}
+     :loss (Optional LossKind)}
   :ir ModelIR
   {:kind "Model"
    :name name

@@ -4,7 +4,7 @@ import { createLanguage } from "../src/index.js";
 
 const source = `
 (type IdText (String :min-length 1))
-(type AccountIR {:kind "account" :key IdText :label (Option String)})
+(type AccountIR {:kind "account" :key IdText :label (Optional String)})
 (type TransferIR {:kind "transfer" :from String :to String :amount (Int :gt 0)})
 (form (account key)
   :types {:key String}
@@ -95,4 +95,23 @@ describe("checkIR", () => {
       expect(lang.checkIR({declarations:[{formName:"raw",payload:{value:"x"}}]}).ok).toBe(false);
     } finally { await lang.close(); }
   });
+});
+
+it("validates explicit presence in detached JSON without coercing missing keys or null", async () => {
+  const lang = await createLanguage({preludes:[{id:"presence.lisp",source:`
+    (type Row {:result (Option Json) :label (Nullable String) :count (Optional Int)})
+    (form (row x) :types {:x Json} :ir Row {:result (Some x) :label nil})`}]});
+  try {
+    const valid = (payload: Record<string,unknown>) =>
+      lang.checkIR({declarations:[{formName:"row",payload}]}).ok;
+    const row = {result:{_tag:"None"},label:null};
+    expect(valid(row)).toBe(true);
+    expect(valid({...row,result:{_tag:"Some",value:null},count:0})).toBe(true);
+    expect(valid({...row,count:null})).toBe(false);
+    expect(valid({label:null})).toBe(false);
+    expect(valid({result:row.result})).toBe(false);
+    for (const result of [null,{}, {_tag:"Some"}, {_tag:"None",value:null}, {_tag:"other"}]) {
+      expect(valid({...row,result})).toBe(false);
+    }
+  } finally { await lang.close(); }
 });

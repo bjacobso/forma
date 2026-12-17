@@ -17,18 +17,18 @@
 
 (type ActionFieldValidation
   {
-    :min (Option Float)
-    :max (Option Float)
-    :pattern (Option String)
-    :format (Option String)})
+    :min (Optional Float)
+    :max (Optional Float)
+    :pattern (Optional String)
+    :format (Optional String)})
 
 (type ActionInput
   {
     :name String
     :type ActionFieldType
-    :required (Option Bool)
-    :description (Option String)
-    :validation (Option ActionFieldValidation)})
+    :required (Optional Bool)
+    :description (Optional String)
+    :validation (Optional ActionFieldValidation)})
 
 (type ActionSetClause {:attr String :value QueryValueExpr})
 
@@ -44,10 +44,10 @@
     :from QueryValueExpr
     :type RelationshipTypeRef
     :to QueryValueExpr
-    :properties (Option (List ActionSetClause))})
+    :properties (Optional (List ActionSetClause))})
 
 (type EmitActionEffect
-  {:kind "emit" :event String :payload (Option QueryValueExpr)})
+  {:kind "emit" :event String :payload (Optional QueryValueExpr)})
 
 (type ReturnActionEffect {:kind "return" :value QueryValueExpr})
 
@@ -59,7 +59,7 @@
     EmitActionEffect
     ReturnActionEffect))
 
-(type ActionRequiresPermission {:permission String :on (Option QueryValueExpr)})
+(type ActionRequiresPermission {:permission String :on (Optional QueryValueExpr)})
 
 (type ActionAuth {:requires (List ActionRequiresPermission)})
 
@@ -67,9 +67,9 @@
   {
     :v 1
     :name String
-    :description (Option String)
+    :description (Optional String)
     :inputs (List ActionInput)
-    :auth (Option ActionAuth)
+    :auth (Optional ActionAuth)
     :effects (List ActionEffect)})
 
 (type ActionPrimitiveType (Union "String" "Number" "Boolean" "Datetime" "Json"))

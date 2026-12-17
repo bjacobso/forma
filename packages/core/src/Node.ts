@@ -228,3 +228,4 @@ export {
   verifyEffectSdk, type EffectSdkParityOptions, type EffectSdkParityCase,
   type EffectSdkParityReport, type EffectSdkExpressionAdapter,
 } from "./node/effect-sdk-parity.js";
+export { migrateOptionalFields } from "./node/migrate-optional.js";

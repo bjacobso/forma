@@ -32,7 +32,7 @@
         },
         "sourceId": "surfaces/canonical-seed-defaults",
         "span": {
-          "endOffset": 105,
+          "endOffset": 107,
           "sourceId": "surfaces/canonical-seed-defaults",
           "startOffset": 0
         }
@@ -52,9 +52,9 @@
         },
         "sourceId": "surfaces/canonical-seed-defaults",
         "span": {
-          "endOffset": 152,
+          "endOffset": 154,
           "sourceId": "surfaces/canonical-seed-defaults",
-          "startOffset": 106
+          "startOffset": 108
         }
       }
     ]

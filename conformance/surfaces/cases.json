@@ -153,7 +153,7 @@
     },
     {
       "id": "canonical-option-record",
-      "source": "(type Person {:name String :nickname (Option String)}) (: person Person) (define person {:name \"Ada\"}) (match person.nickname (Some nick) nick None person.name)",
+      "source": "(type Person {:name String :nickname (Optional String)}) (: person Person) (define person {:name \"Ada\"}) (match person.nickname (Some nick) nick None person.name)",
       "passes": [
         "parse",
         "typecheck",
@@ -249,7 +249,7 @@
     },
     {
       "id": "canonical-option-value-field",
-      "source": "(type Row {:name (Option String)}) (: make (-> (Option String) Row)) (define make [name] {:name name}) (make (Some \"Ada\"))",
+      "source": "(type Row {:name (Optional String)}) (: make (-> (Option String) Row)) (define make [name] {:name name}) (make (Some \"Ada\"))",
       "passes": [
         "parse",
         "typecheck",
@@ -280,7 +280,7 @@
     },
     {
       "id": "canonical-nominal-records",
-      "source": "(class Customer {:name String :nickname (Option String)}) (error Missing {:id String}) (define customer (Customer {:name \"Ada\"})) {:name customer.name :error (Missing {:id \"42\"})}",
+      "source": "(class Customer {:name String :nickname (Optional String)}) (error Missing {:id String}) (define customer (Customer {:name \"Ada\"})) {:name customer.name :error (Missing {:id \"42\"})}",
       "passes": [
         "evaluate",
         "typecheck"
@@ -312,7 +312,7 @@
     },
     {
       "id": "canonical-seed-defaults",
-      "source": "(entity Employee {:name (String :default \"Ada\") :active (Bool :default false) :nickname (Option String)}) (seed Employee \"e:1\" {:employee/nickname \"A\"})",
+      "source": "(entity Employee {:name (String :default \"Ada\") :active (Bool :default false) :nickname (Optional String)}) (seed Employee \"e:1\" {:employee/nickname \"A\"})",
       "passes": [
         "canonical-ir"
       ]
@@ -366,7 +366,7 @@
     },
     {
       "id": "canonical-meta-entity-default",
-      "source": "(entity Catalog {:label (Option String :default \"entry\")} :tier :meta) (seed Catalog \"catalog:1\" {})",
+      "source": "(entity Catalog {:label (Optional String :default \"entry\")} :tier :meta) (seed Catalog \"catalog:1\" {})",
       "passes": [
         "canonical-ir"
       ],
@@ -378,7 +378,7 @@
     },
     {
       "id": "canonical-present-null",
-      "source": "(type NullIR {:kind \"Null\" :value (Option Unit)}) (form (present) :types {} :ir NullIR {:kind \"Null\" :value (Some nil)}) (form (absent) :types {} :ir NullIR {:kind \"Null\" :value None}) (present) (absent)",
+      "source": "(type NullIR {:kind \"Null\" :value (Optional Unit)}) (form (present) :types {} :ir NullIR {:kind \"Null\" :value (Some nil)}) (form (absent) :types {} :ir NullIR {:kind \"Null\" :value None}) (present) (absent)",
       "passes": [
         "canonical-ir"
       ],
@@ -461,7 +461,7 @@
     },
     {
       "id": "review-double-option",
-      "source": "(type R {:value (Option String)}) (: r R) (define r {:value (if true (Some \"x\") None)}) (match r.value (Some x) x None \"absent\")",
+      "source": "(type R {:value (Optional String)}) (: r R) (define r {:value (if true (Some \"x\") None)}) (match r.value (Some x) x None \"absent\")",
       "passes": [
         "typecheck",
         "evaluate"
@@ -1294,7 +1294,7 @@
       ],
       "expected": {
         "typecheck": {
-          "type": "{:nickname Option<String>}",
+          "type": "{:nickname Optional<String>}",
           "diagnostics": []
         },
         "evaluate": {

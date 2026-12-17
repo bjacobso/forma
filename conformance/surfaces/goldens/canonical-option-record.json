@@ -67,25 +67,25 @@
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 44,
+                          "endOffset": 46,
                           "sourceId": "surfaces/canonical-option-record",
                           "startOffset": 38
                         },
-                        "value": "Option"
+                        "value": "Optional"
                       },
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 51,
+                          "endOffset": 53,
                           "sourceId": "surfaces/canonical-option-record",
-                          "startOffset": 45
+                          "startOffset": 47
                         },
                         "value": "String"
                       }
                     ],
                     "kind": "list",
                     "span": {
-                      "endOffset": 52,
+                      "endOffset": 54,
                       "sourceId": "surfaces/canonical-option-record",
                       "startOffset": 37
                     }
@@ -94,7 +94,7 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 53,
+                "endOffset": 55,
                 "sourceId": "surfaces/canonical-option-record",
                 "startOffset": 13
               }
@@ -102,7 +102,7 @@
           ],
           "kind": "list",
           "span": {
-            "endOffset": 54,
+            "endOffset": 56,
             "sourceId": "surfaces/canonical-option-record",
             "startOffset": 0
           }
@@ -112,36 +112,36 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 57,
+                "endOffset": 59,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 56
+                "startOffset": 58
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 64,
+                "endOffset": 66,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 58
+                "startOffset": 60
               },
               "value": "person"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 71,
+                "endOffset": 73,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 65
+                "startOffset": 67
               },
               "value": "Person"
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 72,
+            "endOffset": 74,
             "sourceId": "surfaces/canonical-option-record",
-            "startOffset": 55
+            "startOffset": 57
           }
         },
         {
@@ -149,18 +149,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 80,
+                "endOffset": 82,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 74
+                "startOffset": 76
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 87,
+                "endOffset": 89,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 81
+                "startOffset": 83
               },
               "value": "person"
             },
@@ -170,18 +170,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 94,
+                      "endOffset": 96,
                       "sourceId": "surfaces/canonical-option-record",
-                      "startOffset": 89
+                      "startOffset": 91
                     },
                     "value": ":name"
                   },
                   "value": {
                     "kind": "string",
                     "span": {
-                      "endOffset": 100,
+                      "endOffset": 102,
                       "sourceId": "surfaces/canonical-option-record",
-                      "startOffset": 95
+                      "startOffset": 97
                     },
                     "value": "Ada"
                   }
@@ -189,17 +189,17 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 101,
+                "endOffset": 103,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 88
+                "startOffset": 90
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 102,
+            "endOffset": 104,
             "sourceId": "surfaces/canonical-option-record",
-            "startOffset": 73
+            "startOffset": 75
           }
         },
         {
@@ -207,18 +207,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 109,
+                "endOffset": 111,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 104
+                "startOffset": 106
               },
               "value": "match"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 125,
+                "endOffset": 127,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 110
+                "startOffset": 112
               },
               "value": "person.nickname"
             },
@@ -227,62 +227,62 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 131,
+                    "endOffset": 133,
                     "sourceId": "surfaces/canonical-option-record",
-                    "startOffset": 127
+                    "startOffset": 129
                   },
                   "value": "Some"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 136,
+                    "endOffset": 138,
                     "sourceId": "surfaces/canonical-option-record",
-                    "startOffset": 132
+                    "startOffset": 134
                   },
                   "value": "nick"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 137,
+                "endOffset": 139,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 126
+                "startOffset": 128
               }
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 142,
+                "endOffset": 144,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 138
+                "startOffset": 140
               },
               "value": "nick"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 147,
+                "endOffset": 149,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 143
+                "startOffset": 145
               },
               "value": "None"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 159,
+                "endOffset": 161,
                 "sourceId": "surfaces/canonical-option-record",
-                "startOffset": 148
+                "startOffset": 150
               },
               "value": "person.name"
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 160,
+            "endOffset": 162,
             "sourceId": "surfaces/canonical-option-record",
-            "startOffset": 103
+            "startOffset": 105
           }
         }
       ],

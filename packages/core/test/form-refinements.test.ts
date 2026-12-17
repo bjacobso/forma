@@ -190,7 +190,7 @@ describe("refinements in generated Effect schemas", () => {
   });
 
   test("Null is JSON null", () => {
-    const result = generateEffectProgram('(type Run {:deleted_at (Option (Union String Null))}) (: deleted (-> Run (Option (Union String Null)))) (define deleted [run] (get run :deleted_at))');
+    const result = generateEffectProgram('(type Run {:deleted_at (Optional (Union String Null))}) (: deleted (-> Run (Option (Union String Null)))) (define deleted [run] (get run :deleted_at))');
     expect(result.diagnostics).toEqual([]);
     expect(result.code).toContain("deleted_at: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),");
     expect(result.code).toContain("Option.Option<string | null>");

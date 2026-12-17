@@ -164,7 +164,7 @@ describe("elaborateProgram", () => {
     const consumer = bootstrapFromSources("", `
 (type NodeIR {:kind String :name Symbol})
 (form (leaf name value {:keys [doc]})
-  :types {:name (Declares Leaf) :value Syntax :doc (Option String)}
+  :types {:name (Declares Leaf) :value Syntax :doc (Optional String)}
   :ir NodeIR {:kind "Leaf" :name name})
 (form (root name child ...)
   :types {:name (Declares Root) :child (List leaf)}

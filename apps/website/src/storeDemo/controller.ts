@@ -136,7 +136,7 @@ const INITIAL_CHECKOUT_TYPES_SOURCE = `(type CartId (Brand String))
 
 (type CheckoutRequest {:cart-id CartId
  :customer-id CustomerId
- :coupon (Option String)
+ :coupon (Optional String)
  :lines (List CheckoutLine)})
 
 (type Cart {:cart-id CartId

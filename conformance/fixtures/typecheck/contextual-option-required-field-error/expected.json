@@ -3,10 +3,10 @@
     "diagnostics": [
       {
         "code": "typecheck/type-mismatch",
-        "message": "Missing field(s) in record: Expected {:name String :vendor Option<String>}, found {:vendor Option<String>}",
+        "message": "Missing field(s) in record: Expected {:name String :vendor Optional<String>}, found {:vendor Optional<String>}",
         "span": {
-          "start": 116,
-          "end": 118
+          "start": 118,
+          "end": 120
         }
       }
     ]
@@ -16,10 +16,10 @@
     "kind": "error",
     "diagnostic": {
       "code": "typecheck/type-mismatch",
-      "message": "Missing field(s) in record: Expected {:name String :vendor Option<String>}, found {:vendor Option<String>}",
+      "message": "Missing field(s) in record: Expected {:name String :vendor Optional<String>}, found {:vendor Optional<String>}",
       "span": {
-        "start": 116,
-        "end": 118
+        "start": 118,
+        "end": 120
       }
     }
   }

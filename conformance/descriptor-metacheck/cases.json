@@ -49,9 +49,9 @@
   },
   {
     "name": "surface-unknown-slot",
-    "source": "\n(entity Employee {:name (Option String)}\n  :dco \"Employee record\")\n",
+    "source": "\n(entity Employee {:name (Optional String)}\n  :dco \"Employee record\")\n",
     "code": "surface/invalid-form",
-    "text": "(entity Employee {:name (Option String)}\n  :dco \"Employee record\")",
+    "text": "(entity Employee {:name (Optional String)}\n  :dco \"Employee record\")",
     "ontology": true
   },
   {

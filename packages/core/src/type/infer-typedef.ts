@@ -234,7 +234,7 @@ const mechanicsBuiltinTypes = new Set([
   "Map",
   "Nil",
   "Null",
-  "Option",
+  "Option", "Optional", "Nullable",
   "Str",
   "String",
   "Symbol",

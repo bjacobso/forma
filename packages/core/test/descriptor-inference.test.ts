@@ -101,7 +101,7 @@ test("shared checks can read missing holes with get and destructure omitted opti
     (define shared/check [holes]
       (if (= (get holes :extra) nil) [] [{:message "unexpected extra"}]))
     (form (a name) :types {:name Symbol} :check shared/check :ir R {:kind "R" :name name})
-    (form (b name {:keys [extra]}) :types {:name Symbol :extra (Option String)}
+    (form (b name {:keys [extra]}) :types {:name Symbol :extra (Optional String)}
       :check (fn [{:keys [name extra]}] (shared/check {:name name :extra extra}))
       :ir R {:kind "R" :name name})`, "(a x) (b y)");
   expect(result.diagnostics).toEqual([]);

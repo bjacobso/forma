@@ -15,16 +15,16 @@
 (type WorkflowTransitionIR
   {:kind "WorkflowTransition"
    :name Symbol
-   :params (Option RuntimeExpr)
-   :guard (Option RuntimeExpr)
+   :params (Optional RuntimeExpr)
+   :guard (Optional RuntimeExpr)
    :update RuntimeExpr})
 
 (type WorkflowLawIR
   {:kind "WorkflowLaw"
    :name Symbol
-   :when (Option RuntimeExpr)
+   :when (Optional RuntimeExpr)
    :holds RuntimeExpr
-   :description (Option String)})
+   :description (Optional String)})
 
 (type workflow-item
   (Union WorkflowDomainIR WorkflowInitialIR WorkflowTransitionIR WorkflowLawIR))
@@ -32,7 +32,7 @@
 (type WorkflowModelIR
   {:kind "WorkflowModel"
    :name Symbol
-   :assumptions (Option (List String))
+   :assumptions (Optional (List String))
    :items (List workflow-item)})
 
 (form (domain name values)
@@ -81,8 +81,8 @@
         (law known-worker
           :holds (or (= state.active "none") (= state.active "w1") (= state.active "w2"))))]]
   :types {:name Symbol
-          :params (Option Syntax)
-          :guard (Option Syntax)
+          :params (Optional Syntax)
+          :guard (Optional Syntax)
           :update Syntax}
   :ir WorkflowTransitionIR
   {:kind "WorkflowTransition" :name name :params params :guard guard :update update})
@@ -105,9 +105,9 @@
           :when state.released
           :holds state.authorized))]]
   :types {:name Symbol
-          :when (Option Syntax)
+          :when (Optional Syntax)
           :holds Syntax
-          :description (Option String)}
+          :description (Optional String)}
   :ir WorkflowLawIR
   {:kind "WorkflowLaw" :name name :when when :holds holds :description description})
 
@@ -125,7 +125,7 @@
         (law valid-revision
           :holds (or (= state.revision "v1") (= state.revision "v2"))))]]
   :types {:name (Declares WorkflowModelDecl)
-          :assumptions (Option (List String))
+          :assumptions (Optional (List String))
           :item (List workflow-item)}
   :ir WorkflowModelIR
   {:kind "WorkflowModel" :name name :assumptions assumptions :items item})

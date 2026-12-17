@@ -15,7 +15,7 @@
 (type ElmMessagesIR {:kind "ElmMessages" :variants (List RuntimeExpr)})
 (type ElmCommandIR
   {:kind "ElmCommand" :name Symbol :operation Symbol
-   :ok RuntimeExpr :error (Option RuntimeExpr)})
+   :ok RuntimeExpr :error (Optional RuntimeExpr)})
 (type ElmUpdateIR {:kind "ElmUpdate" :bindings RuntimeExpr :cases (List RuntimeExpr)})
 (type ElmViewIR {:kind "ElmView" :bindings RuntimeExpr :tree RuntimeExpr})
 (type ElmAppIR {:kind "ElmApp" :name Symbol :model Symbol :init RuntimeExpr})
@@ -52,7 +52,7 @@
       (view [model] [:div (str model.count)])
       (app Counter :model Model :init (with (Model {:count 0})))]]
   :types {:name (Declares ElmCommand) :operation Symbol
-          :ok Syntax :error (Option Syntax)}
+          :ok Syntax :error (Optional Syntax)}
   :ir ElmCommandIR
   :emit (fn [ir]
     `(Command.define ~(get ir :name)

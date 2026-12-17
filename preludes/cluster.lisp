@@ -9,17 +9,17 @@
 ; -----------------------------------------------------------------------------
 
 (type ClusterCommandIR
-  {:kind "ClusterCommand" :name Symbol :payload (Option Type) :success Type
-   :error (Option Type) :delivery Keyword :dedupe-by (Option Keyword)
-   :guard (Option RuntimeExpr) :reject (Option RuntimeExpr)
-   :update (Option RuntimeExpr) :reply RuntimeExpr :handler (Option String)})
+  {:kind "ClusterCommand" :name Symbol :payload (Optional Type) :success Type
+   :error (Optional Type) :delivery Keyword :dedupe-by (Optional Keyword)
+   :guard (Optional RuntimeExpr) :reject (Optional RuntimeExpr)
+   :update (Optional RuntimeExpr) :reply RuntimeExpr :handler (Optional String)})
 (type ClusterQueryIR
-  {:kind "ClusterQuery" :name Symbol :payload (Option Type) :success Type
-   :reply RuntimeExpr :handler (Option String)})
+  {:kind "ClusterQuery" :name Symbol :payload (Optional Type) :success Type
+   :reply RuntimeExpr :handler (Optional String)})
 (type message (Union ClusterCommandIR ClusterQueryIR))
 (type ClusterEntityIR
   {:kind "ClusterEntity" :name Symbol :state Type :initial RuntimeExpr
-   :storage Keyword :accept-state-loss (Option Bool) :max-idle (Option String)
+   :storage Keyword :accept-state-loss (Optional Bool) :max-idle (Optional String)
    :state-type String :initial-name String :messages (List message)})
 
 ; Target names: (cluster-lower-first "OrderBook") is "orderBook".
@@ -37,10 +37,10 @@
         :state {:count Int} :initial {:count 0} :storage :memory
         (command Increment :payload {:by Int} :success Int :delivery :volatile
           :update {:count (+ state.count by)} :reply state.count))]]
-  :types {:name Symbol :payload (Option Type) :success Type :error (Option Type)
-          :delivery (Union :persisted :volatile) :dedupe-by (Option Keyword)
-          :guard (Option Syntax) :reject (Option Syntax)
-          :update (Option Syntax) :reply Syntax}
+  :types {:name Symbol :payload (Optional Type) :success Type :error (Optional Type)
+          :delivery (Union :persisted :volatile) :dedupe-by (Optional Keyword)
+          :guard (Optional Syntax) :reject (Optional Syntax)
+          :update (Optional Syntax) :reply Syntax}
   :ir ClusterCommandIR
   :check (fn [{:keys [delivery dedupe-by guard reject update]}]
     (concat
@@ -69,8 +69,8 @@
     [[(entity Counter
         :state {:count Int} :initial {:count 0} :storage :memory
         (query Count :success Int :reply state.count))]]
-  :types {:name Symbol :payload (Option Type) :success Type :reply Syntax
-          :update (Option Syntax)}
+  :types {:name Symbol :payload (Optional Type) :success Type :reply Syntax
+          :update (Optional Syntax)}
   :ir ClusterQueryIR
   ; :update is accepted only to explain why a query cannot have one.
   :check (fn [{:keys [update]}]
@@ -92,8 +92,8 @@
           :update {:count (+ state.count by)} :reply state.count)
         (query Count :success Int :reply state.count))]]
   :types {:name (Declares ClusterEntityDecl) :state Type :initial Syntax
-          :storage (Union :memory) :accept-state-loss (Option Bool)
-          :max-idle (Option (String :pattern "^[0-9]+ (millis|seconds|minutes|hours|days)$"))
+          :storage (Union :memory) :accept-state-loss (Optional Bool)
+          :max-idle (Optional (String :pattern "^[0-9]+ (millis|seconds|minutes|hours|days)$"))
           :message (List message)}
   :ir ClusterEntityIR
   :check (fn [{:keys [name storage accept-state-loss message]}]

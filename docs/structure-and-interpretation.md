@@ -1162,7 +1162,7 @@ repository's preludes use this mechanism for
 [Writing a form](./writing-a-form.md) covers the full mechanism, including
 child forms, scopes, reflection, and diagnostic paths.
 
-> **Exercise 4.2.** Add an optional `:summary` hole of type `(Option String)`
+> **Exercise 4.2.** Add an optional `:summary` hole of type `(Optional String)`
 > and carry it into the IR. Then add a check that warns, with
 > `:severity :warning`, when a course has more than three prerequisites.
 

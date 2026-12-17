@@ -579,7 +579,7 @@ function makeStructField(name: string, rawType: SExpr): StructField {
   const unwrapped = unwrapMetadata(rawType);
   if (
     unwrapped._tag === "List" &&
-    (headSym(unwrapped) === "Option" || headSym(unwrapped) === "Optional") &&
+    headSym(unwrapped) === "Optional" &&
     unwrapped.items.length === 2
   ) {
     return { name, optional: true, type: unwrapped.items[1]! };
@@ -649,8 +649,8 @@ function emitSchemaExpr(
   const args = expr.items.slice(1);
 
   switch (head) {
-    case "Option":
-    case "Optional":
+    case "Optional": throw new Error("Optional requires a record field");
+    case "Option": return `Schema.Option(${emitSchemaExpr(args[0]!, ctx, indent, expanding)})`;
     case "Nullable": {
       const inner = args[0] ? emitSchemaExpr(args[0], ctx, indent, expanding) : ctx.unknownSchema;
       return `Schema.NullOr(${inner})`;
@@ -931,8 +931,8 @@ function emitTsType(
   const args = expr.items.slice(1);
 
   switch (head) {
-    case "Option":
-    case "Optional":
+    case "Optional": throw new Error("Optional requires a record field");
+    case "Option": return `import("effect").Option.Option<${emitTsType(args[0]!, ctx, expanding)}>`;
     case "Nullable": {
       const inner = args[0] ? emitTsType(args[0], ctx, expanding) : "unknown";
       return `${parenIfComplex(inner)} | null`;

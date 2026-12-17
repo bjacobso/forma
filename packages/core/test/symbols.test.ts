@@ -106,8 +106,8 @@ describe("indexSymbols", () => {
   });
 
   test("learns descriptors from form in the indexed documents", () => {
-    const prelude = `(type WorkflowIR {:kind "Workflow" :name Symbol :steps (Option Syntax)})
-(form (defworkflow name {:keys [steps]}) :types {:name (Declares Workflow) :steps (Option Syntax)} :ir WorkflowIR {:kind "Workflow" :name name :steps steps})`;
+    const prelude = `(type WorkflowIR {:kind "Workflow" :name Symbol :steps (Optional Syntax)})
+(form (defworkflow name {:keys [steps]}) :types {:name (Declares Workflow) :steps (Optional Syntax)} :ir WorkflowIR {:kind "Workflow" :name name :steps steps})`;
     const source = "(defworkflow onboarding :steps verify)\n(run onboarding)";
     const symbols = Editor.indexSymbols([
       { sourceId: "prelude", source: prelude },

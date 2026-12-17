@@ -55,8 +55,8 @@ describe("review regressions", () => {
     '(find)',
     '(get (Box {:value (Some "x")}) :value)',
   ])("existing Options are preserved: %s", async value => {
-    const source = `(type R {:value (Option String)})
-      (class Box {:value (Option String)})
+    const source = `(type R {:value (Optional String)})
+      (class Box {:value (Optional String)})
       (define find [] (Some "x"))
       (: r R) (define r {:value ${value}})
       (match r.value (Some x) x None "absent")`;
@@ -89,7 +89,7 @@ describe("domain validation review regressions", () => {
     ['(entity E {:x Strin})', 'Unknown type Strin'],
     ['(entity E {:other (Id Nope)})', 'Unknown type Nope'],
     ['(entity E {:x String}) (seed E "e" {:x "a"}) (seed E "e" {:x "b"})', 'already declared'],
-    ['(entity E {:other (Option (Id E))}) (seed E "e" {:other "absent"})', 'Unknown E ID absent'],
+    ['(entity E {:other (Optional (Id E))}) (seed E "e" {:other "absent"})', 'Unknown E ID absent'],
     ['(document D (page p :assignee author (text :name "Name"))) (document-locale D "en" (section absent :label "Missing"))', 'Unknown document Section absent'],
     ['(document D (page p :assignee author (text :name "Name"))) (document-locale D "en" (role absent :label "Missing"))', 'Unknown document Role absent'],
     ['(document D (page p :assignee author (text :name "Name"))) (document-locale D "en" (field :absent :label "Missing"))', 'Unknown document LocaleField :absent'],
@@ -99,7 +99,7 @@ describe("domain validation review regressions", () => {
     expect(result.diagnostics.map(d => d.message).join("; ")).toContain(message);
   });
   test("seed IDs resolve and top-level do preserves declarations", () => {
-    const result = elaborateProgram('(do (entity E {:other (Option (Id E))}) (seed E "first" {}) (seed E "second" {:other "first"}))', {prelude:domainPrelude});
+    const result = elaborateProgram('(do (entity E {:other (Optional (Id E))}) (seed E "first" {}) (seed E "second" {:other "first"}))', {prelude:domainPrelude});
     expect(result.diagnostics).toEqual([]);
     expect(result.declarations.map(d => d.summary.name)).toEqual(["E", "first", "second"]);
   });

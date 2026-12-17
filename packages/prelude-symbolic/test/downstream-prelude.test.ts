@@ -11,9 +11,9 @@ describe("Step 1: consumer prelude form obligations & Markdown span remapping", 
   const consumerPrelude = `
 (form (guarantee name {:keys [description vars when holds]})
   :types {:name (Declares SymbolicProveDecl)
-          :description (Option String)
+          :description (Optional String)
           :vars Syntax
-          :when (Option Syntax)
+          :when (Optional Syntax)
           :holds Syntax}
   :ir SymbolicProveIR
   {:kind "SymbolicProve"

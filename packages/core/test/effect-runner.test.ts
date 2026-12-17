@@ -34,7 +34,7 @@ describe("crud-users Role union regression", () => {
   it("checks cleanly under the pure Forma HM checker when comparing Role with :admin", async () => {
     const pureSource = `
       (type Role (Union :admin :member))
-      (type User {:id String :name String :email String :role Role :nickname (Option String)})
+      (type User {:id String :name String :email String :role Role :nickname (Optional String)})
       (define is-admin [user] (= (get user :role) :admin))
       (is-admin {:id "u-1" :name "Ada" :email "ada@example.com" :role :admin :nickname None})
     `;

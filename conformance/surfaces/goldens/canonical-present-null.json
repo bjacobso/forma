@@ -10,9 +10,9 @@
         },
         "sourceId": "surfaces/canonical-present-null",
         "span": {
-          "endOffset": 194,
+          "endOffset": 196,
           "sourceId": "surfaces/canonical-present-null",
-          "startOffset": 185
+          "startOffset": 187
         }
       },
       {
@@ -22,9 +22,9 @@
         },
         "sourceId": "surfaces/canonical-present-null",
         "span": {
-          "endOffset": 203,
+          "endOffset": 205,
           "sourceId": "surfaces/canonical-present-null",
-          "startOffset": 195
+          "startOffset": 197
         }
       }
     ]

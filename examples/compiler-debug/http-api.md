@@ -22,7 +22,7 @@ TypeScript runtime translator is still pending.
     :payload
     Bytes
     :query
-    {:filename (Option String)}
+    {:filename (Optional String)}
     :success
     DebugBlobUploadResponse
     :errors

@@ -1,6 +1,6 @@
 ;; Shared contract: Option fields accept Some, None, plain values, propagation,
 ;; and covariant Option<Int> -> Option<Float>.
-(type Stage {:note (Option String) :n Int})
+(type Stage {:note (Optional String) :n Int})
 
 (: with-some Stage)
 (define with-some {:note (Some "present") :n 1})

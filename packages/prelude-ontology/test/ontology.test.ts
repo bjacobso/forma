@@ -16,8 +16,8 @@ const supportDesk = `(entity Customer
 (entity Ticket
   {:title (String :indexed true)
    :customer (Id Customer)
-   :owner (Option (Id Customer))
-   :tags (Option (List String))})
+   :owner (Optional (Id Customer))
+   :tags (Optional (List String))})
 
 (relation escalated-to Ticket Customer {:at Int})
 
@@ -67,10 +67,10 @@ describe("elaborateOntology", () => {
       { name: "ticket", type: { kind: "ref", target: "Ticket" }, required: true },
       {
         name: "watchers",
-        type: { kind: "list", item: { kind: "ref", target: "Customer" } },
-        required: false,
+        type: { kind: "apply", constructor: "Option", args: [{ kind: "list", item: { kind: "ref", target: "Customer" } }] },
+        required: true,
       },
-    ]);
+    ] as const);
     expect(action!.body).toEqual([
       "update!",
       "Ticket",

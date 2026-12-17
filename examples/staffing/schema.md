@@ -28,103 +28,103 @@
 ;;
 (entity Address
   {
-    :street (Option String)
-    :street2 (Option String)
+    :street (Optional String)
+    :street2 (Optional String)
     :city String
     :state String
     :zip String
-    :country (Option String)})
+    :country (Optional String)})
 (entity Employer
   {
     :name String
-    :ein (Option String :doc "Employer Identification Number")
-    :phone (Option String)
-    :email (Option String)
+    :ein (Optional String :doc "Employer Identification Number")
+    :phone (Optional String)
+    :email (Optional String)
     :status String
-    :address (Option (Id Address))})
+    :address (Optional (Id Address))})
 (entity Client
   {
     :name String
-    :industry (Option String)
-    :phone (Option String)
-    :email (Option String)
+    :industry (Optional String)
+    :phone (Optional String)
+    :email (Optional String)
     :status String
-    :address (Option (Id Address))})
+    :address (Optional (Id Address))})
 (entity Employee
   {
     :first-name String
     :last-name String
-    :email (Option String)
-    :phone (Option String)
-    :date-of-birth (Option String)
-    :ssn (Option String :doc "Social Security Number (encrypted)")
-    :i9-citizenship-status (Option String)
-    :i9-section-1-signed (Option Bool)
+    :email (Optional String)
+    :phone (Optional String)
+    :date-of-birth (Optional String)
+    :ssn (Optional String :doc "Social Security Number (encrypted)")
+    :i9-citizenship-status (Optional String)
+    :i9-section-1-signed (Optional Bool)
     :status String
-    :hire-date (Option Float)
-    :address (Option (Id Address))})
+    :hire-date (Optional Float)
+    :address (Optional (Id Address))})
 (entity JobType
   {
     :jobtype/name String
-    :jobtype/description (Option String)
-    :jobtype/hourly-rate (Option Float)
-    :jobtype/bill-rate (Option Float)})
+    :jobtype/description (Optional String)
+    :jobtype/hourly-rate (Optional Float)
+    :jobtype/bill-rate (Optional Float)})
 (entity Placement
   {
     :start-date Float
-    :end-date (Option Float)
+    :end-date (Optional Float)
     :status String
-    :pay-rate (Option Float)
-    :bill-rate (Option Float)
-    :employee (Option (Id Employee))
-    :client (Option (Id Client))
-    :employer (Option (Id Employer))
-    :job-type (Option (Id JobType))})
-(entity Policy {:name String :description (Option String) :status String})
+    :pay-rate (Optional Float)
+    :bill-rate (Optional Float)
+    :employee (Optional (Id Employee))
+    :client (Optional (Id Client))
+    :employer (Optional (Id Employer))
+    :job-type (Optional (Id JobType))})
+(entity Policy {:name String :description (Optional String) :status String})
 (entity OnboardingTask
   {
     :onboardingtask/title String
-    :onboardingtask/document-name (Option String)
+    :onboardingtask/document-name (Optional String)
     :onboardingtask/status String
     :onboardingtask/priority String
-    :onboardingtask/due-date (Option Float)
-    :onboardingtask/completed-at (Option Float)
+    :onboardingtask/due-date (Optional Float)
+    :onboardingtask/completed-at (Optional Float)
     :onboardingtask/assignee-role String
-    :onboardingtask/employee (Option (Id Employee))
-    :onboardingtask/placement (Option (Id Placement))
-    :onboardingtask/policy (Option (Id Policy))})
+    :onboardingtask/employee (Optional (Id Employee))
+    :onboardingtask/placement (Optional (Id Placement))
+    :onboardingtask/policy (Optional (Id Policy))})
 (entity Document
   {
     :name String
     :type String
     :status String
-    :created-at (Option Float)
-    :signed-at (Option Float)
-    :expires-at (Option Float)
-    :source-document (Option String)
-    :document-instance-id (Option String)
-    :document-submission-id (Option String)
-    :attachment-hash (Option String)
-    :attachment-filename (Option String)
-    :employee (Option (Id Employee))})
+    :created-at (Optional Float)
+    :signed-at (Optional Float)
+    :expires-at (Optional Float)
+    :source-document (Optional String)
+    :document-instance-id (Optional String)
+    :document-submission-id (Optional String)
+    :attachment-hash (Optional String)
+    :attachment-filename (Optional String)
+    :employee (Optional (Id Employee))})
 (relation works-at Employee Employer
   {
-    :start-date (Option Float)
-    :end-date (Option Float)
-    :status (Option String)})
+    :start-date (Optional Float)
+    :end-date (Optional Float)
+    :status (Optional String)})
 (relation placed-at Employee Client
   {
-    :start-date (Option Float)
-    :end-date (Option Float)
-    :employer (Option String)
-    :jobtype (Option String)
-    :status (Option String)})
+    :start-date (Optional Float)
+    :end-date (Optional Float)
+    :employer (Optional String)
+    :jobtype (Optional String)
+    :status (Optional String)})
 (relation serves-client Employer Client
-  {:since (Option Float) :contract-type (Option String)})
+  {:since (Optional Float) :contract-type (Optional String)})
 (relation governed-by Employer Policy
-  {:since (Option Float) :overridden (Option Bool)})
-(relation assigned-task Employee OnboardingTask {:assigned-at (Option Float)})
-(relation has-document Employee Document {:uploaded-at (Option Float)})
+  {:since (Optional Float) :overridden (Optional Bool)})
+(relation assigned-task Employee OnboardingTask {:assigned-at (Optional Float)})
+(relation has-document Employee Document {:uploaded-at (Optional Float)})
 ```
 
 ```

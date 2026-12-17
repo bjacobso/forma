@@ -127,7 +127,7 @@ export function buildDescriptorTreeComponentSchemas(
     for (const slot of descriptor.slots) {
       const propName = toCamelCase(slot.name);
       const surfaceType = descriptor.surface?.holes.get(slot.name);
-      const unwrapped = surfaceType?._tag === "List" && surfaceType.items[0]?._tag === "Sym" && surfaceType.items[0].name === "Option" ? surfaceType.items[1] : surfaceType;
+      const unwrapped = surfaceType?._tag === "List" && surfaceType.items[0]?._tag === "Sym" && surfaceType.items[0].name === "Optional" ? surfaceType.items[1] : surfaceType;
       const literals = unwrapped?._tag === "List" && unwrapped.items[0]?._tag === "Sym" && unwrapped.items[0].name === "Union" ? unwrapped.items.slice(1) : undefined;
       const values = literals?.every(value => value._tag === "Str") ? literals.map(value => (value as Extract<SExpr, {_tag: "Str"}>).value) : deriveAllowedValues(descriptor.validation, slot.name);
       props[propName] = {

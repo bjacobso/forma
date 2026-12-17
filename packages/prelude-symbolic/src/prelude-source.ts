@@ -16,15 +16,15 @@ export const preludeSource: string = `; symbolic.lisp
 (type SymbolicProveIR
   {:kind "SymbolicProve"
    :name Symbol
-   :description (Option String)
+   :description (Optional String)
    :vars RuntimeExpr
-   :when (Option RuntimeExpr)
+   :when (Optional RuntimeExpr)
    :holds RuntimeExpr})
 
 (type SymbolicSolveIR
   {:kind "SymbolicSolve"
    :name Symbol
-   :description (Option String)
+   :description (Optional String)
    :vars RuntimeExpr
    :where RuntimeExpr})
 
@@ -40,9 +40,9 @@ export const preludeSource: string = `; symbolic.lisp
         :when (and review-required? (not review-done?))
         :holds (not (and (or (not review-required?) review-done?))))]]
   :types {:name (Declares SymbolicProveDecl)
-          :description (Option String)
+          :description (Optional String)
           :vars Syntax
-          :when (Option Syntax)
+          :when (Optional Syntax)
           :holds Syntax}
   :ir SymbolicProveIR
   {:kind "SymbolicProve"
@@ -62,7 +62,7 @@ export const preludeSource: string = `; symbolic.lisp
         :vars {:x Int :y Int}
         :where (and (= (+ x y) 10) (> x y)))]]
   :types {:name (Declares SymbolicSolveDecl)
-          :description (Option String)
+          :description (Optional String)
           :vars Syntax
           :where Syntax}
   :ir SymbolicSolveIR

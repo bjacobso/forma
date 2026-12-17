@@ -31,7 +31,7 @@ export function authoringReference(language: Language): AuthoringReference {
     const spec = descriptor?.surface;
     const parameters = [...(spec?.holes ?? [])].map(([name, type]) => ({
       name, type: authorNames(printSExpr(type)),
-      required: !(type._tag === "List" && type.items[0]?._tag === "Sym" && type.items[0].name === "Option"),
+      required: !(type._tag === "List" && type.items[0]?._tag === "Sym" && type.items[0].name === "Optional"),
       children: registry.getChildForms(form.name, name).map(child => child.name),
     }));
     const syntax = spec ? formShape(form.name, spec) : form.name;

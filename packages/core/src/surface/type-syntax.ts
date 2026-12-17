@@ -2,7 +2,7 @@ import type { SExpr } from "../reader/types.js";
 import { head, name } from "./effect.js";
 import { splitTypeMetadata } from "./domain.js";
 
-const legacy = new Map(Object.entries({Str:"String",Nil:"Unit",Boolean:"Bool",Array:"List",Vector:"List",Optional:"Option",Uint8Array:"Bytes",string:"String",integer:"Int",number:"Float",boolean:"Bool"}));
+const legacy = new Map(Object.entries({Str:"String",Nil:"Unit",Boolean:"Bool",Array:"List",Vector:"List",Uint8Array:"Bytes",string:"String",integer:"Int",number:"Float",boolean:"Bool"}));
 export const schemaMetadata = new Set([":doc", ":description", ":pattern", ":title", ":identifier", ":min-length", ":max-length", ":min", ":max", ":gt", ":lt", ":finite", ":unique"]);
 const fieldMetadata = new Set([":indexed", ":doc", ":description", ":title", ":default"]);
 /** Value refinements that constrain String, Int, Float, and List values. */
@@ -127,6 +127,7 @@ export function typeSyntaxErrors(
   expression: SExpr,
   allowedMetadata: ReadonlySet<string> = fieldMetadata,
   dependentParams: ReadonlyMap<string, SExpr> = new Map(),
+  field = false,
 ): readonly string[] {
   const errors: string[] = [];
   let type: SExpr;
@@ -158,7 +159,7 @@ export function typeSyntaxErrors(
         if (!label?.startsWith(":")) errors.push("Record type fields require keyword keys");
         if (seen.has(label ?? "")) errors.push(`Duplicate record field ${label}`);
         seen.add(label ?? "");
-        errors.push(...typeSyntaxErrors(value, allowedMetadata, dependentParams));
+        errors.push(...typeSyntaxErrors(value, allowedMetadata, dependentParams, true));
       }
     }
   } else if (type._tag === "List") {
@@ -166,7 +167,8 @@ export function typeSyntaxErrors(
     if (h === "Number" || h === "Num") errors.push(`${h} is no longer supported. Use Int or Float.`);
     if (h && legacy.has(h)) errors.push(`Use ${legacy.get(h)} instead of ${h}`);
     if (!h || h.startsWith(":")) errors.push("Type application requires a type constructor");
-    if (["List", "Option", "Id"].includes(h ?? "") && args.length !== 1) errors.push(`${h} expects one type argument`);
+    if (h === "Optional" && !field) errors.push("Optional is only valid on record fields and form arguments");
+    if (["List", "Option", "Optional", "Nullable", "Id"].includes(h ?? "") && args.length !== 1) errors.push(`${h} expects one type argument`);
     if (["Map", "Result"].includes(h ?? "") && args.length !== 2) errors.push(`${h} expects two type arguments`);
     if (h === "Brand") errors.push("Brand is only allowed as a type declaration body");
     if (h === "Opaque" && args.length !== 0) errors.push("Opaque expects no type arguments");
@@ -310,7 +312,7 @@ export function typeSyntaxErrors(
   return errors;
 }
 
-export const primitiveTypeNames = ["String", "Int", "Float", "Bool", "Unit", "Null", "Json", "Any", "Unknown", "Never", "Symbol", "Keyword", "Type", "Syntax", "RuntimeExpr", "File", "Bytes", "DateTime", "Duration", "List", "Option", "Map", "Record", "Union", "Intersect", "&", "Tagged", "Variant", "Id", "Brand", "Opaque", "Result", "->", "Effect", "Stream", "Layer", "Fiber", "Ref", "RefCell", "Scope", "OntologyRuntime"];
+export const primitiveTypeNames = ["String", "Int", "Float", "Bool", "Unit", "Null", "Json", "Any", "Unknown", "Never", "Symbol", "Keyword", "Type", "Syntax", "RuntimeExpr", "File", "Bytes", "DateTime", "Duration", "List", "Option", "Optional", "Nullable", "Map", "Record", "Union", "Intersect", "&", "Tagged", "Variant", "Id", "Brand", "Opaque", "Result", "->", "Effect", "Stream", "Layer", "Fiber", "Ref", "RefCell", "Scope", "OntologyRuntime"];
 
 /** Resolve names while retaining the exact offending syntax, not message fragments. */
 export function unknownTypeReferences(expression: SExpr, isKnown: (name: string) => boolean): readonly Extract<SExpr, { _tag: "Sym" }>[] {

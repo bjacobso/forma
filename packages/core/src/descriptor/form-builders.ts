@@ -298,8 +298,11 @@ function irHoleTsType(
     return irHoleTsType(ref, ctx, new Set([...expanding, "FileRef"]));
   }
   const op = head(t);
-  if ((op === "Option" || op === "Optional") && t._tag === "List" && t.items[1]) {
+  if (op === "Optional" && t._tag === "List" && t.items[1]) {
     return `${irHoleTsType(t.items[1], ctx, expanding)} | undefined`;
+  }
+  if (op === "Option" && t._tag === "List" && t.items[1]) {
+    return `{ readonly _tag: "None" } | { readonly _tag: "Some"; readonly value: ${irHoleTsType(t.items[1], ctx, expanding)} }`;
   }
   if (op === "Nullable" && t._tag === "List" && t.items[1]) {
     return `${irHoleTsType(t.items[1], ctx, expanding)} | null`;
@@ -351,7 +354,7 @@ function irHoleTsType(
     return irHoleTsType(substituteTypeExpr(generic.body, subst), ctx, nextExpanding);
   }
   if (t._tag === "Map") {
-    // Projection omits nil Option fields. A required property whose value
+    // Projection omits nil Optional fields. A required property whose value
     // admits undefined would reject a projected child in a parent's input.
     const entries = t.pairs.map(([k, v]) => {
       const optional = optionalType(v, ctx.contractTypes ?? ctx.typeDefs);
@@ -974,7 +977,7 @@ export function generateFormBuilders(options: GenerateFormBuildersOptions): Gene
     const className = typeName(descriptor.name);
     const irBindings = new Map<string, KValue>();
     for (const [n, t] of spec.holes) {
-      const optional = head(t) === "Option";
+      const optional = head(t) === "Optional";
       const type = emitModeHoleType(optional && t._tag === "List" ? t.items[1]! : t, false);
       if (!type) throw new Error(`Unsupported builder hole ${descriptor.name}.${n}`);
       irBindings.set(n, targetCode(`${type}${optional ? " | undefined" : ""}`));

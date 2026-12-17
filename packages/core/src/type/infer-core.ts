@@ -177,7 +177,7 @@ const BUILTIN_TYPE_NAMES: ReadonlySet<string> = new Set([
   "Int", "Float", "String", "Str", "Bool", "Boolean", "Unit", "Nil", "Null", "Void",
   "Any", "Unknown", "Never", "Bytes", "DateTime", "Duration", "Json", "Keyword",
   "Symbol", "Syntax", "RuntimeExpr", "Expr", "Type", "Declaration", "FormDescriptor",
-  "List", "Vector", "Set", "Map", "Record", "Option", "Result", "Tuple", "Union", "Intersect", "&",
+  "List", "Vector", "Set", "Map", "Record", "Option", "Optional", "Nullable", "Result", "Tuple", "Union", "Intersect", "&",
   "Tagged", "TaggedUnion", "Id", "Brand", "Ref", "RefCell", "Refers", "Declares", "Numeric", "Row",
   "Effect", "Stream", "Fiber", "Layer", "Scope", "Action", "View", "Handler",
   "ErrorSet", "RequirementSet", "OntologyRuntime",
@@ -490,7 +490,7 @@ export const typeExprToType = (
         }
 
         if (texpr.con._tag === "TESym") {
-          const arity = new Map([["List", 1], ["Option", 1], ["Id", 1], ["Map", 2], ["Result", 2], ["Brand", 2], ["Effect", 3]]).get(texpr.con.name);
+          const arity = new Map([["List", 1], ["Option", 1], ["Optional", 1], ["Nullable", 1], ["Id", 1], ["Map", 2], ["Result", 2], ["Brand", 2], ["Effect", 3]]).get(texpr.con.name);
           if (arity !== undefined && arity !== texpr.args.length) return yield* ctx.fail({nodeId:`kind:${texpr.span.start}`,span:texpr.span,kind:"type-application"}, {code: "typecheck/kind-mismatch", message:`${texpr.con.name} expects ${arity} type arguments`});
         }
         // (List Num), (Map Str Num)
@@ -499,6 +499,7 @@ export const typeExprToType = (
         for (const arg of texpr.args) {
           args.push(yield* typeExprToType(arg, tvarMap, rvarMap, options));
         }
+        if (con._tag === "TCon" && con.name === "Nullable") return TApp(TCon("Union"), [args[0]!, tNil]);
         if (con._tag === "TCon" && con.name === "Map" && !validMapKey(args[0]!)) return yield* ctx.fail({nodeId:`map:${texpr.span.start}`,span:texpr.span,kind:"map-key"}, {code: "typecheck/map-key", message:"Map keys must be String, a String brand, or a union of keyword or string literals"});
         return TApp(con, args);
       }
@@ -1475,7 +1476,7 @@ function splitTypeExprMetadata(
 ): { readonly args: readonly TypeExpr[]; readonly metadata: readonly (readonly [string, TypeExpr])[] } | undefined {
   const conName = texpr.con._tag === "TESym" ? texpr.con.name : undefined;
   const minimum = conName && ["Map", "Result", "Brand", "Intersect", "&"].includes(conName) ? 2
-    : conName && ["List", "Option", "Id"].includes(conName) ? 1
+    : conName && ["List", "Option", "Optional", "Nullable", "Id"].includes(conName) ? 1
     : conName === "Effect" ? 3
     : 0;
   const at = texpr.args.findIndex((arg, index) =>

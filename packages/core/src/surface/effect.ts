@@ -16,14 +16,17 @@ const effectResult = (e: SExpr | undefined): SExpr | undefined => head(e) === "E
 /** Whether this declaration represents an effect value rather than a thunk. */
 export const serviceValues = new WeakSet<SExpr>();
 
-export function normalizeEffectTypes(e: SExpr, schema = false, brandName?: SExpr, optionalField = false): SExpr {
+export function normalizeEffectTypes(e: SExpr, schema = false, brandName?: SExpr): SExpr {
   if (e._tag === "Map") {
-    return call(e, "Struct", ...e.pairs.map(([k, t]) => call(t, "field", k, normalizeEffectTypes(t, true, undefined, true))));
+    return call(e, "Struct", ...e.pairs.map(([k, t]) => call(t, "field", k, normalizeEffectTypes(t, true))));
   }
   if (literal(e)) return call(e, "Literal", name(e)?.startsWith(":") ? { _tag: "Str", value: name(e)!.slice(1), loc: e.loc } : e);
   if (e._tag !== "List") return e;
   const h = head(e);
   if (h === "Literal" || h === "Enum") return e;
+  if (h === "Nullable" && e.items.length === 2) {
+    return call(e, "Union", normalizeEffectTypes(e.items[1]!, schema), sym(e, "Null"));
+  }
   let args = e.items.slice(1);
   if (h === "Brand" && args.length === 1 && brandName) args = [brandName, ...args];
   if (h === "Tagged") {
@@ -79,11 +82,11 @@ export function normalizeEffectTypes(e: SExpr, schema = false, brandName?: SExpr
     );
   }
   if (h === "Struct" || h === ":fields") return call(e, h, ...args.map(f => {
-    if (f._tag === "List" && head(f) === "field") return list(f, [...f.items.slice(0, 2), ...f.items.slice(2).map(t => normalizeEffectTypes(t, true, undefined, true))]);
-    if (f._tag === "Vector") return vector(f, [f.items[0]!, ...f.items.slice(1).map(t => normalizeEffectTypes(t, true, undefined, true))]);
+    if (f._tag === "List" && head(f) === "field") return list(f, [...f.items.slice(0, 2), ...f.items.slice(2).map(t => normalizeEffectTypes(t, true))]);
+    if (f._tag === "Vector") return vector(f, [f.items[0]!, ...f.items.slice(1).map(t => normalizeEffectTypes(t, true))]);
     return f;
   }));
-  const normalizedHead = h === "List" ? "Array" : (h === "&" || h === "Intersect") ? "Intersect" : schema && optionalField && h === "Option" ? "Optional" : h;
+  const normalizedHead = h === "List" ? "Array" : (h === "&" || h === "Intersect") ? "Intersect" : h;
   if (!normalizedHead) return e;
   // Metadata values are data, not types; keyword literal type arguments (e.g. (Order :paid)) are types.
   const effectMetaKeys = new Set([":indexed", ":doc", ":description", ":default", ":pattern", ":min", ":max", ":gt", ":lt", ":min-length", ":max-length", ":finite", ":unique", ":format", ":title", ":identifier", ":key"]);

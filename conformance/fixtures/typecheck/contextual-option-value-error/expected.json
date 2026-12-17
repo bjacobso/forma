@@ -5,8 +5,8 @@
         "code": "typecheck/type-mismatch",
         "message": "Expected String, found Int",
         "span": {
-          "start": 112,
-          "end": 114
+          "start": 114,
+          "end": 116
         }
       }
     ]
@@ -18,8 +18,8 @@
       "code": "typecheck/type-mismatch",
       "message": "Expected String, found Int",
       "span": {
-        "start": 112,
-        "end": 114
+        "start": 114,
+        "end": 116
       }
     }
   }

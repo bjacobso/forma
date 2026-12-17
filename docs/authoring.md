@@ -150,7 +150,8 @@ elements; those extra arities are not part of the shared checked contract.
 
 ## Records and Option across modules
 
-A field typed `(Option T)` holds `None` or `(Some value)`. When a record
+A required `(Option T)` field holds `None` or `(Some value)`. Mark an omittable
+field with `(Optional T)`. When a record
 literal is checked against a named record type, an omitted optional field
 becomes `None` and a plain value becomes `(Some value)`. This works for record
 types declared in the same file and for imported ones:
@@ -164,7 +165,7 @@ types declared in the same file and for imported ones:
 The type must be available at the literal's use site. The same rules apply to
 file modules and `createLanguage` programs using prelude or imported types:
 
-| Literal context | Omitted `(Option T)` field | Plain field value |
+| Literal context | Omitted `(Optional T)` field | Plain field value |
 | --- | --- | --- |
 | Annotated binding, `(: value RecordType)` | `None` | `Some value` |
 | Argument to a function with a declared record parameter | `None` | `Some value` |

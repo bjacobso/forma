@@ -11,7 +11,7 @@ Bookstore catalog example in canonical ontology syntax.
 
 ```lisp
 (entity Author {:name String})
-(entity Book {:title String :genre (Option String) :author (Option (Id Author))})
+(entity Book {:title String :genre (Optional String) :author (Optional (Id Author))})
 ```
 
 ```lisp

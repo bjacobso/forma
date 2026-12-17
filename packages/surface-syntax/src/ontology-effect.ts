@@ -55,7 +55,7 @@ export function lowerOntologyOperations(expressions: readonly SExpr[], context: 
   const base = stripTypeMetadata;
   const row = (fields: Extract<SExpr, { _tag: "Map" }>, optional = false): SExpr => record(fields, fields.pairs.map(([k, t]) => {
     const b = base(t);
-    return [k, type(optional && head(b) !== "Option" ? call(t, "Option", b) : b)] as const;
+    return [k, type(optional && head(b) !== "Optional" ? call(t, "Optional", b) : b)] as const;
   }));
   for (const [n, fields] of entities) {
     claim(idName(n), fields);

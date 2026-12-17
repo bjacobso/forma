@@ -7,8 +7,8 @@
 
 (type HttpEndpointIR
   {:kind "HttpEndpoint" :name Symbol :method Keyword :path String
-   :params (Option Type) :payload (Option Type) :success Type
-   :errors (Option (List Type))})
+   :params (Optional Type) :payload (Optional Type) :success Type
+   :errors (Optional (List Type))})
 (type HttpGroupIR {:kind "HttpGroup" :name Symbol :endpoints (List HttpEndpointIR)})
 (type HttpApiIR {:kind "HttpApi" :name Symbol :groups (List HttpGroupIR)})
 (type HttpHandlerIR {:kind "HttpHandler" :endpoint Symbol :operation Symbol})
@@ -25,8 +25,8 @@
       (handle Health system (handler health health))]]
   :types {:name (Declares EndpointDecl)
           :method (Union :get :post :put :patch :delete)
-          :path String :params (Option Type) :payload (Option Type)
-          :success Type :errors (Option (List Type))}
+          :path String :params (Optional Type) :payload (Optional Type)
+          :success Type :errors (Optional (List Type))}
   :ir HttpEndpointIR
   :emit (fn [ir]
     (let [options {:success (ts/schema (get ir :success))

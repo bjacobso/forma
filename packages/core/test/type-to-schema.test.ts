@@ -113,12 +113,12 @@ describe("generateTypeSchemas", () => {
          :vec (Vector Int)
          :scores (Map String Float)
          :counts (Record String Int)
-         :maybeLabel (Option String)
+         :maybeLabel (Optional String)
          :nullableNote (Nullable String)
-         :optionalList (List (Option String))})
+         :optionalList (List (Nullable String))})
 
       (type RecordForm
-        (Record :first-name String :age (Option Int)))
+        (Record :first-name String :age (Optional Int)))
     `;
 
     const result = generateTypeSchemas({ source });
@@ -272,20 +272,20 @@ describe("generateTypeSchemas", () => {
          :label (String :doc "Display label")
          :required Bool
          :defaultValue (Nullable Unknown)
-         :helpText (Option String)})
+         :helpText (Optional String)})
 
       (type Step
         {:id String
          :title String
          :fields (List Field)
-         :guard (Option Rule)
+         :guard (Optional Rule)
          :children (List Step)})
 
       (type Policy
         {:id String
          :name String
          :root Rule
-         :fallback (Option Policy)
+         :fallback (Optional Policy)
          :metadata (Map String Unknown)})
 
       (type Rule
@@ -421,7 +421,7 @@ describe("generateTypeSchemas", () => {
     `;
     const mod2 = `
       (type Entry {:expr CustomExpr :boxed (Box String) :meta Unknown})
-      (type Node {:entry Entry :next (Option Node)})
+      (type Node {:entry Entry :next (Optional Node)})
     `;
 
     const result = generateTypeSchemas({

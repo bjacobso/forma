@@ -15,13 +15,13 @@ positional arguments, options, and children; `:types` describes the holes;
 
 ```lisp
 (type GreetingIR
-  {:kind "Greeting" :name Symbol :message String :doc (Option String)})
+  {:kind "Greeting" :name Symbol :message String :doc (Optional String)})
 
 (define greeting-message [message] (str "Hello, " message))
 
 (form (greeting name message {:keys [doc]})
   "Declare a greeting."
-  :types {:name (Declares Greeting) :message String :doc (Option String)}
+  :types {:name (Declares Greeting) :message String :doc (Optional String)}
   :ir GreetingIR
   {:kind "Greeting" :name name :message (greeting-message message) :doc doc})
 
@@ -98,7 +98,7 @@ and missing holes, such as `:check shared/check of form a: no hole named extra`.
 To share a check across forms with different holes, accept the whole record
 and use `(get holes :extra)`, which returns `nil` when the key is absent.
 
-Hooks receive plain runtime values, not `Option` values: an `(Option T)` hole is
+An `(Optional T)` hole in a form hook is
 `nil` when omitted and the bare value when supplied. Test it in the hook with
 `(= (get holes :doc) nil)`; matching it against `Some`/`None` fails at run time,
 and a typed helper that compares a parameter with `nil` infers that parameter
@@ -110,7 +110,7 @@ the file commands that elaborate forms and list their IR.
 
 ```lisp fragment
 (form (greeting name message {:keys [doc]})
-  :types {:name (Declares Greeting) :message String :doc (Option String)}
+  :types {:name (Declares Greeting) :message String :doc (Optional String)}
   :ir GreetingIR
   :check (fn [{:keys [message]}]
     (if (= message "")
@@ -155,7 +155,7 @@ Checks and projections can reflect on other declarations:
 `(declaration-hole name :hole)` its authored hole,
 `(declarations-of 'form)` the names declared by a form, and
 `(type-definition 'Name)` an author type alias. An optional positional
-`(Option String)` hole, such as a docstring, consumes only a string literal and
+`(Optional String)` hole, such as a docstring, consumes only a string literal and
 may be omitted before other positional arguments.
 
 Severity is `:error`, `:warning`, or `:info`;
@@ -216,7 +216,7 @@ trailing type metadata without hand-parsing list positions:
 ; Built-in trailing metadata on a Type hole:
 ;   (String :indexed true :pattern "^[a-z]+$" :doc "Short handle")
 (let [base    (type/base t)              ; => 'String
-      indexed (meta t :indexed false)    ; => true (unwraps outer Option)
+      indexed (meta t :indexed false)    ; => true (unwraps outer Optional)
       pattern (meta t :pattern nil)      ; => "^[a-z]+$"
       all     (type/metadata t)]         ; => {:indexed true :pattern "^[a-z]+$" :doc "Short handle"}
   ...)
@@ -229,7 +229,7 @@ trailing type metadata without hand-parsing list positions:
     {:type t :meta {}}))
 ```
 
-`(meta t :key default)` automatically unwraps an outer `(Option ...)` wrapper,
+`(meta t :key default)` automatically unwraps an outer `(Optional ...)` wrapper,
 returning `default` when the key is absent. `(type/base t)` strips trailing
 metadata from `t`, and `(type/metadata t)` returns all trailing metadata pairs
 as a map.
@@ -295,7 +295,7 @@ order:
 
 ```lisp fragment
 (form (greeting name message {:keys [doc]})
-  :types {:name (Declares Greeting) :message String :doc (Option String)}
+  :types {:name (Declares Greeting) :message String :doc (Optional String)}
   :ir GreetingIR
   :print (fn [ir]
     (if (nil? (get ir :doc))
@@ -385,9 +385,9 @@ objects that have lost their original identity.
 
 ### Compare an SDK with source elaboration
 
-In IR mode a declared record field typed as `Option` is omitted when nil.
+In IR mode a declared record field typed as `Optional` is omitted when nil.
 Generated parent builders accept that same omission in nested records.
-For example, a child field `:label (Option String)` becomes an optional
+For example, a child field `:label (Optional String)` becomes an optional
 property in the parent's TypeScript input. You can pass the child builder's
 result directly, without adding `label: undefined`. Regenerate both builders
 together when upgrading the SDK generator.
@@ -532,7 +532,7 @@ of programs, each represented by a vector of source forms:
 (form (greeting name message {:keys [doc]})
   "Declare a greeting."
   :examples [[(greeting welcome "Ada")]]
-  :types {:name (Declares Greeting) :message String :doc (Option String)}
+  :types {:name (Declares Greeting) :message String :doc (Optional String)}
   :ir GreetingIR
   {:kind "Greeting" :name name :message message :doc doc})
 ```
@@ -615,7 +615,7 @@ compiler treats namespace names and their contents as data:
   "Declare a greeting."
   :extensions {:catalog/display {:label "Greeting" :category :copy
                                  :fallback nil}}
-  :types {:name (Declares Greeting) :message String :doc (Option String)}
+  :types {:name (Declares Greeting) :message String :doc (Optional String)}
   :ir GreetingIR
   {:kind "Greeting" :name name :message message :doc doc})
 ```
@@ -649,7 +649,7 @@ for the design and compatibility policy.
 
 For a surface descriptor, call `formPatternSlots(descriptor.surface)` from
 `@forma-language/forma/descriptor`. Each slot has a `hole` name, the original
-`type` expression, an `optional` flag for Option types and a `kind` of
+`type` expression, an `optional` flag for Optional types and a `kind` of
 `positional`, `option` or `repeated`. Repetition allows zero items independently
 of optionality. Slots follow the written pattern, even if the author reorders
 the `:types` map. This describes Forma authoring syntax. Native TypeScript
@@ -825,8 +825,8 @@ const settings = bootstrapFromSources("", `
     (reduce (fn [out [key value]]
               (if (nil? value) out (assoc out key value)))
             {} (meta/entries record)))
-  (type SettingIR {:options {:visible (Option Bool)}})
-  (form (setting {:keys [visible]}) :types {:visible (Option Bool)}
+  (type SettingIR {:options {:visible (Optional Bool)}})
+  (form (setting {:keys [visible]}) :types {:visible (Optional Bool)}
     :ir SettingIR {:options (compact {:visible visible})})`)
 const settingsSdk = generateEffectSdk({
   prelude: settings,
@@ -881,7 +881,7 @@ Keep independent contract assignments and runtime decoding in the test suite.
 
 #### Explicit null in optional JSON fields
 
-For `{:operand (Option Json)}` the three states are distinct.
+For `{:operand (Optional Json)}` the three states are distinct.
 
 | Intended IR | Forma prelude expression | TypeScript builder input |
 | --- | --- | --- |

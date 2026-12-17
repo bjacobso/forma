@@ -5,7 +5,7 @@ across its modules. Preserve every public name, type, field and function
 signature described below. Do not edit the supplied tests. Both `forma check
 main.lisp` and `forma file evaluate tests.lisp` must pass; tests evaluate true.
 Public API (main barrel): Mode = (Union :standard :express), Parcel =
-{:grams Int :mode Mode :destination (Option String)}, State = (Tagged
+{:grams Int :mode Mode :destination (Optional String)}, State = (Tagged
 (Ready {:cost Int}) (Blocked {:reason String})), base : Int -> Int,
 price : Parcel -> Int, dispatch : Parcel -> State.
 base: <=1000g costs 500 cents; every started 1000g after that adds 200 cents

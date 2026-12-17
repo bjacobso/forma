@@ -307,9 +307,9 @@ describe("structural editor services on the TypeScript host", () => {
       sessionId,
       sourceId: "workflow.lisp",
       kind: "prelude",
-      source: `(type WorkflowIR {:kind "Workflow" :name Symbol :trigger Syntax :steps (Option Syntax)})
+      source: `(type WorkflowIR {:kind "Workflow" :name Symbol :trigger Syntax :steps (Optional Syntax)})
 (form (workflow name {:keys [trigger steps]})
-  :types {:name (Declares Workflow) :trigger Syntax :steps (Option Syntax)}
+  :types {:name (Declares Workflow) :trigger Syntax :steps (Optional Syntax)}
   :ir WorkflowIR {:kind "Workflow" :name name :trigger trigger :steps steps})`
     });
     const source = "(workflow onboarding\n  :steps verify)";

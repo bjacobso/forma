@@ -656,7 +656,7 @@ const syntaxOf = (expression: SExpr, registry: FormDescriptorRegistry, locate: (
     catch { /* Syntax may contain arbitrary data, not a valid child application. */ }
     for (const [name, value] of values ?? []) {
       let type = spec.holes.get(name);
-      if (head(type) === "Option" && type?._tag === "List") type = type.items[1];
+      if (head(type) === "Optional" && type?._tag === "List") type = type.items[1];
       const repeated = spec.pattern.some((item, i) => surfaceName(item) === name && surfaceName(spec.pattern[i + 1]) === "...");
       const items = (repeated || head(type) === "List") && value._tag === "Vector" ? value.items : [value];
       holes[name] = items.map(item => syntaxOf(item, registry, locate));

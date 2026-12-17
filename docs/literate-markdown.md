@@ -34,8 +34,8 @@ version: 0.1.0
 Candidate and offer definitions for recruiting workflows.
 
 ```forma
-(entity Candidate {:name String :email (Option String) :status String})
-(entity Offer {:title String :status String :candidate (Option (Id Candidate))})
+(entity Candidate {:name String :email (Optional String) :status String})
+(entity Offer {:title String :status String :candidate (Optional (Id Candidate))})
 ```
 
 Example webhook payload (ignored by Forma):
