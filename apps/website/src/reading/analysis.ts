@@ -12,7 +12,6 @@ import { defaultBuiltins } from "@forma-language/core/builtins";
 import { generateEffectSystem } from "@forma-language/core/effect-system";
 import { generateElmProgram } from "@forma-language/prelude-elm";
 import { generateEmailProgram } from "@forma-language/prelude-email";
-import { preludeSource as metakitPreludeSource } from "@forma-language/prelude-metakit";
 
 installStandardEffectLibraries();
 import { expandMacroOnce, expandProgramSync } from "@forma-language/core/expander";
@@ -56,7 +55,6 @@ function packageMap(files: readonly SourceFile[] = []): Map<string, string> {
 
 const bundledPreludeSources: Readonly<Record<string, string>> = {
   ...preludeSources,
-  "metakit.lisp": metakitPreludeSource,
 };
 
 export const preludeText = (id: string): string => {

@@ -32,7 +32,6 @@ Keep the checked path opt-in. Require a consumer failure or a demonstrated delet
 
 - [ ] **P1 · Packed consumer** — Install the public tarball in a clean project. Load ordered in-memory preludes and Markdown in Node and a browser. Check cross-file navigation, original ranges, a prose-only diff, generated SDK compilation and detached IR validation scope. Record missing APIs before adding exports.
 - [ ] **Review one change** — Compare the original and edited predicates against a witness in the consumer's evaluator. Show the before and after values alongside the dependency diff. Report unsupported or inconclusive results. Record which handwritten implementation, if any, can now be retired.
-- [ ] **R1 · Cleanup decision** — Inventory the optional MetaKit demo, worker, package and catalog references. If retired, remove them together with site and diagnostics checks. No extraction project or API commitments.
 
 ## Run the first gate
 

@@ -26,7 +26,6 @@
     "@forma-language/host": "workspace:*",
     "@forma-language/prelude-elm": "workspace:*",
     "@forma-language/prelude-email": "workspace:*",
-    "@forma-language/prelude-metakit": "workspace:*",
     "@forma-language/prelude-symbolic": "workspace:*",
     "@forma-language/core": "workspace:*",
     "@forma-language/effect-libraries": "workspace:*",
