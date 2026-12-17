@@ -690,14 +690,15 @@ uses the imports from the SDK example above.
 
 ```ts
 const library = bootstrapFromSources("", `
-  (define wrap [key value] {:key (str key) :value value})
+  (define label [flag] (if flag "active" "inactive"))
+  (define wrap [key flag] {:key (str key) :value (label flag)})
   (type ItemIR {:key String :value String})
-  (form (item key value) :types {:key Symbol :value String}
-    :ir ItemIR (wrap key value))`)
+  (form (item key flag) :types {:key Symbol :flag Bool}
+    :ir ItemIR (wrap key flag))`)
 const sdk = generateEffectSdk({
   prelude: library,
   forms: ["item"],
-  checkedCoreHelpers: ["wrap"],
+  checkedCoreHelpers: ["wrap", "label"],
 })
 ```
 
@@ -709,10 +710,14 @@ instead of falling back to inlining.
 
 The current subset supports distinct fixed symbol parameters, local bindings,
 Boolean conditions, strings, Booleans, empty vectors, nonnumeric keyword
-records and the SDK's existing `str` conversion. Calls to other helpers,
-recursion, effects, destructuring and overridden operations inside the helper
-are outside this subset. Checking a helper in isolation does not check all its
-call sites, validate the artifact or run source hooks. Strictly compile the SDK
+records and the SDK's existing `str` conversion. Select every helper in a
+call chain explicitly. Forma checks reachable definitions together and emits
+each once per module. For example, changing the call inside `wrap` to
+`(label "false")` fails at the string argument with the path
+`item → wrap → label`. Recursion, effects, destructuring and nested adapter
+overrides remain unsupported. The check covers calls between selected helpers.
+It does not check the enclosing form body, validate the artifact or run source
+hooks. Strictly compile the SDK
 and compare with concrete examples. Sharing can shrink generated source while
 adding typechecking time during generation.
 
