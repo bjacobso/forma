@@ -196,3 +196,55 @@ test("expose the authored pattern independently of schema field order", () => {
     ["books", "repeated", false, true],
   ]);
 });
+
+test("compose typed adapted expressions and repeated children through the SDK", () => {
+  const prelude = bootstrapFromSources("", `
+    (type Label (String :min-length 1))
+    (type Rule (Union Bool {:not Rule}))
+    (type Target {:kind "doc" :key Label})
+    (type DocIR {:key Label})
+    (type Requirement {:kind "requires" :target Target :rule (Option Rule)})
+    (type Item {:target Target :rule (Option Rule)})
+    (type PolicyIR {:key Label :title Label :rule Rule :items (List Item)})
+    (type item Requirement)
+    (define translate [x] x)
+    (form (doc key) :types {:key (Declares Doc)} :ir DocIR {:key (str key)})
+    (form (requires doc {:keys [when]}) :types {:doc (Refers Doc) :when (Option (Expr Bool))}
+      :ir Requirement {:kind "requires" :target {:kind "doc" :key (str doc)}
+        :rule (if (nil? when) nil (translate when))})
+    (form (policy key {:keys [title applies-when]} child ...)
+      :types {:key (Declares Policy) :title Label :applies-when (Expr Bool) :child (List item)}
+      :ir PolicyIR {:key (str key) :title title :rule (translate applies-when)
+        :items (map (fn [r] {:target (get r :target) :rule (get r :rule)}) child)})`);
+  const result = elaborateSources([{ sourceId: "test.lisp", source: `
+    (doc a) (doc b)
+    (policy guide :title "Review" :applies-when true (requires a :when false) (requires b))` }], {prelude});
+  expect(result.diagnostics).toEqual([]);
+  const options = {prelude, forms: ["policy", "requires"]};
+  for (const [key, type] of [["policy.title", "Rule"], ["policy.applies-when", "Missing"]] as const) {
+    expect(() => generateEffectSdk({...options, expressionInputs: {[key]: type}})).toThrow(/Expected/);
+  }
+  const {files} = generateEffectSdk({
+    ...options,
+    expressionInputs: {"policy.applies-when": "Rule", "requires.when": "Rule"},
+    adapters: { translate: { value: ([x], ctx) => ctx.lower(x!), type: () => "unknown" } },
+  });
+  const actual = runSdkExport(files, `
+    import { Policy, Requires } from "./index.js";
+    import { Effect, Exit } from "effect";
+    // @ts-expect-error invalid adapted rule
+    const bad: Requires.Input = {doc: "a", when: {not: 42}};
+    const input: Policy.Input = {
+      key: "guide", title: "Review", appliesWhen: true,
+      child: [Requires.make({doc: "a", when: false}), Requires.make({doc: "b"})],
+    };
+    // @ts-expect-error invalid parent predicate
+    const wrong: Policy.Input = {...input, appliesWhen: "yes"};
+    if (!Exit.isFailure(await Effect.runPromiseExit(Policy.makeEffect({...input, title: ""})))) throw Error("empty title");
+    const made = Policy.make(input);
+    const effect = await Effect.runPromise(Policy.makeEffect(input));
+    export default [made, effect, Policy.decodeSync(JSON.parse(JSON.stringify(effect)))];
+  `);
+  const expected = result.declarations.at(-1)!.payload;
+  expect(actual).toStrictEqual([expected, expected, expected]);
+}, 30000);

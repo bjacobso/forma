@@ -691,6 +691,28 @@ Source hooks, reference resolution and behavioral verification still require
 the normal compiler pipeline. Compile the resulting modules strictly and
 run parity fixtures for your selected forms before adopting a generated SDK.
 
+#### Adapted expression inputs
+
+When a TypeScript caller already supplies a lowered value for an `(Expr Bool)`
+hole, pair its adapter with a named schema from the selected output contracts.
+For example, suppose a prelude translates predicates into a recursive `Rule`.
+
+```ts
+generateEffectSdk({
+  prelude, forms: ["policy", "requires"],
+  expressionInputs: { "policy.applies-when": "Rule", "requires.when": "Rule" },
+  adapters: { translate: {
+    value: ([input], ctx) => ctx.lower(input!),
+    type: () => "unknown",
+  } },
+})
+```
+
+Keys use the original form and hole spellings. Values must name reachable
+schemas. The generated input uses the schema's TypeScript type, preserving
+optional arguments. The adapter still owns the translation. The SDK checks
+the resulting IR and cannot establish that a predicate matches its source.
+
 #### Experimental checked helpers
 
 For a pure constructor used in many builders, you can ask the compiler to
