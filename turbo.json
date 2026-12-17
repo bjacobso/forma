@@ -83,10 +83,6 @@
       "dependsOn": ["build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/examples/**"]
     },
-    "@forma-language/prelude-tensor-expr#test": {
-      "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/examples/**"]
-    },
     "@forma-language/core#typecheck": {
       "dependsOn": [
         "build",

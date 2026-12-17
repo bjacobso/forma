@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
 const root = resolve(import.meta.dirname, "..");
-const namespaces = new Set("abi artifact bundle cluster descriptor edit edit-script effect-system elaborate email elm evaluation file host-effect http http-api internal io lower mechanics module ontology parse read reader rpc semantic session surface symbolic tensor typecheck value-ref".split(" "));
+const namespaces = new Set("abi artifact bundle cluster descriptor edit edit-script effect-system elaborate email elm evaluation file host-effect http http-api internal io lower mechanics module ontology parse read reader rpc semantic session surface symbolic typecheck value-ref".split(" "));
 
 function files(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
@@ -33,13 +33,12 @@ export function diagnosticCodes() {
       if (ts.isStringLiteralLike(node)) add(node.text, ts.isPropertyAssignment(node.parent) && node.parent.name.getText(source) === "code");
       // Bundled adapters construct namespaced codes from local suffixes.
       const normalizedPath = path.replaceAll("\\", "/");
-      const adapter = normalizedPath.match(/packages\/prelude-(cluster|elm|email|http-api|rpc|tensor-expr)\/src\/(cluster|elm|email|http-api|rpc|tensor-expr)\.ts$/)?.[1];
+      const adapter = normalizedPath.match(/packages\/prelude-(cluster|elm|email|http-api|rpc)\/src\/(cluster|elm|email|http-api|rpc)\.ts$/)?.[1];
       if (adapter && ts.isCallExpression(node) && node.expression.getText(source) === "report") {
-        const prefix = adapter === "tensor-expr" ? "tensor" : adapter;
         const suffix = node.arguments[1];
         if (suffix) {
           const literal = n => {
-            if (ts.isStringLiteralLike(n) && /^[a-z][a-z-]*$/.test(n.text)) add(`${prefix}/${n.text}`);
+            if (ts.isStringLiteralLike(n) && /^[a-z][a-z-]*$/.test(n.text)) add(`${adapter}/${n.text}`);
             ts.forEachChild(n, literal);
           };
           literal(suffix);
