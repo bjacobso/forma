@@ -566,3 +566,27 @@ documents including prose, not language settings. Named identities encode the pa
 of result type and name within the shared scope. Anonymous declarations have no
 inferred identity. See the runnable three-document fixture in examples/workspace
 and run `node --test packages/forma/test/workspace.test.mjs` after building the package.
+
+### Navigate shared resource names
+
+Import symbolAt, definitionAt, referencesAt, completionsAt and renameAt from
+`@forma-language/forma/analysis`. Pass a checked snapshot, path and UTF-16
+offset **inside** an identifier. definitionAt returns the defining symbol with
+its form documentation for hover. Filter snapshot.symbols by path or role for
+outlines. completionsAt filters declarations by the reference kind even when
+the current name is unresolved. Compiler diagnostics retain fixes, related spans
+and details. Duplicate declarations point back to the first occurrence.
+
+```ts
+const edits = renameAt(before, "reviews.md", offset, "manual")
+```
+
+Apply edits to the same revision in descending offset order per file and recheck.
+Coverage is limited to symbol-valued Declares and Refers holes of recognized
+prelude calls and recognized children. No inference through arbitrary expressions,
+macros, string keys, incomplete argument lists or custom hooks. Modules are
+excluded from the resource index and disable rename. Use the existing lexical
+language services for local and module bindings. This API does not change LSP routing.
+
+Use descriptionMarkdown(language.describe()) for the same vocabulary help as the CLI.
+Each typed symbol also includes its defining form syntax for hover.

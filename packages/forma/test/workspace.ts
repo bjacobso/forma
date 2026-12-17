@@ -7,3 +7,5 @@ const snapshot: WorkspaceSnapshot = await workspace.check();
 // @ts-expect-error snapshots are read-only
 snapshot.sources.push({ path: "b", source: "" });
 await language.close();
+import { renameAt } from "@forma-language/forma/analysis";
+const edits: readonly { path: string; newText: string }[] = renameAt(snapshot, "a.md", 1, "new");
