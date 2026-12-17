@@ -1,2 +1,3 @@
 export * from "@forma-language/core/analysis";
 export * from "./workspace.js";
+export { symbolAt, definitionAt, referencesAt, completionsAt, renameAt, type WorkspaceSymbol } from "./navigation.js";

@@ -38,7 +38,8 @@ test("shared Markdown scope, in-flight edits, deletion and isolation", async t =
   ws.update({ path: "doc.lisp", source: '(doc book "Guide")' });
   assert.equal((await ws.check()).ok, true);
   ws.update({ path: "dup.lisp", source: '(doc book "Guide")' });
-  assert.ok((await ws.check()).diagnostics.some(d => d.code === "elaborate/duplicate-declaration"));
+  const duplicate = (await ws.check()).diagnostics.find(d => d.code === "elaborate/duplicate-declaration");
+  assert.equal(duplicate.related[0].span.sourceId, "doc.lisp");
 });
 
 test("prose moves positions without changing named payloads", async t => {
@@ -53,4 +54,41 @@ test("prose moves positions without changing named payloads", async t => {
   assert.deepEqual(after.payload, before.payload);
   assert.equal(after.provenance.span.startOffset, before.provenance.span.startOffset + prose.length);
   assert.equal(after.provenance.fence.fenceStartOffset, prose.length + sources[2].source.lastIndexOf("  ~~~forma"));
+});
+
+import { definitionAt, referencesAt, completionsAt, renameAt } from "@forma-language/forma/analysis";
+
+test("typed navigation and rename ignore prose, code, strings and locals", async t => {
+  const ws = await createWorkspace(await setup(t), { sources });
+  const text = "guide\n~~~text\nguide\n~~~\n" + markdown('(doc guide "guide")') + "\n" + markdown('(let [guide "other"] guide)');
+  ws.update({ path: "docs.md", source: text });
+  const s = await ws.check();
+  assert.equal(s.ok, true, JSON.stringify(s.diagnostics));
+  const at = ["reviews.md", sources[1].source.indexOf("guide")];
+  assert.equal(definitionAt(s, ...at).path, "docs.md");
+  assert.equal(referencesAt(s, ...at).length, 1);
+  assert.deepEqual(completionsAt(s, ...at).map(x => x.name), ["guide", "sample"]);
+  assert.throws(() => renameAt(s, ...at, "sample"), /Conflicting/);
+  assert.throws(() => renameAt(s, ...at, "bad name"), /symbol/);
+  const edits = renameAt(s, ...at, "manual");
+  assert.equal(edits.length, 2);
+  for (const edit of edits) {
+    const original = s.sources.find(f => f.path === edit.path).source;
+    const changed = original.slice(0, edit.startOffset) + edit.newText + original.slice(edit.endOffset);
+    if (edit.path === "docs.md") assert.equal(changed, text.replace("(doc guide", "(doc manual"));
+    ws.update({ path: edit.path, source: changed });
+  }
+  assert.equal((await ws.check()).ok, true);
+  assert.equal(definitionAt(s, ...at).name, "guide");
+});
+
+test("failed checks preserve structured fixes and typed completions", async t => {
+  const ws = await createWorkspace(await setup(t), { sources });
+  const bad = markdown("(sign approval guid)");
+  ws.update({ path: "reviews.md", source: bad });
+  const s = await ws.check();
+  const [error] = JSON.parse(JSON.stringify(s.diagnostics));
+  assert.equal(error.fix[0].newText, "guide");
+  assert.equal(error.fix[0].span.startOffset, bad.indexOf("guid"));
+  assert.deepEqual(completionsAt(s, "reviews.md", bad.indexOf("guid")).map(x => x.name), ["guide", "sample"]);
 });

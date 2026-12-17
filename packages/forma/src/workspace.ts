@@ -1,3 +1,4 @@
+import { indexResources, type WorkspaceSymbol } from "./navigation.js";
 import { extractMarkdownBlocks, hashSourceText, isMarkdownPath, type ExtractedMarkdownBlock } from "@forma-language/core/source";
 import type { Language, LanguageBatchEmitDeclaration, LanguageBatchEmitResult, LanguageBatchSource } from "@forma-language/host";
 
@@ -15,6 +16,8 @@ export type WorkspaceDeclaration = Pick<LanguageBatchEmitDeclaration, "summary" 
 
 export interface WorkspaceSnapshot extends Pick<LanguageBatchEmitResult, "ok" | "diagnostics"> {
   readonly revision: string;
+  readonly symbols: readonly WorkspaceSymbol[];
+  readonly hasModules: boolean;
   readonly sources: readonly LanguageBatchSource[];
   readonly declarations: readonly WorkspaceDeclaration[];
 }
@@ -49,6 +52,7 @@ function freeze<T>(value: T): T {
 }
 
 export async function createWorkspace(language: Language, options: WorkspaceOptions = {}): Promise<Workspace> {
+  const forms = language.formDescriptors?.() ?? [];
   const documents = new Map<string, LanguageBatchSource>();
   function update({ path, source, format }: LanguageBatchSource) {
     if (!path || typeof source !== "string") throw new TypeError("Expected a path and source text");
@@ -85,7 +89,7 @@ export async function createWorkspace(language: Language, options: WorkspaceOpti
           provenance: { path, span, origin, sourceMap, resolvedBindings, ...(fence && { fence }) },
         };
       });
-      return freeze(structuredClone({ revision, sources, ok, diagnostics, declarations: results }));
+      return freeze(structuredClone({ revision, sources, ok, diagnostics, declarations: results, ...indexResources(forms, inputs) }));
     },
   };
 }

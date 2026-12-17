@@ -223,6 +223,8 @@ export interface Language {
   openRepl(options?: LanguageReplOptions): Promise<LanguageRepl>;
   resumeRepl(snapshot: LanguageReplSnapshot, options?: LanguageResumeReplOptions): Promise<LanguageRepl>;
   describe(): LanguageDescription;
+  /** Detached, unambiguous prelude descriptors for typed authoring tools. */
+  formDescriptors?(): readonly FormDescriptor[];
   emit(source: string, options?: LanguageSourceOptions & { readonly backend?: string }): Promise<LanguageEmitResult>;
   emitMany(sources: readonly LanguageBatchSource[], options?: LanguageEmitManyOptions): Promise<LanguageBatchEmitResult>;
   close(): Promise<void>;
@@ -639,6 +641,10 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
   };
   const language: Language = {
     check,
+    formDescriptors() {
+      assertOpen();
+      return structuredClone([...irForms.values()].filter((form): form is FormDescriptor => form !== undefined));
+    },
     checkIR(request) { assertOpen(); return checkIR(request, irForms); },
     async checkMany(sources) {
       assertOpen();

@@ -127,7 +127,7 @@ export function elaborateSources(
     message: string,
     loc: Loc | undefined,
     details?: Record<string, unknown>,
-    advice?: Pick<Diagnostic, "help" | "fix">,
+    advice?: Pick<Diagnostic, "help" | "fix" | "related">,
   ): void => {
     diagnostics.push({
       code,
@@ -204,7 +204,7 @@ export function elaborateSources(
       semanticEnv.setFact("type-definition", definition[0], new Map([["syntax", definition[1]]]));
     }
   }
-  const declared = new Map<string, string>();
+  const declared = new Map<string, { form: string; span: Span }>();
   const forms: {
     readonly form: NormalizedForm;
     readonly authored: SExpr;
@@ -259,11 +259,11 @@ export function elaborateSources(
         if (name !== undefined) {
           const previous = declared.get(name);
           if (previous) {
-            at("elaborate/duplicate-declaration", `'${name}' is already declared by ${previous}`, loc, {
+            at("elaborate/duplicate-declaration", `'${name}' is already declared by ${previous.form}`, loc, {
               form: recognized.formName,
               declaration: name,
-              previousForm: previous,
-            });
+              previousForm: previous.form,
+            }, { related: [{ span: previous.span, message: "First declaration" }] });
             continue;
           }
           if (form.descriptor.surface) {
@@ -278,7 +278,7 @@ export function elaborateSources(
             }
             if (fields.size) semanticEnv.setFact("declaration-field-syntax",name,fields);
           }
-          declared.set(name, form.formName);
+          declared.set(name, { form: form.formName, span: locate(loc) });
           semanticEnv.declareGlobal(name, form.formName, form.descriptor.surface && form.descriptor.resultType.kind === "constant" ? TCon(form.descriptor.resultType.type) : undefined);
         }
         forms.push({
