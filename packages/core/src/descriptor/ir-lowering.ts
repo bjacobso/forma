@@ -68,7 +68,7 @@ export class UnsupportedLoweringError extends Error {
 export interface RecursiveHelperEmissionState {
   readonly emittedCode: Map<string, string>;
   readonly emittedNames: Map<string, string>;
-  readonly runtime: Set<"keys" | "entries" | "merge" | "str" | "remember" | "contains" | "wire">;
+  readonly runtime: Set<"keys" | "entries" | "fold" | "merge" | "str" | "remember" | "contains" | "wire">;
 }
 
 export interface LoweringTrace {

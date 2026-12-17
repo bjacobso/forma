@@ -721,6 +721,28 @@ hooks. Strictly compile the SDK
 and compare with concrete examples. Sharing can shrink generated source while
 adding typechecking time during generation.
 
+#### Checked record folds
+
+Select a helper like the following with `checkedCoreHelpers: ["compact"]`.
+
+```lisp
+(define compact [record]
+  (reduce (fn [out [key value]]
+            (if (nil? value) out (assoc out key value)))
+          {} (meta/entries record)))
+```
+
+The supported fold is the helper body itself. It starts with an empty record
+and destructures each entry. Each branch returns the accumulator unchanged or
+writes one key and value with `assoc`. The checker unifies the writes. A fold
+that reads the accumulator, uses an overridden operation or starts with a
+nonempty record is outside this subset.
+
+The generated function checks for a plain record at runtime, including when
+called from a `Syntax` input. Use `formaOrderedRecord` for ambiguous numeric
+keys. The example omits null and undefined because of its explicit nil test.
+Other folds can retain or transform those entries.
+
 #### Experimental checked form bodies
 
 Add `checkedCoreForms: ["item"]` alongside `checkedCoreHelpers: ["wrap", "label"]`

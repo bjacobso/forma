@@ -43,6 +43,7 @@ const cases = [
 test.each([
   { mode: "inline", checkedCoreHelpers: [] },
   { mode: "selected helpers", checkedCoreHelpers: ["status", "wrap"] },
+  { mode: "checked fold", checkedCoreHelpers: ["status", "wrap", "compact"] },
 ])("$mode agrees with elaboration before and after wire encoding", ({ checkedCoreHelpers }) => {
   const { files } = generateEffectSdk({ prelude, forms, checkedCoreHelpers });
   expect(files["_builders.ts"]?.match(/function __formaCore/g) ?? []).toHaveLength(checkedCoreHelpers.length);
@@ -75,12 +76,52 @@ test.each([
   deepStrictEqual(results, expected);
 }, 30_000);
 
-test("selecting compact reports the unsupported fold instead of silently inlining it", () => {
+test("a fold that reads the accumulator cannot use the write-only projection", () => {
+  const invalid = sources.map(s => ({...s, source: s.source.replace("(assoc result key value)", "(assoc result key result)")}));
+  const prelude = bootstrapFromSources(invalid);
   const checkedCoreHelpers = ["compact"];
-  const result = analyzeFormBuilders({ descriptors: prelude.descriptions.list(), sources, forms, checkedCoreHelpers });
+  const result = analyzeFormBuilders({ descriptors: prelude.descriptions.list(), sources: invalid, forms, checkedCoreHelpers });
   expect(result.unsupported).toEqual(forms);
   expect(result.diagnostics[0]).toMatchObject({
     code: "codegen/unsupported-lowering", details: { helperPath: ["setting", "compact"] },
   });
-  expect(() => generateEffectSdk({ prelude, forms, checkedCoreHelpers })).toThrow(/reduce/);
+  expect(() => generateEffectSdk({ prelude, forms, checkedCoreHelpers })).toThrow(/accumulator/);
+});
+
+test("checked entry folds preserve order, transformed values and dangerous own keys", () => {
+  const library = bootstrapFromSources("", `
+    (define rename [input]
+      (reduce (fn [out [id text]] (assoc out (keyword/name id) {:title text}))
+              {} (meta/entries input)))
+    (define keep-absent [input]
+      (reduce (fn [out [id text]] (if (nil? text) (assoc out id "missing") out))
+              {} (meta/entries input)))
+    (type ViewIR {:labels Json :keys (List String) :missing Json})
+    (form (view rows) :types {:rows Syntax} :ir ViewIR
+      (let [labels (rename rows)]
+        {:labels labels :keys (keys labels) :missing (keep-absent rows)}))`);
+  const { files } = generateEffectSdk({ prelude: library, forms: ["view"],
+    checkedCoreHelpers: ["rename", "keep-absent"] });
+  const actual = runSdkExport(files, `
+    import { View, formaOrderedRecord } from "./_builders.js";
+    const input = formaOrderedRecord([["z", "first"], ["10", "ten"], ["2", "two"],
+      ["__proto__", "safe"], ["constructor", "own"], ["ñ", "unicode"]] as const);
+    const result = View.make(input);
+    const title: string = result.labels.z.title;
+    // @ts-expect-error preserve the entry value type through the transform
+    const bad: number = result.labels.z.title;
+    for (const value of [null, "wrong", [], { "1": "ambiguous", z: "last" }]) {
+      let rejected = false;
+      try { View.make(value); } catch (error) { rejected = error instanceof TypeError; }
+      if (!rejected) throw Error("invalid record accepted");
+    }
+    export default [result, View.make({}), View.make({ empty: null, present: false }).missing];
+  `);
+  const expected: readonly unknown[] = [
+    { labels: { z: {title:"first"}, "10": {title:"ten"}, "2": {title:"two"},
+      ["__proto__"]: {title:"safe"}, constructor: {title:"own"}, ñ: {title:"unicode"} },
+      keys: ["z", "10", "2", "__proto__", "constructor", "ñ"], missing: {} },
+    { labels: {}, keys: [], missing: {} }, { empty: "missing" },
+  ];
+  deepStrictEqual(actual, expected);
 });
