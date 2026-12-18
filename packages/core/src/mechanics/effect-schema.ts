@@ -58,6 +58,15 @@ export function generateCheckedEffectSchemaModule(
 export function generateMechanicsEffectSchemaModule(
   declarations: readonly PackageableDeclaration[],
 ): MechanicsEffectSchemaModule {
+  return renderEffectSchemaModule(declarations, [], new Map());
+}
+
+/** Internal printer. Host-bound declarations are leaves in the generated dependency graph. */
+export function renderEffectSchemaModule(
+  declarations: readonly PackageableDeclaration[],
+  imports: readonly string[],
+  bindings: ReadonlyMap<string, { readonly expression: string }>,
+): MechanicsEffectSchemaModule {
   const schemas = declarations
     .map((declaration) => schemaPayload(declaration.payload))
     .filter((payload): payload is SchemaDefPayload => payload !== undefined);
@@ -66,12 +75,12 @@ export function generateMechanicsEffectSchemaModule(
   const brands = inlineBrands(schemas.map((schema) => schema.schema)).filter((brand) => !declared.has(brand.name));
   const ordered = orderSchemaDeclarations([
     ...brands.map((brand) => ({ name: brand.name, schema: brand.schema as JsonValue })),
-    ...schemas,
+    ...schemas.map(s => bindings.has(s.name) ? { name: s.name, schema: null } : s),
   ]);
   const definitions = new Map(ordered.map((payload) => [payload.name, payload.schema]));
   const isFiniteKey = (key: JsonValue) => isFiniteMapKey(key, definitions);
   const recursive = recursiveSchemaNames(ordered);
-  const lines = ['import { Schema } from "effect";', ""];
+  const lines = ['import { Schema } from "effect";', ...imports, ""];
 
   for (const payload of ordered) {
     const constName = naming.schemaConst(payload.name);
@@ -85,7 +94,8 @@ export function generateMechanicsEffectSchemaModule(
       lines.push(`export type ${typeName(payload.name)} = ${schemaTypeTs(payload.schema)};`);
       lines.push(`export const ${constName}: Schema.Codec<${typeName(payload.name)}> = ${schemaExpressionTs(payload.schema, references, true)};`);
     } else {
-      lines.push(`export const ${constName} = ${schemaExpressionTs(payload.schema, references, true)};`);
+      const expression = bindings.get(payload.name)?.expression ?? schemaExpressionTs(payload.schema, references, true);
+      lines.push(`export const ${constName} = ${expression};`);
       lines.push(`export type ${typeName(payload.name)} = typeof ${constName}.Type;`);
     }
     lines.push("");

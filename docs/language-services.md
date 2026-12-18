@@ -466,6 +466,27 @@ if (result.ok) {
 }
 ```
 
+To reuse a host codec, bind a declared type by its original Forma name. The
+module path is relative to the generated files. For example, with a host
+schema named `DisplayName` and an opaque data field:
+
+```ts
+const result = generateTypeSchemas([
+  { sourceId: "data.lisp", source: "(type Name String) (type Data Json) (type Item {:name Name :data Data})" },
+], { bindings: {
+  Name: { from: "./host.js", export: "DisplayName" },
+  Data: { effect: "Unknown" },
+} });
+```
+
+Each binding replaces the **whole declaration** in `schema.ts` and `types.ts`,
+including any refinements on that declaration. The host owns its checks.
+Built-in choices are `Unknown`, `Number`, `String` and `Boolean`. Generation
+rejects undeclared names and malformed bindings. Compile the output to check
+module resolution and use host codecs with matching input and output types
+inside recursive data. `schema.json` always describes the authored Forma types.
+It cannot reflect imported codecs or guarantee parity with an override.
+
 The Node CLI writes those three deterministic files:
 
 ```sh
