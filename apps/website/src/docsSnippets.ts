@@ -5,8 +5,9 @@ import {
   mechanicsPackageableDeclarations,
 } from "@forma-language/core/mechanics";
 import { parseManyToSExpr } from "@forma-language/core/reader";
+import { encodePreludeDemo } from "./lib/preludeShare";
+import { accountSource, librarySource, payrollSource } from "./homePageSources";
 import { schemaDeclarationsJson } from "./pipelines/canonicalIr";
-import { homeHeroStories } from "./homeHeroStories";
 import {
   contractSource,
   defineEntityDescriptor,
@@ -25,7 +26,10 @@ export const homeSnippetDir = "docs/snippets/home";
  */
 export function homeSnippets(): Record<string, string> {
   return {
-    "hero-stories.json": `${JSON.stringify(homeHeroStories(), null, 2)}\n`,
+    "library.lisp": `${librarySource}\n`,
+    "account.lisp": `${accountSource}\n`,
+    "payroll.lisp": `${payrollSource}\n`,
+    "library-experiment.json": `${JSON.stringify(libraryExperiment(), null, 2)}\n`,
     "entities.lisp": entitySchemaSource,
     "entities.ir.json": schemaDeclarationsJson(),
     "define-entity.lisp": `${defineEntityDescriptor}\n`,
@@ -38,6 +42,21 @@ export function homeSnippets(): Record<string, string> {
       null,
       2,
     )}\n`,
+  };
+}
+
+/** The homepage's library and account as playground links: a full page, and the embedded editor. */
+function libraryExperiment() {
+  const demo = encodePreludeDemo({
+    title: "A compliance library and an account",
+    prelude: librarySource,
+    source: accountSource,
+  });
+  return {
+    prelude: librarySource,
+    source: accountSource,
+    href: `/playground/custom${demo}`,
+    embedHref: `/playground/embed/custom${demo}`,
   };
 }
 

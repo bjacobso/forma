@@ -9,6 +9,9 @@
  *   as an excerpt or another Lisp.
  * - `file=name.lisp` names the block's file; blocks on one page that name their
  *   files can import each other.
+ * - `inspect` draws the reader's own frame with a title bar and offers the full
+ *   inspector under the code, for a block the page wants read closely.
+ *   `inspect=name.lisp` also names the file, since a `<<<` import takes one option.
  * - `preludes=ontology` checks against another bundled prelude stack (`effect`
  *   by default; also `ui`, `email`, and `elm`).
  *
@@ -22,6 +25,7 @@ export interface FenceOptions {
   readonly live: boolean;
   readonly file?: string | undefined;
   readonly preludes?: string | undefined;
+  readonly inspect: boolean;
 }
 
 export type PageMode = "separate" | "continued" | "static";
@@ -32,7 +36,8 @@ export function fenceOptions(info: string): FenceOptions | undefined {
   if (lang !== "lisp" && lang !== "forma") return undefined;
   const meta = info.trim().slice(lang.length).replace(/\{[^}]*\}|\[[^\]]*\]/g, " ").split(/\s+/).filter(Boolean);
   const value = (key: string) => meta.find(word => word.startsWith(`${key}=`))?.slice(key.length + 1);
-  return { live: !meta.includes("fragment"), file: value("file"), preludes: value("preludes") };
+  const inspected = value("inspect");
+  return { live: !meta.includes("fragment"), file: value("file") ?? inspected, preludes: value("preludes"), inspect: inspected !== undefined || meta.includes("inspect") };
 }
 
 export function pageMode(frontmatter: Readonly<Record<string, unknown>> | undefined): PageMode {

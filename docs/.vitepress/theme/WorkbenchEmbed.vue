@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { useData } from "vitepress";
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 
-const props = withDefaults(defineProps<{ example?: string; broken?: boolean; title?: string; file?: string }>(), {
-  example: "contracts", broken: false, title: "Live Forma compiler", file: "",
+const props = withDefaults(defineProps<{ example?: string; broken?: boolean; title?: string; file?: string; src?: string; href?: string }>(), {
+  example: "contracts", broken: false, title: "Live Forma compiler", file: "", src: "", href: "",
 });
+// `src` embeds another playground route, such as a shared custom prelude; `href` is its full page.
+const source = computed(() => props.src || `/playground/embed/${props.example}${props.broken ? "?broken=1" : ""}`);
+const page = computed(() => props.href || `/playground/live/${props.example}`);
 const { isDark } = useData();
 const frame = ref<HTMLIFrameElement>();
 const height = ref(720);
@@ -26,9 +29,9 @@ onUnmounted(() => window.removeEventListener("message", receive));
 <template>
   <div class="fh-live-embed">
     <div class="fh-window">
-      <iframe ref="frame" :src="`/playground/embed/${props.example}${props.broken ? '?broken=1' : ''}`"
+      <iframe ref="frame" :src="source"
         :title="props.file ? `${props.title} — ${props.file}` : props.title" :style="{ height: `${height}px` }" loading="lazy" @load="syncTheme" />
     </div>
-    <a class="fh-live-embed__fallback" :href="`/playground/live/${props.example}`" target="_self">Open this example in its own page ↗</a>
+    <a class="fh-live-embed__fallback" :href="page" target="_self">Open this example in its own page ↗</a>
   </div>
 </template>

@@ -998,6 +998,12 @@ button.studio-tabs-aside:hover, .studio-internals-toggle[aria-expanded="true"] {
 .prelude-playground.studio-embedded { height: 620px; min-height: 0; padding: 12px; gap: 10px; }
 .studio-top-embedded { align-items: center; }
 @media (max-width: 1200px) { .prelude-playground.studio-embedded { height: auto; } }
+/* An embed's frame grows to fit it, so its panes cannot take their height from the viewport. */
+@media (max-width: 1200px) {
+  .prelude-playground.studio-embedded .rd-editor-pane { height: 320px; }
+  .prelude-playground.studio-embedded .rd-workspace .rd-inspector,
+  .prelude-playground.studio-embedded .rd-workspace.with-sidebar .rd-inspector { height: 320px; }
+}
 
 @media (max-width: 1100px) {
   .site-header { flex-wrap: wrap; gap: 12px; padding-top: 16px; padding-bottom: 16px; }
