@@ -54,6 +54,28 @@ test("the opt-in facade composes typed children, host inputs and shared contract
   ]});
 }, 30000);
 
+test("facade metadata is stable across grouped and individual generation", () => {
+  const names = {package:"packageDecl"};
+  const inputs = {"package.label":{from:"./labels.js", export:"label"}};
+  const combined = generateEffectSdk({...config, facade:{names, inputs}});
+  expect(generateEffectSdk(config).facade).toEqual([]);
+  const single = generateEffectSdk({...config, forms:["package"], facade:{names, inputs}});
+  const [book, pkg] = combined.facade;
+  expect(JSON.parse(JSON.stringify(pkg))).toEqual(single.facade[0]);
+  expect(pkg).toMatchObject({
+    form:"package", sdkExport:"Package", functionName:"packageDecl", result:"NoteIR",
+    hasCheck:false, hasScope:false, slots:[
+      {hole:"key",kind:"positional",adapted:false}, {hole:"label",adapted:true},
+      {hole:"show-when",kind:"option",optional:true,publicKey:"showWhen",inputKey:"showWhen"},
+      {hole:"package",kind:"option",publicKey:"package",inputKey:"package_"},
+    ],
+  });
+  expect(book?.slots.map(s => [s.kind,s.inputKey])).toEqual([
+    ["option","longTitle"], ["positional","prefix"], ["repeated","notes"],
+  ]);
+  expect(generateEffectSdk({...config, facade:true}).facade[1]?.functionName).toBe("package_");
+});
+
 test("invalid facade names and adapter paths fail during generation", () => {
   expect(generateEffectSdk({...config, facade:true}).files["facade.ts"]).toContain("function package_(");
   for (const names of [{package:"book"}, {package:"import"}, {package:"schemas"}]) {

@@ -9,14 +9,29 @@ export interface EffectFacadeOptions {
   readonly inputs?: Readonly<Record<string, { readonly from: string; readonly export: string }>>;
 }
 
-// Reserved words need escaping in bindings, but are valid public option keys.
-function optionKey(hole: string) {
-  const key = camelIdentifier(hole);
-  return key === hole + "_" ? hole : key;
+export interface EffectFacadeSlot {
+  readonly hole: string;
+  readonly kind: "positional" | "option" | "repeated";
+  readonly optional: boolean;
+  readonly publicKey: string;
+  readonly inputKey: string;
+  readonly adapted: boolean;
+}
+
+/** Serializable calling convention. Hook flags describe source declarations. */
+export interface EffectFacadeEntry {
+  readonly form: string;
+  readonly sdkExport: string;
+  readonly functionName: string;
+  readonly slots: readonly EffectFacadeSlot[];
+  readonly result: string;
+  readonly hasCheck: boolean;
+  readonly hasScope: boolean;
 }
 
 /** Adapt calling convention only. Construction and validation stay in the SDK. */
-export function emitFacade(forms: readonly FormDescriptor[], config: EffectFacadeOptions): string {
+export function emitFacade(forms: readonly FormDescriptor[], config: EffectFacadeOptions) {
+  const entries: EffectFacadeEntry[] = [];
   const lines = ['import * as __sdk from "./index.js";', 'export * as schemas from "./_schemas.js";'];
   const aliases = new Map<string, string>();
   const unused = new Set(Object.keys(config.inputs ?? {}));
@@ -31,15 +46,22 @@ export function emitFacade(forms: readonly FormDescriptor[], config: EffectFacad
     if (!isIdentifierName(fn) || camelIdentifier(fn) !== fn || names.has(fn) || fn.startsWith("__"))
       throw new Error("Invalid or conflicting facade name " + fn + " for " + form.name);
     names.add(fn);
-    const slots = formPatternSlots(form.surface!);
+    const spec = form.surface!;
+    const slots = formPatternSlots(spec).map(({hole, kind, optional}): EffectFacadeSlot => {
+      const inputKey = camelIdentifier(hole);
+      // Reserved words need escaping in bindings, but are valid public option keys.
+      const publicKey = kind === "option" && inputKey === hole + "_" ? hole : inputKey;
+      return {hole, kind, optional, publicKey, inputKey, adapted: !!config.inputs?.[form.name + "." + hole]};
+    });
+    entries.push({form:form.name, sdkExport:id, functionName:fn, slots, result:form.produces!,
+      hasCheck:spec.options.has(":check"), hasScope:spec.options.has(":scope")});
     const params: string[] = [], fields: string[] = [], options: string[] = [];
     let required = false;
     let optionsIndex = -1;
     let rest: string | undefined;
     const keys = new Set<string>();
     for (const [i, slot] of slots.entries()) {
-      const {hole, kind, optional} = slot;
-      const key = camelIdentifier(hole);
+      const {hole, kind, optional, publicKey, inputKey:key} = slot;
       const input = JSON.stringify(key);
       const path = form.name + "." + hole;
       const adapter = config.inputs?.[path];
@@ -49,10 +71,9 @@ export function emitFacade(forms: readonly FormDescriptor[], config: EffectFacad
       if (kind === "option") {
         if (optionsIndex === -1) optionsIndex = params.length;
         if (optionsIndex !== params.length) throw new Error("Expected a single option group in " + form.name);
-        const prop = optionKey(hole);
-        if (keys.has(prop) || prop === "__proto__") throw new Error("Conflicting facade option " + path);
-        keys.add(prop);
-        value = "options[" + JSON.stringify(prop) + "]";
+        if (keys.has(publicKey) || publicKey === "__proto__") throw new Error("Conflicting facade option " + path);
+        keys.add(publicKey);
+        value = "options[" + JSON.stringify(publicKey) + "]";
       }
       let lowered = value;
       if (adapter) {
@@ -65,7 +86,7 @@ export function emitFacade(forms: readonly FormDescriptor[], config: EffectFacad
         lowered = `${ref}(${value})`;
       }
       if (kind === "option") {
-        options.push(`  readonly ${JSON.stringify(optionKey(hole))}${optional ? "?" : ""}: ${type};`);
+        options.push(`  readonly ${JSON.stringify(publicKey)}${optional ? "?" : ""}: ${type};`);
         required ||= !optional;
       } else if (kind === "repeated") {
         rest = `...${local}: NonNullable<${type}>`;
@@ -87,5 +108,5 @@ export function emitFacade(forms: readonly FormDescriptor[], config: EffectFacad
       `  return __sdk.${id}.make({`, ...fields.map(f => "    " + f + ","), "  });", "}");
   }
   if (unused.size) throw new Error("Unknown facade input " + [...unused].join(", "));
-  return [...aliases.values(), ...lines, ""].join("\n");
+  return {entries, code:[...aliases.values(), ...lines, ""].join("\n")};
 }

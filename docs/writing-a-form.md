@@ -746,6 +746,20 @@ Pass `facade: true` to also emit `facade.ts`. The default SDK keeps its
 namespace API. The facade calls the same synchronous `make` and returns
 the decoded IR. Use the SDK namespace for `makeEffect` or decoding.
 
+The generator returns `{ files, facade }`. The second field contains
+serializable `EffectFacadeEntry` values sorted by source form name, or an
+empty array when disabled. Each entry gives the source `form`, `sdkExport`,
+resolved `functionName`, result contract name `result` and declared
+`hasCheck` and `hasScope` flags. These flags describe the source, without
+claiming the generated constructor runs the hooks.
+
+The ordered `slots` retain the original `hole`, `optional` and `adapted`
+flags. A `positional` slot consumes one argument, adjacent `option` slots
+share one options object at their authored position, and a `repeated`
+slot consumes the remaining arguments. For a keyword such as `:package`,
+`publicKey` is `package` on the facade and `inputKey` is `package_` in the
+SDK. Tools can use this mapping without parsing generated TypeScript.
+
 ```ts
 import { note, type NoteOptions, schemas } from "./generated/facade.js"
 

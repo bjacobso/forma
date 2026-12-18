@@ -37,4 +37,7 @@ export {
   type GenerateTypeSchemasOptions,
   type TypeSchemaSource,
 } from "./descriptor/type-to-schema.js";
-export { generateEffectSdk, type EffectSdkOptions, type EffectFacadeOptions } from "./descriptor/effect-sdk.js";
+export {
+  generateEffectSdk, type EffectSdkOptions, type EffectFacadeOptions,
+  type EffectFacadeEntry, type EffectFacadeSlot,
+} from "./descriptor/effect-sdk.js";

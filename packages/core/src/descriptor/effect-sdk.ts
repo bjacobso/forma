@@ -1,5 +1,5 @@
-import { emitFacade, type EffectFacadeOptions } from "./sdk-facade.js";
-export type { EffectFacadeOptions } from "./sdk-facade.js";
+import { emitFacade, type EffectFacadeEntry, type EffectFacadeOptions } from "./sdk-facade.js";
+export type { EffectFacadeEntry, EffectFacadeOptions, EffectFacadeSlot } from "./sdk-facade.js";
 import { formPatternSlots, intrinsicContracts } from "../surface/form.js";
 import { emitTypeSchemas } from "../mechanics/schema-build.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
@@ -79,7 +79,11 @@ export const makeEffect = (input: Input) => Effect.flatMap(Effect.try(() => buil
 }
 
 /** Emit ordinary ESM modules. No host, filesystem or Forma runtime in generated code. */
-export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonContracts = {}, schemaRoots = [], facade, recursiveResults = {}, optionalInputs, ...options }: EffectSdkOptions): { files: Readonly<Record<string, string>> } {
+export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonContracts = {}, schemaRoots = [], facade, recursiveResults = {}, optionalInputs, ...options }: EffectSdkOptions): {
+  files: Readonly<Record<string, string>>;
+  /** In source form name order, empty when no facade was requested. */
+  facade: readonly EffectFacadeEntry[];
+} {
   if (!forms.length) throw new Error("Select at least one surface form");
   const descriptors = prelude.descriptions.list();
   const sources = preludeUnits(prelude);
@@ -151,8 +155,10 @@ export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonC
   files["_builders.ts"] = (optionalInputs ? inputContract : "") + builders.code;
   files["_schemas.ts"] = schemas.files["schema.ts"];
   files["index.ts"] = exports.join("\n") + "\n";
-  if (facade) files["facade.ts"] = emitFacade(selected.map(key => prelude.descriptions.get(key)!), facade === true ? {} : facade);
-  return { files };
+  if (!facade) return {files, facade:[]};
+  const {code, entries} = emitFacade(selected.map(key => prelude.descriptions.get(key)!), facade === true ? {} : facade);
+  files["facade.ts"] = code;
+  return {files, facade:entries};
 }
 
 // Homomorphic mapping keeps recursive unions, tuples and readonly modifiers.
