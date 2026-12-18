@@ -1,110 +1,110 @@
 ---
 id: forma-homepage
-title: Can a language describe its own rules?
+title: Onboarding rules are programs. Check them before they run.
 format: literate-forma
-version: 0.1.0
+version: 0.2.0
 ---
 
-# Can a language describe its own rules?
+# Onboarding rules are programs. Check them before they run.
 
-Forma is an experimental typed Lisp for building small languages. The curious part is that you write the rules of a language in the same notation as the programs that obey them — and this page itself is a single, live literate `.forma.md` document.
+A staffing account is configuration: the forms a placement needs, who owes each one, and what may happen once they are done. Forma is an experimental typed Lisp in which that vocabulary is a library you write, and a checker rejects a bad rule at the line its author wrote. This page is itself a single, live literate `.forma.md` document.
 
-Every fenced `forma` block below is extracted in document order by `extractMarkdownProgram`, checked by Forma's browser compiler, and mapped back to its exact line and column in this Markdown file. Edit any block and observe how syntax, inference, programmable forms, and Effect code generation respond together.
+Every fenced `forma` block below is extracted in document order by `extractMarkdownProgram`, checked by Forma's browser compiler, and mapped back to its exact line and column in this Markdown file. Edit any block and watch the values, the types, the account's vocabulary, and the generated Effect TypeScript respond together.
 
-## Chapter 1 · Syntax & Values
+## Chapter 1 · Values
 
-Start with the smallest unit: lossless S-expressions. Forma's reader preserves every token, comment, and span as a concrete tree, while pure expressions evaluate directly in the browser.
+Start with one account setting and one function over it. Forma's reader keeps every token, comment, and span, and pure expressions evaluate directly in the browser.
 
 ```forma
-;; Pure bindings and functions in lossless S-expression syntax
-(define max-retries 3)
+;; How many times an open onboarding task may nudge a worker
+(define reminder-limit 3)
 
-(define retry-budget [attempt]
-  (- max-retries attempt))
+(define reminders-left [sent]
+  (- reminder-limit sent))
 
-(define remaining-after-first (retry-budget 1))
+(define left-after-first (reminders-left 1))
 ```
 
-## Chapter 2 · Types & Inference
+## Chapter 2 · Types
 
-You rarely need to annotate local code. Forma runs Hindley–Milner type inference across expressions and checks refined contracts (`:min`, `:max`, `:min-length`, `:pattern`) directly on types and fields.
+You rarely annotate local code. Forma infers types across expressions and checks refined contracts (`:min`, `:max`, `:min-length`, `:pattern`) on the values an account carries around.
 
 ```forma
-;; Refined value contracts and inferred function signatures
-(type ReleaseTag (String :pattern "^v[0-9]+\\.[0-9]+$" :min-length 4))
-(type RetryLimit (Int :min 1 :max 10))
+;; Refined contracts for account values, and an inferred function
+(type WorkerId (String :pattern "^w-[0-9]+$" :min-length 3))
+(type ReminderLimit (Int :min 1 :max 10))
 
-(define attempt-report [tag attempt]
-  {:tag tag
-   :remaining (retry-budget attempt)
-   :can-retry (> (retry-budget attempt) 0)})
+(define task-status [worker sent]
+  {:worker worker
+   :remaining (reminders-left sent)
+   :can-remind (> (reminders-left sent) 0)})
 
-(define sample-report (attempt-report "v1.4" 1))
+(define sample-status (task-status "w-1042" 1))
 ```
 
-## Chapter 3 · Programmable Forms
+## Chapter 3 · The account's vocabulary
 
-Hold the program still. Change the language around it. A **prelude** introduces a new keyword with `(form ...)`, declares its slot `:types`, validates domain invariants in `:check`, pins negative cases in `:rejects`, attaches structured `:repair` edits, and elaborates to typed IR.
+Hold the account still. Change the library around it. A **prelude** introduces a keyword with `(form ...)`, declares its slot `:types`, validates domain invariants in `:check`, pins negative cases in `:rejects`, attaches structured `:repair` edits, and elaborates to typed IR.
 
-### The language rules (prelude)
+### The compliance library (prelude)
 
 ```forma
-;; Define a small release-gate vocabulary in Forma itself
-(type Action (Union "process.test" "human.approve"))
-(type StepIR {:kind "Step" :name Symbol :action Action :owner String})
+;; The forms this library publishes, and the one keyword accounts use
+(type FormKey (Union "irs.w-4-2026" "client.site-safety"))
+(type RequirementIR {:kind "Requirement" :name Symbol :form FormKey :assignee String})
 
-(form (step name {:keys [action owner]})
-  "Declare one checked release step."
-  :examples [[(step smoke :action "process.test" :owner "ci")]]
+(form (requirement name {:keys [form assignee]})
+  "Declare one form a placement owes, and who completes it."
+  :examples [[(requirement tax :form "irs.w-4-2026" :assignee "employee")]]
   :rejects [
-    ["(step bad :action \"process.test\" :owner \"\")"
-     :release/empty-owner
-     :repair "Set owner to \"release-eng\""
-     :becomes "(step bad :action \"process.test\" :owner \"release-eng\")"]
+    ["(requirement bad :form \"irs.w-4-2026\" :assignee \"\")"
+     :onboarding/empty-assignee
+     :repair "Set assignee to \"employee\""
+     :becomes "(requirement bad :form \"irs.w-4-2026\" :assignee \"employee\")"]
   ]
-  :types {:name (Declares Step) :action Action :owner String}
-  :ir StepIR
-  :check (fn [{:keys [owner]}]
-    (if (= owner "")
-      [(diag/error :code :release/empty-owner
-         :slot :owner
-         :message "step owner must not be empty"
-         :repair {:title "Set owner to \"release-eng\""
+  :types {:name (Declares Requirement) :form FormKey :assignee String}
+  :ir RequirementIR
+  :check (fn [{:keys [assignee]}]
+    (if (= assignee "")
+      [(diag/error :code :onboarding/empty-assignee
+         :slot :assignee
+         :message "a requirement needs someone to complete it"
+         :repair {:title "Set assignee to \"employee\""
                   :confidence :safe
-                  :edits [{:at :owner :new-text "\"release-eng\""}]})]
+                  :edits [{:at :assignee :new-text "\"employee\""}]})]
       []))
-  {:kind "Step" :name name :action action :owner owner})
+  {:kind "Requirement" :name name :form form :assignee assignee})
 ```
 
-### The program obeying those rules
+### An account that uses it
 
 ```forma
-;; Leave this plan untouched while you change the Action law above
-(step run-suite :action "process.test" :owner "ci")
-(step sign-off :action "human.approve" :owner "release-eng")
+;; Leave this account untouched while you change the library above
+(requirement tax-withholding :form "irs.w-4-2026" :assignee "employee")
+(requirement site-safety :form "client.site-safety" :assignee "employee")
 ```
 
-## Chapter 4 · Effects & Compilation
+## Chapter 4 · Effects
 
-Can we see a side effect before it happens? An effectful operation's type records three things in `(Effect A [E] [R])`: the value `A` it returns, the closed set of failures `E` it can raise, and the closed set of capabilities `R` it touches. That contract survives compilation to Effect 4 TypeScript.
+What can an automation touch? An effectful operation's type records three things in `(Effect A [E] [R])`: the value `A` it returns, the closed set of failures `E` it can raise, and the closed set of capabilities `R` it uses. That contract survives compilation to Effect 4 TypeScript.
 
 ```forma
-;; Typed errors, capabilities, and checked Effect operations
-(error ConsoleUnavailable {:message String})
-(error GateBlocked {:reason String})
+;; Typed failures, declared capabilities, and a checked operation
+(error PayrollUnavailable {:message String})
+(error NotCleared {:reason String})
 
-(service Console
-  (: print (-> String (Effect Unit [ConsoleUnavailable] []))))
+(service Payroll
+  (: enroll (-> String (Effect Unit [PayrollUnavailable] []))))
 
-(: announce-gate
-  (-> ReleaseTag Bool (Effect ReleaseTag [GateBlocked ConsoleUnavailable] [Console.print])))
-(define announce-gate [tag approved]
-  (if approved
-    (do! [_ (Console.print tag)]
-      (succeed tag))
-    (fail (GateBlocked {:reason "approval required"}))))
+(: release-to-payroll
+  (-> WorkerId Bool (Effect WorkerId [NotCleared PayrollUnavailable] [Payroll.enroll])))
+(define release-to-payroll [worker cleared]
+  (if cleared
+    (do! [_ (Payroll.enroll worker)]
+      (succeed worker))
+    (fail (NotCleared {:reason "requirements outstanding"}))))
 ```
 
-## Chapter 5 · Whole Document as One Program
+## Chapter 5 · One document, one program
 
-Every fenced block you read and edited above is concatenated by `extractMarkdownProgram` into one coherent Forma program, with diagnostics remapped to exact `.forma.md` line and column coordinates. Explore the full compiler in the playground, browse generated prelude references, or read the language guide.
+Every fenced block you read and edited above is concatenated by `extractMarkdownProgram` into one Forma program, with diagnostics remapped to exact `.forma.md` line and column coordinates. Explore the full compiler in the playground, browse generated prelude references, or read the language guide.

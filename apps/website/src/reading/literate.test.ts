@@ -23,22 +23,22 @@ describe("literate homepage document", () => {
 
     expect(snap.inference.ok).toBe(true);
     expect(snap.inference.bindings.length).toBeGreaterThanOrEqual(4);
-    expect(snap.inference.evaluatedValue).toContain(":tag \"v1.4\"");
+    expect(snap.inference.evaluatedValue).toContain(":worker \"w-1042\"");
 
     expect(snap.programmable.ok).toBe(true);
     expect(snap.programmable.declarations).toHaveLength(2);
     expect(snap.programmable.declarations[0]?.payload).toMatchObject({
-      kind: "Step",
-      name: "run-suite",
-      action: "process.test",
-      owner: "ci",
+      kind: "Requirement",
+      name: "tax-withholding",
+      form: "irs.w-4-2026",
+      assignee: "employee",
     });
 
     expect(snap.effects.ok).toBe(true);
-    expect(snap.effects.signature?.valueType).toBe("ReleaseTag");
-    expect(snap.effects.signature?.errorTypes).toEqual(["GateBlocked", "ConsoleUnavailable"]);
-    expect(snap.effects.signature?.requirementTypes).toEqual(["Console.print"]);
-    expect(snap.effects.code).toContain("export const announceGate");
+    expect(snap.effects.signature?.valueType).toBe("WorkerId");
+    expect(snap.effects.signature?.errorTypes).toEqual(["NotCleared", "PayrollUnavailable"]);
+    expect(snap.effects.signature?.requirementTypes).toEqual(["Payroll.enroll"]);
+    expect(snap.effects.code).toContain("export const releaseToPayroll");
     expect(snap.effects.code).toContain("Schema.isPattern");
 
     expect(snap.whole.ok).toBe(true);
@@ -52,30 +52,30 @@ describe("literate homepage document", () => {
     const mutated = spliceLiterateBlock(
       homepageMarkdown,
       2,
-      prelude.replace('"human.approve"', '"human.review"'),
+      prelude.replaceAll('"irs.w-4-2026"', '"irs.w-4-2027"'),
     );
     const next = await analyzeLiterateDocument(mutated);
     expect(next.programmable.ok).toBe(false);
     expect(next.programmable.programDiagnostics).toHaveLength(1);
-    expect(next.programmable.programDiagnostics[0]?.message).toContain('"human.review"');
+    expect(next.programmable.programDiagnostics[0]?.message).toContain('"irs.w-4-2027"');
     // Line coordinate is remapped to the real .forma.md file
     expect(next.programmable.programDiagnostics[0]?.line).toBeGreaterThan(70);
   });
 
-  test("empty owner triggers :release/empty-owner and one-click :repair restores a clean document", async () => {
+  test("empty assignee triggers :onboarding/empty-assignee and one-click :repair restores a clean document", async () => {
     const initial = await analyzeLiterateDocument(homepageMarkdown);
     const program = initial.blocks[3]!.code;
     const broken = spliceLiterateBlock(
       homepageMarkdown,
       3,
-      program.replace('"release-eng"', '""'),
+      program.replace('"employee"', '""'),
     );
     const brokenSnap = await analyzeLiterateDocument(broken);
     expect(brokenSnap.programmable.ok).toBe(false);
     const diag = brokenSnap.programmable.programDiagnostics[0];
-    expect(diag?.code).toBe("release/empty-owner");
+    expect(diag?.code).toBe("onboarding/empty-assignee");
     expect(diag?.repairs).toHaveLength(1);
-    expect(diag?.repairs[0]?.title).toContain("release-eng");
+    expect(diag?.repairs[0]?.title).toContain("employee");
 
     const repaired = applyLiterateBlockRepair(broken, 3, diag!.repairs[0]!.plan);
     expect(repaired.ok).toBe(true);
@@ -84,32 +84,32 @@ describe("literate homepage document", () => {
     expect(fixedSnap.whole.ok).toBe(true);
   });
 
-  test("dropping a capability in Chapter 4 catches the undeclared Console.print requirement", async () => {
+  test("dropping a capability in Chapter 4 catches the undeclared Payroll.enroll requirement", async () => {
     const initial = await analyzeLiterateDocument(homepageMarkdown);
     const effectBlock = initial.blocks[4]!.code;
     const broken = spliceLiterateBlock(
       homepageMarkdown,
       4,
-      effectBlock.replace("[Console.print]", "[]"),
+      effectBlock.replace("[Payroll.enroll]", "[]"),
     );
     const brokenSnap = await analyzeLiterateDocument(broken);
     expect(brokenSnap.effects.ok).toBe(false);
     expect(brokenSnap.effects.diagnostics.length).toBeGreaterThan(0);
-    expect(brokenSnap.effects.diagnostics[0]?.message).toContain("Console.print");
+    expect(brokenSnap.effects.diagnostics[0]?.message).toContain("Payroll.enroll");
   });
 
   test("runLiterateEffect executes Chapter 4 via effect-runner in-process", async () => {
-    const okRun = await runLiterateEffect(homepageMarkdown, true, "v1.4");
+    const okRun = await runLiterateEffect(homepageMarkdown, true, "w-1042");
     expect(okRun.exit).toBe("success");
     if (okRun.exit === "success") {
-      expect(okRun.value).toBe("v1.4");
-      expect(okRun.logs).toContain("v1.4");
+      expect(okRun.value).toBe("w-1042");
+      expect(okRun.logs).toContain("w-1042");
     }
 
-    const blockedRun = await runLiterateEffect(homepageMarkdown, false, "v1.4");
+    const blockedRun = await runLiterateEffect(homepageMarkdown, false, "w-1042");
     expect(blockedRun.exit).toBe("failure");
     if (blockedRun.exit === "failure") {
-      expect(JSON.stringify(blockedRun.errors)).toContain("GateBlocked");
+      expect(JSON.stringify(blockedRun.errors)).toContain("NotCleared");
     }
   });
 });

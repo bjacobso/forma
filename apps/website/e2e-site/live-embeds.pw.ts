@@ -64,7 +64,7 @@ test("the homepage renders as a live literate Markdown document with progressive
   }
   await page.setViewportSize({ width: 1440, height: 950 });
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Can a language describe its own rules?");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Onboarding rules are programs. Check them before they run.");
   await expect(page.locator(".fh-hero").getByRole("link", { name: "Build a domain language", exact: true })).toHaveAttribute("href", "/playground/custom");
   await expect(page.locator(".fh-hero").getByRole("link", { name: "Explore the Lisp typechecker", exact: true })).toHaveAttribute("href", "/playground/live/inference");
 
@@ -76,7 +76,7 @@ test("the homepage renders as a live literate Markdown document with progressive
   const ch1 = page.locator("#chapter-syntax");
   const ch2 = page.locator("#chapter-types");
   await expect(ch1.locator(".lh-kv__val")).toHaveText("2");
-  await ch1.getByRole("button", { name: "Set max-retries → 5" }).click();
+  await ch1.getByRole("button", { name: "Set reminder-limit → 5" }).click();
   await expect(ch1.locator(".lh-kv__val")).toHaveText("4");
   await expect(ch2).toContainText(":remaining 4");
   await ch1.getByRole("button", { name: "Reset", exact: true }).click();
@@ -91,31 +91,31 @@ test("the homepage renders as a live literate Markdown document with progressive
 
   // Chapter III: Hold the program fixed, switch Permissive / Strict / Strict + Repairs, then apply one-click repair
   const ch3 = page.locator("#chapter-forms");
-  await expect(ch3).toContainText('"kind": "Step"');
-  await ch3.getByRole("button", { name: "Strict", exact: true }).click();
-  await expect(ch3.locator(".lh-diag")).toContainText('"human.review"');
-  await ch3.getByRole("button", { name: "Permissive", exact: true }).click();
-  await expect(ch3).toContainText('"kind": "Step"');
+  await expect(ch3).toContainText('"kind": "Requirement"');
+  await ch3.getByRole("button", { name: "Retire the 2026 W-4", exact: true }).click();
+  await expect(ch3.locator(".lh-diag")).toContainText('"irs.w-4-2027"');
+  await ch3.getByRole("button", { name: "Untyped keys", exact: true }).click();
+  await expect(ch3).toContainText('"kind": "Requirement"');
 
-  await ch3.getByRole("button", { name: "Trigger :rejects + :repair", exact: true }).click();
-  await expect(ch3.locator(".lh-diag")).toContainText("release/empty-owner");
+  await ch3.getByRole("button", { name: "Clear an assignee", exact: true }).click();
+  await expect(ch3.locator(".lh-diag")).toContainText("onboarding/empty-assignee");
   await ch3.getByRole("button", { name: /Apply repair · safe:/ }).click();
-  await expect(ch3).toContainText("Plan checks");
-  await expect(ch3).toContainText('"owner": "release-eng"');
+  await expect(ch3).toContainText("Account checks");
+  await expect(ch3).toContainText('"assignee": "employee"');
 
   // Chapter IV: Effects, live Effect 4 TypeScript, and in-process Effect Runner
   const ch4 = page.locator("#chapter-effects");
-  await expect(ch4).toContainText("export const announceGate");
-  await ch4.getByRole("button", { name: "Run (approved)", exact: true }).click();
+  await expect(ch4).toContainText("export const releaseToPayroll");
+  await ch4.getByRole("button", { name: "Run (cleared)", exact: true }).click();
   await expect(ch4.locator(".lh-run-box")).toContainText("exit: success");
-  await expect(ch4.locator(".lh-run-box")).toContainText("v1.4");
+  await expect(ch4.locator(".lh-run-box")).toContainText("w-1042");
   await ch4.getByRole("button", { name: "Run (blocked)", exact: true }).click();
   await expect(ch4.locator(".lh-run-box")).toContainText("exit: failure");
-  await expect(ch4.locator(".lh-run-box")).toContainText("GateBlocked");
-  await ch4.getByRole("button", { name: "Drop [Console.print]", exact: true }).click();
-  await expect(ch4.locator(".lh-diag")).toContainText("Console.print");
+  await expect(ch4.locator(".lh-run-box")).toContainText("NotCleared");
+  await ch4.getByRole("button", { name: "Drop [Payroll.enroll]", exact: true }).click();
+  await expect(ch4.locator(".lh-diag")).toContainText("Payroll.enroll");
   await ch4.getByRole("button", { name: "Reset", exact: true }).click();
-  await expect(ch4).toContainText("export const announceGate");
+  await expect(ch4).toContainText("export const releaseToPayroll");
 
   // Chapter V: Compiled artifact drawer & raw .md toggle
   const ch5 = page.locator("#chapter-whole");

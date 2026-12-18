@@ -5,6 +5,10 @@ import {
   mechanicsPackageableDeclarations,
 } from "@forma-language/core/mechanics";
 import { parseManyToSExpr } from "@forma-language/core/reader";
+import { extractMarkdownProgram } from "@forma-language/core/source";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { encodePreludeDemo } from "./lib/preludeShare";
 import { schemaDeclarationsJson } from "./pipelines/canonicalIr";
 import { homeHeroStories } from "./homeHeroStories";
 import {
@@ -26,6 +30,7 @@ export const homeSnippetDir = "docs/snippets/home";
 export function homeSnippets(): Record<string, string> {
   return {
     "hero-stories.json": `${JSON.stringify(homeHeroStories(), null, 2)}\n`,
+    "library-experiment.json": `${JSON.stringify(libraryExperiment(), null, 2)}\n`,
     "entities.lisp": entitySchemaSource,
     "entities.ir.json": schemaDeclarationsJson(),
     "define-entity.lisp": `${defineEntityDescriptor}\n`,
@@ -38,6 +43,26 @@ export function homeSnippets(): Record<string, string> {
       null,
       2,
     )}\n`,
+  };
+}
+
+/**
+ * The homepage's Chapter III library and account as a playground share link,
+ * read from the literate homepage document so the two cannot drift.
+ */
+function libraryExperiment() {
+  const markdown = readFileSync(
+    resolve(import.meta.dirname, "../../../docs/.vitepress/theme/homepage.forma.md"),
+    "utf8",
+  );
+  const { blocks } = extractMarkdownProgram(markdown, "homepage.forma.md");
+  const prelude = blocks[2]?.code;
+  const source = blocks[3]?.code;
+  if (!prelude || !source) throw new Error("homepage.forma.md must keep its library and account fences");
+  return {
+    prelude,
+    source,
+    href: `/playground/custom${encodePreludeDemo({ title: "A compliance library and an account", prelude, source })}`,
   };
 }
 

@@ -289,23 +289,23 @@ export function spliceLiterateBlocks(
 
 export async function runLiterateEffect(
   markdown: string,
-  approved = true,
-  tag = "v1.4",
+  cleared = true,
+  worker = "w-1042",
 ): Promise<EffectRunExit> {
   const program = extractMarkdownProgram(markdown, "homepage.forma.md");
   const ch2Code = program.blocks[1]?.code ?? "";
   const ch4Code = program.blocks[4]?.code ?? "";
   const sharedTypes = extractTypeDeclarations(ch2Code);
-  const entry = `(: __demo (Effect ReleaseTag [GateBlocked ConsoleUnavailable] [Console.print]))\n(define __demo [] (announce-gate ${JSON.stringify(tag)} ${approved ? "true" : "false"}))`;
+  const entry = `(: __demo (Effect WorkerId [NotCleared PayrollUnavailable] [Payroll.enroll]))\n(define __demo [] (release-to-payroll ${JSON.stringify(worker)} ${cleared ? "true" : "false"}))`;
   const source = [sharedTypes, ch4Code, entry].filter(Boolean).join("\n\n");
   const captured: string[] = [];
   const res = await runEffectProgram(source, {
     entry: "__demo",
     sourceId: "homepage.forma.md",
     services: {
-      Console: {
-        print: (message: unknown) => {
-          captured.push(String(message));
+      Payroll: {
+        enroll: (workerId: unknown) => {
+          captured.push(String(workerId));
         },
       },
     },

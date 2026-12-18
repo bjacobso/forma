@@ -1238,6 +1238,28 @@ body {
   margin-top: 48px;
 }
 
+/* A comparison with no favored row, followed by the tests that would settle it. */
+
+.fh-table--even tr:last-child td {
+  background: transparent;
+}
+
+.fh-table--even tr:last-child td:not(:first-child) {
+  color: var(--fh-body);
+}
+
+.fh-settle {
+  margin-top: 48px;
+}
+
+.fh-settle > h3 {
+  margin-bottom: 20px;
+}
+
+.fh-settle + .fh-proof {
+  margin-top: 40px;
+}
+
 .fh-notes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

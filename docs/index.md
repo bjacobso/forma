@@ -2,7 +2,7 @@
 layout: home
 title: Forma
 titleTemplate: false
-description: Forma is an experimental typed Lisp. Write the vocabulary and typing rules of a small language in Forma itself, then change a rule and observe what the checker accepts.
+description: Forma is an experimental typed Lisp for configuration you have to get right. Write the vocabulary of a domain such as staffing onboarding as a library, and have a bad rule rejected at the line its author wrote.
 sidebar: false
 aside: false
 pageClass: forma-index
@@ -12,12 +12,64 @@ pageClass: forma-index
 
 <LiterateHomepage />
 
+<section class="fh-statement" aria-labelledby="argument-heading">
+<p class="fh-eyebrow">The argument</p>
+<h2 id="argument-heading" class="fh-statement__question">Configuration is software. Most of it ships unchecked.</h2>
+<p>A person takes a job with an employer, for a client, in a jurisdiction. Those facts create requirements: a tax form, a work-eligibility check, this client's site-safety acknowledgement. Each one has conditions, someone who owes it, and evidence that satisfies it.</p>
+<p>In most systems the meaning of one requirement is spread across schemas, screens, policy logic, automations, and integrations. Each layer holds a partial reading of the rule. A regulatory change touches several of them, and a customer variation adds another branch. Agents can write that code faster, which mostly gives you more of it.</p>
+<p>The alternative is to declare the domain once and treat the declaration as software: validated, versioned, tested against representative workers, and reviewed before it is published. Forma is one way to write that declaration. It checks structure, types, references, and effects. It does not check that a rule is legally sufficient. A person still owns that.</p>
+</section>
+
+<section class="fh-section" aria-labelledby="owner-heading">
+<div class="fh-section__head">
+<p class="fh-label">For the engineer who owns the domain</p>
+<h2 id="owner-heading">What you get for writing it down.</h2>
+<p>If your job is to direct agents and answer for what ships, the scarce thing is a check you trust. These are the four that Forma gives you today.</p>
+</div>
+<div class="fh-facts">
+<article><h3>The vocabulary is yours</h3><p><code>requirement</code> above is a form in a library, and so would <code>policy</code> or <code>requires</code> be. Each declares its slots, the names it binds, and the data it produces. The compiler has no staffing concepts to argue with.</p></article>
+<article><h3>The checks travel with the form</h3><p>A form carries its own <code>:check</code>, the inputs it must reject in <code>:rejects</code>, and the <code>:repair</code> it offers. A domain error is reported at the slot the author wrote, with an edit a tool can apply.</p></article>
+<article><h3>A loop an agent can close</h3><p><code>forma check</code> returns located diagnostics, a typed hole such as <code>?assignee</code> reports the type it expects, and <code>forma mcp</code> serves the same language services to an agent.</p></article>
+<article><h3>It lands in your stack</h3><p>An account elaborates to plain JSON typed by your IR. Effectful operations compile to Effect 4 TypeScript and Schema. No Forma value or closure reaches your runtime.</p></article>
+</div>
+</section>
+
+<section class="fh-section" aria-labelledby="typescript-heading">
+<div class="fh-section__head">
+<p class="fh-label">The fair objection</p>
+<h2 id="typescript-heading">You already have TypeScript.</h2>
+<p>A disciplined TypeScript builder that emits the same data gets you much of this, with tooling your team already knows. Forma is a second compiler to pin and maintain, so it has to earn its place. Here is where the two differ and where they do not.</p>
+</div>
+<div class="fh-table fh-table--even">
+
+| | A TypeScript builder | Forma |
+| --- | --- | --- |
+| **What reaches the runtime** | Plain data | Plain data. No difference: the data is the contract either way |
+| **A domain error** | A type error at the builder call, or a validator failure after the data is built | The form's own check, reported at the slot in the author's source, with a repair |
+| **A construct that binds names** | A helper function; scope and references are checked by convention or at runtime | The form declares what it binds and what is in scope, and the checker enforces it |
+| **Reviewing a change** | Source diff, plus whatever the build expands to | Source diff, plus whatever the forms expand to. A one-line library bump can change many records in both |
+| **Tooling and familiarity** | Mature editors, refactoring, and a language everyone reads | Pre-alpha, a language server, and parentheses your reviewers have to learn |
+| **Agent edits** | Broad model exposure and many examples | Structural forms, typed holes, and repairs. Whether that means fewer semantic mistakes has not been measured |
+
+</div>
+<div class="fh-settle">
+<h3>What would settle it</h3>
+<dl class="fh-notes">
+<div><dt>Same data, or it does not count.</dt><dd>Equivalent sources in both languages should produce identical validated output, compared by digest. Formatting success and fewer tokens are not the result that matters.</dd></div>
+<div><dt>Review by someone unfamiliar.</dt><dd>Give reviewers the same edits in both languages: change a condition, bump a shared library, introduce a wrong reference. Count who finds the affected behavior.</dd></div>
+<div><dt>Agents under the same budget.</dt><dd>Run the same edits through both languages and through raw data as a control. Count semantic successes, repair rounds, and unintended changes.</dd></div>
+<div><dt>A bounded win is still a win.</dt><dd>If Forma only pays for a shared library of forms, keep it there and consume its compiled data from TypeScript.</dd></div>
+</dl>
+</div>
+<p class="fh-proof">A staffing-domain consumer outside this repository compiles one example account from Forma and from its TypeScript DSL, and its tests require the two packages to match resource for resource. That is a parity test on an example account, not a production deployment.</p>
+</section>
+
 <section class="fh-statement" aria-labelledby="problem-heading">
-<p class="fh-eyebrow">A note on the name</p>
+<p class="fh-eyebrow">Underneath the pitch · a note on the name</p>
 <h2 id="problem-heading" class="fh-statement__question"><i lang="la">forma</i> <span>Latin noun · form, shape, figure</span></h2>
 <p>The <a href="https://logeion.uchicago.edu/forma">Latin word</a> gives us a useful question. What is the shape of a program? You can draw its parentheses as a tree. You cannot see from the branches alone whether a name is in scope, a condition has a Boolean type, or an operation may write to a console.</p>
 <p>In <a href="https://www-formal.stanford.edu/jmc/recursive.pdf">his 1960 paper on Lisp</a>, John McCarthy described how to represent a function as a symbolic expression and apply it to arguments. The apparatus that computes can itself be written down and examined.</p>
-<p>Forma takes up a narrower question about checking. How much of a language can we describe inside a library? A library called a <strong>prelude</strong> can introduce a new form, say which names it binds, constrain its arguments and describe the data it produces. The compiler supplies the machinery that enforces those declarations.</p>
+<p>Staffing is only the example. Forma takes up a narrower question about checking. How much of a language can we describe inside a library? A library called a <strong>prelude</strong> can introduce a new form, say which names it binds, constrain its arguments and describe the data it produces. The compiler supplies the machinery that enforces those declarations.</p>
 </section>
 
 <section id="preludes" class="fh-section" aria-labelledby="preludes-heading">
@@ -26,7 +78,7 @@ pageClass: forma-index
 <p class="fh-label">Preludes</p>
 <h2 id="preludes-heading">Languages built on Forma.</h2>
 </div>
-<p>Each prelude is one source file. Its reference page is generated from that file: forms, slot types, signatures, and the comments its author wrote.</p>
+<p>The compliance library on this page is a toy. These are larger vocabularies written the same way. Each prelude is one source file. Its reference page is generated from that file: forms, slot types, signatures, and the comments its author wrote.</p>
 </div>
 
 <PreludeCards :slugs="['email', 'http-api', 'elm', 'ontology', 'ui', 'kernel']" />

@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import rawHomepageMarkdown from "./homepage.forma.md?raw";
-import heroStories from "../../snippets/home/hero-stories.json";
-
-const releaseExperimentHref = heroStories.find(story => story.id === "release")?.href ?? "/playground/custom";
-
+import libraryExperiment from "../../snippets/home/library-experiment.json";
 interface LiterateBlockInfo {
   readonly blockIndex: number;
   readonly heading: string;
@@ -115,7 +112,7 @@ interface LiterateEngine {
     blockIndex: number,
     repair: unknown,
   ) => Promise<{ readonly ok: boolean; readonly markdown: string }>;
-  runLiterateEffect: (markdown: string, approved?: boolean, tag?: string) => Promise<EffectRunResult>;
+  runLiterateEffect: (markdown: string, cleared?: boolean, worker?: string) => Promise<EffectRunResult>;
 }
 
 /** Lightweight SSR-safe fence extractor so initial HTML renders all 5 real blocks before JS hydrates. */
@@ -167,16 +164,17 @@ function extractInitialBlocks(md: string): readonly LiterateBlockInfo[] {
 const READER = "/playground/reader-embed.js";
 const initialBlocks = extractInitialBlocks(rawHomepageMarkdown);
 
-const PERMISSIVE_PRELUDE = `;; Permissive prelude: any action string and any owner string are accepted
-(type StepIR {:kind "Step" :name Symbol :action String :owner String})
+const PERMISSIVE_PRELUDE = `;; Untyped library: any form key and any assignee string are accepted
+(type RequirementIR {:kind "Requirement" :name Symbol :form String :assignee String})
 
-(form (step name {:keys [action owner]})
-  "Declare one release step without action or owner constraints."
-  :types {:name (Declares Step) :action String :owner String}
-  :ir StepIR
-  {:kind "Step" :name name :action action :owner owner})`;
+(form (requirement name {:keys [form assignee]})
+  "Declare one requirement without form-key or assignee constraints."
+  :types {:name (Declares Requirement) :form String :assignee String}
+  :ir RequirementIR
+  {:kind "Requirement" :name name :form form :assignee assignee})`;
 
-const STRICT_PRELUDE = (initialBlocks[2]?.code ?? "").replace('"human.approve"', '"human.review"');
+/** The library a year later: the 2026 W-4 key is gone and the 2027 edition replaces it. */
+const STRICT_PRELUDE = (initialBlocks[2]?.code ?? "").replaceAll('"irs.w-4-2026"', '"irs.w-4-2027"');
 const STRICT_REPAIRS_PRELUDE = initialBlocks[2]?.code ?? "";
 
 const markdown = ref(rawHomepageMarkdown);
@@ -187,7 +185,7 @@ const engineError = ref<string | null>(null);
 const showRaw = ref(false);
 const copied = ref(false);
 const preludeMode = ref<"permissive" | "strict" | "strict-repairs">("strict-repairs");
-const effectRun = ref<{ readonly mode: "approved" | "blocked"; readonly result: EffectRunResult } | null>(null);
+const effectRun = ref<{ readonly mode: "cleared" | "blocked"; readonly result: EffectRunResult } | null>(null);
 const runningEffect = ref(false);
 
 let engine: LiterateEngine | null = null;
@@ -299,15 +297,15 @@ async function setPreludeMode(mode: "permissive" | "strict" | "strict-repairs") 
 
 async function mutateCh1Retries() {
   const original = initialBlocks[0]?.code ?? "";
-  const next = blockCodes.value[0]?.includes("max-retries 3")
-    ? original.replace("max-retries 3", "max-retries 5")
+  const next = blockCodes.value[0]?.includes("reminder-limit 3")
+    ? original.replace("reminder-limit 3", "reminder-limit 5")
     : original;
   await updateBlock(0, next, true);
 }
 
 async function mutateCh2TypeError() {
   const original = initialBlocks[1]?.code ?? "";
-  await updateBlock(1, original.replace('(attempt-report "v1.4" 1)', '(attempt-report "v1.4" "one")'), true);
+  await updateBlock(1, original.replace('(task-status "w-1042" 1)', '(task-status "w-1042" "one")'), true);
 }
 
 async function mutateCh3EmptyOwner() {
@@ -316,7 +314,7 @@ async function mutateCh3EmptyOwner() {
   await updateBlocks(
     [
       { blockIndex: 2, code: STRICT_REPAIRS_PRELUDE },
-      { blockIndex: 3, code: originalProgram.replace('"release-eng"', '""') },
+      { blockIndex: 3, code: originalProgram.replace('"employee"', '""') },
     ],
     true,
   );
@@ -325,15 +323,15 @@ async function mutateCh3EmptyOwner() {
 async function mutateCh4DropCapability() {
   effectRun.value = null;
   const originalEffect = initialBlocks[4]?.code ?? "";
-  await updateBlock(4, originalEffect.replace("[Console.print]", "[]"), true);
+  await updateBlock(4, originalEffect.replace("[Payroll.enroll]", "[]"), true);
 }
 
-async function executeEffect(approved: boolean) {
+async function executeEffect(cleared: boolean) {
   if (!engine) return;
   runningEffect.value = true;
   try {
-    const result = await engine.runLiterateEffect(markdown.value, approved, "v1.4");
-    effectRun.value = { mode: approved ? "approved" : "blocked", result };
+    const result = await engine.runLiterateEffect(markdown.value, cleared, "w-1042");
+    effectRun.value = { mode: cleared ? "cleared" : "blocked", result };
   } finally {
     runningEffect.value = false;
   }
@@ -384,18 +382,19 @@ onMounted(async () => {
     <!-- Hero & Live Document Header Pill -->
     <header class="fh-hero fh-hero--literate" aria-labelledby="hero-title">
       <div class="fh-hero__copy">
-        <p class="fh-eyebrow">Forma <span>· An experiment in typed Lisp · Pre-alpha</span></p>
-        <h1 id="hero-title">Can a language describe its own rules?</h1>
+        <p class="fh-eyebrow">Forma <span>· A typed Lisp for configuration you have to get right · Pre-alpha</span></p>
+        <h1 id="hero-title">Onboarding rules are programs. Check them before they run.</h1>
         <p class="fh-lead lh-serif">
-          Forma is a typed Lisp for building small languages. The curious part is that you write the
-          rules of a language in the same notation as the programs that obey them — and this page is
-          itself a live, checked literate Markdown document.
+          A staffing account is configuration: which forms a placement owes, who completes each
+          one, and what may happen once they are done. In Forma that vocabulary is a library you
+          write, and the checker rejects a bad rule at the line its author wrote, whether the
+          author was you or your agent.
         </p>
         <p class="fh-caption">
-          Every <code>```forma</code> block below is extracted in document order by
-          <code>extractMarkdownProgram</code>, checked in your browser, and mapped to exact line and
-          column coordinates. Declarations flow forward across chapters.
-          <a href="#chapter-forms">Jump to the prelude experiment ↓</a>
+          This page is one literate Markdown file. Every <code>```forma</code> block below is
+          checked in your browser as you edit it, and each chapter's declarations stay in scope
+          for the next. Staffing is the example here; nothing in the compiler knows about it.
+          <a href="#chapter-forms">Jump to the library experiment ↓</a>
         </p>
         <div class="fh-actions">
           <a class="fh-button fh-button--primary" href="/playground/custom">Build a domain language</a>
@@ -457,13 +456,13 @@ onMounted(async () => {
       <section id="chapter-syntax" class="lh-chapter" aria-labelledby="ch1-heading">
         <div class="lh-tufte">
           <div class="lh-main">
-            <p class="fh-eyebrow">I · Syntax &amp; Values</p>
-            <h2 id="ch1-heading">Lossless S-expressions, evaluated live.</h2>
+            <p class="fh-eyebrow">I · Values</p>
+            <h2 id="ch1-heading">One account setting, evaluated as you type.</h2>
             <p class="lh-prose lh-serif">
-              Start with the smallest unit. Forma's reader parses S-expressions into a lossless
-              concrete syntax tree — preserving every token, comment, and span — while pure
-              definitions evaluate directly in the browser. Change <code>max-retries</code> and
-              watch Chapter II update downstream.
+              Start small: how many times an open onboarding task may nudge a worker, and a
+              function over that number. The reader keeps every token, comment, and span, so an
+              edit made by a tool lands exactly where it was aimed. Change
+              <code>reminder-limit</code> and watch Chapter II update downstream.
             </p>
 
             <div class="lh-pane lh-pane--code">
@@ -471,7 +470,7 @@ onMounted(async () => {
                 <span><code>forma</code> · lines {{ blocks[0]?.startLine }}–{{ blocks[0]?.endLine }}</span>
                 <div class="lh-pane__tools">
                   <button type="button" class="lh-chip" @click="mutateCh1Retries">
-                    {{ blockCodes[0]?.includes("max-retries 3") ? "Set max-retries → 5" : "Restore max-retries → 3" }}
+                    {{ blockCodes[0]?.includes("reminder-limit 3") ? "Set reminder-limit → 5" : "Restore reminder-limit → 3" }}
                   </button>
                   <button type="button" class="lh-chip" @click="resetBlock(0)">Reset</button>
                 </div>
@@ -502,16 +501,16 @@ onMounted(async () => {
             </div>
             <template v-else>
               <div class="lh-kv">
-                <span class="lh-kv__label"><code>remaining-after-first</code></span>
+                <span class="lh-kv__label"><code>left-after-first</code></span>
                 <code class="lh-kv__val">{{ snapshot?.syntax.evaluatedValue || "2" }}</code>
               </div>
               <div class="lh-subhead">Parsed S-expressions</div>
               <ul class="lh-token-list">
                 <li
                   v-for="(form, idx) in (snapshot?.syntax.forms ?? [
-                    { head: 'define', kind: 'List', preview: '(define max-retries …)' },
-                    { head: 'define', kind: 'List', preview: '(define retry-budget …)' },
-                    { head: 'define', kind: 'List', preview: '(define remaining-after-first …)' },
+                    { head: 'define', kind: 'List', preview: '(define reminder-limit …)' },
+                    { head: 'define', kind: 'List', preview: '(define reminders-left …)' },
+                    { head: 'define', kind: 'List', preview: '(define left-after-first …)' },
                   ])"
                   :key="idx"
                 >
@@ -528,13 +527,14 @@ onMounted(async () => {
       <section id="chapter-types" class="lh-chapter" aria-labelledby="ch2-heading">
         <div class="lh-tufte">
           <div class="lh-main">
-            <p class="fh-eyebrow">II · Types &amp; Refinements</p>
-            <h2 id="ch2-heading">Hindley–Milner inference with refined value contracts.</h2>
+            <p class="fh-eyebrow">II · Types</p>
+            <h2 id="ch2-heading">Types you did not have to write.</h2>
             <p class="lh-prose lh-serif">
-              Chapter I remains in scope. Here we declare refined value contracts
-              (<code>:pattern</code>, <code>:min-length</code>, <code>:min</code>,
-              <code>:max</code>) and let Hindley–Milner infer <code>attempt-report</code> and
-              <code>sample-report</code> without manual annotations.
+              Chapter I remains in scope. A worker ID has a shape and a reminder limit has a
+              range, so we say so once with <code>:pattern</code>, <code>:min-length</code>,
+              <code>:min</code>, and <code>:max</code>. Hindley–Milner inference works out
+              <code>task-status</code> and <code>sample-status</code> without annotations. Press
+              <strong>Break it</strong> to pass a string where a count belongs.
             </p>
 
             <div class="lh-pane lh-pane--code">
@@ -577,11 +577,11 @@ onMounted(async () => {
               <dl class="lh-type-list">
                 <div
                   v-for="binding in (snapshot?.inference.bindings ?? [
-                    { name: 'max-retries', kind: 'value', type: 'Int' },
-                    { name: 'retry-budget', kind: 'value', type: '(-> Int Int)' },
-                    { name: 'ReleaseTag', kind: 'type', type: 'Type' },
-                    { name: 'attempt-report', kind: 'value', type: '(-> a Int {:can-retry Bool :remaining Int :tag a})' },
-                    { name: 'sample-report', kind: 'value', type: '{:can-retry Bool :remaining Int :tag String}' },
+                    { name: 'reminder-limit', kind: 'value', type: 'Int' },
+                    { name: 'left-after-first', kind: 'value', type: 'Int' },
+                    { name: 'WorkerId', kind: 'type', type: 'Type' },
+                    { name: 'ReminderLimit', kind: 'type', type: 'Type' },
+                    { name: 'sample-status', kind: 'value', type: '{:can-remind Bool :remaining Int :worker String}' },
                   ])"
                   :key="binding.name"
                 >
@@ -590,7 +590,7 @@ onMounted(async () => {
                 </div>
               </dl>
               <div v-if="snapshot?.inference.evaluatedValue" class="lh-kv">
-                <span class="lh-kv__label"><code>sample-report</code></span>
+                <span class="lh-kv__label"><code>sample-status</code></span>
                 <code class="lh-kv__val">{{ snapshot.inference.evaluatedValue }}</code>
               </div>
             </template>
@@ -602,25 +602,25 @@ onMounted(async () => {
       <section id="chapter-forms" class="lh-chapter lh-chapter--featured" aria-labelledby="ch3-heading">
         <div class="lh-tufte">
           <div class="lh-main">
-            <p class="fh-eyebrow">III · Hold the Program Fixed, Change the Language</p>
-            <h2 id="ch3-heading">Programmable forms, domain checks, and structured repairs.</h2>
+            <p class="fh-eyebrow">III · Hold the Account Fixed, Change the Library</p>
+            <h2 id="ch3-heading">The W-4 changes every year. Which accounts break?</h2>
             <p class="lh-prose lh-serif">
-              <strong>Prediction.</strong> A valid release plan will acquire a slot-precise error
-              without a single character of the plan changing. Switch the prelude law between
-              <strong>Permissive</strong>, <strong>Strict</strong>, and
-              <strong>Strict + Repairs</strong>, or clear <code>:owner</code> to trigger
-              <code>release/empty-owner</code> and apply its structured repair directly from the
-              margin.
+              <code>requirement</code> is not a compiler keyword. The first pane defines it: its
+              slots, the form keys the library publishes, a domain check, and the repair that
+              check offers. The second pane is an account that uses it.
+              <strong>Prediction.</strong> Retire the 2026 W-4 in the library and the account
+              gets an error at its own line, without one character of the account changing.
+              Then clear an assignee and apply the repair from the margin.
             </p>
 
-            <div class="lh-exp-bar" role="group" aria-label="Prelude strictness modes">
+            <div class="lh-exp-bar" role="group" aria-label="Library versions">
               <button
                 type="button"
                 class="lh-btn"
                 :aria-pressed="preludeMode === 'permissive'"
                 @click="setPreludeMode('permissive')"
               >
-                Permissive
+                Untyped keys
               </button>
               <button
                 type="button"
@@ -628,7 +628,7 @@ onMounted(async () => {
                 :aria-pressed="preludeMode === 'strict'"
                 @click="setPreludeMode('strict')"
               >
-                Strict
+                Retire the 2026 W-4
               </button>
               <button
                 type="button"
@@ -636,32 +636,32 @@ onMounted(async () => {
                 :aria-pressed="preludeMode === 'strict-repairs'"
                 @click="setPreludeMode('strict-repairs')"
               >
-                Strict + Repairs
+                Current library
               </button>
               <button type="button" class="lh-btn lh-btn--warn" @click="mutateCh3EmptyOwner">
-                Trigger :rejects + :repair
+                Clear an assignee
               </button>
               <button type="button" class="lh-btn lh-btn--subtle" @click="resetCh3">
                 Reset
               </button>
-              <a class="lh-btn lh-btn--subtle" :href="releaseExperimentHref" target="_self">
-                Open the release experiment
+              <a class="lh-btn lh-btn--subtle" :href="libraryExperiment.href" target="_self">
+                Open this library in the playground
               </a>
             </div>
 
             <div class="lh-stack">
               <div class="lh-pane lh-pane--code">
                 <div class="lh-pane__bar">
-                  <span>Prelude · <code>form step</code> · lines {{ blocks[2]?.startLine }}–{{ blocks[2]?.endLine }}</span>
+                  <span>Library · <code>form requirement</code> · lines {{ blocks[2]?.startLine }}–{{ blocks[2]?.endLine }}</span>
                   <span class="lh-badge" :class="snapshot?.programmable.preludeDiagnostics.length ? 'is-err' : 'is-ok'">
-                    {{ snapshot?.programmable.preludeDiagnostics.length ? "Prelude error" : "Law active" }}
+                    {{ snapshot?.programmable.preludeDiagnostics.length ? "Library error" : "Library checks" }}
                   </span>
                 </div>
                 <textarea
                   class="lh-editor"
-                  aria-label="Chapter 3 prelude Forma source"
+                  aria-label="Chapter 3 library Forma source"
                   spellcheck="false"
-                  rows="18"
+                  rows="24"
                   :value="blockCodes[2]"
                   @input="updateBlock(2, ($event.target as HTMLTextAreaElement).value)"
                 />
@@ -669,14 +669,14 @@ onMounted(async () => {
 
               <div class="lh-pane lh-pane--code">
                 <div class="lh-pane__bar">
-                  <span>Program · release plan · lines {{ blocks[3]?.startLine }}–{{ blocks[3]?.endLine }}</span>
+                  <span>Account · requirements · lines {{ blocks[3]?.startLine }}–{{ blocks[3]?.endLine }}</span>
                   <span class="lh-badge" :class="snapshot?.programmable.programDiagnostics.length ? 'is-err' : 'is-ok'">
-                    {{ snapshot ? (snapshot.programmable.ok ? "Plan checks" : `${snapshot.programmable.programDiagnostics.length} error`) : "Ready" }}
+                    {{ snapshot ? (snapshot.programmable.ok ? "Account checks" : `${snapshot.programmable.programDiagnostics.length} error`) : "Ready" }}
                   </span>
                 </div>
                 <textarea
                   class="lh-editor"
-                  aria-label="Chapter 3 program Forma source"
+                  aria-label="Chapter 3 account Forma source"
                   spellcheck="false"
                   rows="4"
                   :value="blockCodes[3]"
@@ -688,8 +688,8 @@ onMounted(async () => {
 
           <aside class="lh-margin" aria-label="Chapter 3 IR and repair margin note" aria-live="polite">
             <div class="lh-margin__head">
-              <span>IR Elaboration &amp; Repairs</span>
-              <span class="lh-tag">StepIR</span>
+              <span>Checked data &amp; repairs</span>
+              <span class="lh-tag">RequirementIR</span>
             </div>
             <div
               v-if="snapshot?.programmable.preludeDiagnostics.length || snapshot?.programmable.programDiagnostics.length"
@@ -717,12 +717,13 @@ onMounted(async () => {
               </div>
             </div>
             <pre v-else class="lh-json"><code>{{ formatJson((snapshot?.programmable.declarations ?? [
-              { name: "run-suite", formName: "step", payload: { kind: "Step", name: "run-suite", action: "process.test", owner: "ci" } },
-              { name: "sign-off", formName: "step", payload: { kind: "Step", name: "sign-off", action: "human.approve", owner: "release-eng" } },
+              { name: "tax-withholding", formName: "requirement", payload: { kind: "Requirement", name: "tax-withholding", form: "irs.w-4-2026", assignee: "employee" } },
+              { name: "site-safety", formName: "requirement", payload: { kind: "Requirement", name: "site-safety", form: "client.site-safety", assignee: "employee" } },
             ]).map(d => d.payload)) }}</code></pre>
             <p class="lh-boundary">
-              Your application interprets the elaborated <code>StepIR</code>. Forma checks the plan
-              and emits canonical data; it has not executed tests or requested approval.
+              The output is plain data typed by <code>RequirementIR</code>. No Forma closure
+              reaches your runtime: your engine interprets these records. Forma has checked the
+              account; it has not assigned a task or contacted a worker.
             </p>
           </aside>
         </div>
@@ -732,28 +733,31 @@ onMounted(async () => {
       <section id="chapter-effects" class="lh-chapter" aria-labelledby="ch4-heading">
         <div class="lh-tufte">
           <div class="lh-main">
-            <p class="fh-eyebrow">IV · Effects as Data → Live Effect 4 TypeScript</p>
-            <h2 id="ch4-heading">Can we see a side effect before it happens?</h2>
+            <p class="fh-eyebrow">IV · Effects → Effect 4 TypeScript</p>
+            <h2 id="ch4-heading">What can this automation touch?</h2>
             <p class="lh-prose lh-serif">
-              An effectful operation's type records three things in <code>(Effect A [E] [R])</code>:
-              its return value <code>A</code>, every failure <code>E</code> it can raise, and every
-              capability <code>R</code> it touches. <code>ReleaseTag</code> from Chapter II flows
-              directly into Effect 4 <code>Schema</code> filters — and you can execute the checked
-              program in-process with a mock <code>Console</code> service.
+              Releasing a worker to payroll is the step you least want an agent to improvise. Its
+              type records three things in <code>(Effect A [E] [R])</code>: the value
+              <code>A</code> it returns, every failure <code>E</code> it can raise, and every
+              capability <code>R</code> it uses. Drop <code>Payroll.enroll</code> from the
+              signature and the checker points at the call that needs it. The contract compiles
+              to Effect 4 TypeScript, with <code>WorkerId</code> from Chapter II as a
+              <code>Schema</code> filter, and runs here against a mock <code>Payroll</code>
+              service.
             </p>
 
             <dl class="fh-effect">
               <div>
                 <dt>A · Value</dt>
-                <dd><code>{{ snapshot?.effects.signature?.valueType ?? "ReleaseTag" }}</code></dd>
+                <dd><code>{{ snapshot?.effects.signature?.valueType ?? "WorkerId" }}</code></dd>
               </div>
               <div>
                 <dt>E · Closed Errors</dt>
-                <dd><code>{{ (snapshot?.effects.signature?.errorTypes ?? ["GateBlocked", "ConsoleUnavailable"]).join(", ") || "none" }}</code></dd>
+                <dd><code>{{ (snapshot?.effects.signature?.errorTypes ?? ["NotCleared", "PayrollUnavailable"]).join(", ") || "none" }}</code></dd>
               </div>
               <div>
                 <dt>R · Capabilities</dt>
-                <dd><code>{{ (snapshot?.effects.signature?.requirementTypes ?? ["Console.print"]).join(", ") || "none" }}</code></dd>
+                <dd><code>{{ (snapshot?.effects.signature?.requirementTypes ?? ["Payroll.enroll"]).join(", ") || "none" }}</code></dd>
               </div>
             </dl>
 
@@ -767,7 +771,7 @@ onMounted(async () => {
                     :disabled="runningEffect || snapshot?.effects.ok === false"
                     @click="executeEffect(true)"
                   >
-                    Run (approved)
+                    Run (cleared)
                   </button>
                   <button
                     type="button"
@@ -778,7 +782,7 @@ onMounted(async () => {
                     Run (blocked)
                   </button>
                   <button type="button" class="lh-chip lh-chip--warn" @click="mutateCh4DropCapability">
-                    Drop [Console.print]
+                    Drop [Payroll.enroll]
                   </button>
                   <button type="button" class="lh-chip" @click="resetBlock(4)">Reset</button>
                 </div>
@@ -804,12 +808,12 @@ onMounted(async () => {
 
             <div v-if="effectRun" class="lh-run-box" :class="effectRun.result.exit === 'success' ? 'is-ok' : 'is-err'">
               <div class="lh-run-box__head">
-                <strong>Effect Runner · {{ effectRun.mode === "approved" ? "approved = true" : "approved = false" }}</strong>
+                <strong>Effect Runner · {{ effectRun.mode === "cleared" ? "cleared = true" : "cleared = false" }}</strong>
                 <span>exit: {{ effectRun.result.exit }}</span>
               </div>
               <div v-if="effectRun.result.exit === 'success'" class="lh-run-box__body">
                 <div>Value: <code>{{ JSON.stringify(effectRun.result.value) }}</code></div>
-                <div v-if="effectRun.result.logs.length">Console.print: <code>{{ effectRun.result.logs.join(", ") }}</code></div>
+                <div v-if="effectRun.result.logs.length">Payroll.enroll: <code>{{ effectRun.result.logs.join(", ") }}</code></div>
               </div>
               <div v-else-if="effectRun.result.exit === 'failure'" class="lh-run-box__body">
                 <div>Typed failure: <code>{{ JSON.stringify(effectRun.result.errors) }}</code></div>
@@ -825,11 +829,11 @@ onMounted(async () => {
             </div>
             <pre v-else class="lh-ts"><code>{{ snapshot?.effects.code || `import { Context, Effect, Schema } from "effect";
 
-export const ReleaseTag = Schema.String.check(Schema.isPattern(new RegExp("^v[0-9]+\\\\.[0-9]+$", "u"))).check(Schema.isMinLength(4));
-export const announceGate = (
-  tag: ReleaseTag,
-  approved: boolean,
-): Effect.Effect<ReleaseTag, GateBlocked | ConsoleUnavailable, Console> => ...` }}</code></pre>
+export const WorkerId = Schema.String.check(Schema.isPattern(new RegExp("^w-[0-9]+$", "u"))).check(Schema.isMinLength(3));
+export const releaseToPayroll = (
+  worker: WorkerId,
+  cleared: boolean,
+): Effect.Effect<WorkerId, NotCleared | PayrollUnavailable, Payroll> => ...` }}</code></pre>
           </aside>
         </div>
       </section>
@@ -838,11 +842,12 @@ export const announceGate = (
       <section id="chapter-whole" class="lh-chapter lh-chapter--whole" aria-labelledby="ch5-heading">
         <div class="lh-chapter__head">
           <p class="fh-eyebrow">V · The Whole Page as One Checked Artifact</p>
-          <h2 id="ch5-heading">One literate Markdown file, checked end to end.</h2>
+          <h2 id="ch5-heading">The explanation and the rules in one reviewable file.</h2>
           <p class="lh-prose lh-serif">
-            Prose, headings, and fenced <code>forma</code> blocks live together in one source file.
-            Every edit you made above updated the live checked artifact below without altering a
-            single word of surrounding prose.
+            A policy change usually arrives as a ticket, a document, and a diff that disagree.
+            Here the prose and the fenced <code>forma</code> blocks are one source file, and an
+            error anywhere in it is reported at its Markdown line. Every edit you made above
+            updated the artifact below without altering a word of the surrounding prose.
           </p>
         </div>
 
@@ -860,7 +865,7 @@ export const announceGate = (
             <span>Elaborated IR records</span>
           </div>
           <div class="lh-metric">
-            <strong>{{ snapshot?.whole.effectExportCount ?? 6 }}</strong>
+            <strong>{{ snapshot?.whole.effectExportCount ?? 8 }}</strong>
             <span>Effect 4 TS exports</span>
           </div>
           <div class="lh-metric" :class="snapshot?.whole.ok === false ? 'is-err' : 'is-ok'">

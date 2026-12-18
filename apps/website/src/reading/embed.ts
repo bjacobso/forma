@@ -41,11 +41,11 @@ export async function spliceLiterateBlocks(
 
 export async function runLiterateEffect(
   markdown: string,
-  approved?: boolean,
-  tag?: string,
+  cleared?: boolean,
+  worker?: string,
 ) {
   const { runLiterateEffect: run } = await import("./literate");
-  return run(markdown, approved, tag);
+  return run(markdown, cleared, worker);
 }
 
 export async function applyLiterateBlockRepair(
