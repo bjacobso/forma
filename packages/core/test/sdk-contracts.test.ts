@@ -35,7 +35,7 @@ test("a recursive fold projects only its declared result fields before typed acc
 test("wire projection follows dictionaries, recursive JSON bindings and explicit presence", () => {
   const prelude = bootstrapFromSources("", `
     (type Decision {:allowed Bool :operand (Optional Json)})
-    (type Child {:rule Json :items (List Json)})
+    (type Child {:rule Json :items (List Json :max-length 1)})
     (type Entry {:label (Optional String) :count Int :tag (Option String) :extra (Nullable String)})
     (type Tree {:values (Map String Entry) :child Child})
     (form (tree values child) :types {:values (Map String Entry) :child Child}
@@ -50,9 +50,12 @@ test("wire projection follows dictionaries, recursive JSON bindings and explicit
     let rejected = false;
     try { Tree.decodeSync({...tree,child:{rule:{allowed:true},items:[{rule:{allowed:0},items:[]}]}}); }
     catch { rejected = true; }
-    export default [tree.values.x,tree.child.items[0],rejected];
+    let tooMany = false;
+    try { Tree.decodeSync({...tree,child:{...tree.child,items:[...tree.child.items,...tree.child.items]}}); }
+    catch { tooMany = true; }
+    export default [tree.values.x,tree.child.items[0],rejected,tooMany];
   `);
-  expect(result).toStrictEqual([{count:0,tag:{_tag:"None"},extra:null},{rule:{allowed:false,operand:null},items:[]},true]);
+  expect(result).toStrictEqual([{count:0,tag:{_tag:"None"},extra:null},{rule:{allowed:false,operand:null},items:[]},true,true]);
   expect(() => generateEffectSdk({...options,jsonContracts:{"Entry.count":"Decision"}})).toThrow(/Json leaf/);
   expect(() => generateEffectSdk({...options,jsonContracts:{"Child.rule":"Missing"}})).toThrow(/Missing schema/);
 },30000);

@@ -743,6 +743,28 @@ schemas. The generated input uses the schema's TypeScript type, preserving
 optional arguments. The adapter still owns the translation. The SDK checks
 the resulting IR and cannot establish that a predicate matches its source.
 
+#### Shared and recursive schemas
+
+Use `schemaRoots: ["Predicate"]` to include another named contract in
+`_schemas.ts` even if the selected forms do not reference it.
+
+- `jsonContracts: { "Node.children": "Node" }` narrows a named record's
+  `Json` leaf, for example from `(List Json)` to `(List Node)`. It preserves
+  list, dictionary and presence wrappers. Use this only where the host
+  requires the stronger contract. The original prelude still accepts JSON.
+- `recursiveResults: { gather: "Catalog" }` checks a recursive helper's
+  projected result against a named schema at the outer call. For a direct
+  `(get (reduce f seed xs) :out)` with a nonempty record literal at
+  `seed.out`, the generator selects those fields from a concrete struct
+  schema. Other shapes require a complete result contract. A recursive
+  schema without exposed struct fields cannot serve as a field selection.
+  This boundary check gives callers typed values. It does not prove the
+  implementation of the recursive helper.
+
+Use named contracts or an explicit adapter for opaque inputs. These options
+do not infer business invariants, execute source checks or create inverse
+printers. Test host conversions separately from the SDK parity run.
+
 #### Check inputs before projection
 
 With `allowCheckedForms: true, inputChecks: "presence"`, `generateEffectSdk`

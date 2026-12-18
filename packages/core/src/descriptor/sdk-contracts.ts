@@ -9,8 +9,9 @@ import { wirePlan } from "./builder-wire.js";
 function bindJson(t: SExpr, target: string, path: string): SExpr {
   if (name(t) === "Json") return sym(t,target);
   if (t._tag === "List" && ["List","Map","Optional","Option","Nullable"].includes(headSym(t) ?? "")) {
-    const item = t.items.at(-1)!;
-    return list(t,[...t.items.slice(0,-1),bindJson(item,target,path)]);
+    const index = headSym(t) === "Map" ? 2 : 1;
+    if (!t.items[index]) throw new Error("Missing JSON element at " + path);
+    return list(t,t.items.map((item,i) => i === index ? bindJson(item,target,path) : item));
   }
   throw new Error("Expected a Json leaf at " + path);
 }
