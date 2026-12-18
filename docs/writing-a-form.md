@@ -743,6 +743,22 @@ schemas. The generated input uses the schema's TypeScript type, preserving
 optional arguments. The adapter still owns the translation. The SDK checks
 the resulting IR and cannot establish that a predicate matches its source.
 
+#### Check inputs before projection
+
+With `allowCheckedForms: true, inputChecks: "presence"`, `generateEffectSdk`
+checks a restricted subset of inline `:check` hooks in `make` and `makeEffect`.
+It recognizes destructured optional slots tested by `nil?`, boolean combinations,
+string mode comparisons and counts of present slots. It extracts literal error
+records from `if`, independent `concat` parts and the supported prefix of `cond`.
+An omitted slot or `undefined` is absent. False, zero, empty strings and explicit
+JSON null are present. Adapters must preserve that distinction.
+
+Each generated module exposes `inputChecks.codes`, `inputChecks.residual`
+(some hook logic stays in Forma) and `inputChecks.scope` (a scope hook exists).
+Keep source elaboration for helper calls, expression checking, scopes and
+contextual rules. The IR decoders cannot infer which inputs produced a value.
+Without the option, construction keeps its previous behavior.
+
 #### Verify compiled SDKs in Node
 
 Compile the generated files with strict TypeScript and exact optional property
@@ -771,6 +787,15 @@ const report = await verifyEffectSdk({
 })
 if (!report.ok) throw new Error(JSON.stringify(report, null, 2))
 ```
+
+Add `rejections` alongside the positive examples to exercise input guards.
+Each case supplies `{sourceId, source, form, code}`. For example, a choice
+requiring one of two settings can test `source: "(series (choose))"` with
+`form: "choose"` and `code: "choice/one"`. Exactly one source error must
+match the code and point into that call in the final expression. The helper
+then checks for the same form and code from both constructors. Unrelated
+exceptions, missing adapters and accepted inputs fail the check. Rejections
+are counted separately in `report.rejected` and earn no positive coverage.
 
 The helper reads `:examples` in selection and declaration order. To run
 specific programs instead, pass `examples: [{sourceId, source}]`. Each program

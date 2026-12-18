@@ -9,15 +9,18 @@ import {
   analyzeRepeatedForm, builderLayout, generateFormBuilders, type GenerateFormBuildersOptions,
 } from "./form-builders.js";
 import { computeActiveTypes } from "./type-to-schema.js";
+import { presenceChecks } from "./sdk-presence.js";
 
 export interface EffectSdkOptions extends Pick<GenerateFormBuildersOptions, "allowCheckedForms" | "adapters" | "checkedCoreHelpers" | "checkedCoreForms"> {
   readonly prelude: BootstrappedPrelude;
   readonly forms: readonly string[];
   /** Bind an adapted Expr input (form.hole) to a named contract in the generated schemas. */
   readonly expressionInputs?: Readonly<Record<string, string>>;
+  /** Compile recognized input presence guards. Other :check logic and scope stay in Forma. */
+  readonly inputChecks?: "presence";
 }
 
-function wrapper(form: FormDescriptor, descriptors: readonly FormDescriptor[]) {
+function wrapper(form: FormDescriptor, descriptors: readonly FormDescriptor[], checks: EffectSdkOptions["inputChecks"]) {
   const spec = form.surface!;
   const repeated = analyzeRepeatedForm(form, descriptors);
   const { enumHole, variants, holes, options, repeatedHole } = builderLayout(form);
@@ -42,6 +45,8 @@ function wrapper(form: FormDescriptor, descriptors: readonly FormDescriptor[]) {
   const optionType = options.length ? ` & NonNullable<Args[${args.length}]>` : "";
   if (options.length) args.push("input");
   if (repeatedHole) positional(repeatedHole, true);
+  const guard = checks === "presence" ? presenceChecks(form) : undefined;
+  const call = `Builder.make(${args.join(", ")})${repeated ? ".ir" : ""}`;
   return `import { Effect, Schema as S } from "effect";
 import { ${typeName(form.name)} as Builder } from "./_builders.js";
 import { ${typeName(form.produces!)}Schema as Schema } from "./_schemas.js";
@@ -54,7 +59,7 @@ export type Input = { ${fields.join("; ")} }${optionType};
 const strict = { onExcessProperty: "error" } as const;
 export const decode = S.decodeUnknownEffect(Schema, strict);
 export const decodeSync = S.decodeUnknownSync(Schema, strict);
-const build = (input: Input) => Builder.make(${args.join(", ")})${repeated ? ".ir" : ""};
+${guard ? `export const inputChecks = ${JSON.stringify(guard.coverage)} as const;\n` : ""}const build = (input: Input) => ${guard?.code ? `{\n${guard.code}\n  return ${call};\n}` : call};
 export const make = (input: Input): IR => decodeSync(build(input));
 export const makeEffect = (input: Input) => Effect.flatMap(Effect.try(() => build(input)), decode);
 `;
@@ -86,7 +91,7 @@ export function generateEffectSdk({ prelude, forms, expressionInputs = {}, ...op
       if (inner && headSym(inner) === "Expr") inputs.add(key + "." + hole);
     }
     for (const [n, t] of form.surface.types) types.set(n, t);
-    files[id + ".ts"] = wrapper(form, descriptors);
+    files[id + ".ts"] = wrapper(form, descriptors, options.inputChecks);
     exports.push(`export * as ${id} from "./${id}.js";`);
   }
   const active = computeActiveTypes(types, new Map(), Object.create(null), roots);

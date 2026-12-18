@@ -84,3 +84,53 @@ test("strict external Effect SDK composes children, references, nested null and 
   assert.equal(nullable.cases[1].status, "passed", JSON.stringify(nullable));
   assert.deepEqual(checked.cases.map(c => c.status), ["passed", "failed", "failed"], JSON.stringify(checked));
 });
+
+test("recognized input checks reject before projection, including nested calls", async t => {
+  const program = `
+    (type ValueIR {:enabled Bool})
+    (form (choose {:keys [enabled disabled]})
+      :types {:enabled (Optional Bool) :disabled (Optional Bool)}
+      :check (fn [{:keys [enabled disabled]}]
+        (if (= (nil? enabled) (nil? disabled))
+          [{:severity :error :code "choice/one" :message "Choose one setting."}] []))
+      :ir ValueIR {:enabled (if (nil? enabled) (not disabled) enabled)})
+    (type SeriesIR {:values (List ValueIR)})
+    (form (series item ...)
+      :types {:item (List choose)}
+      :ir SeriesIR {:values item})`;
+  const prelude = bootstrapFromSources("", program);
+  const forms = ["series", "choose"];
+  const { files } = generateEffectSdk({ prelude, forms, allowCheckedForms:true, inputChecks:"presence" });
+  const dir = mkdtempSync(join(tmpdir(), "forma-sdk-input-"));
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  symlinkSync(realpathSync(resolve(import.meta.dirname, "../node_modules")), join(dir, "node_modules"), "junction");
+  writeFileSync(join(dir, "package.json"), '{"type":"module"}');
+  for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
+  const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
+  execFileSync(process.execPath, [tsc, "--strict", "--exactOptionalPropertyTypes", "--skipLibCheck",
+    "--module", "NodeNext", "--target", "ES2022", "index.ts"], {cwd:dir, stdio:"inherit"});
+  const { verifyEffectSdk } = await import("@forma-language/forma/node");
+  const { pathToFileURL } = await import("node:url");
+  const sdk = await import(pathToFileURL(join(dir, "index.js")).href);
+  const examples = [{sourceId:"ok.lisp", source:"(series (choose :enabled false))"}];
+  const rejections = ["", ":enabled false :disabled true"].map((extra,i) => ({
+    form:"choose", sourceId:i+".lisp", code:"choice/one", source:"(series (choose " + extra + "))"
+  }));
+  const options = { sdk, prelude, forms, examples, rejections };
+  const result = await verifyEffectSdk(options);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.rejected, 2);
+  assert.equal(result.passed, 1);
+  assert.deepEqual(result.direct, ["series"]);
+  assert.deepEqual(result.nestedOnly, ["choose"]);
+  assert.deepEqual(sdk.Choose.inputChecks, {codes:["choice/one"], residual:false, scope:false});
+  assert.deepEqual(sdk.Choose.decodeSync({enabled:false}), {enabled:false});
+  for (const stage of ["make", "makeEffect"]) {
+    const broken = { ...sdk.Choose, [stage]: () => { throw Error("unrelated error"); } };
+    const report = await verifyEffectSdk({...options, sdk: {...sdk, Choose:broken}});
+    assert.equal(report.rejected, 0);
+    assert.equal(report.cases[1].diagnostic.stage, stage);
+  }
+  const wrong = await verifyEffectSdk({...options, rejections:[{...rejections[0],code:"other"}]});
+  assert.equal(wrong.cases[1].diagnostic.stage, "elaborate");
+});
