@@ -40,7 +40,7 @@ checked requirements and errors. See [verification backends](https://forma-lang.
 For a finite `workflow-model`, use `replayWorkflowModel` to inspect an
 ordered event trace and `exploreWorkflowModel` to check safety across
 reachable states. Reactions only propose actions. See the experimental
-[lifecycle replay example](https://github.com/bjacobso/forma/tree/main/examples/lifecycle-replay).
+[lifecycle replay example](https://raw.githubusercontent.com/bjacobso/forma/main/examples/lifecycle-replay/README.md).
 The host layer ships `checkedRun`, `CapabilityManifest` pre-execution inspection,
 typed `createLanguage` capabilities with `onHostCall` author-span hooks,
 cooperative resource budgets, `forma-journal/v1` host-call record and
