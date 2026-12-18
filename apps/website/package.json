@@ -22,7 +22,6 @@
     "@codemirror/state": "^6.6.0",
     "@codemirror/view": "^6.43.1",
     "@forma-language/editor": "workspace:*",
-    "@forma-language/forma": "workspace:*",
     "@forma-language/semantic-host": "workspace:*",
     "@forma-language/host": "workspace:*",
     "@forma-language/prelude-elm": "workspace:*",
@@ -42,6 +41,7 @@
     "@codemirror/lint": "^6.8.5"
   },
   "devDependencies": {
+    "@forma-language/forma": "workspace:*",
     "@playwright/test": "^1.60.0",
     "@tailwindcss/vite": "^4.3.0",
     "@types/react": "^19.2.16",

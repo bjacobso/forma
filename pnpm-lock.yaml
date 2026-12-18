@@ -114,9 +114,6 @@ importers:
       '@forma-language/effect-libraries':
         specifier: workspace:*
         version: link:../../packages/effect-libraries
-      '@forma-language/forma':
-        specifier: workspace:*
-        version: link:../../packages/forma
       '@forma-language/host':
         specifier: workspace:*
         version: link:../../packages/host
@@ -154,6 +151,9 @@ importers:
         specifier: ^7.17.0
         version: 7.18.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
     devDependencies:
+      '@forma-language/forma':
+        specifier: workspace:*
+        version: link:../../packages/forma
       '@playwright/test':
         specifier: ^1.60.0
         version: 1.62.1

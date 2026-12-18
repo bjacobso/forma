@@ -30,7 +30,18 @@ if (notes.length === 0) {
     const output = join(temporary, "status.json");
     execFileSync("pnpm", ["exec", "changeset", "status", `--output=${output}`], { cwd: root, stdio: "pipe" });
     const plan = JSON.parse(await readFile(output, "utf8"));
-    for (const release of plan.releases) assert.equal(release.name, expected);
+    for (const release of plan.releases) {
+      if (release.name === expected) continue;
+      // Changesets lists the website because its demo bundles the public facade.
+      // Only a dependency refresh of the private app is allowed.
+      assert.equal(release.name, "@forma-language/website");
+      const website = JSON.parse(await readFile(join(root, "apps/website/package.json"), "utf8"));
+      assert.equal(website.private, true);
+      assert.equal(release.type, "none");
+      assert.equal(release.oldVersion, website.version);
+      assert.equal(release.newVersion, website.version);
+      assert.deepEqual(release.changesets, []);
+    }
     for (const changeset of plan.changesets) {
       for (const release of changeset.releases) assert.equal(release.name, expected);
     }
