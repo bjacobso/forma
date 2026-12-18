@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import { bootstrapFromSources } from "../src/descriptor/bootstrap.js";
 import { elaborateProgram } from "../src/descriptor/elaborate.js";
 import {
+  emitCheckedFormLisp,
   emitFormLisp,
   printFormSExpr,
   type EmitFormLispOptions,
@@ -17,6 +18,32 @@ const compiler = preludeSource("compiler.lisp");
 const httpApi = preludeSource("http-api.lisp");
 
 describe("form-printer", () => {
+  test("checked printing restores declared references, optional keys and mapped identifiers", () => {
+    const prelude = bootstrapFromSources("", `
+      (type Mode (Union "auto" "manual"))
+      (type TargetIR {:key String})
+      (form (target key) :types {:key (Declares Target)}
+        :ir TargetIR {:key (str key)})
+      (type RouteIR {:target String :mode Mode :via (Optional String) :labels (List {:id String})})
+      (form (route target {:keys [mode via labels]})
+        :types {:target (Refers Target) :mode Mode :via (Optional Symbol) :labels (List Symbol)}
+        :ir RouteIR
+        {:target (str target) :mode mode :via (if (nil? via) nil (str via))
+         :labels (map (fn [target] {:id (str target)}) labels)})`);
+    const setup = [{sourceId:"defs.lisp",source:"(target app.main)"}];
+    const payload = {target:"app.main", mode:"auto", labels:[{id:"blue"},{id:"red"}]};
+    const printed = emitCheckedFormLisp(prelude,"route",payload,{setup});
+    expect(printed).toBe('(route app.main :mode "auto" :labels [blue red])');
+    expect(emitCheckedFormLisp(prelude,"route",{...payload,via:"node",labels:[]},{setup}))
+      .toBe('(route app.main :mode "auto" :via node :labels [])');
+    expect(() => emitCheckedFormLisp(prelude,"route",payload)).toThrow(/app.main/);
+    expect(() => emitCheckedFormLisp(prelude,"route",{...payload,extra:false},{setup})).toThrow(/round-trip/);
+    expect(() => emitCheckedFormLisp(prelude,"route",{...payload,via:"a b"},{setup})).toThrow(/identifier/);
+    expect(() => emitCheckedFormLisp(prelude,"route",payload,{setup,printers:{
+      route: () => '(route app.main :mode "manual" :labels [])',
+    }})).toThrow(/round-trip/);
+  });
+
   test("auto-inverts simple declarative forms and round-trips through elaboration", () => {
     const preludeSrc = `
 (type JobIR {:kind "Job" :name Symbol :queue String :retries Int :urgent Bool :owner (Optional String) :tags (Optional (List String))})

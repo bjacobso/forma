@@ -16,7 +16,9 @@ import {
 } from "../evaluator/types.js";
 import { formatSExpr } from "../Formatter.js";
 import { isRecord } from "../mechanics/types.js";
-import { parseToSExpr } from "../reader/index.js";
+import { parse, parseToSExpr, toSExprMany } from "../reader/index.js";
+import type { BootstrappedPrelude } from "./bootstrap.js";
+import { elaborateUnits, prepareProgramSource, type ProgramSource } from "./elaborate.js";
 import type { Loc, SExpr } from "../reader/types.js";
 import * as T from "../reader/types.js";
 import { head, list, name, sym } from "../surface/effect.js";
@@ -370,8 +372,18 @@ function isChildFormType(
 ): boolean {
   const n = name(type);
   if (!n) return false;
-  if (descriptors.some((d) => d.name === n)) return true;
+  if (descriptors.some((d) => d.surface && d.name === n)) return true;
   return /^[a-z]/.test(n) && !types.has(n);
+}
+
+function identifier(value: JsonValue): SExpr {
+  if (typeof value === "string") {
+    const {redTree, errors} = parse(value);
+    const syntax = toSExprMany(redTree);
+    if (!errors.length && syntax.length === 1 && syntax[0]?._tag === "Sym" &&
+        syntax[0].name === value && !value.startsWith(":") && value !== "nil") return T.Sym(value, synLoc);
+  }
+  throw new Error("Expected a single authored identifier, got " + JSON.stringify(value));
 }
 
 /** Convert a JSON value into an SExpr guided by its declared hole type. */
@@ -442,11 +454,11 @@ function holeJsonToSExpr(
     if (stripped._tag === "List" && name(stripped.items[2]) === "String") {
       return T.Str(String(value), synLoc);
     }
-    return T.Sym(String(value), synLoc);
+    return identifier(value);
   }
 
   if (h === "Refers" || rawName === "Symbol") {
-    return T.Sym(String(value), synLoc);
+    return identifier(value);
   }
 
   if (rawName === "Keyword") {
@@ -560,6 +572,25 @@ function holeJsonToSExpr(
   return untypedJsonToSExpr(value, context);
 }
 
+function stringProjection(expr: SExpr, holes: ReadonlyMap<string,SExpr>) {
+  if (expr._tag !== "List") return;
+  // A guarded optional identifier may be absent from the wire record.
+  const guard = head(expr) === "if" && expr.items.length === 4 && name(expr.items[2]) === "nil"
+    ? expr.items[1] : undefined;
+  const call = guard ? expr.items[3] : expr;
+  if (call?._tag !== "List" || head(call) !== "str" || call.items.length !== 2) return;
+  const arg = call.items[1];
+  if (arg?._tag !== "Sym") return;
+  const type = holes.get(arg.name);
+  if (!type || (head(type) === "Optional") !== !!guard) return;
+  if (guard && (guard._tag !== "List" || head(guard) !== "nil?" ||
+      guard.items.length !== 2 || name(guard.items[1]) !== arg.name)) return;
+  const inner = unwrapOptional(type);
+  if (name(inner) === "Symbol" || name(inner) === "String" || head(inner) === "Refers" || head(inner) === "Declares") {
+    return {arg, optional:!!guard};
+  }
+}
+
 /**
  * Invert a simple declarative projection (`spec.body`) against `irJson`,
  * extracting a map from pattern hole names to their IR `JsonValue`s.
@@ -575,16 +606,22 @@ function invertProjection(
     );
   }
 
+  return recoverBindings(descriptor.name, spec.body, spec.holes, irJson);
+}
+
+function recoverBindings(
+  form: string, body: SExpr, holes: ReadonlyMap<string, SExpr>, irJson: JsonValue,
+): Map<string, JsonValue> {
   const bindings = new Map<string, JsonValue>();
 
   const matchNode = (template: SExpr, actual: JsonValue): void => {
     switch (template._tag) {
       case "Sym": {
-        if (spec.holes.has(template.name)) {
+        if (holes.has(template.name)) {
           const existing = bindings.get(template.name);
           if (existing !== undefined && !jsonEqual(existing, actual)) {
             throw new Error(
-              `Form ${descriptor.name}: inconsistent IR values for hole ${template.name}`,
+              `Form ${form}: inconsistent IR values for hole ${template.name}`,
             );
           }
           bindings.set(template.name, actual);
@@ -593,14 +630,14 @@ function invertProjection(
         if (template.name === "nil") {
           if (actual !== null) {
             throw new Error(
-              `Form ${descriptor.name}: expected nil in IR projection, got ${JSON.stringify(actual)}`,
+              `Form ${form}: expected nil in IR projection, got ${JSON.stringify(actual)}`,
             );
           }
           return;
         }
         if (actual !== template.name) {
           throw new Error(
-            `Form ${descriptor.name}: expected ${template.name} in IR projection, got ${JSON.stringify(actual)}`,
+            `Form ${form}: expected ${template.name} in IR projection, got ${JSON.stringify(actual)}`,
           );
         }
         return;
@@ -610,30 +647,53 @@ function invertProjection(
       case "Bool": {
         if (actual !== template.value) {
           throw new Error(
-            `Form ${descriptor.name}: expected ${JSON.stringify(template.value)} in IR projection, got ${JSON.stringify(actual)}`,
+            `Form ${form}: expected ${JSON.stringify(template.value)} in IR projection, got ${JSON.stringify(actual)}`,
           );
         }
+        return;
+      }
+      case "List": {
+        // Invert a pointwise list projection in a fresh lexical scope per item.
+        const [, fn, input] = template.items;
+        if (head(template) === "map" && template.items.length === 3 && Array.isArray(actual) &&
+            fn?._tag === "List" && head(fn) === "fn" && fn.items.length === 3 && input?._tag === "Sym") {
+          const params = fn.items[1], type = holes.get(input.name);
+          const param = params?._tag === "Vector" && params.items.length === 1 ? name(params.items[0]) : undefined;
+          const element = type && head(type) === "List" ? typeArg(type) : undefined;
+          if (param && element && head(element) !== "Optional") {
+            const local = new Map([[param, element]]);
+            const values = actual.map(item => recoverBindings(form, fn.items[2]!, local, item).get(param)!);
+            matchNode(input, values);
+            return;
+          }
+        }
+        const projection = stringProjection(template, holes);
+        if (!projection || typeof actual !== "string") {
+          throw new Error(`Form ${form} has non-invertible executable lowering (List); define a :print hook or supply a custom printer override`);
+        }
+        matchNode(projection.arg, actual);
         return;
       }
       case "Map": {
         if (!isRecord(actual)) {
           throw new Error(
-            `Form ${descriptor.name}: expected an IR object matching record projection`,
+            `Form ${form}: expected an IR object matching record projection`,
           );
         }
         for (const [keyExpr, valTemplate] of template.pairs) {
           const key = fieldKeyName(keyExpr);
           if (key === undefined) {
             throw new Error(
-              `Form ${descriptor.name}: non-invertible map key in projection; provide a :print hook or printer override`,
+              `Form ${form}: non-invertible map key in projection; provide a :print hook or printer override`,
             );
           }
           const hasField = Object.prototype.hasOwnProperty.call(actual, key);
           if (!hasField) {
+            if (stringProjection(valTemplate, holes)?.optional) continue;
             if (
               valTemplate._tag === "Sym" &&
-              spec.holes.has(valTemplate.name) &&
-              head(spec.holes.get(valTemplate.name)) === "Optional"
+              holes.has(valTemplate.name) &&
+              head(holes.get(valTemplate.name)) === "Optional"
             ) {
               bindings.set(valTemplate.name, null);
               continue;
@@ -642,7 +702,7 @@ function invertProjection(
               continue;
             }
             throw new Error(
-              `Form ${descriptor.name}: IR object is missing projected field "${key}"`,
+              `Form ${form}: IR object is missing projected field "${key}"`,
             );
           }
           matchNode(valTemplate, actual[key]!);
@@ -652,7 +712,7 @@ function invertProjection(
       case "Vector": {
         if (!Array.isArray(actual) || actual.length !== template.items.length) {
           throw new Error(
-            `Form ${descriptor.name}: expected IR array of length ${template.items.length}`,
+            `Form ${form}: expected IR array of length ${template.items.length}`,
           );
         }
         for (let i = 0; i < template.items.length; i++) {
@@ -662,19 +722,19 @@ function invertProjection(
       }
       default: {
         throw new Error(
-          `Form ${descriptor.name} has non-invertible executable lowering (${template._tag}); define a :print hook or supply a custom printer override`,
+          `Form ${form} has non-invertible executable lowering (${template._tag}); define a :print hook or supply a custom printer override`,
         );
       }
     }
   };
 
-  matchNode(spec.body, irJson);
+  matchNode(body, irJson);
 
   // Ensure every required hole in the pattern was recovered from the IR.
-  for (const [holeName, holeType] of spec.holes) {
+  for (const [holeName, holeType] of holes) {
     if (!bindings.has(holeName) && head(holeType) !== "Optional") {
       throw new Error(
-        `Form ${descriptor.name}: required hole "${holeName}" is not recoverable from its IR projection; define a :print hook or supply a custom printer override`,
+        `Form ${form}: required hole "${holeName}" is not recoverable from its IR projection; define a :print hook or supply a custom printer override`,
       );
     }
   }
@@ -803,4 +863,30 @@ export function emitFormLisp(
 ): string {
   const expr = printFormSExpr(descriptor, irJson, descriptors, options);
   return formatWithOptions(expr, descriptors, options);
+}
+
+/** Print one declaration and require exact payload recovery in the supplied context. */
+export function emitCheckedFormLisp(
+  prelude: BootstrappedPrelude,
+  form: string,
+  payload: JsonValue,
+  options: EmitFormLispOptions & { readonly setup?: readonly ProgramSource[]; readonly sourceId?: string } = {},
+): string {
+  const descriptor = prelude.descriptions.get(form);
+  if (!descriptor?.surface) throw new Error("Expected a surface form for " + form);
+  const sourceId = options.sourceId ?? "printed.lisp";
+  if (options.setup?.some(s => s.sourceId === sourceId)) throw new Error("Duplicate printed source ID " + sourceId);
+  const source = emitFormLisp(descriptor, structuredClone(payload), prelude.descriptions.list(), options);
+  const unit = prepareProgramSource({ sourceId, source });
+  if (unit.errors.length || unit.syntax.length !== 1 || head(unit.syntax[0]) !== form) {
+    throw new Error("Printer must emit exactly one " + form + " application");
+  }
+  const result = elaborateUnits([...(options.setup ?? []).map(prepareProgramSource), unit], { prelude });
+  if (!result.ok) throw new Error(result.diagnostics.map(d => d.code + " " + d.message).join("\n"));
+  const emitted = result.declarations.filter(d => d.span.sourceId === sourceId);
+  if (emitted.length !== 1 || emitted[0]?.formName !== form || emitted[0].origin.kind !== "authored" ||
+      !jsonEqual(emitted[0].payload, payload)) {
+    throw new Error("Printed " + form + " did not round-trip to the supplied IR");
+  }
+  return source;
 }
