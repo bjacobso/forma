@@ -67,3 +67,30 @@ test("treats lists inside Syntax records as data without invoking a same-named b
   });
   expect(report).toMatchObject({ok: true, direct: ["kind"], nestedOnly: []});
 });
+
+test("standalone replay catches a wrong child hidden by a parent that discards it", async () => {
+  const prelude = bootstrapFromSources("", `
+    (type KeyIR {:name String})
+    (form (key name) :types {:name (Declares Key)} :ir KeyIR {:name (str name)})
+    (type ItemIR {:ref String})
+    (form (item ref) :types {:ref (Refers Key)} :ir ItemIR {:ref (str ref)})
+    (type BatchIR {:done Bool})
+    (form (batch child ...) :types {:child (List item)}
+      :examples [[(key alpha) (batch (item alpha) (item alpha))]]
+      :ir BatchIR {:done true})`);
+  const batch = {...good, make: () => ({done:true}), makeEffect: () => Effect.succeed({done:true})};
+  const item = {...good, make: () => ({ref:"wrong"}), makeEffect: () => Effect.succeed({ref:"wrong"})};
+  const options = { prelude, forms:["batch","item"], sdk:{Batch:batch, Item:item} };
+  expect(await verifyEffectSdk(options)).toMatchObject({ok:true, passed:1, nestedOnly:["item"]});
+  const report = await verifyEffectSdk({...options, replayNested:true});
+  expect(report).toMatchObject({ok:false, passed:1, failed:1, nestedOnly:["item"]});
+  expect(report.cases[1],JSON.stringify(report.cases[1])).toMatchObject({standalone:true, target:"item", diagnostic:{stage:"make"}});
+  const correct = {...options, sdk:{Batch:batch,Item:good}, replayNested:true};
+  expect(await verifyEffectSdk(correct)).toMatchObject({ok:true, passed:2, direct:["batch","item"], nestedOnly:[]});
+  const explicit = await verifyEffectSdk({...correct, additionalExamples:[
+    {sourceId:"direct.lisp",source:"(key beta) (item beta)"},
+  ]});
+  expect(explicit.passed).toBe(2);
+  expect(explicit.cases[1]?.sourceId).toBe("direct.lisp");
+  expect(explicit.cases[1]?.standalone).toBeUndefined();
+});
