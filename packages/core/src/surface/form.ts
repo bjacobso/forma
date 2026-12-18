@@ -22,6 +22,7 @@ import { SimpleNormalizedSlots, type SlotValue } from "../descriptor/NormalizedS
 import { Env } from "../Env.js";
 import { defaultBuiltins } from "../builtins/index.js";
 import { evaluateExpandedExprs, expandExprs } from "../evaluator/eval.js";
+import { elaborationStepLimit } from "../evaluator/elaboration-limit.js";
 import type { KValue, BuiltinFn } from "../evaluator/types.js";
 import { flattenRow, showType, type Type } from "../type/types.js";
 import { InferContext, makeOwnedInferContext } from "../type/context.js";
@@ -732,10 +733,10 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
       : Effect.gen(function* () {
         let expanded = expandedHookPrograms.get(key);
         if (!expanded) {
-          expanded = yield* expandExprs([...constructors,...spec.helpers,expression],{env,builtins,stepLimit:100_000});
+          expanded = yield* expandExprs([...constructors,...spec.helpers,expression],{env,builtins,stepLimit:elaborationStepLimit()});
           expandedHookPrograms.set(key, expanded);
         }
-        return (yield* evaluateExpandedExprs(expanded,{env,builtins,stepLimit:100_000})).value;
+        return (yield* evaluateExpandedExprs(expanded,{env,builtins,stepLimit:elaborationStepLimit()})).value;
       });
     const invoke = (fn: SExpr): Effect.Effect<KValue, KernelError | ElaborationError> => run(list(fn,[fn,sym(fn,"__holes")]),fn);
     for (const [n,t] of spec.holes) {
