@@ -466,6 +466,27 @@ if (result.ok) {
 }
 ```
 
+To reuse a host codec, bind a declared type by its original Forma name. The
+module path is relative to the generated files. For example, with a host
+schema named `DisplayName` and an opaque data field:
+
+```ts
+const result = generateTypeSchemas([
+  { sourceId: "data.lisp", source: "(type Name String) (type Data Json) (type Item {:name Name :data Data})" },
+], { bindings: {
+  Name: { from: "./host.js", export: "DisplayName" },
+  Data: { effect: "Unknown" },
+} });
+```
+
+Each binding replaces the **whole declaration** in `schema.ts` and `types.ts`,
+including any refinements on that declaration. The host owns its checks.
+Built-in choices are `Unknown`, `Number`, `String` and `Boolean`. Generation
+rejects undeclared names and malformed bindings. Compile the output to check
+module resolution and use host codecs with matching input and output types
+inside recursive data. `schema.json` always describes the authored Forma types.
+It cannot reflect imported codecs or guarantee parity with an override.
+
 The Node CLI writes those three deterministic files:
 
 ```sh
@@ -481,7 +502,17 @@ in those sources are ignored. Source order breaks ties after dependency ordering
 This build step emits JSON **data** contracts: `Unit` is `null`, `Float` is
 finite, `Int` is a safe integer, and optional record fields are omitted rather
 than encoded as `None`. The existing Effect-program APIs keep their `Unit` as
-`void`. Lists with `:min-length 1` produce nonempty codecs and tuple types.
+`void`. Lists with `:min-length 1` produce nonempty codecs and tuple types
+by default. Pass `{ nonEmptyLists: "array" }` as the second argument to
+`generateTypeSchemas` to expose readonly arrays while enforcing the same
+length and uniqueness checks at decode time.
+
+Open string maps allow missing keys and require a value at each present key.
+Maps over finite literal unions allow a subset of the keys. Host overrides
+for key types must preserve this distinction. Use
+`Schema.decodeUnknownSync(codec, { onExcessProperty: "error" })` to reject
+keys outside the declared pattern or set. Effect can otherwise ignore them.
+
 Patterns, ranges, length bounds, literal/general unions, tuples, recursive
 records, tagged unions, named references, brands, and string-keyed maps share
 the mechanics schema representation. `types.ts` has no runtime imports;

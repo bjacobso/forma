@@ -383,6 +383,36 @@ Generic `Syntax` still accepts literal strings. These constraints apply only
 to the chosen SDK. Keep the runtime order check for JavaScript callers and
 objects that have lost their original identity.
 
+### Export standalone Effect contracts
+
+Use `generateTypeSchemas` from `@forma-language/forma/descriptor-codegen`
+to select a type and its dependencies. Write the returned code to a separate
+TypeScript module alongside the generated IR builders.
+
+```ts
+import { generateTypeSchemas } from "@forma-language/forma/descriptor-codegen"
+
+const { code } = generateTypeSchemas({
+  source: `
+    (type Key (String :pattern "^[a-z]+$"))
+    (type Team {:key Key :members (List Key :min-length 1)})
+  `,
+  include: ["Team"],
+  exportTypes: true,
+})
+```
+
+The default module imports Effect and contains `TeamSchema` and `Team`.
+Patterns, minimum and maximum lengths, inclusive and exclusive numeric
+bounds, finite numbers and list uniqueness become decoder checks. Custom
+imports and type overrides can introduce dependencies. Use strict decoding
+with `onExcessProperty: "error"` when extra fields should fail.
+
+Keep tests for valid and invalid inputs when exporting a contract. Schema
+decoding alone cannot establish source-level checks, cross-resource
+relationships or runtime behavior. For the checked multi-file schema build
+and JSON Schema output, see [language services](./language-services.md).
+
 ### Compare an SDK with source elaboration
 
 In IR mode a declared record field typed as `Optional` is omitted when nil.

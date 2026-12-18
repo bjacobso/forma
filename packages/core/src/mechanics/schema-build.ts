@@ -6,15 +6,60 @@ import type { ProgramSource } from "../descriptor/elaborate.js";
 import { parse, toSExprMany } from "../reader/index.js";
 import { headSym, type SExpr } from "../reader/types.js";
 import { mechanicsPackageableDeclarations } from "./artifact.js";
-import { generateMechanicsEffectSchemaModule, inlineBrands, orderSchemaDeclarations, schemaTypeTs } from "./effect-schema.js";
-import { typeName } from "./naming.js";
+import { renderEffectSchemaModule, inlineBrands, isFiniteMapKey, orderSchemaDeclarations, schemaTypeTs } from "./effect-schema.js";
+import { isIdentifierName, typeName } from "./naming.js";
+
+const effectPrimitives = ["Unknown", "Number", "String", "Boolean"] as const;
+
+/** Bind an authored type to an Effect primitive or a named schema export. */
+export type TypeSchemaBinding =
+  | { readonly effect: typeof effectPrimitives[number]; readonly from?: never; readonly export?: never }
+  | { readonly from: string; readonly export: string; readonly effect?: never };
+
+export interface TypeSchemaOptions {
+  /** Keep length checks but expose a plain readonly array instead of a nonempty tuple. */
+  readonly nonEmptyLists?: "tuple" | "array";
+  /** Replaces entire declarations in the TypeScript outputs. JSON Schema retains the authored contract. */
+  readonly bindings?: Readonly<Record<string, TypeSchemaBinding>>;
+}
 
 export type TypeSchemaBuild =
   | { readonly ok: true; readonly diagnostics: readonly Diagnostic[]; readonly files: Readonly<Record<"schema.ts" | "types.ts" | "schema.json", string>> }
   | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] };
 
+function resolveBindings(
+  requested: Readonly<Record<string, TypeSchemaBinding>>,
+  names: ReadonlySet<string>,
+  declarations: readonly PackageableDeclaration[],
+  diagnostics: Diagnostic[],
+) {
+  const imports: string[] = [];
+  const bindings = new Map<string, { expression: string; type: string }>();
+  for (const name of Object.keys(requested).sort()) {
+    const binding = requested[name];
+    if (!names.has(name)) {
+      diagnostics.push({code:"schema/unsupported",severity:"error",phase:"emit",message:`Schema binding ${name} must target a declared type.`});
+    } else if (binding && typeof binding === "object" && "effect" in binding &&
+        !("from" in binding) && !("export" in binding) && effectPrimitives.includes(binding.effect)) {
+      const expression = `Schema.${binding.effect}`;
+      bindings.set(name, {expression, type:`typeof import("effect").${expression}.Type`});
+    } else if (binding && typeof binding === "object" && !("effect" in binding) &&
+        typeof binding.from === "string" && binding.from.trim() && typeof binding.export === "string" && isIdentifierName(binding.export)) {
+      const expression = `__hostSchema${imports.length}`;
+      const specifier = JSON.stringify(binding.from);
+      imports.push(`import { ${binding.export} as ${expression} } from ${specifier};`);
+      bindings.set(name, {expression, type:`typeof import(${specifier}).${binding.export}.Type`});
+    } else {
+      diagnostics.push({code:"schema/unsupported",severity:"error",phase:"emit",
+        message:`Invalid binding for ${name}. Supply a supported Effect primitive or a module path and named schema export.`,
+        span:declarations.find(d => d.summary.name === name)?.span});
+    }
+  }
+  return { imports, bindings };
+}
+
 /** Generate data codecs and types from an explicit bundle of ordinary `type` declarations. */
-function generateTypeSchemasUnlocated(sources: readonly ProgramSource[]): TypeSchemaBuild {
+function generateTypeSchemasUnlocated(sources: readonly ProgramSource[], options: TypeSchemaOptions): TypeSchemaBuild {
   const diagnostics: Diagnostic[] = [];
   const units = [];
   for (const {sourceId, source} of sources) {
@@ -23,13 +68,14 @@ function generateTypeSchemasUnlocated(sources: readonly ProgramSource[]): TypeSc
       ...(error.loc ? {span:{sourceId,startOffset:error.loc.start,endOffset:error.loc.end}} : {})});
     units.push({sourceId, expressions: toSExprMany(parsed.redTree)});
   }
-  return emitTypeSchemas(units, diagnostics);
+  return emitTypeSchemas(units, diagnostics, options);
 }
 
 /** Use checked syntax directly, retaining the original locations and metadata. */
 export function emitTypeSchemas(
   units: readonly { sourceId: string; expressions: readonly SExpr[] }[],
   diagnostics: Diagnostic[] = [],
+  options: TypeSchemaOptions = {},
 ): TypeSchemaBuild {
   const declarations: PackageableDeclaration[] = [];
   for (const {sourceId, expressions} of units) {
@@ -48,6 +94,8 @@ export function emitTypeSchemas(
     names.add(name);
     emittedNames.add(typeName(name));
   }
+  const { imports, bindings } = resolveBindings(options.bindings ?? {}, names, declarations, diagnostics);
+  if (diagnostics.length) return {ok:false,diagnostics};
   for (const declaration of declarations) {
     const payload = declaration.payload as Record<string, JsonValue>;
     for (const brand of inlineBrands([payload["schema"]!])) names.add(brand.name);
@@ -79,10 +127,14 @@ export function emitTypeSchemas(
       return {ok:false,diagnostics:[{code:"schema/unsupported",severity:"error",phase:"emit",message:`Recursive type ${schema.name} needs a record, list, map, tuple or tagged constructor.`,
         span:declarations.find(d => d.summary.name === schema.name)?.span}]};
     }
-    const types = ordered.map(s => `export type ${typeName(s.name)} = ${schemaTypeTs(s.schema)};`).join("\n") + "\n";
+    const typeOptions = {
+      nonEmptyLists: options.nonEmptyLists ?? "tuple",
+      isFiniteKey: (key: JsonValue) => isFiniteMapKey(key, definitions),
+    };
+    const types = ordered.map(s => `export type ${typeName(s.name)} = ${bindings.get(s.name)?.type ?? schemaTypeTs(s.schema, typeOptions)};`).join("\n") + "\n";
     const defs = Object.fromEntries(ordered.map(s => [s.name,jsonSchema(s.schema,definitions)]));
     return {ok:true,diagnostics:[],files:{
-      "schema.ts":generateMechanicsEffectSchemaModule(data).code,
+      "schema.ts":renderEffectSchemaModule(data, imports, bindings, options.nonEmptyLists).code,
       "types.ts":types,
       "schema.json":JSON.stringify({$schema:"https://json-schema.org/draft/2020-12/schema",$defs:defs},null,2) + "\n",
     }};
@@ -268,7 +320,7 @@ function jsonSchema(node: JsonValue, definitions: ReadonlyMap<string,JsonValue>)
   throw new Error(`Unsupported mechanics schema ${node["kind"]}`);
 }
 
-export function generateTypeSchemas(sources: readonly ProgramSource[]): TypeSchemaBuild {
-  const result = generateTypeSchemasUnlocated(sources);
+export function generateTypeSchemas(sources: readonly ProgramSource[], options: TypeSchemaOptions = {}): TypeSchemaBuild {
+  const result = generateTypeSchemasUnlocated(sources, options);
   return { ...result, diagnostics: result.diagnostics.map(diagnosticLocator(id => sources.find(source => source.sourceId === id)?.source)) };
 }

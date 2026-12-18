@@ -48,7 +48,7 @@ export {
 
 export { expandEffectDeclarations, expandEffectLibrary, type EffectLibraryExpansion } from "./mechanics/effect-library.js";
 
-export { generateTypeSchemas, type TypeSchemaBuild } from "./mechanics/schema-build.js";
+export { generateTypeSchemas, type TypeSchemaBuild, type TypeSchemaBinding, type TypeSchemaOptions } from "./mechanics/schema-build.js";
 
 export {
   generateCheckedEffectTypeScriptModule,
