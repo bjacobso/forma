@@ -80,6 +80,11 @@ export interface LanguageOptions {
    * type (RFC 0035). Without one, `File` paths are accepted unchecked.
    */
   readonly fileResolver?: FileResolver | undefined;
+  /**
+   * Steps each form hook and compile-time evaluation may take while checking
+   * and emitting. Raise it for large declarations; defaults to `100_000`.
+   */
+  readonly elaborationStepLimit?: number | undefined;
 }
 
 export interface LanguageSourceOptions {
@@ -250,6 +255,10 @@ export class LanguageInitializationError extends Error {
  */
 export async function createLanguage(options: LanguageOptions = {}): Promise<Language> {
   const bundle = options.preludeBundle;
+  const { elaborationStepLimit } = options;
+  if (elaborationStepLimit !== undefined && !(Number.isSafeInteger(elaborationStepLimit) && elaborationStepLimit > 0)) {
+    throw new RangeError("elaborationStepLimit must be a positive integer.");
+  }
   if (bundle !== undefined && !isPreludeBundle(bundle)) {
     throw new TypeError("Invalid preludeBundle: expected a forma-prelude-bundle:v1 payload.");
   }
@@ -382,6 +391,7 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
       sessionId: targetSessionId,
       hostBuiltins: toHostBuiltins(targetCaps),
       ...(options.fileResolver ? { fileResolver: options.fileResolver } : {}),
+      ...(elaborationStepLimit !== undefined ? { elaborationStepLimit } : {}),
     });
     let preludesToLoad: readonly { readonly id: string; readonly source: string }[] = preludes;
     if (
@@ -686,6 +696,7 @@ export async function createLanguage(options: LanguageOptions = {}): Promise<Lan
         const batchSession = new LanguageSession({
           id: `${sessionId}:shared-emit`,
           fileResolver: options.fileResolver,
+          elaborationStepLimit,
           ...(modulePrelude
             ? {
                 projects: [

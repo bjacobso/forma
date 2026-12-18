@@ -37,6 +37,13 @@ initialization itself validates and evaluates declarations with `kind: "prelude"
 Invalid preludes reject creation with `LanguageInitializationError`, whose
 `diagnostics` explain the failure; the session is released.
 
+`run`'s `limits.steps` caps evaluation only. Checking and emitting run form
+hooks such as `:check` and `:scope` with a separate cap of 100,000 steps per
+hook. A form with thousands of fields or choices can exceed it and fail with
+`elaborate/validation-failed`. Raise the cap for the whole language with
+`createLanguage({ elaborationStepLimit: 1_000_000 })`; `createLanguageFromPackage`
+takes the same option.
+
 See the [runnable Node example](https://github.com/bjacobso/forma/tree/main/examples/embed-node)
 for a prelude with a checked form, one granted capability, and `node:test` tests.
 For installation before publication, follow [Authoring](./authoring.md#setup).

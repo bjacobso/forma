@@ -8,6 +8,7 @@ import {
   type SourceInput,
 } from "../source/source.js";
 import { withFileResolver, type FileResolver, type FileSource } from "../source/files.js";
+import { withElaborationStepLimit } from "../evaluator/elaboration-limit.js";
 
 export type SessionSourceKind = "source" | "prelude";
 
@@ -44,6 +45,7 @@ export interface LanguageSessionOptions {
   readonly projects?: import("../modules/graph.js").ModuleCoreOptions["projects"];
   readonly packages?: import("../modules/packages.js").PackageTable | undefined;
   readonly fileResolver?: FileResolver | undefined;
+  readonly elaborationStepLimit?: number | undefined;
 }
 
 export class LanguageSession {
@@ -58,6 +60,8 @@ export class LanguageSession {
   packages: import("../modules/packages.js").PackageTable | undefined;
   /** Answers `File` holes (RFC 0035); without one, file paths are not checked. */
   fileResolver: FileResolver | undefined;
+  /** Steps each form hook and compile-time evaluation may take; without one, the default applies. */
+  elaborationStepLimit: number | undefined;
   /** Files resolved by the latest check or emit; part of the program's identity. */
   assets: readonly FileSource[] = [];
 
@@ -75,6 +79,7 @@ export class LanguageSession {
     this.projects = options.projects ?? [];
     this.packages = options.packages;
     this.fileResolver = options.fileResolver;
+    this.elaborationStepLimit = options.elaborationStepLimit;
   }
 
   rememberSource(input: SessionSourceInput): SessionSourceRecord {
@@ -176,6 +181,7 @@ export class LanguageSession {
       projects: this.projects,
       packages: this.packages,
       fileResolver: this.fileResolver,
+      elaborationStepLimit: this.elaborationStepLimit,
     });
     cloned.configurationEnv = this.configurationEnv;
     cloned.scope = this.scope;
@@ -189,12 +195,17 @@ export class LanguageSession {
     return cloned;
   }
 
-  /** Run synchronous checking or emitting with this session's file resolver, recording the files it resolved. */
+  /**
+   * Run synchronous checking or emitting with this session's file resolver and
+   * elaboration step limit, recording the files it resolved.
+   */
   withFiles<T>(work: () => T, importerId?: string): T {
-    if (!this.fileResolver) return work();
-    const { value, files } = withFileResolver(this.fileResolver, work, importerId);
-    this.assets = files;
-    return value;
+    return withElaborationStepLimit(this.elaborationStepLimit, () => {
+      if (!this.fileResolver) return work();
+      const { value, files } = withFileResolver(this.fileResolver, work, importerId);
+      this.assets = files;
+      return value;
+    });
   }
 
   reset(): void {
@@ -207,6 +218,7 @@ export class LanguageSession {
     this.projects = [];
     this.packages = undefined;
     this.fileResolver = undefined;
+    this.elaborationStepLimit = undefined;
     this.assets = [];
     this.scope = emptyScope;
     this.#nextSourceOrder = 0;

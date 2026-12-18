@@ -145,6 +145,36 @@ describe("experimental embedding facade", () => {
     } finally { await lang.close(); }
   });
 
+  it.each(["prelude", "module"])("lets the host raise the elaboration step limit for a large %s form", async mode => {
+    const vocabulary = `(type ChoicesIR {:kind "Choices" :id String :total Int})
+(define choices/total [choices] (reduce (fn [n c] (+ n (count c))) 0 choices))
+(form (choices id {:keys [values]})
+  :types {:id (Declares Choices String) :values (List String)}
+  :check (fn [{:keys [values]}] (if (< (choices/total values) 0) [{:severity :error :slot :values :message "negative"}] []))
+  :ir ChoicesIR {:kind "Choices" :id id :total (choices/total values)})`;
+    const values = Array.from({ length: 20_000 }, (_, i) => `c${i}`);
+    const source = `(choices "big" :values [${values.map(v => `"${v}"`).join(" ")}])`;
+    const open = (elaborationStepLimit?: number) => createLanguage({
+      ...(mode === "module" ? { modules: [{ id: "choices.lisp", source: `${vocabulary}\n(export choices ChoicesIR)` }] }
+        : { preludes: [{ id: "choices.lisp", source: vocabulary }] }),
+      ...(elaborationStepLimit === undefined ? {} : { elaborationStepLimit }),
+    });
+    const capped = await open();
+    try {
+      expect(await capped.emitMany([{ path: "big.lisp", source }])).toMatchObject({ ok: false, diagnostics: [
+        expect.objectContaining({ code: "elaborate/validation-failed", message: expect.stringContaining("step limit of 100000") }),
+      ] });
+    } finally { await capped.close(); }
+    const raised = await open(1_000_000);
+    try {
+      const emitted = await raised.emitMany([{ path: "big.lisp", source }]);
+      expect(emitted).toMatchObject({ ok: true, diagnostics: [] });
+      expect(emitted.declarations[0]?.payload).toMatchObject({ total: values.join("").length });
+      expect(await raised.check(source)).toMatchObject({ ok: true, diagnostics: [] });
+    } finally { await raised.close(); }
+    await expect(createLanguage({ elaborationStepLimit: 0 })).rejects.toThrow(RangeError);
+  });
+
   it("aborts a suspended evaluation without waiting for its handler", async () => {
     const lang = await createLanguage({ capabilities: { wait: { arity: 0, typeScheme: { kind: "function", params: [], result: { kind: "type", name: "Int" } }, handler: () => new Promise(() => {}) } } });
     try {
