@@ -745,6 +745,24 @@ describe("generateFormBuilders", () => {
   });
 
   describe("truthiness narrowing (TS2367) and automatic pure helper lowering", () => {
+    test("negates Boolean tests directly and preserves Forma truthiness for values", () => {
+      const prelude = bootstrapFromSources("", `
+        (type Result {:missing Bool :different Bool :negative Bool})
+        (form (probe x) :types {:x Json} :ir Result
+          {:missing (not (some? x)) :different (not (= x false)) :negative (not x)})`);
+      const {code} = generateFormBuilders({
+        descriptors:prelude.descriptions.list(), forms:["probe"], imports:[], mode:"ir", throwOnUnsupported:true,
+      });
+      expect(typecheckTypeScript(code)).toEqual([]);
+      expect(code).not.toMatch(/\)\)\) === (undefined|null)/);
+      const {Probe} = executeGeneratedModule<{Probe:{make(x:unknown):unknown}}>(code, ["Probe"]);
+      for (const x of [null, undefined, false, true, 0, "", [], {}]) {
+        expect(Probe.make(x)).toStrictEqual({
+          missing:x == null, different:x !== false, negative:x == null || x === false,
+        });
+      }
+    });
+
     test("optional list defaults like (or yes []) pass strict TypeScript without TS2367", () => {
       const source = `(type BranchIR {:kind "Branch" :key Symbol :yes (List String) :hasYes Bool})
 (form (branch key {:keys [yes]})

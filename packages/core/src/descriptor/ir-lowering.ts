@@ -307,11 +307,6 @@ const UNARY_CALLBACK_BUILTINS = new Set([
   "meta/entries",
 ]);
 
-function isBooleanProducing(expr: SExpr): boolean {
-  const op = head(expr);
-  return op !== undefined && BOOLEAN_PRODUCING_OPS.has(op);
-}
-
 function allocateFreshLocal(rawName: string, usedNames: Set<string>): string {
   const base = camelIdentifier(rawName) || "_v";
   if (!usedNames.has(base)) {
@@ -457,8 +452,11 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
       false,
       unknownParams,
     );
-    if (isBooleanProducing(condExpr)) return lowered;
-    return `((__c) => (__c as unknown) !== false && __c !== undefined && __c !== null)(${lowered})`;
+    const op = head(condExpr);
+    if (condExpr._tag === "Bool" || (op && BOOLEAN_PRODUCING_OPS.has(op) && !Object.hasOwn(adapters ?? {}, op))) {
+      return lowered;
+    }
+    return `((__c: unknown) => __c !== false && __c !== undefined && __c !== null)(${lowered})`;
   };
 
   const bindPatternValue = (
@@ -1396,8 +1394,8 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
 
       if (op === "not" && args.length === 1) {
         if (inTypePos) return "boolean";
-        const val = valueOf(args[0]!);
-        return `(((${val}) as unknown) === false || (${val}) === undefined || (${val}) === null)`;
+        const predicate = lowerFormaTruthy(args[0]!, bindings, currentTypeBindings, activeHelpers, helperPath, unknownParams);
+        return `!(${predicate})`;
       }
 
       if ((op === "=" || op === "!=") && args.length === 2) {
