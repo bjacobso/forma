@@ -6,6 +6,9 @@ prose, tables, diagrams, and executable Forma definitions in the same document,
 check and format them with exact `.md` line/column diagnostics, and round-trip
 them cleanly through the content-addressed transactional store.
 
+<a href="/playground/revisions" target="_self">Compare three revisions of a meal policy</a> to see which
+Markdown edits change the checked program.
+
 ## Fenced Block Rules
 
 Forma extracts executable code strictly from fenced code blocks whose language

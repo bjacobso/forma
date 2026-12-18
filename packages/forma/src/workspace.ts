@@ -15,6 +15,7 @@ export type WorkspaceDeclaration = Pick<LanguageBatchEmitDeclaration, "summary" 
 };
 
 export interface WorkspaceSnapshot extends Pick<LanguageBatchEmitResult, "ok" | "diagnostics"> {
+  readonly assets: LanguageBatchEmitResult["assets"];
   readonly revision: string;
   readonly symbols: readonly WorkspaceSymbol[];
   readonly hasModules: boolean;
@@ -87,9 +88,9 @@ export async function createWorkspace(language: Language, options: WorkspaceOpti
       const inputs = files.map(doc => doc.input);
       const symbols = files.flatMap(doc => doc.symbols);
       const hasModules = files.some(doc => doc.hasModules);
-      const { ok, diagnostics, declarations } = inputs.length
+      const { ok, diagnostics, declarations, assets } = inputs.length
         ? await language.emitMany(inputs, { sharedScope: true })
-        : { ok: true, diagnostics: [], declarations: [] };
+        : { ok: true, diagnostics: [], declarations: [], assets: [] };
       const results = declarations.map(({ path, span, summary, payload, payloadContractId, sourceMap, origin, resolvedBindings }) => {
         const block = span && prepared.get(path)?.blocks.find(b =>
           span.sourceId === path && span.startOffset >= b.contentStartOffset && span.endOffset <= b.contentEndOffset);
@@ -103,7 +104,7 @@ export async function createWorkspace(language: Language, options: WorkspaceOpti
           provenance: { path, span, origin, sourceMap, resolvedBindings, ...(fence && { fence }) },
         };
       });
-      return freeze(structuredClone({ revision, sources, ok, diagnostics, declarations: results, symbols, hasModules }));
+      return freeze(structuredClone({ revision, sources, ok, diagnostics, declarations: results, symbols, hasModules, assets }));
     },
   };
 }

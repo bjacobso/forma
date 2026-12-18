@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 
 const docs = version => ({
@@ -33,6 +33,29 @@ test("accepts consumed changesets with a matching release changelog", async t =>
   const result = await fixture(t);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /0.5.0 prepared/);
+});
+
+test("the private website may consume Forma without getting its own release", async t => {
+  const { root } = await fixture(t);
+  await mkdir(join(root, "apps/website"), { recursive: true });
+  await writeFile(join(root, "apps/website/package.json"), JSON.stringify({ private: true, version: "0.1.0" }));
+  await writeFile(join(root, ".changeset/demo.md"), "demo");
+  await writeFile(join(root, "pnpm"), `#!/usr/bin/env node
+    const output = process.argv.find(arg => arg.startsWith("--output=")).slice(9);
+    require("node:fs").writeFileSync(output, process.env.PLAN);
+  `, { mode: 0o755 });
+  const check = changes => {
+    const website = { name: "@forma-language/website", type: "none", oldVersion: "0.1.0", newVersion: "0.1.0", changesets: [], ...changes };
+    const PLAN = JSON.stringify({ releases: [website], changesets: [] });
+    return spawnSync(process.execPath, ["scripts/check-release-plan.mjs"], {
+      cwd: root, encoding: "utf8", env: { ...process.env, PATH: root + delimiter + process.env.PATH, PLAN },
+    });
+  };
+  const noop = check({});
+  assert.equal(noop.status, 0, noop.stderr);
+  assert.notEqual(check({ type: "patch", newVersion: "0.1.1" }).status, 0);
+  assert.notEqual(check({ changesets: ["explicit"] }).status, 0);
+  assert.notEqual(check({ name: "@forma-language/core" }).status, 0);
 });
 
 test("rejects consumed changesets without the manifest version in the changelog", async t => {

@@ -1,6 +1,8 @@
 export * from "@forma-language/core/analysis";
-export * from "./workspace.js";
+export { createWorkspace, type Workspace, type WorkspaceSnapshot, type WorkspaceDeclaration, type WorkspaceOptions as CheckedWorkspaceOptions } from "./workspace.js";
 export { symbolAt, definitionAt, referencesAt, completionsAt, renameAt, type WorkspaceSymbol } from "./navigation.js";
 export { descriptionMarkdown } from "@forma-language/host";
 export * from "./reference.js";
-export * from "./snapshot-diff.js";
+export { compareSnapshots, workspaceDependencies, type SnapshotOptions } from "./snapshot-diff.js";
+export * from "./semantic-snapshot.js";
+export * from "./payload-changes.js";

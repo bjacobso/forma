@@ -13,6 +13,11 @@ import { authoringReference } from "@forma-language/forma/analysis";
 const markdown: string = authoringReference(language).markdown;
 import { compareSnapshots } from "@forma-language/forma/analysis";
 const affected: string[] = compareSnapshots(snapshot, snapshot, { identity: d => d.summary.name }).affected;
+import { compareThreeWay, resourceRules, semanticSnapshot, type SemanticSnapshot } from "@forma-language/forma/analysis";
+const base: SemanticSnapshot = semanticSnapshot(snapshot, {
+  ...resourceRules({ Doc: { key: ["key"] } }), languageRevision: "docs/v1",
+});
+const conflicts: string[] = compareThreeWay({ base, desired: base, current: base }).conflicts;
 import { proveBoolean } from "@forma-language/forma/verification";
 const proof = await proveBoolean({ variables: ["ok"] }, "ok");
 if (proof.status === "counterexample") console.log(proof.witness.assignments);

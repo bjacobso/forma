@@ -178,7 +178,7 @@ test("document review from authoring through replay", async () => {
 });
 
 test("shared File holes resolve relative to each Markdown importer", async t => {
-  const resolve = memoryFileResolver({
+  let resolve = memoryFileResolver({
     "assets/a.pdf": new TextEncoder().encode("%PDF-1.4\n%a\n"),
     "nested/assets/a.pdf": new TextEncoder().encode("%PDF-1.4\n%b\n"),
   });
@@ -203,6 +203,121 @@ test("shared File holes resolve relative to each Markdown importer", async t => 
   assert.deepEqual(calls, new Set(docs.map(d => d.path)));
   assert.equal(checked.declarations.length, 2);
   assert.deepEqual(checked.declarations.map(d => d.payload.file.id).sort(), ["assets/a.pdf", "nested/assets/a.pdf"]);
+  const base = semanticSnapshot(checked, { languageRevision: "files/v1" });
+  resolve = memoryFileResolver({
+    "assets/a.pdf": new TextEncoder().encode("%PDF-1.4\n%changed\n"),
+    "nested/assets/a.pdf": new TextEncoder().encode("%PDF-1.4\n%b\n"),
+  });
+  const desired = semanticSnapshot(await workspace.check(), { languageRevision: "files/v1" });
+  assert.equal(base.sourceRevision, desired.sourceRevision);
+  assert.notEqual(base.semanticRevision, desired.semanticRevision);
+  const changes = compareThreeWay({ base, desired, current: base });
+  assert.deepEqual(changes.assets.modified, ["assets/a.pdf"]);
+  assert.deepEqual(changes.modified, [JSON.stringify(["Asset", "a"])]);
   await workspace.update({...docs[0], source: docs[0].source.replace("../assets", "../../assets")});
   assert.ok((await workspace.check()).diagnostics.some(d => d.code === "file/outside-project"));
+});
+
+import { compareThreeWay, payloadChanges, resourceRules, semanticSnapshot } from "@forma-language/forma/analysis";
+
+const profile = { languageRevision: "example/v1", identity: d => d.summary.name };
+
+test("portable semantic revisions ignore Markdown prose and location but retain dependencies", async t => {
+  const ws = await createWorkspace(await setup(t), { sources });
+  const original = await ws.check();
+  const base = semanticSnapshot(original, profile);
+  const wire = JSON.stringify(base);
+  assert.ok(!wire.includes("Guide") && !wire.includes("docs.md"));
+  ws.remove("docs.md");
+  ws.update({ path: "manual.md", source: "# New heading\n" + sources[0].source });
+  const current = semanticSnapshot(await ws.check(), profile);
+  assert.notEqual(current.sourceRevision, base.sourceRevision);
+  assert.equal(current.semanticRevision, base.semanticRevision);
+  ws.update({ path: "manual.md", source: markdown('(doc guide "Updated")') });
+  const updated = await ws.check();
+  const desired = semanticSnapshot(updated, profile);
+  assert.notEqual(desired.semanticRevision, base.semanticRevision);
+  const diff = compareThreeWay({ base: JSON.parse(wire), desired, current });
+  assert.deepEqual(diff.modified, ["guide"]);
+  assert.deepEqual(diff.affected, ["approval"]);
+  const guide = s => s.declarations.find(d => d.summary.name === "guide");
+  const [edit] = payloadChanges(guide(original), guide(updated));
+  assert.equal(edit.pointer, "/title");
+  assert.equal(edit.before.value, "Guide");
+  assert.equal(edit.after.value, "Updated");
+  assert.equal(edit.before.source.path, "docs.md");
+  assert.equal(edit.after.source.path, "manual.md");
+  assert.equal(edit.after.source.span.startLine, 6);
+  assert.equal(edit.after.source.fence.language, "forma");
+  assert.throws(() => semanticSnapshot(original, { ...profile, identity: () => undefined }), /identities/);
+  assert.throws(() => semanticSnapshot(original, { ...profile, identity: () => "same" }), /identities/);
+  assert.throws(() => compareThreeWay({ base, desired, current: { ...current, declarations: [] } }), /digest/);
+  assert.throws(() => compareThreeWay({ base, desired, current: { ...current, languageRevision: "other" } }), /language/);
+  ws.remove("manual.md");
+  const failed = await ws.check();
+  assert.throws(() => semanticSnapshot(failed, profile), /failed/);
+});
+
+test("three-way comparison covers every combination of absence, equality and divergence", async t => {
+  const ws = await createWorkspace(await setup(t));
+  const versions = [semanticSnapshot(await ws.check(), profile)];
+  for (const title of ["A", "B", "C"]) {
+    ws.update({ path: "doc.md", source: markdown(`(doc guide "${title}")`) });
+    versions.push(semanticSnapshot(await ws.check(), profile));
+  }
+  for (const base of versions) for (const desired of versions) for (const current of versions) {
+    const diff = compareThreeWay({ base, desired, current });
+    const kinds = Object.keys(diff).filter(key => Array.isArray(diff[key]) && diff[key].includes("guide"));
+    if (base === versions[0] && desired === base && current === base) assert.deepEqual(kinds, []);
+    else if (desired === current) assert.deepEqual(kinds, [base === current ? "unchanged" : "converged"]);
+    else if (base === desired) assert.deepEqual(kinds, ["externallyModified"]);
+    else if (base !== current) assert.deepEqual(kinds, ["conflicts"]);
+    else if (!base.declarations.length) assert.deepEqual(kinds, ["added"]);
+    else assert.deepEqual(kinds, [desired.declarations.length ? "modified" : "removed"]);
+  }
+});
+
+test("explicit moves never split a collision into independent writes", async t => {
+  const ws = await createWorkspace(await setup(t));
+  const read = async text => {
+    ws.update({ path: "doc.md", source: markdown(text) });
+    return semanticSnapshot(await ws.check(), profile);
+  };
+  const base = await read('(doc guide "Guide")');
+  const desired = await read('(doc manual "Guide")');
+  const moves = [{ from: "guide", to: "manual" }];
+  const compare = current => compareThreeWay({ base, desired, current, moves });
+  assert.deepEqual(compare(base).moved, moves);
+  assert.deepEqual(compare(desired).converged, ["manual"]);
+  for (const current of [await read('(doc guide "Changed")'), await read('(doc guide "Guide") (doc manual "Other")'), await read("")]) {
+    const diff = compare(current);
+    assert.deepEqual(diff.conflicts, ["manual"]);
+    assert.deepEqual([...diff.moved, ...diff.added, ...diff.removed], []);
+  }
+  assert.throws(() => compareThreeWay({ base, desired, current: base, moves: moves.concat(moves) }), /one-to-one/);
+});
+
+test("projected string references supplement typed symbols and field edits preserve escaped pointers", async t => {
+  const ws = await createWorkspace(await setup(t), { sources });
+  const snapshot = await ws.check();
+  const doc = snapshot.declarations.find(d => d.summary.name === "guide");
+  const example = {
+    ...snapshot, symbols: [], declarations: [doc, {
+      ...doc, identity: undefined, payload: { key: "index", links: [{ id: "guide" }] },
+    }],
+  };
+  const rules = resourceRules({ Doc: { key: ["key"], references: [{ path: ["links", "*", "id"], target: "Doc" }] } });
+  const projected = semanticSnapshot(example, { ...rules, languageRevision: "rules/v1" });
+  const key = id => JSON.stringify(["Doc", id]);
+  assert.deepEqual(projected.declarations.find(d => d.identity === key("index")).dependencies, [key("guide")]);
+  const span = { ...doc.provenance.span, startLine: 42 };
+  const edits = payloadChanges({ ...doc, payload: { "a/b~": [null, false] } }, {
+    ...doc, payload: { "a/b~": [true], constructor: null },
+    provenance: { ...doc.provenance, sourceMap: [{ path: "/a~1b~0", span }] },
+  });
+  assert.deepEqual(edits.map(e => e.pointer), ["/a~1b~0/0", "/a~1b~0/1", "/constructor"]);
+  assert.equal(edits[0].after.source.span.startLine, 42);
+  assert.equal(edits[1].after, undefined);
+  assert.equal(edits[2].before, undefined);
+  assert.equal(edits[2].after.value, null);
 });
