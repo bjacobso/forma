@@ -37,6 +37,10 @@ The experimental verification SDK accepts pure symbolic laws and returns
 separate evidence from trusted backends. Lean and Z3 require external binaries.
 Treat failed proof attempts as inconclusive. Effect signature policies inspect
 checked requirements and errors. See [verification backends](https://forma-lang.com/embedding#verification-backends).
+For a finite `workflow-model`, use `replayWorkflowModel` to inspect an
+ordered event trace and `exploreWorkflowModel` to check safety across
+reachable states. Reactions only propose actions. See the experimental
+[lifecycle replay example](https://github.com/bjacobso/forma/tree/main/examples/lifecycle-replay).
 The host layer ships `checkedRun`, `CapabilityManifest` pre-execution inspection,
 typed `createLanguage` capabilities with `onHostCall` author-span hooks,
 cooperative resource budgets, `forma-journal/v1` host-call record and
