@@ -5,6 +5,7 @@
  * SExpr AST used by downstream consumers like lisp-schema validation.
  */
 
+import { decodeStringEscape } from "./lexer.js";
 import { type RedNode, type RedToken, isRedNode, isRedToken } from "./red-tree.js";
 import type { SExpr, Loc } from "./types.js";
 import * as T from "./types.js";
@@ -52,28 +53,10 @@ function parseStringValue(text: string): string {
     let i = 0;
     while (i < content.length) {
       if (content[i] === "\\") {
-        i++;
-        if (i >= content.length) break;
-        switch (content[i]) {
-          case "n":
-            result += "\n";
-            break;
-          case "t":
-            result += "\t";
-            break;
-          case "r":
-            result += "\r";
-            break;
-          case "\\":
-            result += "\\";
-            break;
-          case '"':
-            result += '"';
-            break;
-          default:
-            result += content[i];
-        }
-        i++;
+        // The lexer already reported bad escapes; drop them here.
+        const decoded = decodeStringEscape(content, i);
+        if ("value" in decoded) result += decoded.value;
+        i += decoded.length;
       } else {
         result += content[i];
         i++;

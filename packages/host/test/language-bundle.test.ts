@@ -681,6 +681,17 @@ describe("createLanguage with PreludeBundle and batch .lisp/.md validation", () 
         { path: "forms/w4.lisp", payload: { kind: "Field", name: "employee-name", attr: "legal-name" } },
       ]);
 
+      // A reference resolves whatever the file order: a file that refers to
+      // another file's declarations may come first in the batch.
+      const referrerFirst = await lang.emitMany([...batch].reverse(), { sharedScope: true });
+      expect(referrerFirst.diagnostics).toEqual([]);
+      expect(referrerFirst.declarations.map((d) => d.path)).toEqual([
+        "forms/w4.lisp",
+        "forms/w4.lisp",
+        "account.md",
+        "account.md",
+      ]);
+
       // Deliberate cross-file typo in file 2 must report exact file 2 line and column.
       const w4TypoLisp = [
         "(field employee-ssn ssn)", // line 1

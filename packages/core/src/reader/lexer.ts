@@ -159,6 +159,38 @@ const readMultilineString = (state: LexerState): Token => {
   });
 };
 
+const SIMPLE_ESCAPES: Readonly<Record<string, string>> = {
+  n: "\n",
+  t: "\t",
+  r: "\r",
+  "\\": "\\",
+  '"': '"',
+};
+
+/**
+ * Decode the escape whose backslash is at `text[index]`. `\uXXXX` reads one
+ * UTF-16 code unit, as in JSON, so a surrogate pair is two escapes. Any other
+ * escape is an error rather than its bare letter, so text never changes silently.
+ */
+export const decodeStringEscape = (
+  text: string,
+  index: number,
+): { readonly value: string; readonly length: number } | { readonly error: string; readonly length: number } => {
+  const escaped = text[index + 1];
+  if (escaped === undefined) return { error: "Unterminated string escape", length: 1 };
+  const simple = SIMPLE_ESCAPES[escaped];
+  if (simple !== undefined) return { value: simple, length: 2 };
+  if (escaped === "u") {
+    const hex = text.slice(index + 2, index + 6);
+    if (/^[0-9a-fA-F]{4}$/.test(hex)) return { value: String.fromCharCode(parseInt(hex, 16)), length: 6 };
+    return { error: "Invalid unicode escape: \\u needs exactly four hex digits, such as \\u00e9", length: 2 };
+  }
+  return {
+    error: `Unknown string escape: \\${escaped}. Strings support \\n, \\t, \\r, \\\\, \\", and \\uXXXX`,
+    length: 2,
+  };
+};
+
 /**
  * Read a string literal
  */
@@ -170,39 +202,33 @@ const readString = (state: LexerState): Token => {
   advance(state); // skip opening "
 
   let value = "";
+  // The first bad escape, reported once the closing quote is read so that
+  // recovery resumes after the whole string.
+  let escapeError: ParseError | undefined;
   while (!isEOF(state) && peek(state) !== '"') {
     const ch = peek(state);
 
     if (ch === "\\") {
-      advance(state);
-      if (isEOF(state)) {
+      const escapeStart = state.pos;
+      const escapeLine = state.line;
+      const escapeCol = state.col;
+      const decoded = decodeStringEscape(state.input, state.pos);
+      if ("error" in decoded && decoded.length === 1) {
+        advance(state);
         throw new ParseError({
-          message: "Unterminated string escape",
+          message: decoded.error,
           loc: makeLoc(state, startPos, startLine, startCol),
         });
       }
-
-      const escaped = peek(state);
-      switch (escaped) {
-        case "n":
-          value += "\n";
-          break;
-        case "t":
-          value += "\t";
-          break;
-        case "r":
-          value += "\r";
-          break;
-        case "\\":
-          value += "\\";
-          break;
-        case '"':
-          value += '"';
-          break;
-        default:
-          value += escaped;
+      for (let i = 0; i < decoded.length; i++) advance(state);
+      if ("error" in decoded) {
+        escapeError ??= new ParseError({
+          message: decoded.error,
+          loc: makeLoc(state, escapeStart, escapeLine, escapeCol),
+        });
+      } else {
+        value += decoded.value;
       }
-      advance(state);
     } else {
       value += ch;
       advance(state);
@@ -217,6 +243,7 @@ const readString = (state: LexerState): Token => {
   }
 
   advance(state); // skip closing "
+  if (escapeError) throw escapeError;
 
   return {
     type: "string",
