@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { bootstrapFromSources } from "@forma-language/forma/descriptor";
 import { generateEffectSdk } from "@forma-language/forma/descriptor-codegen";
@@ -108,16 +108,24 @@ test("recognized input checks reject before projection, including nested calls",
       :ir SeriesIR {:values item})`;
   const prelude = bootstrapFromSources("", program);
   const forms = ["series", "choose"];
-  const { files, facade } = generateEffectSdk({ prelude, forms, allowCheckedForms:true, inputChecks:"presence", facade:true });
+  const { files, facade, modules } = generateEffectSdk({ prelude, forms, allowCheckedForms:true, inputChecks:"presence",
+    modules: {
+      series: {module:"Series", member:"define", primary:true},
+      choose: {module:"Series", member:"item", sdk:"Choice"},
+    },
+  });
   assert.equal(facade.find(f => f.form === "choose").hasCheck, true);
   const dir = mkdtempSync(join(tmpdir(), "forma-sdk-input-"));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
   symlinkSync(realpathSync(resolve(import.meta.dirname, "../node_modules")), join(dir, "node_modules"), "junction");
   writeFileSync(join(dir, "package.json"), '{"type":"module"}');
-  for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
+  for (const [file, code] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, file)), {recursive:true});
+    writeFileSync(join(dir, file), code);
+  }
   const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
   execFileSync(process.execPath, [tsc, "--strict", "--exactOptionalPropertyTypes", "--skipLibCheck",
-    "--module", "NodeNext", "--target", "ES2022", "facade.ts"], {cwd:dir, stdio:"inherit"});
+    "--module", "NodeNext", "--target", "ES2022", "modules/index.ts"], {cwd:dir, stdio:"inherit"});
   const { verifyEffectSdk } = await import("@forma-language/forma/node");
   const { pathToFileURL } = await import("node:url");
   const sdk = await import(pathToFileURL(join(dir, "index.js")).href);
@@ -129,6 +137,13 @@ test("recognized input checks reject before projection, including nested calls",
   const options = { sdk, prelude, forms, examples, rejections, facade:{entries:facade, exports:functions} };
   const result = await verifyEffectSdk(options);
   assert.equal(result.ok, true, JSON.stringify(result));
+  const groups = await import(pathToFileURL(join(dir, "modules/index.js")).href);
+  assert.equal(groups.Series.Choice.inputChecks, sdk.Choose.inputChecks);
+  const grouped = {...options, facade:{entries:modules, exports:groups}};
+  assert.deepEqual(await verifyEffectSdk(grouped), result);
+  const missingMember = await verifyEffectSdk({...grouped, facade:{entries:modules,
+    exports:{Series:{...groups.Series, item:undefined}}}});
+  assert.equal(missingMember.unsupported, 3);
   assert.equal(result.rejected, 2);
   assert.equal(result.passed, 1);
   assert.deepEqual(result.direct, ["series"]);

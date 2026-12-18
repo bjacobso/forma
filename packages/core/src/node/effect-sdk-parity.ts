@@ -1,6 +1,6 @@
 import { deepStrictEqual } from "node:assert/strict";
 import { Effect } from "effect";
-import type { EffectFacadeEntry, EffectSdkOptions } from "../descriptor/effect-sdk.js";
+import type { EffectFacadeEntry, EffectModuleEntry, EffectSdkOptions } from "../descriptor/effect-sdk.js";
 import { elaborateUnits, prepareProgramSource } from "../descriptor/elaborate.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
@@ -31,7 +31,8 @@ export interface EffectSdkParityOptions extends Pick<EffectSdkOptions, "prelude"
   readonly sdk: Readonly<Record<string, SdkModule>>;
   /** Additionally exercise the emitted functions, including children and expected failures. */
   readonly facade?: {
-    readonly entries: readonly EffectFacadeEntry[];
+    /** Pair facade entries with facade.js or module entries with modules/index.js. */
+    readonly entries: readonly (EffectFacadeEntry | EffectModuleEntry)[];
     readonly exports: Readonly<Record<string, unknown>>;
     /** For each adapted form.hole, supply a host argument from the lowered input and source. */
     readonly adapters?: Readonly<Record<string, (value: unknown, expression: SExpr) => unknown>>;
@@ -106,9 +107,15 @@ function facadeCall(facade: NonNullable<EffectSdkParityOptions["facade"]>, form:
   if (!entry || matches.length !== 1 || entry.sdkExport !== typeName(form)) {
     throw new Unsupported("Expected one generated facade entry for " + form);
   }
-  const fn = facade.exports[entry.functionName];
-  if (!Object.hasOwn(facade.exports, entry.functionName) || typeof fn !== "function") {
-    throw new Unsupported("Missing facade function " + entry.functionName + " for " + form);
+  const grouped = "module" in entry;
+  const container = grouped ? facade.exports[entry.module] : facade.exports;
+  const member = grouped ? entry.member : entry.functionName;
+  if (!container || typeof container !== "object" || (grouped && !Object.hasOwn(facade.exports, entry.module))) {
+    throw new Unsupported("Missing SDK module for " + form);
+  }
+  const fn: unknown = Object.hasOwn(container, member) ? Reflect.get(container, member) : undefined;
+  if (typeof fn !== "function") {
+    throw new Unsupported("Missing facade function " + member + " for " + form);
   }
   const args: unknown[] = [];
   const keywords: Record<string, unknown> = Object.create(null);

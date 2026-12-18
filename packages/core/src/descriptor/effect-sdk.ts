@@ -1,4 +1,6 @@
 import { emitFacade, type EffectFacadeEntry, type EffectFacadeOptions } from "./sdk-facade.js";
+import { emitSdkModules, type EffectModuleBinding, type EffectModuleEntry } from "./sdk-modules.js";
+export type { EffectModuleBinding, EffectModuleEntry } from "./sdk-modules.js";
 export type { EffectFacadeEntry, EffectFacadeOptions, EffectFacadeSlot } from "./sdk-facade.js";
 import { formPatternSlots, intrinsicContracts } from "../surface/form.js";
 import { emitTypeSchemas } from "../mechanics/schema-build.js";
@@ -23,6 +25,8 @@ export interface EffectSdkOptions extends Pick<GenerateFormBuildersOptions, "all
   readonly schemaRoots?: readonly string[];
   /** Emit a separate functional entry point. The SDK index remains unchanged. */
   readonly facade?: boolean | EffectFacadeOptions;
+  /** Project selected facade functions and SDKs into static ESM namespaces. Enables the facade. */
+  readonly modules?: Readonly<Record<string, EffectModuleBinding>>;
   /** Validate recursive helper results against a named contract or its fold fields. */
   readonly recursiveResults?: Readonly<Record<string, string>>;
   /** Bind an adapted Expr input (form.hole) to a named contract in the generated schemas. */
@@ -79,11 +83,14 @@ export const makeEffect = (input: Input) => Effect.flatMap(Effect.try(() => buil
 }
 
 /** Emit ordinary ESM modules. No host, filesystem or Forma runtime in generated code. */
-export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonContracts = {}, schemaRoots = [], facade, recursiveResults = {}, optionalInputs, ...options }: EffectSdkOptions): {
+export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonContracts = {}, schemaRoots = [], modules, facade = !!modules, recursiveResults = {}, optionalInputs, ...options }: EffectSdkOptions): {
   files: Readonly<Record<string, string>>;
   /** In source form name order, empty when no facade was requested. */
   facade: readonly EffectFacadeEntry[];
+  /** In source form name order, empty when no module mapping was requested. */
+  modules: readonly EffectModuleEntry[];
 } {
+  if (modules && !facade) throw new Error("SDK modules require the facade. Remove facade: false.");
   if (!forms.length) throw new Error("Select at least one surface form");
   const descriptors = prelude.descriptions.list();
   const sources = preludeUnits(prelude);
@@ -155,10 +162,12 @@ export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonC
   files["_builders.ts"] = (optionalInputs ? inputContract : "") + builders.code;
   files["_schemas.ts"] = schemas.files["schema.ts"];
   files["index.ts"] = exports.join("\n") + "\n";
-  if (!facade) return {files, facade:[]};
+  if (!facade) return {files, facade:[], modules:[]};
   const {code, entries} = emitFacade(selected.map(key => prelude.descriptions.get(key)!), facade === true ? {} : facade);
   files["facade.ts"] = code;
-  return {files, facade:entries};
+  if (!modules) return {files, facade:entries, modules:[]};
+  const grouped = emitSdkModules(modules, entries, form => prelude.descriptions.get(form));
+  return {files:{...files, ...grouped.files}, facade:entries, modules:grouped.entries};
 }
 
 // Homomorphic mapping keeps recursive unions, tuples and readonly modifiers.
