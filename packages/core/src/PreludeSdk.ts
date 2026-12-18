@@ -37,6 +37,7 @@ export {
 } from "./descriptor/form-builders.js";
 export {
   emitFormLisp,
+  emitCheckedFormLisp,
   printFormSExpr,
   type EmitFormLispOptions,
   type LispPrintContext,

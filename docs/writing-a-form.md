@@ -304,6 +304,25 @@ order:
   {:kind "Greeting" :name name :message message :doc doc})
 ```
 
+For an edit that must preserve the complete payload, use the checked
+printer from `@forma-language/forma/descriptor-codegen` with a bootstrapped
+prelude. Supply earlier declarations when the printed form refers to them.
+
+```ts
+const source = emitCheckedFormLisp(prelude, "route", payload, {
+  setup: [{ sourceId: "defs.lisp", source: "(target app.main)" }],
+})
+```
+
+It requires one application of the requested form, checks elaboration and
+compares the resulting JSON payload with the supplied value, including extra
+and omitted properties. A mismatch throws. The automatic printer recognizes
+unary `(str key)` on identifiers and strings, guarded optional identifiers
+and simple one-argument `map` projections. Concatenation, lossy transformations
+and context-dependent expressions typically require a printer override.
+A successful round trip preserves the payload. Original comments, formatting,
+source choices and surrounding Markdown are outside this comparison.
+
 ### Type schemas and IR form builders
 
 - **`generateTypeSchemas(options)`**: compiles Forma `(type Name ...)`
