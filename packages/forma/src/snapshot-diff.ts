@@ -3,10 +3,11 @@ import type { WorkspaceDeclaration, WorkspaceSnapshot } from "./workspace.js";
 
 export interface SnapshotOptions {
   readonly identity?: (declaration: WorkspaceDeclaration) => string | undefined;
+  readonly references?: (declaration: WorkspaceDeclaration) => readonly string[];
   readonly canonicalize?: (declaration: WorkspaceDeclaration) => WorkspaceDeclaration["payload"];
 }
 
-function index(snapshot: WorkspaceSnapshot, options: SnapshotOptions) {
+export function index(snapshot: WorkspaceSnapshot, options: SnapshotOptions) {
   const entries = new Map<string, WorkspaceDeclaration>();
   const names = new Map<string, string>();
   const ambiguous = new Set<string>();
@@ -32,10 +33,17 @@ function index(snapshot: WorkspaceSnapshot, options: SnapshotOptions) {
     add(forward, from, to);
     add(reverse, to, from);
   }
+  if (options.references) for (const [from, declaration] of entries) {
+    for (const to of options.references(declaration)) {
+      if (ambiguous.has(from) || ambiguous.has(to)) continue;
+      add(forward, from, to);
+      add(reverse, to, from);
+    }
+  }
   return { entries, ambiguous, anonymous, forward, reverse };
 }
 
-function reach(edges: Map<string, Set<string>>, roots: string[], transitive: boolean) {
+export function reach(edges: Map<string, Set<string>>, roots: string[], transitive: boolean) {
   const seen = new Set(roots);
   const queue = [...seen];
   const result: string[] = [];

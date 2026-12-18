@@ -4,6 +4,10 @@
 
 Forma source files use `.lisp`; project metadata uses `forma.json` (or a `"forma"` key in `package.json`) and `forma.lock`.
 
+Use [workspace revision comparison](https://forma-lang.com/language-services#compare-three-workspace-revisions)
+in `@forma-language/forma/analysis` to save semantic digests, compare base,
+desired and current declarations, and locate payload changes in Markdown.
+
 Use `(Optional T)` for omittable fields and form arguments, `(Nullable T)` for
 values that allow null, and `(Option T)` for explicit `Some` or `None` values.
 See [field contracts and migration](https://forma-lang.com/language#types-are-schemas).

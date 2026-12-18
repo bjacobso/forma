@@ -557,7 +557,8 @@ Pass a live createLanguage instance with the desired preludes, modules and file 
 The caller closes it. An optional async resolve(path) supplies omitted text for listed
 paths at creation. Updates keep the previous format unless overridden. Each check
 captures all files in path order, using shared-scope emission. Use emitMany directly
-for assets and full artifacts. A failed check can have no declarations.
+for full artifacts. The checked snapshot includes the resolved file manifest in
+`assets`. A failed check can have no declarations.
 
 Frozen snapshots separate payloads from provenance (path, span, expansion origin,
 payload source map and enclosing fence when available). Offsets are zero-based UTF-16
@@ -631,6 +632,79 @@ order. Key changes are removals and additions. Contract or runtime changes alone
 are outside payload comparison. Affected lists other known transitive dependents
 in either graph, with the same limits as resource navigation. It cannot predict
 behavior. Use dependenciesOf or dependentsOf without true for direct edges.
+
+### Compare three workspace revisions
+
+Use `semanticSnapshot` to save a compact baseline for later comparison. The
+host supplies a stable identifier for its compiler, preludes, resolver settings
+and projection rules. Use the same profile and workspace scope for all three
+checks. Recheck the original documents together when upgrading the profile.
+
+```ts
+import { compareThreeWay, resourceRules, semanticSnapshot } from "@forma-language/forma/analysis"
+
+const options = {
+  languageRevision: "handbook/v1",
+  ...resourceRules({
+    Doc: { key: ["key"] },
+    Sign: { key: ["key"], references: [{ path: ["doc"], target: "Doc" }] },
+  }),
+}
+const base = semanticSnapshot(await workspace.check(), options)
+const saved = JSON.stringify(base)
+// After editing the local documents and checking an independent copy
+const desired = semanticSnapshot(await workspace.check(), options)
+const current = semanticSnapshot(await otherWorkspace.check(), options)
+const changes = compareThreeWay({ base: JSON.parse(saved), desired, current })
+```
+
+The `forma.semantic/v1` JSON contains identities, dependencies and digests.
+Keep the documents separately for editing and review. A failed check, duplicate
+identity or unnamed declaration without a supplied identity prevents capture.
+
+- `sourceRevision` covers the input documents, including prose.
+- `semanticRevision` hashes the format, sorted declarations and resolved asset
+  IDs and byte hashes with SHA-256 over canonical artifact JSON. Each declaration
+  digest covers its projected payload and payload contract ID. Prose and spans
+  stay out of this digest. Moving a file can still change relative asset resolution.
+- `languageRevision` identifies the host profile independently. Comparison rejects
+  different profiles and mismatched content digests. Authenticate stored snapshots
+  separately when crossing a trust boundary.
+
+Rules are indexed by declaration result type. A key path selects one non-empty
+string. Reference paths may select multiple strings with an array step such as
+`["links", "*", "id"]`. Absent paths contribute no references. Rules supplement
+the typed symbol graph and can retain references to external keys. Use the
+`identity`, `references` and `canonicalize` callbacks directly for custom projections.
+
+| Change relative to base | Classification |
+| --- | --- |
+| Neither side changed | `unchanged` |
+| Only desired changed | `added`, `modified` or `removed` |
+| Only current changed | `externallyModified` |
+| Both reached the same value, including deletion | `converged` |
+| Both changed differently | `conflicts` |
+
+The same categories appear under `assets` by file ID. Retain the resolved
+`FileRef` digest in the payload to attribute a binary change to a declaration.
+`affected` lists other transitive dependents across the three graphs.
+The comparison reports differences only. Hosts decide whether to merge,
+delete, verify or apply them.
+
+For a known rename, pass `moves: [{ from, to }]` using the original and new
+identities. Each pair must connect a distinct removed and added key. A move
+may include payload edits. If the original is untouched and the destination is
+free, the pair appears in `moved`. A completed move reports the destination in
+`converged`. Other concurrent changes report the destination in `conflicts`
+and suppress both standalone operations. Without a hint no rename is inferred.
+
+For field review call `payloadChanges(beforeDeclaration, afterDeclaration)`
+from the same analysis entry point on the original checked declarations.
+It compares raw payloads by JSON pointer, matching array elements by index.
+Each present side includes its value, nearest source-map pointer, span and
+available Markdown fence and macro origin. Check `source.mappedPointer`
+against the changed pointer before highlighting a precise edit. An ancestor
+or declaration span may be the best location available.
 
 ### Compare Boolean requirements
 
