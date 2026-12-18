@@ -226,6 +226,6 @@ export { assertBuilderParity, type BuilderParityCase } from "./node/builder-pari
 export { generateBuilderParityCases, type BuilderExampleOptions, type GeneratedBuilderCase } from "./node/builder-examples.js";
 export {
   verifyEffectSdk, type EffectSdkParityOptions, type EffectSdkParityCase,
-  type EffectSdkParityReport, type EffectSdkExpressionAdapter,
+  type EffectSdkParityReport, type EffectSdkExpressionAdapter, type EffectSdkRejection,
 } from "./node/effect-sdk-parity.js";
 export { migrateOptionalFields } from "./node/migrate-optional.js";

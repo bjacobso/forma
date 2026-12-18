@@ -34,6 +34,15 @@ export interface EffectSdkParityOptions extends Pick<EffectSdkOptions, "prelude"
   readonly expressionAdapters?: Readonly<Record<string, EffectSdkExpressionAdapter<unknown>>>;
   /** Replace descriptor examples with explicit programs. Earlier declarations provide setup. */
   readonly examples?: readonly { readonly source: string; readonly sourceId: string }[];
+  /** Expect a located source error and the same input diagnostic from both SDK constructors. */
+  readonly rejections?: readonly EffectSdkRejection[];
+}
+
+export interface EffectSdkRejection {
+  readonly source: string;
+  readonly sourceId: string;
+  readonly form: string;
+  readonly code: string;
 }
 
 type Stage = "elaborate" | "input" | "adapter" | keyof SdkModule;
@@ -41,7 +50,7 @@ export interface EffectSdkParityCase {
   readonly sourceId: string;
   readonly target?: string;
   readonly nested: readonly string[];
-  readonly status: "passed" | "failed" | "unsupported";
+  readonly status: "passed" | "rejected" | "failed" | "unsupported";
   readonly diagnostic?: {
     readonly stage: Stage;
     readonly path: readonly string[];
@@ -54,6 +63,7 @@ export interface EffectSdkParityCase {
 export interface EffectSdkParityReport {
   readonly ok: boolean;
   readonly passed: number;
+  readonly rejected: number;
   readonly failed: number;
   readonly unsupported: number;
   readonly cases: readonly EffectSdkParityCase[];
@@ -67,13 +77,22 @@ class Unsupported extends Error {
   constructor(message: string, readonly missingAdapter?: string) { super(message); }
 }
 
-async function replay(options: EffectSdkParityOptions, source: string, sourceId: string): Promise<EffectSdkParityCase> {
+function expectInputError(error: unknown, expected: EffectSdkRejection) {
+  if (!(error instanceof Error && "code" in error && error.code === expected.code &&
+      "form" in error && error.form === expected.form)) {
+    throw new Error(`Expected ${expected.form} to reject with ${expected.code}, got ${String(error)}`);
+  }
+}
+
+async function replay(options: EffectSdkParityOptions, source: string, sourceId: string, rejection?: EffectSdkRejection): Promise<EffectSdkParityCase> {
   const { prelude, fileResolver } = options;
   const nested = new Set<string>();
   let stage: Stage = "elaborate";
   let path: string[] = [];
   let target: string | undefined;
   let sourceDiagnostics: readonly Diagnostic[] | undefined;
+  let rejectedCall: SExpr | undefined;
+  const matched = Symbol("matched input rejection");
 
   async function call(expr: SExpr, parents: string[], oracle?: { payload: unknown }): Promise<unknown> {
     stage = "input";
@@ -101,7 +120,7 @@ async function replay(options: EffectSdkParityOptions, source: string, sourceId:
       if (t._tag === "List" && op === "Option") {
         if (name(value) === "None" || name(value) === "Option.None") return {_tag:"None"};
         if (value._tag === "List" && ["Some","Option.Some"].includes(head(value) ?? "") && value.items.length === 2) {
-          return {_tag:"Some",value:lower(t.items[1]!,value.items[1]!,hole,at)};
+          return {_tag:"Some",value:await lower(t.items[1]!,value.items[1]!,hole,at)};
         }
         throw new Unsupported("Expected None or (Some value) for " + hole);
       }
@@ -146,6 +165,17 @@ async function replay(options: EffectSdkParityOptions, source: string, sourceId:
     path = [...parents, form];
     const input = Object.fromEntries(fields);
     stage = "make";
+    if (rejection && expr === rejectedCall) {
+      let thrown: unknown;
+      try { module.make(input); } catch (error) { thrown = error; }
+      expectInputError(thrown, rejection);
+      stage = "makeEffect";
+      const result = await Effect.runPromise(Effect.result(module.makeEffect(input)));
+      if (result._tag === "Success") throw new Error("makeEffect accepted an invalid input");
+      const failure = result.failure;
+      expectInputError(failure instanceof Error ? failure.cause : undefined, rejection);
+      throw matched;
+    }
     const made = module.make(input);
     // Nested calls have no independent top-level declaration. Check consistency
     // here and compare their composition to the enclosing declaration below.
@@ -166,6 +196,25 @@ async function replay(options: EffectSdkParityOptions, source: string, sourceId:
     const expr = unit.syntax.at(-1);
     target = head(expr);
     const result = withFileResolver(fileResolver, () => elaborateUnits([unit], { prelude }), sourceId).value;
+    if (rejection) {
+      sourceDiagnostics = result.diagnostics;
+      const errors = result.diagnostics.filter(d => d.severity === "error");
+      const span = errors[0]?.span;
+      if (result.ok || errors.length !== 1 || errors[0]?.code !== rejection.code || !span || span.sourceId !== sourceId) {
+        throw new Error("Expected exactly one located source error " + rejection.code);
+      }
+      // Locate the innermost matching call. Replay only through the normal typed
+      // input traversal, so a list in quoted syntax cannot earn a rejection.
+      const visit = (node: SExpr) => {
+        if (node.loc.start > span.startOffset || node.loc.end < span.endOffset) return;
+        if (head(node) === rejection.form) rejectedCall = node;
+        if (node._tag === "List" || node._tag === "Vector") node.items.forEach(visit);
+      };
+      if (expr) visit(expr);
+      if (!expr || !rejectedCall) throw new Unsupported("Expected the diagnostic inside " + rejection.form + " in the final example");
+      await call(expr, []);
+      throw new Unsupported("Expected a reachable SDK call for " + rejection.form);
+    }
     if (!result.ok) {
       sourceDiagnostics = result.diagnostics;
       throw new Error(result.diagnostics.map(d => d.message).join("\n"));
@@ -179,6 +228,7 @@ async function replay(options: EffectSdkParityOptions, source: string, sourceId:
     await call(expr, [], declaration);
     return { sourceId, target: declaration.formName, nested: [...nested], status: "passed" };
   } catch (error) {
+    if (error === matched && rejection) return {sourceId, target: rejection.form, nested: [...nested], status: "rejected"};
     const unsupported = error instanceof Unsupported;
     return {
       sourceId, ...(target && { target }), nested: [...nested],
@@ -201,13 +251,18 @@ export async function verifyEffectSdk(options: EffectSdkParityOptions): Promise<
   });
   const cases: EffectSdkParityCase[] = [];
   for (const {source, sourceId} of examples) cases.push(await replay(options, source, sourceId));
+  for (const rejection of options.rejections ?? []) {
+    cases.push(await replay(options, rejection.source, rejection.sourceId, rejection));
+  }
   const passed = cases.filter(c => c.status === "passed");
+  const rejected = cases.filter(c => c.status === "rejected").length;
   const direct = new Set(passed.map(c => c.target!));
   const nested = new Set(passed.flatMap(c => c.nested));
   const uncovered = options.forms.filter(f => !direct.has(f) && !nested.has(f));
   return {
-    ok: cases.length > 0 && passed.length === cases.length && !uncovered.length,
+    ok: cases.length > 0 && passed.length + rejected === cases.length && !uncovered.length,
     passed: passed.length,
+    rejected,
     failed: cases.filter(c => c.status === "failed").length,
     unsupported: cases.filter(c => c.status === "unsupported").length,
     cases, direct: [...direct], nestedOnly: [...nested].filter(f => !direct.has(f)), uncovered,
