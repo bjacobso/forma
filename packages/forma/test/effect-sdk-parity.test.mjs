@@ -33,7 +33,7 @@ test("strict external Effect SDK composes children, references, nested null and 
   const prelude = bootstrapFromSources("", source);
   const forms = ["bundle", "part"];
   const expressionInputs = {"part.when": "Rule"};
-  const {files} = generateEffectSdk({prelude, forms, expressionInputs,
+  const {files} = generateEffectSdk({prelude, forms, expressionInputs, facade: true,
     adapters: {translate: {value: ([e], ctx) => ctx.lower(e), type: () => "unknown"}}});
   const dir = mkdtempSync(join(tmpdir(), "forma-sdk-parity-"));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
@@ -51,6 +51,7 @@ test("strict external Effect SDK composes children, references, nested null and 
     import { bootstrapFromSources } from "@forma-language/forma/descriptor";
     import { verifyEffectSdk, type EffectSdkExpressionAdapter } from "@forma-language/forma/node";
     import * as sdk from "./index.js";
+    import { bundle, part } from "./facade.js";
     const prelude = bootstrapFromSources("", ${JSON.stringify(source)});
     type Predicate = NonNullable<sdk.Part.Input["when"]>;
     // @ts-expect-error adapter output must match the generated Rule
@@ -62,6 +63,11 @@ test("strict external Effect SDK composes children, references, nested null and 
     const options = {sdk, prelude, forms: ${JSON.stringify(forms)}, expressionInputs: ${JSON.stringify(expressionInputs)},
       expressionAdapters: {"part.when": translate}};
     const authored = await verifyEffectSdk(options);
+    const functional = await verifyEffectSdk({...options, sdk: {
+      Bundle: {...sdk.Bundle, make: (input: sdk.Bundle.Input) =>
+        bundle(input.key, {title: input.title, pdf: input.pdf}, ...(input.child ?? []))},
+      Part: {...sdk.Part, make: (input: sdk.Part.Input) => part(input.document, {when: input.when})},
+    }});
     const fileResolver = memoryFileResolver({"assets/a.pdf": new TextEncoder().encode("%PDF-1.4")});
     const source = prelude.descriptions.get("bundle")!.examples![0]!;
     const programs = [source, source.replace("(part guide)", "(part missing)"), source.replace('"Kit"', '""')];
@@ -71,13 +77,14 @@ test("strict external Effect SDK composes children, references, nested null and 
       {sourceId: "direct.lisp", source: "(document notes) (part notes :when true)"},
       {sourceId: "nested.lisp", source: source.replace(":when false", ":when true")},
     ]});
-    console.log(JSON.stringify({authored, checked, nullable}));
+    console.log(JSON.stringify({authored, checked, nullable, functional}));
   `);
   const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
   execFileSync(process.execPath, [tsc, "--strict", "--exactOptionalPropertyTypes", "--skipLibCheck",
     "--module", "NodeNext", "--target", "ES2022", "test.ts"], {cwd: dir, stdio: "inherit"});
-  const {authored, checked, nullable} = JSON.parse(execFileSync(process.execPath, ["test.js"], {cwd: dir, encoding: "utf8"}));
+  const {authored, checked, nullable, functional} = JSON.parse(execFileSync(process.execPath, ["test.js"], {cwd: dir, encoding: "utf8"}));
   assert.equal(authored.ok, true, JSON.stringify(authored));
+  assert.deepEqual(functional, authored);
   assert.deepEqual(authored.direct, ["bundle"]);
   assert.deepEqual(authored.nestedOnly, ["part"]);
   assert.equal(nullable.cases[0].status, "passed", JSON.stringify(nullable));
