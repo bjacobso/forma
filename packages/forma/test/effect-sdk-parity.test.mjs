@@ -33,7 +33,7 @@ test("strict external Effect SDK composes children, references, nested null and 
   const prelude = bootstrapFromSources("", source);
   const forms = ["bundle", "part"];
   const expressionInputs = {"part.when": "Rule"};
-  const {files} = generateEffectSdk({prelude, forms, expressionInputs, facade: true,
+  const {files} = generateEffectSdk({prelude, forms: [...forms, "document"], expressionInputs, facade: true,
     adapters: {translate: {value: ([e], ctx) => ctx.lower(e), type: () => "unknown"}}});
   const dir = mkdtempSync(join(tmpdir(), "forma-sdk-parity-"));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
@@ -49,10 +49,13 @@ test("strict external Effect SDK composes children, references, nested null and 
   writeFileSync(join(dir, "test.ts"), `
     import { memoryFileResolver } from "@forma-language/forma";
     import { bootstrapFromSources } from "@forma-language/forma/descriptor";
+    import { emitCheckedFormLisp } from "@forma-language/forma/descriptor-codegen";
     import { verifyEffectSdk, type EffectSdkExpressionAdapter } from "@forma-language/forma/node";
     import * as sdk from "./index.js";
-    import { bundle, part } from "./facade.js";
+    import { bundle, part, document } from "./facade.js";
     const prelude = bootstrapFromSources("", ${JSON.stringify(source)});
+    const printed = emitCheckedFormLisp(prelude, "document", document("guide"));
+    if (printed !== "(document guide)") throw Error("Unexpected printed document " + printed);
     type Predicate = NonNullable<sdk.Part.Input["when"]>;
     // @ts-expect-error adapter output must match the generated Rule
     const invalid: EffectSdkExpressionAdapter<Predicate> = () => "wrong";
