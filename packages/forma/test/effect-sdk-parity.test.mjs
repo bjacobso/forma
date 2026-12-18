@@ -33,7 +33,8 @@ test("strict external Effect SDK composes children, references, nested null and 
   const prelude = bootstrapFromSources("", source);
   const forms = ["bundle", "part"];
   const expressionInputs = {"part.when": "Rule"};
-  const {files} = generateEffectSdk({prelude, forms: [...forms, "document"], expressionInputs, facade: true,
+  const {files, facade} = generateEffectSdk({prelude, forms: [...forms, "document"], expressionInputs,
+    facade: {names:{part:"partOf"}},
     adapters: {translate: {value: ([e], ctx) => ctx.lower(e), type: () => "unknown"}}});
   const dir = mkdtempSync(join(tmpdir(), "forma-sdk-parity-"));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
@@ -52,9 +53,9 @@ test("strict external Effect SDK composes children, references, nested null and 
     import { emitCheckedFormLisp } from "@forma-language/forma/descriptor-codegen";
     import { verifyEffectSdk, type EffectSdkExpressionAdapter } from "@forma-language/forma/node";
     import * as sdk from "./index.js";
-    import { bundle, part, document } from "./facade.js";
+    import * as functions from "./facade.js";
     const prelude = bootstrapFromSources("", ${JSON.stringify(source)});
-    const printed = emitCheckedFormLisp(prelude, "document", document("guide"));
+    const printed = emitCheckedFormLisp(prelude, "document", functions.document("guide"));
     if (printed !== "(document guide)") throw Error("Unexpected printed document " + printed);
     type Predicate = NonNullable<sdk.Part.Input["when"]>;
     // @ts-expect-error adapter output must match the generated Rule
@@ -66,11 +67,8 @@ test("strict external Effect SDK composes children, references, nested null and 
     const options = {sdk, prelude, forms: ${JSON.stringify(forms)}, expressionInputs: ${JSON.stringify(expressionInputs)},
       expressionAdapters: {"part.when": translate}};
     const authored = await verifyEffectSdk(options);
-    const functional = await verifyEffectSdk({...options, sdk: {
-      Bundle: {...sdk.Bundle, make: (input: sdk.Bundle.Input) =>
-        bundle(input.key, {title: input.title, pdf: input.pdf}, ...(input.child ?? []))},
-      Part: {...sdk.Part, make: (input: sdk.Part.Input) => part(input.document, {when: input.when})},
-    }});
+    const functional = await verifyEffectSdk({...options,
+      facade: {entries: ${JSON.stringify(facade)}, exports: functions}});
     const fileResolver = memoryFileResolver({"assets/a.pdf": new TextEncoder().encode("%PDF-1.4")});
     const source = prelude.descriptions.get("bundle")!.examples![0]!;
     const programs = [source, source.replace("(part guide)", "(part missing)"), source.replace('"Kit"', '""')];
@@ -110,7 +108,8 @@ test("recognized input checks reject before projection, including nested calls",
       :ir SeriesIR {:values item})`;
   const prelude = bootstrapFromSources("", program);
   const forms = ["series", "choose"];
-  const { files } = generateEffectSdk({ prelude, forms, allowCheckedForms:true, inputChecks:"presence" });
+  const { files, facade } = generateEffectSdk({ prelude, forms, allowCheckedForms:true, inputChecks:"presence", facade:true });
+  assert.equal(facade.find(f => f.form === "choose").hasCheck, true);
   const dir = mkdtempSync(join(tmpdir(), "forma-sdk-input-"));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
   symlinkSync(realpathSync(resolve(import.meta.dirname, "../node_modules")), join(dir, "node_modules"), "junction");
@@ -118,7 +117,7 @@ test("recognized input checks reject before projection, including nested calls",
   for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
   const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
   execFileSync(process.execPath, [tsc, "--strict", "--exactOptionalPropertyTypes", "--skipLibCheck",
-    "--module", "NodeNext", "--target", "ES2022", "index.ts"], {cwd:dir, stdio:"inherit"});
+    "--module", "NodeNext", "--target", "ES2022", "facade.ts"], {cwd:dir, stdio:"inherit"});
   const { verifyEffectSdk } = await import("@forma-language/forma/node");
   const { pathToFileURL } = await import("node:url");
   const sdk = await import(pathToFileURL(join(dir, "index.js")).href);
@@ -126,7 +125,8 @@ test("recognized input checks reject before projection, including nested calls",
   const rejections = ["", ":enabled false :disabled true"].map((extra,i) => ({
     form:"choose", sourceId:i+".lisp", code:"choice/one", source:"(series (choose " + extra + "))"
   }));
-  const options = { sdk, prelude, forms, examples, rejections };
+  const functions = await import(pathToFileURL(join(dir, "facade.js")).href);
+  const options = { sdk, prelude, forms, examples, rejections, facade:{entries:facade, exports:functions} };
   const result = await verifyEffectSdk(options);
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(result.rejected, 2);
@@ -135,6 +135,10 @@ test("recognized input checks reject before projection, including nested calls",
   assert.deepEqual(result.nestedOnly, ["choose"]);
   assert.deepEqual(sdk.Choose.inputChecks, {codes:["choice/one"], residual:false, scope:false});
   assert.deepEqual(sdk.Choose.decodeSync({enabled:false}), {enabled:false});
+  const brokenFacade = await verifyEffectSdk({...options, facade:{entries:facade,
+    exports:{...functions, choose:() => ({enabled:true})}}});
+  assert.equal(brokenFacade.failed, 3);
+  for (const example of brokenFacade.cases) assert.equal(example.diagnostic.stage, "facade");
   for (const stage of ["make", "makeEffect"]) {
     const broken = { ...sdk.Choose, [stage]: () => { throw Error("unrelated error"); } };
     const report = await verifyEffectSdk({...options, sdk: {...sdk, Choose:broken}});

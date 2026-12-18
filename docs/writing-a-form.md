@@ -940,6 +940,29 @@ const report = await verifyEffectSdk({
 if (!report.ok) throw new Error(JSON.stringify(report, null, 2))
 ```
 
+To check generated functions too, keep the generator's `facade` entries
+and supply the compiled module namespace. The verifier still checks all
+four SDK operations. It also calls the facade on each reached form,
+including nested children, and checks the same located rejections.
+
+```ts
+import * as functions from "./generated/facade.js"
+
+const result = await verifyEffectSdk({
+  ...options,
+  facade: { entries: generated.facade, exports: functions },
+})
+```
+
+For separate builds, concatenate the entries and collect the corresponding
+function exports by name. Each reached form needs one unambiguous entry.
+When a facade conversion takes a host-specific input, supply
+`facade.adapters["form.hole"]` to construct that argument from the
+lowered SDK value and the original source expression. This is separate
+from `expressionAdapters`, which supply the SDK value itself. The verifier
+reports missing adapters as unsupported. A failure preparing the host
+argument cannot count as an expected constructor rejection.
+
 Set `replayNested: true` to test children independently. For each selected
 form without a passing direct example, the verifier takes the first actual
 child call from a passing example, keeps the preceding setup declarations

@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { bootstrapFromSources } from "../src/Descriptor.js";
 import { verifyEffectSdk } from "../src/Node.js";
+import { generateEffectSdk } from "../src/DescriptorCodegen.js";
 
 const prelude = bootstrapFromSources("", `
   (type FlagIR {:active (Optional Bool)})
@@ -19,6 +20,38 @@ const good = {
   decodeSync: identity, decode: (x: unknown) => Effect.succeed(x),
 };
 const sdk = { Flag: good, Predicate: good };
+
+test("facade replay distinguishes host arguments, escaped options and repeated cases", async () => {
+  const prelude = bootstrapFromSources("", `
+    (type Parcel {:label String :value (Optional Bool)})
+    (form (package label {:keys [package]})
+      :types {:label String :package (Optional Bool)}
+      :scope {:label (fn [holes] {})}
+      :ir Parcel {:label label :value package})`);
+  const forms = ["package"];
+  const {facade:entries} = generateEffectSdk({prelude, forms, allowCheckedForms:true, facade:{
+    inputs:{"package.label":{from:"./label.js", export:"unwrap"}},
+  }});
+  expect(entries[0]?.hasScope).toBe(true);
+  const build = ({label, package_:value}: {label:string; package_?:boolean}) =>
+    value === undefined ? {label} : {label,value};
+  const sdk = {Package:{...good, make:build, makeEffect:(i:Parameters<typeof build>[0]) => Effect.succeed(build(i))}};
+  const examples = ["", " :package false", " :package true"].map((suffix,i) =>
+    ({sourceId:i+".lisp", source:'(package "box"'+suffix+')'}));
+  const exports = { package_: (host:{text:string}, options:{package?:boolean}) =>
+    build({label:host.text, ...(options.package === undefined ? {} : {package_:options.package})}) };
+  const options = {prelude, forms, sdk, examples};
+  expect(await verifyEffectSdk({...options, facade:{entries,exports}})).toMatchObject({
+    ok:false, unsupported:3, missingAdapters:["package.label"],
+  });
+  const adapters = {"package.label":(value:unknown) => ({text:value})};
+  const report = await verifyEffectSdk({...options, facade:{entries,exports,adapters}});
+  expect(report, JSON.stringify(report)).toMatchObject({ok:true, passed:3, direct:["package"]});
+  for (const mapping of [[], [...entries,...entries]]) {
+    expect(await verifyEffectSdk({...options, facade:{entries:mapping,exports,adapters}}))
+      .toMatchObject({ok:false, unsupported:3});
+  }
+});
 
 test.each(["make", "makeEffect", "decode", "decodeSync"] as const)("isolates broken %s before serialization", async stage => {
   const broken = () => {

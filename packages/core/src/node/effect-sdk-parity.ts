@@ -1,6 +1,6 @@
 import { deepStrictEqual } from "node:assert/strict";
 import { Effect } from "effect";
-import type { EffectSdkOptions } from "../descriptor/effect-sdk.js";
+import type { EffectFacadeEntry, EffectSdkOptions } from "../descriptor/effect-sdk.js";
 import { elaborateUnits, prepareProgramSource } from "../descriptor/elaborate.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import { camelIdentifier, typeName } from "../mechanics/naming.js";
@@ -29,6 +29,13 @@ export type EffectSdkExpressionAdapter<T> = (expression: SExpr, context: {
 export interface EffectSdkParityOptions extends Pick<EffectSdkOptions, "prelude" | "forms" | "expressionInputs"> {
   /** Compiled index.js, including modules for nested calls. */
   readonly sdk: Readonly<Record<string, SdkModule>>;
+  /** Additionally exercise the emitted functions, including children and expected failures. */
+  readonly facade?: {
+    readonly entries: readonly EffectFacadeEntry[];
+    readonly exports: Readonly<Record<string, unknown>>;
+    /** For each adapted form.hole, supply a host argument from the lowered input and source. */
+    readonly adapters?: Readonly<Record<string, (value: unknown, expression: SExpr) => unknown>>;
+  };
   readonly fileResolver?: FileResolver;
   /** Same form.hole keys as expressionInputs. No implicit evaluator for Expr. */
   readonly expressionAdapters?: Readonly<Record<string, EffectSdkExpressionAdapter<unknown>>>;
@@ -49,7 +56,7 @@ export interface EffectSdkRejection extends Example {
   readonly code: string;
 }
 
-type Stage = "elaborate" | "input" | "adapter" | keyof SdkModule;
+type Stage = "elaborate" | "input" | "adapter" | "facade" | keyof SdkModule;
 export interface EffectSdkParityCase {
   readonly sourceId: string;
   /** Replayed as a top-level call using the enclosing example's setup declarations. */
@@ -88,6 +95,47 @@ function expectInputError(error: unknown, expected: EffectSdkRejection) {
       "form" in error && error.form === expected.form)) {
     throw new Error(`Expected ${expected.form} to reject with ${expected.code}, got ${String(error)}`);
   }
+}
+
+// Construct arguments separately so a throwing host adapter cannot satisfy a
+// rejection that must come from the generated function itself.
+function facadeCall(facade: NonNullable<EffectSdkParityOptions["facade"]>, form: string,
+  input: Readonly<Record<string, unknown>>, bindings: ReadonlyMap<string, SExpr>): () => unknown {
+  const matches = facade.entries.filter(entry => entry.form === form);
+  const entry = matches[0];
+  if (!entry || matches.length !== 1 || entry.sdkExport !== typeName(form)) {
+    throw new Unsupported("Expected one generated facade entry for " + form);
+  }
+  const fn = facade.exports[entry.functionName];
+  if (!Object.hasOwn(facade.exports, entry.functionName) || typeof fn !== "function") {
+    throw new Unsupported("Missing facade function " + entry.functionName + " for " + form);
+  }
+  const args: unknown[] = [];
+  const keywords: Record<string, unknown> = Object.create(null);
+  let inserted = false;
+  for (const slot of entry.slots) {
+    let value = Object.hasOwn(input, slot.inputKey) ? input[slot.inputKey] : undefined;
+    if (slot.adapted && value !== undefined) {
+      const key = form + "." + slot.hole;
+      const convert = facade.adapters?.[key];
+      if (!convert) throw new Unsupported("Provide facade.adapters[" + JSON.stringify(key) + "]", key);
+      const expression = bindings.get(slot.hole);
+      if (!expression) throw new Unsupported("Missing source argument for " + key);
+      value = convert(value, expression);
+    }
+    if (slot.kind === "option") {
+      if (!inserted) {
+        args.push(keywords);
+        inserted = true;
+      }
+      if (value !== undefined) keywords[slot.publicKey] = value;
+    } else if (slot.kind === "repeated") {
+      if (value === undefined) continue;
+      if (!Array.isArray(value)) throw new Unsupported("Expected repeated arguments for " + slot.hole);
+      args.push(...value);
+    } else args.push(value);
+  }
+  return () => fn(...args);
 }
 
 async function replay(options: EffectSdkParityOptions, source: string, sourceId: string,
@@ -173,6 +221,8 @@ async function replay(options: EffectSdkParityOptions, source: string, sourceId:
     }
     path = [...parents, form];
     const input = Object.fromEntries(fields);
+    stage = "facade";
+    const invoke = options.facade && facadeCall(options.facade, form, input, bindings);
     stage = "make";
     if (rejection && expr === rejectedCall) {
       let thrown: unknown;
@@ -183,6 +233,12 @@ async function replay(options: EffectSdkParityOptions, source: string, sourceId:
       if (result._tag === "Success") throw new Error("makeEffect accepted an invalid input");
       const failure = result.failure;
       expectInputError(failure instanceof Error ? failure.cause : undefined, rejection);
+      if (invoke) {
+        stage = "facade";
+        let error: unknown;
+        try { invoke(); } catch (cause) { error = cause; }
+        expectInputError(error, rejection);
+      }
       throw matched;
     }
     const made = module.make(input);
@@ -196,6 +252,10 @@ async function replay(options: EffectSdkParityOptions, source: string, sourceId:
     deepStrictEqual(await Effect.runPromise(module.decode(structuredClone(expected))), expected);
     stage = "decodeSync";
     deepStrictEqual(module.decodeSync(structuredClone(expected)), expected);
+    if (invoke) {
+      stage = "facade";
+      deepStrictEqual(invoke(), expected);
+    }
     if (!oracle) nested.add(form);
     return made;
   }
