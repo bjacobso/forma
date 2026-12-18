@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { deserialize } from "node:v8";
 import { expect } from "vitest";
 import ts from "typescript";
@@ -29,7 +29,10 @@ function withSdk(files: Readonly<Record<string, string>>, consumer: string, run:
     mkdirSync(join(dir, "node_modules"));
     symlinkSync(realpathSync("node_modules/effect"), join(dir, "node_modules/effect"), "junction");
     writeFileSync(join(dir, "package.json"), '{"type":"module"}');
-    for (const [file, code] of Object.entries(files)) writeFileSync(join(dir, file), code);
+    for (const [file, code] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, file)), {recursive:true});
+      writeFileSync(join(dir, file), code);
+    }
     const main = join(dir, "main.ts");
     writeFileSync(main, consumer);
     const program = ts.createProgram([main], {

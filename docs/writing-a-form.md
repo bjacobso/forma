@@ -798,6 +798,55 @@ Use `expressionInputs` for the lowered contract of an expression. Host
 conversions live outside the generated modules and must be supplied by the
 consumer. Without conversions the only external runtime dependency is Effect.
 
+#### Group functions and Effect SDKs into modules
+
+Use `modules` to name public namespaces independently of the authored
+form and its flat facade export. The keys are source form names. For
+example, a library can group its shelf declaration and a date stamp.
+
+```ts
+const generated = generateEffectSdk({
+  prelude, forms: ["shelf", "date", "package"],
+  modules: {
+    shelf: { module: "Shelf", member: "define", primary: true },
+    date: { module: "Shelf", member: "on", sdk: "Date" },
+    package: { module: "Parts", member: "wrap", sdk: "Box" },
+  },
+})
+```
+
+Write every entry of `generated.files` relative to the output directory,
+creating parent directories as needed. The root `index.ts` and `facade.ts`
+remain available. The nested entry point contains static ESM re-exports.
+
+```ts
+import { Shelf, Parts } from "./generated/modules/index.js"
+
+const item = Shelf.on("Mon")
+const input: Shelf.Input = { key: "a", items: [item] }
+const value: Shelf.IR = Shelf.define("a", item)
+const checked = Shelf.makeEffect(input)
+const stamp = Shelf.Date.makeEffect({ day: "Tue" })
+const part = Parts.wrap("Wed")
+```
+
+- `modules` enables the facade. Configure `facade.names` and `facade.inputs`
+  as usual. A member is the original function, including its signature
+  and conversions. Renaming adds no positional adapter or registration.
+- At most one `primary` per namespace contributes `Schema`, `Input`, `IR`,
+  `make`, `makeEffect`, `decode`, `decodeSync` and any generated `inputChecks`.
+  The optional `sdk` alias exposes a complete builder namespace. A group
+  like `Parts` can omit a primary entirely.
+- Only mapped forms appear in the new entry point. Names must be safe
+  identifiers. The generator reserves primary export names, rejects
+  conflicting names and checks module filenames case-insensitively.
+  The separate directory allows both `Shelf.ts` and `modules/Shelf.ts`.
+- `generated.modules` contains the resolved facade entries with `module`,
+  `member`, `file`, `primary` and optional `sdk`. To replay public members,
+  supply `facade: { entries: generated.modules, exports: groups }` to
+  `verifyEffectSdk`, with `groups` imported from `modules/index.js` and
+  `sdk` from the flat index. Map every form reached by those examples.
+
 #### Optional input keys
 
 With TypeScript's `exactOptionalPropertyTypes`, omission and a present key

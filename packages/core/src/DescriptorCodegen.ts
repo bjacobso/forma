@@ -40,4 +40,5 @@ export {
 export {
   generateEffectSdk, type EffectSdkOptions, type EffectFacadeOptions,
   type EffectFacadeEntry, type EffectFacadeSlot,
+  type EffectModuleBinding, type EffectModuleEntry,
 } from "./descriptor/effect-sdk.js";
