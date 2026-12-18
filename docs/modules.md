@@ -384,6 +384,13 @@ const result = await language.emitMany([
 await language.close();
 ```
 
+By default `emitMany` elaborates each source alone, so a `(Refers ...)` hole
+resolves only against declarations in the same source. Pass
+`{ sharedScope: true }` to elaborate the batch in one declaration scope: a
+`(Refers ...)` in one file then resolves against a `(Declares ...)` in any
+other file of the batch, in any order, and diagnostics keep each file's path
+and span.
+
 See [universal-prelude-bundle](https://github.com/bjacobso/forma/tree/main/examples/universal-prelude-bundle)
 for a complete runnable example.
 
