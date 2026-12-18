@@ -1,5 +1,20 @@
 # @forma-language/forma
 
+## 0.20.0
+
+### Minor Changes
+
+- ff5bde2: Add `emitCheckedFormLisp` to re-elaborate one printed form against setup declarations and compare the complete payload. Support identifier string projections, guarded optional identifiers and simple mapped lists. Invalid symbol spellings now fail printing.
+- f42fb9a: Preserve string, numeric and list refinements when generating Effect schemas via `@forma-language/forma/descriptor-codegen`. Regenerate schemas to enforce constraints that were previously dropped. Values outside the declared bounds may now fail decoding.
+  
+  Bind named types to host Effect schemas with the optional `bindings` argument of `generateTypeSchemas` from `@forma-language/forma/mechanics`. This affects both TypeScript outputs and leaves the authored JSON Schema intact.
+  
+  Generated recursive and standalone map types now reject explicit `undefined` values in open string maps. Omit missing entries. Set `nonEmptyLists: "array"` to retain readonly array signatures with runtime length checks.
+- 6e4949f: Allow generated Effect SDKs to validate recursive helper results and specialize JSON leaves using prelude schemas. Preserve optional fields inside dictionary values.
+- c6b5bf2: Opt into a functional TypeScript facade for Effect SDKs. Generate positional parameters, typed options and variadic children from form patterns, with optional host input conversions.
+- 989de9f: Opt into presence guards on Effect SDK inputs. Test invalid examples against source diagnostics and both constructors with `verifyEffectSdk`. Nested `Some` payloads now finish lowering before comparison.
+- c9de669: Use `verifyEffectSdk({ ..., replayNested: true })` to compare nested builders against independent source elaboration. Supply `additionalExamples` for child forms that need their own setup.
+
 ## 0.19.0
 
 ### Minor Changes
