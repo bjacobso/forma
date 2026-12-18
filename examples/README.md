@@ -2,6 +2,10 @@
 
 ## Runnable examples
 
+[Lifecycle replay](./lifecycle-replay/README.md) runs from the workspace build.
+Replay screening and support events against a literate workflow, inspect
+proposed actions and find a missed escalation after editing one threshold.
+
 Runnable examples use either the dual-manifest Forma package layout—an RFC 0020
 `forma.json` (declaring package identity, `.lisp` exports, optional package
 prelude, and prelude package dependencies) alongside `package.json` (declaring

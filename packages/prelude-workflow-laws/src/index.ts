@@ -11,6 +11,7 @@
 import {
   exploreWorkflowModel,
   parseWorkflowModelFromSource,
+  replayWorkflowModel,
   verifyWorkflowSource,
 } from "./bounded-explorer.js";
 import {
@@ -41,6 +42,7 @@ export {
   exploreWorkflowModel,
   parseWorkflowExpr,
   parseWorkflowModelFromSource,
+  replayWorkflowModel,
   toVerificationEvidencePayload,
   verifyWorkflowSource,
   type BoundedExplorationBounds,
@@ -58,6 +60,10 @@ export {
   type VacuousLawReport,
   type VerifyWorkflowSourceOptions,
   type WorkflowLawSpec,
+  type WorkflowBinding,
+  type WorkflowEvent,
+  type WorkflowObservation,
+  type WorkflowProposal,
   type WorkflowModelSpec,
   type WorkflowParamBinding,
   type WorkflowTransitionSpec,
@@ -100,5 +106,6 @@ export const workflowLawsPrelude = {
   bootstrap: bootstrapWorkflowLawsPreludes,
   exploreWorkflowModel,
   parseWorkflowModelFromSource,
+  replayWorkflowModel,
   verifyWorkflowSource,
 } as const;

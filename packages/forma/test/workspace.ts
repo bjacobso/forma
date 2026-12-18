@@ -18,6 +18,18 @@ const base: SemanticSnapshot = semanticSnapshot(snapshot, {
   ...resourceRules({ Doc: { key: ["key"] } }), languageRevision: "docs/v1",
 });
 const conflicts: string[] = compareThreeWay({ base, desired: base, current: base }).conflicts;
-import { proveBoolean } from "@forma-language/forma/verification";
+import {
+  proveBoolean, exploreWorkflowModel, parseWorkflowModelFromSource, replayWorkflowModel,
+  type WorkflowEvent, type WorkflowObservation, type WorkflowProposal,
+} from "@forma-language/forma/verification";
+const workflow = parseWorkflowModelFromSource("(workflow-model Sample (initial {}))");
+if (workflow.model) {
+  const trace: readonly WorkflowEvent[] = exploreWorkflowModel(workflow.model).counterexample?.steps ?? [];
+  const history: readonly WorkflowObservation[] = replayWorkflowModel(workflow.model, trace);
+  const actions: WorkflowProposal[] = Object.values(history[0]!.proposals);
+  const keys: string[] = actions.map(action => action.key);
+  // @ts-expect-error a proposal needs a stable key as well as a kind
+  const incomplete: WorkflowProposal = { kind: "notify" };
+}
 const proof = await proveBoolean({ variables: ["ok"] }, "ok");
 if (proof.status === "counterexample") console.log(proof.witness.assignments);

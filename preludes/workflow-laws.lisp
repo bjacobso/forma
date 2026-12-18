@@ -12,6 +12,12 @@
 (type WorkflowInitialIR
   {:kind "WorkflowInitial" :expr RuntimeExpr})
 
+(type WorkflowFactIR
+  {:kind "WorkflowFact" :name Symbol :expr RuntimeExpr})
+
+(type WorkflowReactionIR
+  {:kind "WorkflowReaction" :name Symbol :when RuntimeExpr :propose RuntimeExpr})
+
 (type WorkflowTransitionIR
   {:kind "WorkflowTransition"
    :name Symbol
@@ -27,7 +33,8 @@
    :description (Optional String)})
 
 (type workflow-item
-  (Union WorkflowDomainIR WorkflowInitialIR WorkflowTransitionIR WorkflowLawIR))
+  (Union WorkflowDomainIR WorkflowInitialIR WorkflowFactIR WorkflowReactionIR
+         WorkflowTransitionIR WorkflowLawIR))
 
 (type WorkflowModelIR
   {:kind "WorkflowModel"
@@ -66,6 +73,30 @@
   :types {:expr Syntax}
   :ir WorkflowInitialIR
   {:kind "WorkflowInitial" :expr expr})
+
+(form (derive name expr)
+  "Compute a named fact from state and earlier bindings after each transition."
+  :examples
+    [[(workflow-model Queue
+        (initial {:count 2})
+        (derive busy (> state.count 1))
+        (law observed :holds busy))]]
+  :types {:name Symbol :expr Syntax}
+  :ir WorkflowFactIR
+  {:kind "WorkflowFact" :name name :expr expr})
+
+(form (reaction name {:keys [when propose]})
+  "Bind a proposed action record with string kind and key while the guard holds,
+   otherwise nil. Proposing an action never executes it."
+  :examples
+    [[(workflow-model Queue
+        (initial {:count 2})
+        (derive busy (> state.count 1))
+        (reaction notify :when busy :propose {:kind "alert" :key "queue"})
+        (law covered :when busy :holds (some? notify)))]]
+  :types {:name Symbol :when Syntax :propose Syntax}
+  :ir WorkflowReactionIR
+  {:kind "WorkflowReaction" :name name :when when :propose propose})
 
 (form (transition name {:keys [params guard update]})
   "Declares a named workflow transition with optional finite parameter bindings,

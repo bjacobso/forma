@@ -16,3 +16,9 @@ export {
   type ContributedObligationSpec, type SmtSolverAdapter,
 } from "@forma-language/prelude-symbolic";
 export * from "./boolean-verifier.js";
+export {
+  exploreWorkflowModel, parseWorkflowModelFromSource, replayWorkflowModel, verifyWorkflowSource,
+  type WorkflowBinding, type WorkflowEvent, type WorkflowObservation, type WorkflowProposal,
+  type WorkflowModelSpec, type WorkflowValue, type ParseWorkflowModelResult,
+  type BoundedExplorationOptions, type BoundedVerificationReport, type CounterexampleTrace,
+} from "@forma-language/prelude-workflow-laws";

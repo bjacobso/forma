@@ -64,6 +64,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/scripts/check-distribution.mjs",
         "$TURBO_ROOT$/examples/verified-expenses/**",
+        "$TURBO_ROOT$/examples/lifecycle-replay/**",
         "$TURBO_ROOT$/scripts/optional-dependencies.test.mjs"
       ]
     },
