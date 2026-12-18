@@ -218,7 +218,11 @@ BranchRef { name, head } ──▶ Snapshot (snap:v1:<sha256>) {
 - **Checked pure migrations (`checkPureMigration`, `validateValueAgainstType`):** Validates authored pure migrations from old decoded type to new type against independent before/after fixtures, rejecting invalid outputs and reporting explicit information loss; inverse migrations are checked against round-trip laws over the declared domain.
 - **Store integration:** `evaluateBranchPolicies` runs directional contract diffs for `evolution` policies on published namespaces.
 
-### Bounded Finite-Model Verification (RFC 0028 Stage 1, `preludes/workflow-laws.lisp`, `packages/core/src/verification/bounded-explorer.ts`)
+### Bounded Finite-Model Verification (RFC 0028 Stage 1, `preludes/workflow-laws.lisp`, `packages/prelude-workflow-laws/src/bounded-explorer.ts`)
+
+The experimental `replayWorkflowModel` and the explorer share transition
+evaluation. Both recompute `derive` facts and `reaction` proposals for each
+state before evaluating safety laws. The host owns external effects.
 
 - **Model & decidable subset:** The `workflow-laws` prelude defines finite `domains`, `initialStates`, `transitions` (`params`, `guard`, `update`), and safety `laws` (`when`, `holds`). Guards/updates/laws are restricted to `SUPPORTED_DECIDABLE_OPS` (boolean/control, structural equality, integer ordering, `+`/`-`, map/record ops, finite collection combinators, `let`, inline `fn`). Arbitrary hooks, native calls, effects, recursion, and floats are rejected as `"inconclusive"` (`unsupported-operation`).
 - **Fixed-point BFS explorer (`exploreWorkflowModel`, `verifyWorkflowSource`):** Canonicalizes states (`canonicalizeState`), retains predecessor edges, and explores reachable states to a fixed point within configurable bounds (`maxStates` default `10_000`, `maxEdges` default `100_000`, optional `maxDepth` and `maxTimeMs`).
@@ -226,7 +230,7 @@ BranchRef { name, head } ──▶ Snapshot (snap:v1:<sha256>) {
   - `holds-in-model`: fixed-point exploration completed with zero law violations (reports vacuous laws and unreachable transitions explicitly).
   - `counterexample`: shortest violating trace (`CounterexampleTrace`) linked to authored transition and law source spans.
   - `inconclusive`: state/edge/depth/time budget exhausted, unsupported operation, or invalid model. Depth-bounded prefixes without a fixed point never report `holds-in-model`.
-- **Store integration:** `toVerificationEvidencePayload` and `defaultVerificationTrustAccount` (pinning `workflow-laws-semantics/v1` and trusted components) feed `EvidenceCache` and `evaluateBranchPolicies` (which rejects `inconclusive` and `counterexample` verdicts on gated branches).
+- **Store integration:** `toVerificationEvidencePayload` and `defaultVerificationTrustAccount` (pinning `workflow-laws-semantics/v2` and trusted components) feed `EvidenceCache` and `evaluateBranchPolicies` (which rejects `inconclusive` and `counterexample` verdicts on gated branches).
 
 ---
 
