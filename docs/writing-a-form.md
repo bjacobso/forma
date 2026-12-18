@@ -784,6 +784,23 @@ Use `expressionInputs` for the lowered contract of an expression. Host
 conversions live outside the generated modules and must be supplied by the
 consumer. Without conversions the only external runtime dependency is Effect.
 
+#### Optional input keys
+
+With TypeScript's `exactOptionalPropertyTypes`, omission and a present key
+whose value is `undefined` are distinct. To accept both on shared input
+contracts, set `optionalInputs: "omitUndefined"` in `generateEffectSdk`.
+This includes nested records and recursive `expressionInputs`. For example,
+if `path` is `(Optional String)`, the facade and both constructors accept
+`{ field: "title", path: undefined }`. The existing IR projection omits
+`path` before Effect validates the result. Use the generated module's
+`Input` type for authoring and `IR` for the decoded payload.
+
+This option only changes input types. It keeps the exact decoded schema,
+required properties, array elements, dictionary entries and JSON values
+intact. A tagged `Option` still requires `None` or `Some` with a value.
+It does not normalize arbitrary host values or change what a prelude
+helper sees before projection.
+
 #### Shared and recursive schemas
 
 `schemas` re-exports the shared schema module as a namespace. Use

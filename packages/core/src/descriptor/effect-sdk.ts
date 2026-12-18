@@ -27,6 +27,8 @@ export interface EffectSdkOptions extends Pick<GenerateFormBuildersOptions, "all
   readonly recursiveResults?: Readonly<Record<string, string>>;
   /** Bind an adapted Expr input (form.hole) to a named contract in the generated schemas. */
   readonly expressionInputs?: Readonly<Record<string, string>>;
+  /** Allow explicit undefined at optional keys in shared input contracts only. */
+  readonly optionalInputs?: "omitUndefined";
   /** Compile recognized input presence guards. Other :check logic and scope stay in Forma. */
   readonly inputChecks?: "presence";
 }
@@ -77,7 +79,7 @@ export const makeEffect = (input: Input) => Effect.flatMap(Effect.try(() => buil
 }
 
 /** Emit ordinary ESM modules. No host, filesystem or Forma runtime in generated code. */
-export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonContracts = {}, schemaRoots = [], facade, recursiveResults = {}, ...options }: EffectSdkOptions): { files: Readonly<Record<string, string>> } {
+export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonContracts = {}, schemaRoots = [], facade, recursiveResults = {}, optionalInputs, ...options }: EffectSdkOptions): { files: Readonly<Record<string, string>> } {
   if (!forms.length) throw new Error("Select at least one surface form");
   const descriptors = prelude.descriptions.list();
   const sources = preludeUnits(prelude);
@@ -127,14 +129,18 @@ export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonC
   const schemas = emitTypeSchemas(units, [], { fieldSelections: contracts.fieldSelections });
   if (!schemas.ok) throw new Error(schemas.diagnostics.map(d => d.message).join("\n"));
   const typeOverrides: Record<string, string> = Object.create(null);
+  function inputType(id: string) {
+    const exact = 'import("./_schemas.js").' + typeName(id);
+    return optionalInputs ? `__FormaInput<${exact}>` : exact;
+  }
   for (const [input, contract] of Object.entries(expressionInputs)) {
     if (!inputs.has(input)) throw new Error("Expected a selected Expr hole for " + input);
     if (!active.has(contract)) throw new Error("Expected a reachable schema for " + input + ": " + contract);
-    typeOverrides[input] = 'import("./_schemas.js").' + typeName(contract);
+    typeOverrides[input] = inputType(contract);
   }
   const builders = generateFormBuilders({
     // Reuse the shared contracts at recursive input sites instead of expanding them to unknown.
-    ...(facade ? { namedTypes: Object.fromEntries([...active].map(id => [id, 'import("./_schemas.js").' + typeName(id)])) } : {}),
+    ...(facade || optionalInputs ? { namedTypes: Object.fromEntries([...active].map(id => [id, inputType(id)])) } : {}),
     ...options, typeOverrides, sources: contracts.units, forms: selected, mode: "ir",
     descriptors: Object.keys(jsonContracts).length ? descriptors.map(d => d.surface?.ir && d.produces
       ? {...d,surface:{...d.surface,types,ir:types.get(d.produces) ?? d.surface.ir}} : d) : descriptors,
@@ -142,9 +148,19 @@ export function generateEffectSdk({ prelude, forms, expressionInputs = {}, jsonC
     optionKeyStyle: "camelCase", emitUnifiedConstructors: true, throwOnUnsupported: true,
   });
   if (builders.diagnostics.length) throw new Error(builders.diagnostics.map(d => d.message).join("\n"));
-  files["_builders.ts"] = builders.code;
+  files["_builders.ts"] = (optionalInputs ? inputContract : "") + builders.code;
   files["_schemas.ts"] = schemas.files["schema.ts"];
   files["index.ts"] = exports.join("\n") + "\n";
   if (facade) files["facade.ts"] = emitFacade(selected.map(key => prelude.descriptions.get(key)!), facade === true ? {} : facade);
   return { files };
 }
+
+// Homomorphic mapping keeps recursive unions, tuples and readonly modifiers.
+// An empty object satisfies a string index signature too, but that does not
+// make an individual dictionary entry optional.
+const inputContract = `type __FormaInput<T> = T extends readonly unknown[] ? {
+  [K in keyof T]: __FormaInput<T[K]>
+} : T extends object ? {
+  [K in keyof T]: __FormaInput<T[K]> | (string extends K ? never : {} extends Pick<T, K> ? undefined : never)
+} : T;
+`;
