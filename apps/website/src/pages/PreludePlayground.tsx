@@ -34,7 +34,7 @@ export function PreludePlayground({ embedded = false }: { embedded?: boolean }) 
     return () => controller.abort();
   }, [snapshotId]);
   if (snapshotId && loaded?.id !== snapshotId) return <main className="demo-page"><p role={loadError ? "alert" : "status"}>{loadError ?? "Loading shared playground…"}</p></main>;
-  return <PreludeEditor key={snapshotId ?? (blank ? "new" : "custom")} initialDemo={snapshotId ? loaded!.demo : blank ? { title: "Untitled playground", prelude: "", source: "" } : embedded ? { ...defaultPreludeDemo, source: '(workflow release\n  (step test "process.test")\n  (step approve "human.approve"))' } : undefined} saved={Boolean(snapshotId)} embedded={embedded} />;
+  return <PreludeEditor key={snapshotId ?? (blank ? "new" : "custom")} initialDemo={snapshotId ? loaded!.demo : blank ? { title: "Untitled playground", prelude: "", source: "" } : embedded ? decodePreludeDemo(window.location.hash) ?? { ...defaultPreludeDemo, source: '(workflow release\n  (step test "process.test")\n  (step approve "human.approve"))' } : undefined} saved={Boolean(snapshotId)} embedded={embedded} />;
 }
 
 type SideTab = "definition" | "result" | "ir" | "syntax" | "forms" | "maps" | "debug";
@@ -200,7 +200,7 @@ function PreludeEditor({ initialDemo, saved, embedded }: { readonly initialDemo?
     {embedded ? <header className="studio-top studio-top-embedded">
       <span className="rd-eyebrow">Live domain language</span>
       <div className="studio-actions">
-        <button className="studio-button" type="button" onClick={() => { setActiveFile(PROGRAM_FILE); edit({ ...demo, source: original.source.replace('"process.test"', "42") }); }}>Introduce error</button>
+        <button className="studio-button" type="button" onClick={() => { setActiveFile(PROGRAM_FILE); edit({ ...demo, source: original.source.replace(/"[^"\n]*"/, "42") }); }}>Introduce error</button>
         <button className="studio-button" type="button" onClick={() => edit(original)}>Reset</button>
       </div>
     </header> : <>

@@ -3,6 +3,7 @@ import { warmupLaneTypoSource, warmupSource } from "../emailPageSources";
 import { ordersSource, ordersUndeclaredSource, strictSource } from "../effectPageSources";
 import { contractSource, undeclaredCapabilitySource } from "../pipelines/sources";
 import { getPipeline } from "../pipelines";
+import { payrollSource, payrollUndeclaredSource } from "../homePageSources";
 import type { EngineDialect, EnginePassName } from "../engine/protocol";
 
 export interface WorkbenchExample {
@@ -25,6 +26,9 @@ export const workbenchExamples: readonly WorkbenchExample[] = [
     dialect: "email", passes: ["parse", "typecheck"] },
   { id: "contracts", title: "Effect contracts", file: "log.lisp", source: contractSource,
     broken: undeclaredCapabilitySource, prompt: "Remove Console.print from the signature. The body still needs it.",
+    dialect: "effect", passes: ["parse", "typecheck"] },
+  { id: "payroll", title: "Payroll release", file: "payroll.lisp", source: payrollSource,
+    broken: payrollUndeclaredSource, prompt: "Remove Payroll.enroll from the signature. The checker points at the call that still needs it.",
     dialect: "effect", passes: ["parse", "typecheck"] },
   { id: "orders", title: "Order payments", file: "orders.lisp", source: ordersSource,
     broken: ordersUndeclaredSource, prompt: "Remove PaymentDeclined from the signature. Watch the compiler find the call that can fail.",

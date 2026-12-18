@@ -100,6 +100,7 @@ export default defineConfig({
           ...(block.file ? [`file="${block.file}"`] : []),
           ...(block.preludes ? [`preludes="${block.preludes}"`] : []),
           ...(pageMode(env.frontmatter) === "continued" ? ["continued"] : []),
+          ...(block.inspect ? ["inspect"] : []),
         ];
         // A named block's label is its file name rather than its language.
         const head = block.file ? html.slice(0, start).replace(/<span class="lang">[^<]*<\/span>/, `<span class="lang">${block.file}</span>`) : html.slice(0, start);

@@ -7,7 +7,7 @@ const openFile = (page: Page, file: string) => page.getByRole("tablist", { name:
 
 test("the homepage experiment changes the library while the account stays fixed", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Open this library in the playground" }).click();
+  await page.getByRole("link", { name: "Open this example in its own page" }).first().click();
   await expect(page.locator(".rd-check")).toContainText("Types check");
   await openFile(page, "prelude.lisp");
   await source(page).fill(experiment.prelude.replaceAll("irs.w-4-2026", "irs.w-4-2027"));

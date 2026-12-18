@@ -5,12 +5,9 @@ import {
   mechanicsPackageableDeclarations,
 } from "@forma-language/core/mechanics";
 import { parseManyToSExpr } from "@forma-language/core/reader";
-import { extractMarkdownProgram } from "@forma-language/core/source";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { encodePreludeDemo } from "./lib/preludeShare";
+import { accountSource, librarySource, payrollSource } from "./homePageSources";
 import { schemaDeclarationsJson } from "./pipelines/canonicalIr";
-import { homeHeroStories } from "./homeHeroStories";
 import {
   contractSource,
   defineEntityDescriptor,
@@ -29,7 +26,9 @@ export const homeSnippetDir = "docs/snippets/home";
  */
 export function homeSnippets(): Record<string, string> {
   return {
-    "hero-stories.json": `${JSON.stringify(homeHeroStories(), null, 2)}\n`,
+    "library.lisp": `${librarySource}\n`,
+    "account.lisp": `${accountSource}\n`,
+    "payroll.lisp": `${payrollSource}\n`,
     "library-experiment.json": `${JSON.stringify(libraryExperiment(), null, 2)}\n`,
     "entities.lisp": entitySchemaSource,
     "entities.ir.json": schemaDeclarationsJson(),
@@ -46,23 +45,18 @@ export function homeSnippets(): Record<string, string> {
   };
 }
 
-/**
- * The homepage's Chapter III library and account as a playground share link,
- * read from the literate homepage document so the two cannot drift.
- */
+/** The homepage's library and account as playground links: a full page, and the embedded editor. */
 function libraryExperiment() {
-  const markdown = readFileSync(
-    resolve(import.meta.dirname, "../../../docs/.vitepress/theme/homepage.forma.md"),
-    "utf8",
-  );
-  const { blocks } = extractMarkdownProgram(markdown, "homepage.forma.md");
-  const prelude = blocks[2]?.code;
-  const source = blocks[3]?.code;
-  if (!prelude || !source) throw new Error("homepage.forma.md must keep its library and account fences");
+  const demo = encodePreludeDemo({
+    title: "A compliance library and an account",
+    prelude: librarySource,
+    source: accountSource,
+  });
   return {
-    prelude,
-    source,
-    href: `/playground/custom${encodePreludeDemo({ title: "A compliance library and an account", prelude, source })}`,
+    prelude: librarySource,
+    source: accountSource,
+    href: `/playground/custom${demo}`,
+    embedHref: `/playground/embed/custom${demo}`,
   };
 }
 

@@ -7,8 +7,8 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
  * reader and swaps it in at the same size: types on hover, structural selection,
  * and live checking. Every block on a page shares one analysis worker.
  */
-const props = withDefaults(defineProps<{ code: string; file?: string; preludes?: string; continued?: boolean }>(), {
-  file: "", preludes: "", continued: false,
+const props = withDefaults(defineProps<{ code: string; file?: string; preludes?: string; continued?: boolean; inspect?: boolean }>(), {
+  file: "", preludes: "", continued: false, inspect: false,
 });
 
 /** Built by apps/website (src/reading/embed.ts) and served beside the docs. */
@@ -50,7 +50,8 @@ async function upgrade() {
       ...(props.preludes ? { preludes: props.preludes } : {}),
       ...(before ? { before } : {}),
       files,
-      chrome: "bare",
+      // An `inspect` block keeps the reader's frame and its inspector.
+      chrome: props.inspect ? "frame" : "bare",
       // Docs code blocks are dark in both page themes.
       theme: "dark",
     });

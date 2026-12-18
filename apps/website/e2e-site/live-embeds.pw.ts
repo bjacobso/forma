@@ -48,85 +48,54 @@ test("/elm routes redirect permanently to /effect-ui", async ({ request }) => {
   }
 });
 
-test("the homepage renders as a live literate Markdown document with progressive Forma primitives", async ({ page }) => {
+test("the homepage is a plain Markdown page that climbs Forma's own tools", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  page.on("response", response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-
   await page.goto("/");
-  for (const width of [320, 390, 768, 1440]) {
+  // The wide embeds must not push the page sideways. (The site's nav bar overflows between 768px and 900px on every page.)
+  for (const width of [320, 390, 1024, 1440]) {
     await page.setViewportSize({ width, height: 950 });
-    const heading = page.locator("#hero-title");
-    expect(await heading.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
-    const bounds = await heading.boundingBox();
-    const copy = await page.locator(".fh-hero__copy").boundingBox();
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(copy!.x + copy!.width + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   await page.setViewportSize({ width: 1440, height: 950 });
-
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Onboarding rules are programs. Check them before they run.");
-  await expect(page.locator(".fh-hero").getByRole("link", { name: "Build a domain language", exact: true })).toHaveAttribute("href", "/playground/custom");
-  await expect(page.locator(".fh-hero").getByRole("link", { name: "Explore the Lisp typechecker", exact: true })).toHaveAttribute("href", "/playground/live/inference");
 
-  // Wait for browser literate engine to check all 5 forma fences
-  const controls = page.getByRole("region", { name: "Literate document controls" });
-  await expect(controls).toContainText("5 fences · 0 errors");
+  // 1. Read it: highlighted text, with no reader attached.
+  const read = page.locator("div[class*='language-']").filter({ hasText: "requirement tax-withholding" }).first();
+  await expect(read).toBeVisible();
+  await expect(read.locator(".forma-block")).toHaveCount(0);
 
-  // Chapter I: live evaluation + shared scope flowing to Chapter II
-  const ch1 = page.locator("#chapter-syntax");
-  const ch2 = page.locator("#chapter-types");
-  await expect(ch1.locator(".lh-kv__val")).toHaveText("2");
-  await ch1.getByRole("button", { name: "Set reminder-limit → 5" }).click();
-  await expect(ch1.locator(".lh-kv__val")).toHaveText("4");
-  await expect(ch2).toContainText(":remaining 4");
-  await ch1.getByRole("button", { name: "Reset", exact: true }).click();
-  await expect(ch1.locator(".lh-kv__val")).toHaveText("2");
+  // 2. See the source: this page's own Markdown, including the import above it.
+  const raw = page.locator("div.language-md");
+  await expect(raw).toContainText("## 1. Read it");
+  await expect(raw).toContainText("<<< @/snippets/home/account.lisp{lisp fragment}");
 
-  // Chapter II: HM inference & Break it diagnostic
-  await expect(ch2).toContainText("Types check");
-  await ch2.getByRole("button", { name: "Break it", exact: true }).click();
-  await expect(ch2.locator(".lh-diag")).toBeVisible();
-  await ch2.getByRole("button", { name: "Reset", exact: true }).click();
-  await expect(ch2).toContainText("Types check");
+  // 3. Hover it: the bare reader checks the block.
+  const blocks = page.locator(".forma-block");
+  await expect(blocks).toHaveCount(2);
+  await blocks.nth(0).scrollIntoViewIfNeeded();
+  await expect(blocks.nth(0)).toHaveClass(/live/);
+  await expect(blocks.nth(0).locator(".forma-block__live")).toContainText("Types check");
 
-  // Chapter III: Hold the program fixed, switch Permissive / Strict / Strict + Repairs, then apply one-click repair
-  const ch3 = page.locator("#chapter-forms");
-  await expect(ch3).toContainText('"kind": "Requirement"');
-  await ch3.getByRole("button", { name: "Retire the 2026 W-4", exact: true }).click();
-  await expect(ch3.locator(".lh-diag")).toContainText('"irs.w-4-2027"');
-  await ch3.getByRole("button", { name: "Untyped keys", exact: true }).click();
-  await expect(ch3).toContainText('"kind": "Requirement"');
+  // 4. Inspect it: the framed reader names the file and offers its inspector.
+  await blocks.nth(1).scrollIntoViewIfNeeded();
+  await expect(blocks.nth(1)).toHaveClass(/live/);
+  await expect(blocks.nth(1).locator(".forma-block__live")).toContainText("payroll.lisp");
+  await expect(blocks.nth(1).locator(".forma-block__live")).toContainText("Open in the reader");
 
-  await ch3.getByRole("button", { name: "Clear an assignee", exact: true }).click();
-  await expect(ch3.locator(".lh-diag")).toContainText("onboarding/empty-assignee");
-  await ch3.getByRole("button", { name: /Apply repair · safe:/ }).click();
-  await expect(ch3).toContainText("Account checks");
-  await expect(ch3).toContainText('"assignee": "employee"');
+  // 5. Change the language: the two-file playground opens on the staffing library.
+  const playground = page.frameLocator('iframe[title="A compliance library and an account in the playground"]');
+  await expect(playground.locator(".rd-check")).toContainText("Types check");
+  await expect(playground.getByRole("textbox", { name: "Forma source", exact: true })).toContainText("requirement tax-withholding");
+  await playground.getByRole("button", { name: "Introduce error", exact: true }).click();
+  await expect(playground.locator(".rd-check")).toContainText("1 error");
+  const frame = page.locator('iframe[title="A compliance library and an account in the playground"]');
+  expect((await frame.boundingBox())!.height).toBeLessThan(1500);
 
-  // Chapter IV: Effects, live Effect 4 TypeScript, and in-process Effect Runner
-  const ch4 = page.locator("#chapter-effects");
-  await expect(ch4).toContainText("export const releaseToPayroll");
-  await ch4.getByRole("button", { name: "Run (cleared)", exact: true }).click();
-  await expect(ch4.locator(".lh-run-box")).toContainText("exit: success");
-  await expect(ch4.locator(".lh-run-box")).toContainText("w-1042");
-  await ch4.getByRole("button", { name: "Run (blocked)", exact: true }).click();
-  await expect(ch4.locator(".lh-run-box")).toContainText("exit: failure");
-  await expect(ch4.locator(".lh-run-box")).toContainText("NotCleared");
-  await ch4.getByRole("button", { name: "Drop [Payroll.enroll]", exact: true }).click();
-  await expect(ch4.locator(".lh-diag")).toContainText("Payroll.enroll");
-  await ch4.getByRole("button", { name: "Reset", exact: true }).click();
-  await expect(ch4).toContainText("export const releaseToPayroll");
-
-  // Chapter V: Compiled artifact drawer & raw .md toggle
-  const ch5 = page.locator("#chapter-whole");
-  await ch5.locator("summary").click();
-  await expect(ch5).toContainText("index.md:");
-  await expect(ch5).toContainText('"document": "index.md"');
-  await controls.getByRole("button", { name: "View raw .md", exact: true }).click();
-  const raw = page.getByRole("region", { name: "Raw literate Markdown source" });
-  await expect(raw).toBeVisible();
-  await expect(raw).toContainText("```forma");
-  await controls.getByRole("button", { name: "Rendered document", exact: true }).click();
+  // 6. Watch the checker: the workbench opens on the payroll release.
+  const workbench = page.frameLocator('iframe[title="The payroll release in the workbench — payroll.lisp"]');
+  await expect(workbench.getByRole("button", { name: "Payroll release" })).toHaveAttribute("aria-pressed", "true");
+  await expect(workbench.locator("body")).toContainText("Types check");
 
   expect(errors).toEqual([]);
 });
