@@ -502,7 +502,17 @@ in those sources are ignored. Source order breaks ties after dependency ordering
 This build step emits JSON **data** contracts: `Unit` is `null`, `Float` is
 finite, `Int` is a safe integer, and optional record fields are omitted rather
 than encoded as `None`. The existing Effect-program APIs keep their `Unit` as
-`void`. Lists with `:min-length 1` produce nonempty codecs and tuple types.
+`void`. Lists with `:min-length 1` produce nonempty codecs and tuple types
+by default. Pass `{ nonEmptyLists: "array" }` as the second argument to
+`generateTypeSchemas` to expose readonly arrays while enforcing the same
+length and uniqueness checks at decode time.
+
+Open string maps allow missing keys and require a value at each present key.
+Maps over finite literal unions allow a subset of the keys. Host overrides
+for key types must preserve this distinction. Use
+`Schema.decodeUnknownSync(codec, { onExcessProperty: "error" })` to reject
+keys outside the declared pattern or set. Effect can otherwise ignore them.
+
 Patterns, ranges, length bounds, literal/general unions, tuples, recursive
 records, tagged unions, named references, brands, and string-keyed maps share
 the mechanics schema representation. `types.ts` has no runtime imports;

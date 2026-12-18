@@ -4,7 +4,7 @@ import { runSdkExport } from "./run-generated-sdk.js";
 
 const sources = [{ sourceId: "tree.lisp", source: `
   (type Tree {:label Label :weight Measure :data Payload :children (List Tree)})
-  (type Label Json)
+  (type Label {:parent Tree})
   (type Measure Int)
   (type Payload Json)
 ` }];
@@ -54,4 +54,55 @@ test("bindings fail closed for stale names, malformed imports and unrecognized p
     expect(result.ok).toBe(false);
     expect(result.diagnostics[0]).toMatchObject({ code: "schema/unsupported", message: expect.stringContaining(Object.keys(bindings)[0]!) });
   }
+});
+
+test("recursive maps and refined lists agree with the generated codecs", () => {
+  const source = `
+    (type Slug (String :pattern "^[a-z]+$"))
+    (type Side (Union "left" "right"))
+    (type Tree {:links (Map Slug (List Tree)) :sides (Map Side (List Tree))
+                :tags (List String :min-length 1 :max-length 2 :unique true)})
+    (type Tags (List String :min-length 1))
+  `;
+  const bundle = [{sourceId: "links.lisp", source}];
+  const arrays = generateTypeSchemas(bundle, {
+    nonEmptyLists: "array",
+    bindings: { Side: { from: "./host.js", export: "Side" } },
+  });
+  const tuples = generateTypeSchemas(bundle);
+  if (!arrays.ok || !tuples.ok) throw new Error(JSON.stringify(arrays.diagnostics));
+  expect(arrays.files["schema.json"]).toBe(tuples.files["schema.json"]);
+  expect(runSdkExport({
+    ...arrays.files,
+    "host.ts": 'import { Schema } from "effect"; export const Side = Schema.Literals(["left", "right"]);',
+    "default.ts": tuples.files["schema.ts"],
+  }, `
+    import { Schema } from "effect";
+    import { TreeSchema, type Tree, type Tags } from "./schema.js";
+    import type { Tree as Standalone } from "./types.js";
+    import type { Tree as DefaultTree, Tags as DefaultTags } from "./default.js";
+    const tags: Tags = ["one"];
+    const item: Standalone = { tags, links: {}, sides: { left: [] } };
+    const tree: Tree = item;
+    const roundTrip: Standalone = tree;
+    // @ts-expect-error The default public list contract remains nonempty.
+    const empty: DefaultTags = [];
+    // @ts-expect-error Recursive default codecs also require nonempty lists.
+    const badTags: DefaultTree = { tags: [], links: {}, sides: {} };
+    // @ts-expect-error An open map can omit a key but cannot store undefined.
+    const badLink: Tree = { ...tree, links: { x: undefined } };
+    // @ts-expect-error The same holds in the independent type-only file.
+    const badStandalone: Standalone = { ...tree, links: { x: undefined } };
+    // @ts-expect-error Only declared literal keys are available.
+    const badSide: Tree = { ...tree, sides: { extra: [] } };
+    const decode = Schema.decodeUnknownSync(TreeSchema, { onExcessProperty: "error" });
+    function accepts(value: unknown) {
+      try { decode(value); return true; } catch { return false; }
+    }
+    export default [
+      accepts({ ...tree, links: { x: [item] } }),
+      accepts(badLink), accepts({ ...tree, links: { "1": [] } }), accepts(badSide),
+      ...[[], ["same", "same"], ["a", "b", "c"]].map(tags => accepts({ ...tree, tags })),
+    ];
+  `)).toStrictEqual([true, false, false, false, false, false, false]);
 });

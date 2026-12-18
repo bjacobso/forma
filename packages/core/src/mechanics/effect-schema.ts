@@ -18,6 +18,7 @@ interface SchemaDefPayload {
 export interface SchemaNaming {
   /** The runtime schema constant for a declared or hoisted schema. */
   readonly schemaConst: (name: string) => string;
+  readonly nonEmptyLists?: "tuple" | "array";
   /** True when a Map key schema denotes a finite set of literal keys (eligible for `Schema.optionalKey`). */
   readonly isFiniteKey?: (key: JsonValue) => boolean;
 }
@@ -66,6 +67,7 @@ export function renderEffectSchemaModule(
   declarations: readonly PackageableDeclaration[],
   imports: readonly string[],
   bindings: ReadonlyMap<string, { readonly expression: string }>,
+  nonEmptyLists: "tuple" | "array" = "tuple",
 ): MechanicsEffectSchemaModule {
   const schemas = declarations
     .map((declaration) => schemaPayload(declaration.payload))
@@ -73,11 +75,14 @@ export function renderEffectSchemaModule(
   const naming: SchemaNaming = { schemaConst: (name) => `${typeName(name)}Schema` };
   const declared = new Set(schemas.map((schema) => schema.name));
   const brands = inlineBrands(schemas.map((schema) => schema.schema)).filter((brand) => !declared.has(brand.name));
-  const ordered = orderSchemaDeclarations([
+  const nodes = [
     ...brands.map((brand) => ({ name: brand.name, schema: brand.schema as JsonValue })),
-    ...schemas.map(s => bindings.has(s.name) ? { name: s.name, schema: null } : s),
-  ]);
-  const definitions = new Map(ordered.map((payload) => [payload.name, payload.schema]));
+    ...schemas,
+  ];
+  // Binding a codec cuts its outgoing dependencies, but the declared key space
+  // still determines whether maps over that type are partial.
+  const ordered = orderSchemaDeclarations(nodes.map(s => bindings.has(s.name) ? { name: s.name, schema: null } : s));
+  const definitions = new Map(nodes.map((payload) => [payload.name, payload.schema]));
   const isFiniteKey = (key: JsonValue) => isFiniteMapKey(key, definitions);
   const recursive = recursiveSchemaNames(ordered);
   const lines = ['import { Schema } from "effect";', ...imports, ""];
@@ -89,9 +94,10 @@ export function renderEffectSchemaModule(
         ? `Schema.suspend((): Schema.Codec<${typeName(name)}> => ${naming.schemaConst(name)})`
         : naming.schemaConst(name),
       isFiniteKey,
+      nonEmptyLists,
     };
     if (recursive.has(payload.name)) {
-      lines.push(`export type ${typeName(payload.name)} = ${schemaTypeTs(payload.schema)};`);
+      lines.push(`export type ${typeName(payload.name)} = ${schemaTypeTs(payload.schema, references)};`);
       lines.push(`export const ${constName}: Schema.Codec<${typeName(payload.name)}> = ${schemaExpressionTs(payload.schema, references, true)};`);
     } else {
       const expression = bindings.get(payload.name)?.expression ?? schemaExpressionTs(payload.schema, references, true);
@@ -112,6 +118,13 @@ function schemaPayload(payload: PackageableDeclaration["payload"]): SchemaDefPay
   const name = payload["name"];
   if (typeof name !== "string" || payload["schema"] === undefined) return undefined;
   return { kind: "SchemaDef", name, schema: payload["schema"] };
+}
+
+/** Only a finite set of keys needs partial properties. Open maps already allow missing keys. */
+function optionalMapValue(key: JsonValue | undefined, naming: Pick<SchemaNaming, "isFiniteKey">): boolean {
+  return key !== undefined && (naming.isFiniteKey
+    ? naming.isFiniteKey(key)
+    : isRecord(key) && ["Literal", "Union"].includes(String(key["kind"])));
 }
 
 /**
@@ -135,9 +148,7 @@ export function schemaExpressionTs(schema: JsonValue | undefined, naming: Schema
     case "Map": {
       const key = schema["key"];
       const value = schemaExpressionTs(schema["value"], naming);
-      const finite = key !== undefined && (naming.isFiniteKey
-        ? naming.isFiniteKey(key)
-        : isRecord(key) && ["Literal", "Union"].includes(String(key["kind"])));
+      const finite = optionalMapValue(key, naming);
       return `Schema.Record(${key ? schemaExpressionTs(key, naming) : "Schema.String"}, ${finite ? `Schema.optionalKey(${value})` : value})`;
     }
     case "Ref": {
@@ -238,7 +249,7 @@ function taggedUnionSchema(schema: Readonly<Record<string, JsonValue>>, naming: 
 function annotatedSchema(schema: Readonly<Record<string, JsonValue>>, naming: SchemaNaming, top: boolean): string {
   const metadata = isRecord(schema["metadata"]) ? schema["metadata"] : {};
   const inner = schema["schema"];
-  const base = isRecord(inner) && inner["kind"] === "Array" && Number(metadata["min-length"] ?? 0) >= 1
+  const base = naming.nonEmptyLists !== "array" && isRecord(inner) && inner["kind"] === "Array" && Number(metadata["min-length"] ?? 0) >= 1
     ? `Schema.NonEmptyArray(${schemaExpressionTs(inner["item"], naming)})`
     : schemaExpressionTs(inner, naming, top);
   return applySchemaMetadata(base, metadata);
@@ -266,7 +277,11 @@ export function applySchemaMetadata(base: string, metadata: Readonly<Record<stri
 }
 
 /** A type-only view of the same mechanics nodes, also used to type recursive codecs. */
-export function schemaTypeTs(schema: JsonValue | undefined): string {
+export function schemaTypeTs(
+  schema: JsonValue | undefined,
+  options: Pick<SchemaNaming, "nonEmptyLists" | "isFiniteKey"> = {},
+): string {
+  const render = (node: JsonValue | undefined) => schemaTypeTs(node, options);
   if (!isRecord(schema)) return "unknown";
   switch (schema["kind"]) {
     case "Primitive":
@@ -286,34 +301,34 @@ export function schemaTypeTs(schema: JsonValue | undefined): string {
       if (/^[a-z]/.test(refName) && !refName.includes("__forma_")) return "unknown";
       const refArgs = arrayItems(schema["args"]);
       const base = typeName(refName);
-      return refArgs.length > 0 ? `${base}<${refArgs.map(schemaTypeTs).join(", ")}>` : base;
+      return refArgs.length > 0 ? `${base}<${refArgs.map(render).join(", ")}>` : base;
     }
     case "Var":
       return "unknown";
-    case "Brand": return `(${schemaTypeTs(schema["schema"])} & import("effect").Brand.Brand<${JSON.stringify(schema["name"])}>)`;
-    case "Array": return `ReadonlyArray<${schemaTypeTs(schema["item"])}>`;
-    case "Option": return `import("effect").Option.Option<${schemaTypeTs(schema["item"])}>`;
-    case "Optional": return schemaTypeTs(schema["item"]);
+    case "Brand": return `(${render(schema["schema"])} & import("effect").Brand.Brand<${JSON.stringify(schema["name"])}>)`;
+    case "Array": return `ReadonlyArray<${render(schema["item"])}>`;
+    case "Option": return `import("effect").Option.Option<${render(schema["item"])}>`;
+    case "Optional": return render(schema["item"]);
     case "Struct": return `{ ${arrayItems(schema["fields"]).filter(isRecord).map(field => {
       let value = field["schema"];
       while (isRecord(value) && value["kind"] === "Annotated") value = value["schema"];
       const optional = isRecord(value) && value["kind"] === "Optional";
-      return `readonly ${propertyName(String(field["name"]))}${optional ? "?" : ""}: ${schemaTypeTs(isRecord(value) && optional ? value["item"] : field["schema"])}`;
+      return `readonly ${propertyName(String(field["name"]))}${optional ? "?" : ""}: ${render(isRecord(value) && optional ? value["item"] : field["schema"])}`;
     }).join("; ")} }`;
     case "Literal": return arrayItems(schema["values"]).map(v => JSON.stringify(v)).join(" | ") || "never";
-    case "Tuple": return `readonly [${arrayItems(schema["items"]).map(schemaTypeTs).join(", ")}]`;
-    case "Union": return `(${arrayItems(schema["variants"]).map(schemaTypeTs).join(" | ") || "never"})`;
-    case "Intersect": return `(${arrayItems(schema["members"]).map(schemaTypeTs).join(" & ") || "unknown"})`;
+    case "Tuple": return `readonly [${arrayItems(schema["items"]).map(render).join(", ")}]`;
+    case "Union": return `(${arrayItems(schema["variants"]).map(render).join(" | ") || "never"})`;
+    case "Intersect": return `(${arrayItems(schema["members"]).map(render).join(" & ") || "unknown"})`;
     case "TaggedUnion": return `(${arrayItems(schema["variants"]).filter(isRecord).map(variant =>
-      `({ readonly ${propertyName(String(schema["discriminator"] ?? "tag"))}: ${JSON.stringify(variant["tag"])} } & ${schemaTypeTs(variant["schema"])})`).join(" | ") || "never"})`;
+      `({ readonly ${propertyName(String(schema["discriminator"] ?? "tag"))}: ${JSON.stringify(variant["tag"])} } & ${render(variant["schema"])})`).join(" | ") || "never"})`;
     case "Map": return schema["key"]
-      ? `{ readonly [key in ${schemaTypeTs(schema["key"])}]?: ${schemaTypeTs(schema["value"])} }`
-      : `Readonly<Record<string, ${schemaTypeTs(schema["value"])}>>`;
+      ? `{ readonly [key in ${render(schema["key"])}]${optionalMapValue(schema["key"], options) ? "?" : ""}: ${render(schema["value"])} }`
+      : `Readonly<Record<string, ${render(schema["value"])}>>`;
     case "Annotated": {
       const inner = schema["schema"], metadata = schema["metadata"];
-      return isRecord(inner) && inner["kind"] === "Array" && isRecord(metadata) && Number(metadata["min-length"] ?? 0) >= 1
-        ? `readonly [${schemaTypeTs(inner["item"])}, ...(${schemaTypeTs(inner["item"])})[]]`
-        : schemaTypeTs(inner);
+      return options.nonEmptyLists !== "array" && isRecord(inner) && inner["kind"] === "Array" && isRecord(metadata) && Number(metadata["min-length"] ?? 0) >= 1
+        ? `readonly [${render(inner["item"])}, ...(${render(inner["item"])})[]]`
+        : render(inner);
     }
     default: return "unknown";
   }

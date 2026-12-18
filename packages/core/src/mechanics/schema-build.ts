@@ -6,17 +6,19 @@ import type { ProgramSource } from "../descriptor/elaborate.js";
 import { parse, toSExprMany } from "../reader/index.js";
 import { headSym, type SExpr } from "../reader/types.js";
 import { mechanicsPackageableDeclarations } from "./artifact.js";
-import { renderEffectSchemaModule, inlineBrands, orderSchemaDeclarations, schemaTypeTs } from "./effect-schema.js";
+import { renderEffectSchemaModule, inlineBrands, isFiniteMapKey, orderSchemaDeclarations, schemaTypeTs } from "./effect-schema.js";
 import { isIdentifierName, typeName } from "./naming.js";
 
 const effectPrimitives = ["Unknown", "Number", "String", "Boolean"] as const;
 
 /** Bind an authored type to an Effect primitive or a named schema export. */
 export type TypeSchemaBinding =
-  | { readonly effect: typeof effectPrimitives[number] }
-  | { readonly from: string; readonly export: string };
+  | { readonly effect: typeof effectPrimitives[number]; readonly from?: never; readonly export?: never }
+  | { readonly from: string; readonly export: string; readonly effect?: never };
 
 export interface TypeSchemaOptions {
+  /** Keep length checks but expose a plain readonly array instead of a nonempty tuple. */
+  readonly nonEmptyLists?: "tuple" | "array";
   /** Replaces entire declarations in the TypeScript outputs. JSON Schema retains the authored contract. */
   readonly bindings?: Readonly<Record<string, TypeSchemaBinding>>;
 }
@@ -125,10 +127,14 @@ export function emitTypeSchemas(
       return {ok:false,diagnostics:[{code:"schema/unsupported",severity:"error",phase:"emit",message:`Recursive type ${schema.name} needs a record, list, map, tuple or tagged constructor.`,
         span:declarations.find(d => d.summary.name === schema.name)?.span}]};
     }
-    const types = ordered.map(s => `export type ${typeName(s.name)} = ${bindings.get(s.name)?.type ?? schemaTypeTs(s.schema)};`).join("\n") + "\n";
+    const typeOptions = {
+      nonEmptyLists: options.nonEmptyLists ?? "tuple",
+      isFiniteKey: (key: JsonValue) => isFiniteMapKey(key, definitions),
+    };
+    const types = ordered.map(s => `export type ${typeName(s.name)} = ${bindings.get(s.name)?.type ?? schemaTypeTs(s.schema, typeOptions)};`).join("\n") + "\n";
     const defs = Object.fromEntries(ordered.map(s => [s.name,jsonSchema(s.schema,definitions)]));
     return {ok:true,diagnostics:[],files:{
-      "schema.ts":renderEffectSchemaModule(data, imports, bindings).code,
+      "schema.ts":renderEffectSchemaModule(data, imports, bindings, options.nonEmptyLists).code,
       "types.ts":types,
       "schema.json":JSON.stringify({$schema:"https://json-schema.org/draft/2020-12/schema",$defs:defs},null,2) + "\n",
     }};
