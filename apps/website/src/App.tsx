@@ -32,6 +32,7 @@ const DemoPipeline = lazy(() =>
 const StoreDemoPage = lazy(() =>
   import("./pages/StoreDemoPage").then((module) => ({ default: module.StoreDemoPage })),
 );
+const RevisionsPage = lazy(() => import("./pages/RevisionsPage"));
 
 export function App() {
   const location = useLocation();
@@ -52,6 +53,7 @@ export function App() {
           <Route element={<ReadingPage />} path="/read" />
           <Route element={<SnippetsPage />} path="/read/snippets" />
           <Route element={<DemoGallery />} path="/demo" />
+          <Route element={<RevisionsPage />} path="/revisions" />
           <Route element={<DemoPipeline />} path="/demo/:pipelineId" />
           <Route element={<StoreDemoPage />} path="/store" />
           <Route element={<Navigate replace to="/" />} path="*" />

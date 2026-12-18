@@ -114,6 +114,9 @@ importers:
       '@forma-language/effect-libraries':
         specifier: workspace:*
         version: link:../../packages/effect-libraries
+      '@forma-language/forma':
+        specifier: workspace:*
+        version: link:../../packages/forma
       '@forma-language/host':
         specifier: workspace:*
         version: link:../../packages/host

@@ -635,6 +635,9 @@ behavior. Use dependenciesOf or dependentsOf without true for direct edges.
 
 ### Compare three workspace revisions
 
+<a href="/playground/revisions" target="_self">Try the interactive expense policy</a> to compare a
+prose edit, a change to a shared limit and two competing edits.
+
 Use `semanticSnapshot` to save a compact baseline for later comparison. The
 host supplies a stable identifier for its compiler, preludes, resolver settings
 and projection rules. Use the same profile and workspace scope for all three

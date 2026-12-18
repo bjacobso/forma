@@ -22,6 +22,7 @@
     "@codemirror/state": "^6.6.0",
     "@codemirror/view": "^6.43.1",
     "@forma-language/editor": "workspace:*",
+    "@forma-language/forma": "workspace:*",
     "@forma-language/semantic-host": "workspace:*",
     "@forma-language/host": "workspace:*",
     "@forma-language/prelude-elm": "workspace:*",

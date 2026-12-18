@@ -1,0 +1,38 @@
+import { expect, test } from "@playwright/test";
+
+test("compare live Markdown revisions, diagnose mistakes and recover", async ({ page }) => {
+  await page.goto("/playground/revisions");
+  const draft = page.getByLabel("Desired Markdown");
+  const current = page.getByLabel("Current Markdown");
+  const scenario = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  const heading = (name: string) => expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  await heading("Conflicting edits");
+  await expect(page.getByText(/dinner claim references/)).toBeVisible();
+  await scenario("Copy current into draft");
+  await heading("Both edits agree");
+  await expect(draft).toHaveValue(await current.inputValue());
+  await scenario("Prose only");
+  await heading("Different text, same rule");
+  const hashes = page.locator(".rev-hashes code");
+  expect(await hashes.nth(0).textContent()).not.toBe(await hashes.nth(2).textContent());
+  expect(await hashes.nth(1).textContent()).toBe(await hashes.nth(3).textContent());
+  await scenario("Their edit");
+  await heading("Only their rule changed");
+  await scenario("Your edit");
+  await heading("Only your rule changed");
+  const valid = await draft.inputValue();
+  await draft.fill(valid.replace("100", '"bad"'));
+  await expect(page.getByText(/Desired · line 5/)).toBeVisible();
+  await expect(page.getByText("Only your rule changed")).toHaveCount(0);
+  await draft.fill(valid.replace("100", "112"));
+  await expect(page.getByText(/draft proposes \$112/)).toBeVisible();
+  await current.fill(valid.replace("100", "89"));
+  await heading("Conflicting edits");
+  await expect(page.getByText(/Their copy now says \$89/)).toBeVisible();
+  await page.getByText("Inspect the compareThreeWay result").click();
+  await expect(page.locator("details pre")).toContainText(/"conflicts":\s*\[\s*"meals"/);
+  await page.setViewportSize({ width: 375, height: 810 });
+  expect(await page.locator("main").evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await scenario("Reset");
+  await expect(draft).toHaveValue(valid);
+});

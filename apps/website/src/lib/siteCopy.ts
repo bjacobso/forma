@@ -7,6 +7,11 @@ export const playgroundDescription =
 export const galleryDescription =
   "Forma examples: domain keywords, effect contracts, and generated targets, then the checked core language underneath.";
 
+export const revisionMeta = {
+  title: "Compare three revisions · Forma",
+  description: "Edit two copies of a Markdown expense policy and see how Forma detects conflicts, prose edits and changes to shared rules.",
+};
+
 /** Strips inline-code backticks so markdown-ish copy can be used as metadata. */
 export function plainText(text: string): string {
   return text.replaceAll("`", "");

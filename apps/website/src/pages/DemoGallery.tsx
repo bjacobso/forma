@@ -21,6 +21,17 @@ export function DemoGallery({ compact = false }: { readonly compact?: boolean })
         </p>
       </div>
       <section className="store-demo-featured" aria-label="Featured interactive demo">
+        <Link className="store-demo-featured-card" to="/revisions">
+          <div className="store-demo-featured-top">
+            <span className="badge badge-live">LIVE</span>
+            <span className="store-demo-featured-eyebrow">Literate Markdown</span>
+            <span className="store-demo-featured-open">Compare revisions →</span>
+          </div>
+          <h3>Who changed the meal limit?</h3>
+          <p>Edit two copies of a policy and trace a conflict back to the line that changed.</p>
+        </Link>
+      </section>
+      <section className="store-demo-featured" aria-label="Store demo">
         <Link className="store-demo-featured-card" to="/store">
           <div className="store-demo-featured-top">
             <span className="badge badge-live">LIVE</span>
