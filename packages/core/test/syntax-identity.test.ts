@@ -95,6 +95,20 @@ describe("identifySyntax", () => {
     expect(parsed.errors[0]?.message).toMatch(/^Unterminated string/);
   });
 
+  test("reads \\uXXXX escapes and rejects escapes it cannot read", () => {
+    // Zero-width space, é, and a surrogate pair for 😀, around the simple escapes.
+    const read = Reader.parse('(f "a\\u200Bb \\u00e9 \\ud83d\\ude00 \\"q\\" \\\\ \\n")');
+    expect(read.errors).toEqual([]);
+    expect(Reader.toSExpr(read.redTree)).toMatchObject({
+      items: [{ name: "f" }, { _tag: "Str", value: "a\u200Bb é 😀 \"q\" \\ \n" }],
+    });
+
+    const unknown = Reader.parse('(f "x\\d" y)');
+    expect(unknown.errors.map((e) => [e.message, e.loc?.col])).toEqual([[expect.stringMatching(/^Unknown string escape: \\d/), 6]]);
+    const short = Reader.parse('(f "\\u00e" y)');
+    expect(short.errors.map((e) => [e.message, e.loc?.col])).toEqual([[expect.stringMatching(/^Invalid unicode escape/), 5]]);
+  });
+
   test("anchors assign caller ids and fresh ids avoid them", () => {
     const source = "(a b)";
     const identity = identifySyntax(source, {

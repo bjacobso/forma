@@ -8,7 +8,9 @@ its vocabulary with `lang.describe()` or `forma describe entry.lisp`.
 
 Parentheses call functions or introduce forms. Vectors hold values; braces hold
 key/value pairs. Whitespace and commas separate items. Semicolons start comments.
-Strings use double quotes; keywords begin with `:`. Quote preserves syntax as data.
+Strings use double quotes and read the escapes `\n`, `\t`, `\r`, `\\`, `\"`, and
+`\uXXXX` (four hex digits); any other escape is a parse error. Keywords begin
+with `:`. Quote preserves syntax as data.
 
 ```lisp
 ; A complete program; the final expression is its result.
