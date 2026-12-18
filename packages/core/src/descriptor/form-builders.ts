@@ -46,6 +46,8 @@ export interface GenerateFormBuildersOptions {
   readonly descriptors: readonly FormDescriptor[];
   readonly forms: readonly string[];
   readonly imports: readonly string[];
+  /** Runtime decoders for results crossing out of recursive helper bodies. */
+  readonly recursiveResultDecoders?: Readonly<Record<string,string>>;
   /** Target-specific refinements, e.g. GET payloads use schema field records. */
   readonly typeOverrides?: Readonly<Record<string, string>>;
   readonly inputTypeOverrides?: Readonly<Record<string, string>>;
@@ -646,6 +648,7 @@ function emitIRFormBuilder(
     return projectIRCode({
       descriptor, initialBindings, typeBindings: irTypeBindings,
       adapters: options.adapters,
+      recursiveResultDecoders: options.recursiveResultDecoders,
       helperDefs: typeCtx.helperDefs,
       constantDefs: typeCtx.constantDefs,
       recursiveHelpers: typeCtx.recursiveHelpers,

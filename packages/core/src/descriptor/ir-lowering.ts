@@ -328,6 +328,7 @@ function allocateFreshLocal(rawName: string, usedNames: Set<string>): string {
 }
 
 export interface ProjectIRCodeOptions {
+  readonly recursiveResultDecoders?: Readonly<Record<string,string>> | undefined;
   readonly descriptor: FormDescriptor;
   readonly initialBindings: ReadonlyMap<string, string>;
   readonly typeBindings: ReadonlyMap<string, string>;
@@ -364,6 +365,10 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
     if (type === "unknown" || type === "any") return "unknown";
     recursiveState.runtime.add(kind);
     return `__Forma${kind}<${type}>`;
+  }
+  function checkedList(code: string) {
+    recursiveState.runtime.add("list");
+    return `__formaList(${code})`;
   }
   const extractElementTsType = (type: string) => collectionType("Element", type);
   const recordValueTsType = (type: string) => collectionType("Values", type);
@@ -485,7 +490,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         valType === "unknown" ? "unknown" : `(${valType})[${index}]`);
       if (!inTypePos) {
         const tmp = allocateFreshLocal("tuple", usedNames);
-        const tupleExpr = unknownParams || valType === "unknown" ? `(${valExpr} as readonly unknown[])` : valExpr;
+        const tupleExpr = unknownParams || valType === "unknown" ? checkedList(valExpr) : valExpr;
         statements.push(`const ${tmp} = ${tupleExpr};`);
         for (let i = 0; i < pattern.items.length; i++) {
           const itemPat = pattern.items[i]!;
@@ -575,7 +580,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
     for (let suffix = 1; reserved.has(fnName); suffix++) fnName = `${base}_${suffix}`;
     recursiveState.emittedNames.set(helper.name, fnName);
 
-    const localUsed = new Set<string>();
+    const localUsed = usedNames;
     const scopedBindings = new Map<string, string>();
     const scopedTypeBindings = new Map<string, string>();
     const paramDecls: string[] = [];
@@ -634,18 +639,27 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
     return fnName;
   };
 
-  const inferRecursiveHelperReturnType = (body: SExpr): string => {
-    if (body._tag === "List") {
-      const op = head(body);
-      if (op === "str") return "string";
-      if (op === "if" && body.items.length >= 3) {
-        const t = inferRecursiveHelperReturnType(body.items[2]!);
-        const e = body.items[3] ? inferRecursiveHelperReturnType(body.items[3]!) : "undefined";
-        if (t === "string" && e === "string") return "string";
-      }
+  // A scalar result is safe only when every reachable return expression agrees.
+  // Follow pure helpers, stopping at cycles and opaque host adapters.
+  function inferRecursiveHelperReturnType(body: SExpr, seen = new Set<string>()): string {
+    if (body._tag === "Str") return "string";
+    if (body._tag !== "List") return "unknown";
+    const op = head(body);
+    if (!op || Object.hasOwn(adapters ?? {}, op)) return "unknown";
+    const infer = (e: SExpr) => inferRecursiveHelperReturnType(e, seen);
+    if (op === "str") return "string";
+    if (op === "let" && body.items.length > 2) return infer(body.items.at(-1)!);
+    if (op === "if" && body.items.length === 4) {
+      return infer(body.items[2]!) === "string" && infer(body.items[3]!) === "string" ? "string" : "unknown";
     }
-    return "unknown";
-  };
+    if (op === "cond" && name(body.items.at(-2)) === ":else") {
+      return body.items.slice(1).every((branch,i) => i % 2 === 0 || infer(branch) === "string")
+        ? "string" : "unknown";
+    }
+    const helper = helperDefs.get(op);
+    return helper && !seen.has(op)
+      ? inferRecursiveHelperReturnType(helper.body, new Set([...seen,op])) : "unknown";
+  }
 
   const invokeHelper = (
     callExpr: SExpr,
@@ -698,11 +712,15 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
 
     if (recursiveHelpers.has(helper.name) || activeHelpers.has(helper.name)) {
       const fnName = ensureRecursiveHelperEmitted(helper, helperPath);
-      if (inTypePos) return inferRecursiveHelperReturnType(helper.body);
+      // Decode once at the outer boundary, never on partial recursive results.
+      const decoders = options.recursiveResultDecoders;
+      const decoder = !unknownParams && decoders && Object.hasOwn(decoders,helper.name) ? decoders[helper.name] : undefined;
+      if (inTypePos) return decoder ? `ReturnType<typeof ${decoder}>` : inferRecursiveHelperReturnType(helper.body);
       const loweredArgs = args.map((a) =>
         projectExpr(a, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams),
       );
-      return `${fnName}(${loweredArgs.join(", ")})`;
+      const call = `${fnName}(${loweredArgs.join(", ")})`;
+      return decoder ? `${decoder}(${call})` : call;
     }
 
     const nextActive = new Set(activeHelpers);
@@ -854,7 +872,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
 
     const lowerColl = (): string => {
       const raw = projectExpr(collExpr, bindings, currentTypeBindings, activeHelpers, helperPath, false, false, unknownParams);
-      return unknownParams || collType === "unknown" ? `(${raw} as readonly unknown[])` : `(${raw})`;
+      return unknownParams || collType === "unknown" ? checkedList(raw) : `(${raw})`;
     };
 
     // Eta-expand named callbacks before lowering so JS never supplies index/array.
@@ -1123,7 +1141,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           innerTypeBindings.set(accParam.name, accTsType);
           const initVal = valueOf(initExpr);
           const rawCollVal = valueOf(collExpr);
-          const collVal = unknownParams || collType === "unknown" ? `(${rawCollVal} as readonly unknown[])` : `(${rawCollVal})`;
+          const collVal = unknownParams || collType === "unknown" ? checkedList(rawCollVal) : `(${rawCollVal})`;
           const bodyVal = projectExpr(
             fnExpr.items[2]!,
             innerBindings,
@@ -1170,7 +1188,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         }
         const baseType = typeOf(args[0]!);
         const baseVal = valueOf(args[0]!);
-        const safeBase = unknownParams || baseType === "unknown" ? `(${baseVal} as readonly unknown[])` : `(${baseVal})`;
+        const safeBase = unknownParams || baseType === "unknown" ? checkedList(baseVal) : `(${baseVal})`;
         const items = args
           .slice(1)
           .map((a) => valueOf(a));
@@ -1185,7 +1203,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
         const collType = typeOf(args[0]!);
         const collVal = valueOf(args[0]!);
         const idxVal = valueOf(args[1]!);
-        const safeColl = unknownParams || collType === "unknown" ? `(${collVal} as readonly unknown[])` : `(${collVal})`;
+        const safeColl = unknownParams || collType === "unknown" ? checkedList(collVal) : `(${collVal})`;
         return `${safeColl}[${idxVal}]`;
       }
 
@@ -1223,7 +1241,7 @@ export function projectIRCode(options: ProjectIRCodeOptions): string {
           .map((a) => {
             const aType = typeOf(a);
             const aVal = valueOf(a);
-            return unknownParams || aType === "unknown" ? `...(${aVal} as readonly unknown[])` : `...(${aVal})`;
+            return unknownParams || aType === "unknown" ? `...${checkedList(aVal)}` : `...(${aVal})`;
           })
           .join(", ")}]`;
       }
