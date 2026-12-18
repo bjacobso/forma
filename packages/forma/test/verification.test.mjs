@@ -64,6 +64,50 @@ test("treating completion as clearance permits premature activation", () => {
   assert.throws(() => replayWorkflowModel(compile(source), steps), /activate.*guard is false/);
 });
 
+test("all complete case histories survive duplicate delivery without a second offer", () => {
+  const model = compile(source);
+  const pending = [[]];
+  const states = new Set();
+  const edges = new Set();
+  let complete = 0;
+  while (pending.length) {
+    const path = pending.pop();
+    const { state, proposals, violatedLaw } = replayWorkflowModel(model, path).at(-1);
+    const key = JSON.stringify(state);
+    states.add(key);
+    assert.equal(violatedLaw, undefined);
+    const expected = [];
+    if (state.screening !== "cleared" && state.days <= 2 && state.ticket === "absent")
+      expected.push("ticket.ensure-open");
+    if (state.screening === "cleared" && state.ticket === "open")
+      expected.push("ticket.resolve");
+    assert.deepEqual(Object.values(proposals).map(p => p.kind), expected);
+    const prior = pending.length;
+    for (const { name } of model.transitions) {
+      const next = [...path, { transition: name }];
+      try { replayWorkflowModel(model, next); }
+      catch (error) {
+        assert.match(error.message, /guard is false/);
+        continue;
+      }
+      // This particular case is acyclic, with at most eight transitions.
+      assert.ok(next.length <= 8);
+      edges.add(key + "|" + name);
+      pending.push(next);
+    }
+    if (pending.length !== prior) continue;
+    complete++;
+    const log = path.map((event, i) => ({ ...event, sequence: i + 1 }));
+    const accepted = new Set();
+    const offers = simulate(model, log, accepted).flatMap(s => s.offered);
+    assert.equal(new Set(offers.map(a => a.kind)).size, offers.length);
+    const redelivery = simulate(model, [...log, ...log].reverse(), accepted);
+    assert.deepEqual(redelivery.flatMap(s => s.offered), []);
+  }
+  const { stats } = exploreWorkflowModel(model);
+  assert.deepEqual([states.size, edges.size, complete], [stats.stateCount, stats.edgeCount, 126]);
+});
+
 const root = new URL("../../../examples/verified-expenses/", import.meta.url);
 const policy = readFileSync(new URL("policy.lisp", root), "utf8");
 
