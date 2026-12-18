@@ -874,6 +874,19 @@ const report = await verifyEffectSdk({
 if (!report.ok) throw new Error(JSON.stringify(report, null, 2))
 ```
 
+Set `replayNested: true` to test children independently. For each selected
+form without a passing direct example, the verifier takes the first actual
+child call from a passing example, keeps the preceding setup declarations
+and checks that child as a top-level declaration. This catches errors hidden
+by parents that discard child fields. The extra cases have `standalone: true`
+and count toward direct coverage only after all four comparisons pass.
+
+A child can depend on scope supplied by its parent. Failure to elaborate
+the first extracted call fails the run. Add a self-contained case in
+`additionalExamples: [{ sourceId, source }]` to supply a direct comparison
+without replacing the original examples. The verifier never invents a scope
+or searches for an easier call after a failure.
+
 Add `rejections` alongside the positive examples to exercise input guards.
 Each case supplies `{sourceId, source, form, code}`. For example, a choice
 requiring one of two settings can test `source: "(series (choose))"` with

@@ -33,14 +33,18 @@ export interface EffectSdkParityOptions extends Pick<EffectSdkOptions, "prelude"
   /** Same form.hole keys as expressionInputs. No implicit evaluator for Expr. */
   readonly expressionAdapters?: Readonly<Record<string, EffectSdkExpressionAdapter<unknown>>>;
   /** Replace descriptor examples with explicit programs. Earlier declarations provide setup. */
-  readonly examples?: readonly { readonly source: string; readonly sourceId: string }[];
+  readonly examples?: readonly Example[];
+  /** Append explicit examples to the selected corpus, including setup for scope-dependent forms. */
+  readonly additionalExamples?: readonly Example[];
+  /** Require an independent top-level comparison for the first nested call of each remaining selected form. */
+  readonly replayNested?: boolean;
   /** Expect a located source error and the same input diagnostic from both SDK constructors. */
   readonly rejections?: readonly EffectSdkRejection[];
 }
 
-export interface EffectSdkRejection {
-  readonly source: string;
-  readonly sourceId: string;
+interface Example { readonly source: string; readonly sourceId: string }
+
+export interface EffectSdkRejection extends Example {
   readonly form: string;
   readonly code: string;
 }
@@ -48,6 +52,8 @@ export interface EffectSdkRejection {
 type Stage = "elaborate" | "input" | "adapter" | keyof SdkModule;
 export interface EffectSdkParityCase {
   readonly sourceId: string;
+  /** Replayed as a top-level call using the enclosing example's setup declarations. */
+  readonly standalone?: true;
   readonly target?: string;
   readonly nested: readonly string[];
   readonly status: "passed" | "rejected" | "failed" | "unsupported";
@@ -84,9 +90,11 @@ function expectInputError(error: unknown, expected: EffectSdkRejection) {
   }
 }
 
-async function replay(options: EffectSdkParityOptions, source: string, sourceId: string, rejection?: EffectSdkRejection): Promise<EffectSdkParityCase> {
+async function replay(options: EffectSdkParityOptions, source: string, sourceId: string,
+  rejection?: EffectSdkRejection, candidates?: Map<string, Example>): Promise<EffectSdkParityCase> {
   const { prelude, fileResolver } = options;
   const nested = new Set<string>();
+  const calls = new Map<string, SExpr>();
   let stage: Stage = "elaborate";
   let path: string[] = [];
   let target: string | undefined;
@@ -104,6 +112,7 @@ async function replay(options: EffectSdkParityOptions, source: string, sourceId:
     if (!Object.hasOwn(options.sdk, id)) throw new Unsupported("Include " + form + " in the generated SDK");
     const module = options.sdk[id]!;
     const bindings = matchFormSyntax(spec, expr);
+    if (candidates && parents.length && !calls.has(form)) calls.set(form, expr);
     const fields: [string, unknown][] = [];
 
     const lower = async (type: SExpr, value: SExpr, hole: string, at: string[]): Promise<unknown> => {
@@ -226,6 +235,15 @@ async function replay(options: EffectSdkParityOptions, source: string, sourceId:
       throw new Unsupported("End the example with one directly authored declaration");
     }
     await call(expr, [], declaration);
+    // Only typed child calls from successful examples qualify. Preserve the
+    // importer for relative File holes and leave earlier declarations intact.
+    if (candidates) {
+      for (const [form, child] of calls) {
+        if (!candidates.has(form)) candidates.set(form, {
+          sourceId, source: source.slice(0, expr.loc.start) + source.slice(child.loc.start, child.loc.end),
+        });
+      }
+    }
     return { sourceId, target: declaration.formName, nested: [...nested], status: "passed" };
   } catch (error) {
     if (error === matched && rejection) return {sourceId, target: rejection.form, nested: [...nested], status: "rejected"};
@@ -250,7 +268,18 @@ export async function verifyEffectSdk(options: EffectSdkParityOptions): Promise<
     return (descriptor.examples ?? []).map((source, i) => ({ source, sourceId: form + "-" + (i + 1) + ".lisp" }));
   });
   const cases: EffectSdkParityCase[] = [];
-  for (const {source, sourceId} of examples) cases.push(await replay(options, source, sourceId));
+  const candidates = options.replayNested ? new Map<string, Example>() : undefined;
+  for (const {source, sourceId} of [...examples, ...(options.additionalExamples ?? [])]) {
+    cases.push(await replay(options, source, sourceId, undefined, candidates));
+  }
+  if (candidates) {
+    const direct = new Set(cases.filter(c => c.status === "passed").map(c => c.target));
+    for (const [form, example] of candidates) {
+      if (direct.has(form) || !options.forms.includes(form)) continue;
+      const result = await replay(options, example.source, example.sourceId);
+      cases.push({ ...result, standalone: true });
+    }
+  }
   for (const rejection of options.rejections ?? []) {
     cases.push(await replay(options, rejection.source, rejection.sourceId, rejection));
   }
