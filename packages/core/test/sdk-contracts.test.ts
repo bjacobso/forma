@@ -2,6 +2,35 @@ import { expect, test } from "vitest";
 import { generateEffectSdk } from "../src/DescriptorCodegen.js";
 import { bootstrapFromSources } from "../src/descriptor/bootstrap.js";
 import { runSdkExport } from "./run-generated-sdk.js";
+import { elaborateSources } from "../src/descriptor/elaborate.js";
+
+test("a named dictionary narrows projected JSON without changing keyword syntax", () => {
+  const prelude = bootstrapFromSources("", `
+    (type Key (String :pattern "^[a-z]+$"))
+    (type Labels (Map Key String))
+    (type CardIR {:labels Json})
+    (form (card {:keys [labels]})
+      :types {:labels (Optional Syntax)}
+      :ir CardIR {:labels (if (nil? labels) {} labels)})`);
+  const source = '(card :labels {:title "Intro"}) (card)';
+  const authored = elaborateSources([{source, sourceId:"cards.lisp"}], {prelude});
+  expect(authored.diagnostics).toEqual([]);
+  const {files} = generateEffectSdk({prelude, forms:["card"], facade:true,
+    jsonContracts:{"CardIR.labels":"Labels"}});
+  const result = runSdkExport(files, `
+    import { card } from "./facade.js";
+    import { Card } from "./index.js";
+    const first = card({labels:{title:"Intro"}});
+    const labels: Record<string,string> = first.labels;
+    for (const labels of [{"BAD!":"x"}, {title:42}]) {
+      let failed = false;
+      try { card({labels}); } catch { failed = true; }
+      if (!failed) throw Error("invalid map accepted");
+    }
+    export default [first, Card.decodeSync(card())];
+  `);
+  expect(result).toStrictEqual(authored.declarations.map(d => d.payload));
+}, 30000);
 
 test("a recursive fold projects only its declared result fields before typed access", () => {
   const prelude = bootstrapFromSources("", `

@@ -824,6 +824,41 @@ Use named contracts or an explicit adapter for opaque inputs. These options
 do not infer business invariants, execute source checks or create inverse
 printers. Test host conversions separately from the SDK parity run.
 
+#### Project keyword records into string dictionaries
+
+Forma distinguishes a keyword like `:title` from the string `"title"`.
+A source slot of type `(Map String String)` needs string keys. If authors
+use keyword keys, leave the slot as syntax and specialize the projected
+JSON field with a named dictionary.
+
+```lisp
+(type Labels (Map String String))
+(type CardIR {:labels Json})
+(form (card {:keys [labels]})
+  :types {:labels (Optional Syntax)}
+  :ir CardIR {:labels (if (nil? labels) {} labels)})
+
+;; Example application
+(card :labels {:title "Intro"})
+```
+
+```ts
+generateEffectSdk({
+  prelude, forms: ["card"], facade: true,
+  jsonContracts: { "CardIR.labels": "Labels" },
+})
+
+// In a consumer of the generated facade
+import { card } from "./generated/facade.js"
+const labels: Record<string, string> = card({ labels: { title: "Intro" } }).labels
+```
+
+The SDK checks the projected dictionary on construction and decode.
+To constrain keys, replace `String` in the key position with a named
+refinement such as `(type Key (String :pattern "^[a-z]+$"))`.
+The authored `Syntax` input remains open. Use a source check for
+author-time errors or a typed facade conversion for stricter TS inputs.
+
 #### Adapted expression inputs
 
 When a TypeScript caller already supplies a lowered value for an `(Expr Bool)`
