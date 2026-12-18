@@ -1,5 +1,14 @@
 # @forma-language/forma
 
+## 0.21.0
+
+### Minor Changes
+
+- 7c76044: Add portable semantic snapshots, three-way declaration and asset comparison,
+  explicit move hints, projected resource identities and references, and payload
+  changes with source locations to the analysis entry point.
+- 9db0827: Read `\uXXXX` escapes in strings, so `"\u00e9"` is `é`. Any other unknown or malformed escape is now a parse error at the escape; the reader used to drop its backslash, so `"\u00e9"` read as `u00e9`.
+
 ## 0.20.0
 
 ### Minor Changes
