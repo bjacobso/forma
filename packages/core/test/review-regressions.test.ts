@@ -11,6 +11,18 @@ const evaluate = async (source: string) => (await Effect.runPromise(
 )).value;
 
 describe("review regressions", () => {
+  test("Effect generation never silently drops a nested constructor before a wildcard", () => {
+    const source = `(type Item (Tagged (Rows {:size Int}) (Empty {})))
+(: size (-> (Option Item) Int))
+(define size [item] (match item (Some (Rows r)) r.size _ 0))`;
+    const result = generateEffectProgram(source, { sourceId: "rows.lisp" });
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      code: "mechanics/unsupported-pattern",
+      span: expect.objectContaining({ sourceId: "rows.lisp", startLine: 3 }),
+    }));
+    expect(generateEffectProgram(source.replace("(Some (Rows r)) r.size", "(Some x) (match x (Rows r) r.size _ 0)")).ok).toBe(true);
+  });
   test.each([
     ['(define f [k] (match k :a 1 :b 2 _ 3)) (f :b)', 'Int'],
     ['(define f [n] (match n 0 "z" 1 "o" _ "m")) (f 1)', 'String'],

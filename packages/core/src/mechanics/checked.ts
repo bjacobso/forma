@@ -626,7 +626,7 @@ class IrProjector {
         this.info.matches.set(node, shape);
         let success: MType = tNever, errors: Provenance = emptySet, requirements: Provenance = emptySet;
         for (const arm of arrayItems(node["arms"]).filter(isRecord)) {
-          const eff = this.effect(arm["body"], this.matchArmScope(scope, subject, shape, parsePattern(arm["pattern"], shape.kind)), expectedSuccess);
+          const eff = this.effect(arm["body"], this.matchArmScope(scope, subject, shape, arm["pattern"]), expectedSuccess);
           success = combineBranches(success, eff.success); errors = unionSets(errors, eff.errors); requirements = unionSets(requirements, eff.requirements);
         }
         return this.mergeHmEffect(hmEff, effectOf(success, errors, requirements));
@@ -1044,7 +1044,7 @@ class IrProjector {
         this.info.matches.set(node, shape);
         let result: MType = tNever;
         for (let i = 1; i + 1 < args.length; i += 2) {
-          result = combineBranches(result, this.value(args[i + 1], this.matchArmScope(scope, subject, shape, parsePattern(args[i], shape.kind)), expected));
+          result = combineBranches(result, this.value(args[i + 1], this.matchArmScope(scope, subject, shape, args[i]), expected));
         }
         return this.mergeHmValue(hmRes, result);
       }
@@ -1306,8 +1306,14 @@ class IrProjector {
     return { kind: "literal" };
   }
 
-  private matchArmScope(scope: ValueScope, subject: MType, shape: MatchShape, pattern: ReturnType<typeof parsePattern>): ValueScope {
-    if (!pattern?.binding || pattern.binding === "_") return scope;
+  private matchArmScope(scope: ValueScope, subject: MType, shape: MatchShape, raw: JsonValue | undefined): ValueScope {
+    const pattern = parsePattern(raw, shape.kind);
+    if (!pattern) {
+      this.error(isRecord(raw) ? raw["span"] : undefined, "mechanics/unsupported-pattern",
+        "Unsupported Effect match pattern. Bind a single name and use a second match for nested constructors.");
+      return scope;
+    }
+    if (!pattern.binding || pattern.binding === "_") return scope;
     const r = resolve(subject, this.env), inner = new Map(scope);
     if (shape.kind === "option" && r.kind === "option" && pattern.tag === "some") inner.set(pattern.binding, r.item);
     else if (shape.kind === "result" && r.kind === "result") inner.set(pattern.binding, pattern.tag === "success" ? r.success : r.failure);
