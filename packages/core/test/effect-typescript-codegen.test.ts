@@ -241,6 +241,31 @@ describe("Effect TypeScript projection", () => {
     expect(Mechanics.generateEffectProgram("(: bad String) (define bad (sha256-hex 1))").diagnostics.length).toBeGreaterThan(0);
   });
 
+  test("projects record expressions into tagged payloads without leaking the source tag", async () => {
+    const program = `
+(type Input (Tagged (Source {:id String :active (Optional Bool)})))
+(type Output (Tagged (Destination {:id String :active (Optional Bool)})))
+(: forward (-> Input Output))
+(define forward [input] (match input (Source row) (Output.Destination row)))
+(: example (List Output))
+(define example [(forward (Input.Source {:id "a"}))
+                 (forward (Input.Source {:id "b" :active false}))])`;
+    const expected = [{ _tag: "Destination", id: "a" }, { _tag: "Destination", id: "b", active: false }];
+    const interpreted = await Mechanics.runEffectProgram(program, { entry: "example" });
+    expect(interpreted, JSON.stringify(interpreted)).toMatchObject({ exit: "success" });
+    if (interpreted.exit === "success") expect(interpreted.value).toStrictEqual(expected);
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toStrictEqual(expected);
+  });
+
   test("keeps regex misses, invalid inputs and Unicode mode distinct in both runtimes", async () => {
     const program = `
 (: example (List (Option Bool)))
