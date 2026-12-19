@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  checkModuleGraph,
   resolveModuleGraph,
   sourceModuleResolver,
   linkEffectModules,
@@ -167,6 +168,60 @@ test("linked Effect modules compile and execute; importing prepares effects with
     rmSync(dir, { recursive: true, force: true });
   }
 }, 20000);
+
+test("linked recursive tags preserve ownership and encode plain data across modules", () => {
+  const tree = `(export Tree)
+    (type Tree (Tagged (Leaf {:label String}) (Branch {:children (List Tree) :extra (Optional (Map String Tree))}) (Empty {})))`;
+  const library = {id:"tree.lisp", source:tree};
+  const other = {id:"other.lisp", source:tree};
+  const entry = {id:"main.lisp", source:`
+    (import "./tree.lisp" [Tree])
+    (import "./other.lisp" :as other)
+    (export head Envelope)
+    (type Envelope {:tree (Optional Tree)})
+    (: head (-> (List Tree) Tree))
+    (define head [items] (get-or-else (first items) (Tree.Empty {})))`};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([library, other]));
+  expect(checkModuleGraph(graph, {effectMode:true}).diagnostics).toEqual([]);
+  const linked = linkEffectModules(graph);
+  expect(linked.diagnostics).toEqual([]);
+  expect(linkEffectModules(resolveModuleGraph(entry, sourceModuleResolver([other, library]))).modules).toEqual(linked.modules);
+  const root = resolve(import.meta.dirname, "../../..");
+  mkdirSync(resolve(root, ".context"), {recursive:true});
+  const dir = mkdtempSync(resolve(root, ".context/recursive-link-"));
+  try {
+    for (const module of linked.modules) writeFileSync(resolve(dir, module.fileName), module.code);
+    const exported = (id: string, name = "Tree") => generatedBindingName(graph.modules.find(m => m.id === id)!.interface.exports.find(b => b.name === name)!);
+    const path = (id: string) => "./" + moduleOutputName(id).replace(/\.ts$/, ".js");
+    writeFileSync(resolve(dir, "package.json"), '{"type":"module"}');
+    writeFileSync(resolve(dir, "run.ts"), `
+      import { Schema } from "effect";
+      import { ${exported(library.id)} as Tree, ${exported(library.id)}Constructors as make } from "${path(library.id)}";
+      import { ${exported(other.id)}Constructors as foreign } from "${path(other.id)}";
+      import { ${exported(entry.id, "head")} as head } from "${path(entry.id)}";
+      const wire: typeof Tree.Encoded = { _tag:"Branch", children:[{_tag:"Leaf", label:"ok"}] };
+      const decoded: Tree = Schema.decodeUnknownSync(Tree)(wire);
+      const item = make.Branch({children:[decoded], extra:{a:make.Empty()}});
+      // @ts-expect-error same shape, different module identity
+      const invalid: Tree = foreign.Branch({ children: [] });
+      // @ts-expect-error children must be decoded too
+      const invalidChild: Tree = make.Branch({children:[foreign.Empty()]});
+      console.log(JSON.stringify([Schema.encodeSync(Tree)(head([item])),head([])]));`);
+    try {
+      execFileSync(process.execPath, [resolve(root, "node_modules/typescript/bin/tsc"), "--module", "NodeNext",
+        "--target", "ES2022", "--strict", "--exactOptionalPropertyTypes", "--skipLibCheck", "--declaration",
+        "--ignoreConfig", "--outDir", "out", "run.ts"], {cwd:dir, encoding:"utf8"});
+    } catch (error) {
+      throw new Error(String((error as {stdout:unknown}).stdout));
+    }
+    expect(JSON.parse(execFileSync(process.execPath, [resolve(dir, "out/run.js")], {encoding:"utf8"}))).toEqual([
+      {_tag:"Branch", children:[{_tag:"Branch", children:[{_tag:"Leaf",label:"ok"}]}], extra:{a:{_tag:"Empty"}}},
+      {_tag:"Empty"},
+    ]);
+  } finally {
+    rmSync(dir, {recursive:true, force:true});
+  }
+}, 20_000);
 
 test("generated nominal declarations stay distinct, and barrels re-export owning constructors", () => {
   const schema =

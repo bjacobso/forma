@@ -510,6 +510,17 @@ host's module ID; use the returned interfaces and `generatedBindingName` to loca
 an authored export. The integration fixture compiles this output with `tsc` and
 runs it with Effect, asserting zero calls at import and one call on execution.
 
+Use `checkModuleGraph(graph, { effectMode: true })` to check the same builtin
+contracts as the Effect linker. For example, `first` and `nth` return an
+Option that you can unwrap with `get-or-else`. Ordinary module checks keep
+the kernel contracts.
+
+Linked recursive tagged unions carry their owning module's brand on decoded
+values. Use the owning constructors for new values or decode plain data with
+`Schema.decodeUnknownSync`. The codec's `Encoded` type describes the wire
+data without brands, including nested children. Two modules can declare
+identically shaped trees and still reject each other's decoded children.
+
 File modules can select bundled RPC, HTTP API, and Cluster descriptors with
 `forma:effect/rpc`, `forma:effect/http-api`, and `forma:effect/cluster` imports.
 These work with plain `forma check` and emit real imports between generated

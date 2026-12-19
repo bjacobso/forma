@@ -67,7 +67,7 @@ function moduleMechanicsDeclarationsUnlocated(graph: ModuleGraph): {
     const linked = linkEffectModules(graph);
     return { declarations: linked.declarations, diagnostics: linked.diagnostics };
   }
-  const check = checkModuleGraph(graph);
+  const check = checkModuleGraph(graph, { effectMode: true });
   if (!check.ok) return { declarations: [], diagnostics: check.diagnostics };
   let enriched;
   try {
@@ -130,7 +130,7 @@ function linkEffectModulesUnlocated(
 ): LinkedEffectProgram {
   const outputPath = options.outputPath ?? moduleOutputName;
   if (hasEffectLibraries(graph)) {
-    const checked = checkModuleGraph(ordinaryEffectGraph(graph));
+    const checked = checkModuleGraph(ordinaryEffectGraph(graph), { effectMode: true });
     if (!checked.ok) return { ok: false, entry: outputPath(graph.entry), interfaces: checked.interfaces, declarations: [], modules: [], diagnostics: checked.diagnostics };
     return linkEffectLibraryModules(graph, checked.environments, options);
   }
@@ -218,7 +218,7 @@ function linkEffectModulesUnlocated(
     ...declarationDiagnostics,
     ...checked.diagnostics.map((d) => ({ ...d, phase: "typecheck" as const })),
   ];
-  const interfaces = checkModuleGraph(graph).interfaces,
+  const interfaces = checkModuleGraph(graph, { effectMode: true }).interfaces,
     modules: LinkedEffectModule[] = [];
   if (!diagnostics.some((d) => d.severity === "error")) {
     const owners = new Map(

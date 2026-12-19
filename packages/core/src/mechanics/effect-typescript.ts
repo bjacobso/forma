@@ -38,7 +38,7 @@ import {
   isJsonNull, isNilLiteral, unwrapOptionalField,
   type LayerInfo,
 } from "./checked-contract.js";
-import { inlineBrands, isFiniteMapKey, orderSchemaDeclarations, recursiveSchemaNames, schemaExpressionTs, type SchemaNaming } from "./effect-schema.js";
+import { inlineBrands, isFiniteMapKey, orderSchemaDeclarations, recursiveSchemaNames, schemaExpressionTs, schemaTypeTs, type SchemaNaming } from "./effect-schema.js";
 import {
   camelIdentifier,
   effectModules,
@@ -119,7 +119,7 @@ export function generateMechanicsEffectTypeScriptModule(
   }
   const generated = new Generator(declarations, info, options.externalNames, options.exports !== undefined, options.imports).module();
   if (!options.exports) return generated;
-  const publicNames = new Set([...options.exports].flatMap(name => [typeName(name), camelIdentifier(name), `${typeName(name)}Constructors`]));
+  const publicNames = new Set([...options.exports].flatMap(name => [typeName(name), camelIdentifier(name), `${typeName(name)}Constructors`, `${typeName(name)}Encoded`]));
   return { ...generated, code: generated.code.replace(/^export (const|class|type) ([A-Za-z_$][\w$]*)/gm, (line, kind:string, name:string) => publicNames.has(name) ? line : `${kind} ${name}`) };
 }
 
@@ -389,7 +389,11 @@ class Generator {
     const recursive = this.recursive.has(name);
     const naming: SchemaNaming = recursive
       ? {
-          schemaConst: (reference) => this.recursive.has(reference) ? `Schema.suspend((): Schema.Codec<${typeName(reference)}> => ${typeName(reference)})` : typeName(reference),
+          schemaConst: (reference) => {
+            const ref = typeName(reference);
+            if (!this.recursive.has(reference)) return ref;
+            return `Schema.suspend((): Schema.Codec<${ref}${this.linked ? `, ${ref}Encoded` : ""}> => ${ref})`;
+          },
           ...(this.baseSchemaNaming.isFiniteKey ? { isFiniteKey: this.baseSchemaNaming.isFiniteKey } : {}),
         }
       : this.baseSchemaNaming;
@@ -399,7 +403,6 @@ class Generator {
       expression = breakUnion(expression);
     }
     const tagged=this.linked && isRecord(schema) && schema["kind"] === "TaggedUnion";
-    if (tagged && recursive) throw new Error(`Effect TypeScript: recursive tagged union ${name} cannot be branded in a linked module yet`);
     if (tagged) expression+=`.pipe(Schema.brand(${JSON.stringify(name)}))`;
     if (typeParams.length > 0 && isRecord(schema) && schema["kind"] === "TaggedUnion") {
       const tsParams = typeParams.map((p) => typeName(p));
@@ -447,7 +450,13 @@ class Generator {
       return recursive ? [typeLine, schemaLine] : [schemaLine, typeLine];
     }
     // TypeScript cannot infer a type that refers to itself, so recursive schemas spell theirs out.
-    const lines=recursive
+    const lines=recursive && this.linked
+      ? [
+          `export type ${constName}Encoded = ${schemaTypeTs(schema, { ...naming, encodedRef: ref => this.recursive.has(ref) ? `${typeName(ref)}Encoded` : `typeof ${typeName(ref)}.Encoded` })};`,
+          `export type ${constName} = ${schemaTypeTs(schema, naming)}${tagged ? ` & import("effect").Brand.Brand<${JSON.stringify(name)}>` : ""};`,
+          `export const ${constName} = ${expression};`,
+        ]
+      : recursive
       ? [`export type ${constName} = ${this.typeTs(typeFromJson(schema, this.info.env))};`, `export const ${constName}: Schema.Codec<${constName}> = ${expression};`]
       : [`export const ${constName} = ${expression};`, `export type ${constName} = typeof ${constName}.Type;`];
     if (tagged && isRecord(schema)) {
@@ -1821,7 +1830,7 @@ class Generator {
       case "brand":
         return atom(`${typeName(call.name)}.make(${this.value(args[0], names, indent).code})`);
       case "tagged-constructor":
-        return atom(layout(`${propertyAccess(`${typeName(call.owner)}Constructors`,call.name)}`,this.argRenders(args,names),indent));
+        return atom(layout(propertyAccess(`${typeName(call.owner)}Constructors`, call.name), call.nullary ? [] : this.argRenders(args, names), indent));
       case "construct":
         this.contextual = contextual;
         return this.value(args[0], names, indent);

@@ -279,7 +279,10 @@ export function applySchemaMetadata(base: string, metadata: Readonly<Record<stri
 /** A type-only view of the same mechanics nodes, also used to type recursive codecs. */
 export function schemaTypeTs(
   schema: JsonValue | undefined,
-  options: Pick<SchemaNaming, "nonEmptyLists" | "isFiniteKey"> = {},
+  options: Pick<SchemaNaming, "nonEmptyLists" | "isFiniteKey"> & {
+    /** Resolve references on the wire side of a recursive codec, without decoded brands. */
+    readonly encodedRef?: (name: string) => string;
+  } = {},
 ): string {
   const render = (node: JsonValue | undefined) => schemaTypeTs(node, options);
   if (!isRecord(schema)) return "unknown";
@@ -300,12 +303,13 @@ export function schemaTypeTs(
       const refName = String(schema["name"]);
       if (/^[a-z]/.test(refName) && !refName.includes("__forma_")) return "unknown";
       const refArgs = arrayItems(schema["args"]);
+      if (options.encodedRef) return options.encodedRef(refName);
       const base = typeName(refName);
       return refArgs.length > 0 ? `${base}<${refArgs.map(render).join(", ")}>` : base;
     }
     case "Var":
       return "unknown";
-    case "Brand": return `(${render(schema["schema"])} & import("effect").Brand.Brand<${JSON.stringify(schema["name"])}>)`;
+    case "Brand": return options.encodedRef ? render(schema["schema"]) : `(${render(schema["schema"])} & import("effect").Brand.Brand<${JSON.stringify(schema["name"])}>)`;
     case "Array": return `ReadonlyArray<${render(schema["item"])}>`;
     case "Option": return `import("effect").Option.Option<${render(schema["item"])}>`;
     case "Optional": return render(schema["item"]);
