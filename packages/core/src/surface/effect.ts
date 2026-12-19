@@ -132,8 +132,38 @@ function hasTypeVar(e: SExpr): boolean {
   if (e._tag === "Map") return e.pairs.some(([, v]) => hasTypeVar(v));
   return false;
 }
+// Only irrefutable field bindings can lower to let. Treating a literal or a
+// nested test as a binding silently accepts every value of the enclosing tag.
+function recordBindings(pattern: Extract<SExpr, { _tag: "Map" }>, target: SExpr): SExpr[] {
+  const seen = new Set<string>();
+  const bind = (v: SExpr, key?: SExpr): SExpr[] => {
+    if (v._tag !== "Sym" || !/^[a-z_$]/.test(v.name) || ["nil", "true", "false"].includes(v.name)) {
+      throw surfaceError("Bind a field name or _ and match nested values separately.", v, "mechanics/unsupported-pattern");
+    }
+    if (v.name !== "_" && seen.has(v.name)) {
+      throw surfaceError(`Duplicate pattern binding ${v.name}`, v, "mechanics/unsupported-pattern");
+    }
+    seen.add(v.name);
+    return [v, key ? call(v, "get", target, key) : target];
+  };
+  return pattern.pairs.flatMap(([key, value]) => {
+    if (name(key) === ":keys" && value._tag === "Vector") {
+      return value.items.flatMap(v => bind(v, sym(v, `:${name(v)}`)));
+    }
+    return bind(value, name(key) === ":as" ? undefined : key);
+  });
+}
+
 function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Constructor>): SExpr {
   if (head(e) === "quote" || head(e) === "quasiquote") return e;
+  // Core normalization turns a destructuring let or parameter into a
+  // single-arm match. A multi-arm match must retain its fallthrough.
+  if (e._tag === "List" && head(e) === "match" && e.items.length === 4 && e.items[2]?._tag === "Map") {
+    const pattern = e.items[2];
+    const temp = sym(pattern, `__pattern_${pattern.loc.start}`);
+    const bindings = [temp, lowerConstructors(e.items[1]!, constructors), ...recordBindings(pattern, temp)];
+    return call(e, "let", vector(pattern, bindings), lowerConstructors(e.items[3]!, constructors));
+  }
   if (head(e) === ":" && e._tag === "List") return list(e, [e.items[0]!, lowerConstructors(e.items[1]!, constructors), e.items[2]!]);
   const constructor = constructors.get(e._tag === "Sym" ? e.name : head(e) ?? "");
   const arity = constructor ? (constructor.payloads?.length ?? (constructor.payload ? 1 : 0)) : 0;
@@ -171,6 +201,19 @@ function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Construct
     return call(e, ":", record, sym(e, constructor.owner));
   }
   if (e._tag === "List" && head(e) === "match") {
+    // An outer Option test and an inner constructor can share a final
+    // wildcard. Keep the subject in the outer match and evaluate it once.
+    // More arms require an ordered fallthrough decision tree.
+    const first = e.items[2];
+    if (e.items.length === 6 && name(e.items[4]) === "_" &&
+        first?._tag === "List" && first.items.length === 2 && !constructors.has(head(first) ?? "") &&
+        ["Some", "Option.Some"].includes(head(first) ?? "") && first.items[1]?._tag === "List" &&
+        constructors.has(head(first.items[1]) ?? "")) {
+      const temp = sym(first, `__nested_${first.loc.start}`);
+      const inner = call(first, "match", temp, first.items[1], e.items[3]!, e.items[4]!, e.items[5]!);
+      return lowerConstructors(call(e, "match", e.items[1]!, list(first, [first.items[0]!, temp]), inner,
+        e.items[4]!, e.items[5]!), constructors);
+    }
     const items: SExpr[] = [e.items[0]!, lowerConstructors(e.items[1]!, constructors)];
     for (let i=2;i<e.items.length;i+=2) {
       const p = e.items[i]!;
@@ -179,7 +222,7 @@ function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Construct
       const ctorArity = ctor ? (ctor.payloads?.length ?? (ctor.payload ? 1 : 0)) : 0;
       if (ctor && p._tag === "List" && p.items[1]?._tag === "Map") {
         const temp = sym(p,`__pattern_${p.loc.start}`);
-        const bindings = p.items[1].pairs.flatMap(([k,v]) => [v,call(v,"get",temp,k)]);
+        const bindings = recordBindings(p.items[1], temp);
         result = call(result,"let",vector(p,bindings),result);
         items.push(list(p,[sym(p, name(p.items[0])!.split(".").at(-1)!),temp]),result);
       } else if (ctor && ctorArity > 1 && p._tag === "List" && p.items.length > 2) {

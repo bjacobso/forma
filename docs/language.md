@@ -147,6 +147,25 @@ initial expression. In a type signature, `->` still declares a function type.
        (map (fn [score] (-> score (- 1) (* 3))))))
 ```
 
+### Record bindings in Effect programs
+
+Bind fields with `{:keys [x y]}` or rename them with `{:x left :y right}`.
+In a destructuring `let`, `:as` names the original record. The source
+expression runs once. In a tagged record pattern, bind names or use `_`.
+To test a field against a literal, bind it first and compare it in the body.
+
+```lisp
+(type Receipt (Tagged (Reply {:code Int}) (Failed {:message String})))
+(: replyCode (-> (Option Receipt) Int))
+(define replyCode [receipt]
+  (match receipt
+    (Some (Reply {:keys [code]})) code
+    _ 0))
+```
+
+The wildcard handles both `None` and a different receipt tag. For more
+than one nested arm, match the option first and then match its payload.
+
 ### Migrating field contracts from 0.18
 
 For each raw Forma source, import `migrateOptionalFields` from

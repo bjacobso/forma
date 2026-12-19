@@ -16,6 +16,7 @@ import { InferenceError } from "./errors.js";
 import type { CoreExpr } from "./core-expr.js";
 import { TESym } from "./core-expr.js";
 import { originOf, detectTypeNarrowing, typeExprToType, formatTypeSuggestion } from "./infer-core.js";
+import { spanOf } from "./lower-core.js";
 import { instantiate } from "./scheme-ops.js";
 import type { InferFn } from "./infer-binding.js";
 import {
@@ -323,7 +324,7 @@ function inferDataPattern(env: TypeEnv, syntax: import("../reader/types.js").SEx
     const bindings = new Map<string, Scheme>(env);
     const bound = new Map<string, Type>();
     const visit = (p: import("../reader/types.js").SExpr, t: Type): Effect.Effect<void, InferenceError, InferContext> => Effect.gen(function* () {
-      const origin = originOf(expr, "match-pattern");
+      const origin = { ...originOf(expr, "match-pattern"), span: spanOf(p) };
       if (p._tag === "Sym" && p.name === "_") return;
       if (p._tag === "Sym" && /^[a-z_$]/.test(p.name) && p.name !== "nil") {
         const previous = bound.get(p.name);

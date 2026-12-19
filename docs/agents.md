@@ -24,6 +24,9 @@ Use `(assoc-in row [:data :active] false [:counts key] 0)` to update required
 record paths. Handle optional parents explicitly before descending.
 In Effect bodies, use `(-> row (assoc :active false) save)` for a first
 argument and `(->> rows (filter eligible) (map nameOf))` for a last argument.
+Use `(let [{:keys [cursor request]} branch] ...)` to bind record fields.
+An Effect match can use `(Some (Reply {:keys [code]}))` with a final wildcard.
+Use separate matches for multiple nested cases, and bind fields before testing literals.
 The TypeScript engine distinguishes Int and Float, including integral Float
 literals and results; Int arithmetic checks the JavaScript safe integer range.
 One Hindley–Milner type checker (`packages/core/src/type/`) checks pure, DSL, and

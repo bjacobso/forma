@@ -38,6 +38,35 @@ function checkGeneratedTypes(code: string): void {
 }
 
 describe("Effect TypeScript projection", () => {
+  test("Effect record bindings evaluate once and retain match fallthrough", async () => {
+    const program = `
+(type Receipt (Tagged (Reply {:x Int :y Int}) (Failed {:message String})))
+(: pair (-> Int {:x Int :y Int}))
+(define pair [n] {:x n :y 3})
+(: score (-> (Option Receipt) Int))
+(define score [receipt]
+  (match receipt
+    (Some (Reply {:keys [x y]}))
+      (let [{:x a :y b :as row} (pair x)
+            {:keys [x]} row]
+        (+ (- a b) (- x y)))
+    _ 0))
+(: answer (List Int))
+(define answer [(score (Some (Reply {:x 7 :y 3}))) (score (Some (Failed {:message "error"}))) (score None)])`;
+    const generated = Mechanics.generateEffectProgram(program);
+    expect(generated.diagnostics).toEqual([]);
+    const code = generated.code!;
+    checkGeneratedTypes(code);
+    expect(code.match(/\bpair\(/g)).toHaveLength(1);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["answer"]).toEqual([8, 0, 0]);
+    expect(await Mechanics.runEffectProgram(program, {entry:"answer"})).toMatchObject({exit:"success", value:[8, 0, 0]});
+  }, 20_000);
+
   test("kernel threads preserve scope, order and single evaluation in Effect bodies", async () => {
     const program = `
 (type Data {:x Int :y Int})
