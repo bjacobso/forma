@@ -1114,6 +1114,12 @@ class IrProjector {
     }
     const overloads = builtinEmissions.get(name);
     if (overloads) return this.projectBuiltinCall(node, name, overloads, args, scope, expected, hmRes);
+    if (name === "__unusedServiceMethod") {
+      this.error(node["span"], "mechanics/unsupported", "Internal service placeholders cannot be called directly.");
+    }
+    if (name === "contains?") {
+      this.error(node["span"], "mechanics/unsupported", "contains? has no Effect translation. Use includes? for a string or primitive list, or has-key? for a map.");
+    }
     if (isEffectFormName(name) && !expected) {
       this.error(node["span"], "mechanics/effect-in-value", `${name} builds an effect, so it belongs in an effect body (an operation, a layer method, or an effect (fn ...) argument). In a value, call an operation instead.`);
     }
@@ -1203,7 +1209,7 @@ class IrProjector {
       if (chosen.result.kind !== "var" && !hasTypeVar(chosen.result)) return chosen.result;
       if (name === "map") return { kind: "array", item: argTypes[0]?.kind === "function" ? argTypes[0].result : tUnknown };
       if (name === "filter" || name === "reverse" || name === "rest" || name === "distinct" || name === "concat" || name === "conj") return (name === "filter" ? argTypes[1] : argTypes[0]) ?? expected ?? tUnknown;
-      if (name === "find" || name === "first") { const l = resolve((name === "find" ? argTypes[1] : argTypes[0]) ?? tUnknown, this.env); return { kind: "option", item: l.kind === "array" ? l.item : tUnknown }; }
+      if (name === "find" || name === "first" || name === "nth") { const l = resolve((name === "find" ? argTypes[1] : argTypes[0]) ?? tUnknown, this.env); return { kind: "option", item: l.kind === "array" ? l.item : tUnknown }; }
       if (name === "reduce") return expected ?? (argTypes[1] ? widenLiteral(argTypes[1]) : tUnknown);
       if (name === "get-or-else") { const o = argTypes[0] ? resolve(argTypes[0], this.env) : undefined; return o?.kind === "option" ? o.item : (argTypes[1] ?? expected ?? tUnknown); }
       if (name === "vals") { const m = argTypes[0] ? resolve(argTypes[0], this.env) : undefined; return { kind: "array", item: m?.kind === "map" ? m.value : tUnknown }; }

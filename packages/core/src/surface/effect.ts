@@ -1126,12 +1126,12 @@ function liftHandleExpr(
         methodForms.push(list(entry.anchor, [sym(entry.anchor, mName), vector(entry.anchor, entry.params), entry.body]));
       }
     }
-    // Stub any unimplemented methods of `svcName` with a polymorphic `(succeed (first []))` so HM allows partial service mocking;
+    // Stub any unimplemented methods of `svcName` with a polymorphic HM-only placeholder.
     // `checked.ts` enforces that no unhandled method of a partially-mocked service is required.
     for (const declared of env.services.get(svcName) ?? []) {
       if (group.methods.has(declared.method)) continue;
       const a = group.anchor;
-      const stub = call(a, "succeed", call(a, "first", vector(a, [])));
+      const stub = call(a, "succeed", call(a, "__unusedServiceMethod"));
       if (declared.isValue) {
         methodForms.push(list(a, [sym(a, declared.method), stub]));
       } else {

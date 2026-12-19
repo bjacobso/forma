@@ -155,6 +155,10 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
     "first",
     [{ params: [bArray(bVar(0))], result: bOption(bVar(0)), emit: ([xs], context) => optionFromUndefined(`${emitReceiver(xs)}[0]`, context) }],
   ],
+  [
+    "nth",
+    [{ params: [bArray(bVar(0)), tInt], result: bOption(bVar(0)), emit: ([xs, i], context) => optionFromUndefined(`${emitReceiver(xs)}[${emitArg(i)}]`, context) }],
+  ],
   ["keys", [{ params: [bMap(bVar(0))], result: bArray(tString), emit: recordCall("keys") }]],
   ["vals", [{ params: [bMap(bVar(0))], result: bArray(bVar(0)), emit: recordCall("values") }]],
   ["dissoc", [{ params: [bMap(bVar(0)), tString], result: bMap(bVar(0)), emit: recordCall("remove") }]],

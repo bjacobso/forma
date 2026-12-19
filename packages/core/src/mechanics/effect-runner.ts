@@ -1354,6 +1354,8 @@ class EffectInterpreter {
         return [...(args[0] as readonly unknown[]), ...(args[1] as readonly unknown[])];
       case "conj":
         return [...(args[0] as readonly unknown[]), args[1]];
+      case "nth":
+        return Option.fromUndefinedOr((args[0] as readonly unknown[])[args[1] as number]);
       case "first":
         return Option.fromUndefinedOr((args[0] as readonly unknown[])[0]);
       case "keys":

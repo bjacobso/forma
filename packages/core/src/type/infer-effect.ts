@@ -57,9 +57,23 @@ export function effectBuiltinScheme(
   fallback: BuiltinSchemeProvider = builtinScheme,
 ): BuiltinSchemeProvider {
   return (name) => {
+    // Effect translates partial list reads to Option, while the kernel returns
+    // nil on a miss. Check the emitted contract before consulting core schemes.
+    if (name === "first" || name === "nth") {
+      const id = "__list_read_a";
+      const item = TVar(id);
+      const list = TApp(tList, [item]);
+      return mkScheme([id], [], fnType(name === "first" ? [list] : [list, tInt], TApp(TCon("Option"), [item])));
+    }
     const core = fallback(name);
     if (core) return core;
     switch (name) {
+      // Partial service mocks need an unconstrained result for unused methods.
+      // This synthetic call exists only in the inference tree.
+      case "__unusedServiceMethod": {
+        const id = "__unused_result";
+        return mkScheme([id], [], fnType([], TVar(id)));
+      }
       case "not":
         return mono(fnType([tBool], tBool));
       case "empty?": {

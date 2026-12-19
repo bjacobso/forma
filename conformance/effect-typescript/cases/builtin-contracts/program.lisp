@@ -18,3 +18,7 @@
 (define remaining [xs] (rest (distinct xs)))
 (: tail (-> (List Float) (List Float)))
 (define tail [xs] (distinct (rest xs)))
+(: first-flag (-> (List Bool) Bool))
+(define first-flag [xs] (get-or-else (first xs) true))
+(: item-at (-> (List Int) Int Int))
+(define item-at [xs index] (get-or-else (nth xs index) -1))

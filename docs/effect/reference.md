@@ -136,7 +136,7 @@ Values use ordinary Forma expressions:
 - `str`, `fn`, `if`, `cond`, `let`, `match`, and `Some`/`None`;
 - arithmetic: `+ - * / quot mod max min abs sqrt round floor`;
 - comparisons, `and`/`or`/`not`, and `=`/`!=`;
-- collections: `map filter reduce find any? every? count empty? concat conj reverse rest distinct first sum`;
+- collections: `map filter reduce find any? every? count empty? concat conj reverse rest distinct first nth sum`;
 - maps: `keys vals dissoc has-key?`;
 - strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string`;
 - options: `get-or-else is-some is-none`;
@@ -152,7 +152,15 @@ the first element, returning an empty list for empty or singleton inputs.
 `distinct` keeps the first occurrence of each value in input order. For example,
 `(distinct ["b" "a" "b"])` returns `["b" "a"]`. It compares objects by identity,
 so project records to stable keys before deduplicating by value. Both operations
-return new lists. `reduce`
+return new lists.
+
+In Effect programs, `(first xs)` and `(nth xs index)` return an `Option`. Indexes
+start at zero. Negative indexes and out-of-range reads return `None`. For example,
+`(get-or-else (nth [3 0] 1) -1)` returns `0`. The kernel still returns a bare
+element or `nil`. Use `includes?` for primitive list membership or substring
+search in Effect programs, and `has-key?` for maps.
+
+`reduce`
 passes the accumulator first and the current element second to its callback.
 
 ### Literal types

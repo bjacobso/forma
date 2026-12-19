@@ -47,6 +47,35 @@ describe("builtin contracts", () => {
     expect(result).toEqual({ exit: "success", value: ["a", "c"], logs: [] });
   });
 
+  it("checks partial list reads as Options and preserves falsy values in the runner", async () => {
+    const program = `
+      (: lookup (-> (List Int) Int Int))
+      (define lookup [xs i] (get-or-else (nth xs i) -1))
+      (: __repl (Effect (List Int) [] []))
+      (define __repl (succeed [(lookup [3 0] 1) (lookup [] 0) (lookup [3] -1)
+                               (get-or-else (first [0]) -1)]))`;
+    expect(Mechanics.generateEffectProgram(program).diagnostics).toEqual([]);
+    expect(await Mechanics.runEffectProgram(program)).toEqual({ exit: "success", value: [0, -1, -1, 0], logs: [] });
+    for (const expr of ["(first xs)", "(nth xs 1)"]) {
+      const bad = Mechanics.generateEffectProgram(`(: f (-> (List String) String)) (define f [xs] ${expr})`);
+      expect(bad.ok).toBe(false);
+      expect(bad.code).toBeUndefined();
+    }
+    for (const interpreter of [false, true]) {
+      expect(run("(first [3])", interpreter)).toBe(3);
+      expect(run("(nth [3] 1)", interpreter)).toBeNull();
+    }
+  });
+
+  it("locates unsupported contains? calls instead of reaching the emitter unchecked", () => {
+    const source = '(: f (-> (List String) Bool)) (define f [xs] (contains? xs "key"))';
+    const result = Mechanics.generateEffectProgram(source);
+    expect(result.code).toBeUndefined();
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      code: "mechanics/unsupported", span: expect.anything(),
+    }));
+  });
+
   it("checks and runs the shared fixture in the VM and interpreter", async () => {
     expect(await Effect.runPromise(Type.inferSourceStr(source))).toBe("List<Bool>");
     for (const interpreter of [false, true]) expect(run(source, interpreter)).toEqual(Array(15).fill(true));
