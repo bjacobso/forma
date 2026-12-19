@@ -52,8 +52,18 @@ group("pow uppercase lowercase length starts-with ends-with contains substring s
 // These spellings also have Effect translations, but no default runtime.
 group("upcase downcase join", false, true, true,
   "HM/Effect spelling missing from the default runtime; recorded legacy gap.");
-group("not find any? has-key? includes? get-or-else is-some is-none millis seconds minutes spaced exponential fixed recurs jittered parse-number compare-text sort-with map-indexed filter-indexed iterate-while finite-power finite-log10 fixed-decimal iso-instant fold-json sha256-hex json-quote canonical-json locale-language locale-region replace-first regex-test regex-scan slice-text encode-uri-component parse-instant to-string sum", false, false, true,
-  "Effect-only operation; uses generated JavaScript or the Effect library, not the default evaluator registry.");
+function effectOnly(names: string): void {
+  group(names, false, false, true,
+    "Effect-only operation; uses generated JavaScript or the Effect library, not the default evaluator registry.");
+}
+effectOnly("not find any? has-key? includes? get-or-else is-some is-none millis seconds minutes spaced exponential fixed recurs jittered");
+// Keep the inventory order stable. RFC 0036 distinguishes general operations
+// from target-specific library candidates introduced during the engine trial.
+effectOnly("parse-number");
+effectOnly("compare-text sort-with map-indexed filter-indexed iterate-while");
+effectOnly("finite-power finite-log10 fixed-decimal iso-instant fold-json sha256-hex json-quote canonical-json");
+effectOnly("locale-language locale-region replace-first regex-test regex-scan slice-text encode-uri-component parse-instant");
+effectOnly("to-string sum");
 
 // Keep one entry per name. Checked arities are deliberately the intersection
 // of the passes: unchecked runtime concat is variadic and conj accepts 2+.

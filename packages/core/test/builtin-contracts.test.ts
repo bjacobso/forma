@@ -63,6 +63,9 @@ describe("builtin contracts", () => {
     }
     for (const interpreter of [false, true]) {
       expect(run("(first [3])", interpreter)).toBe(3);
+      expect(run("(first [])", interpreter)).toBeNull();
+      expect(run("(first [false])", interpreter)).toBe(false);
+      expect(run("(first [nil])", interpreter)).toBeNull();
       expect(run("(nth [3] 1)", interpreter)).toBeNull();
     }
   });
