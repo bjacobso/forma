@@ -75,16 +75,16 @@ export const events = (id: string, acked: boolean): ReadonlyArray<Ev> => {
 };
 
 export const copyStage = (stage: Stage): Stage => ({
-  ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.fromUndefinedOr(stage.note)),
+  ...((option): { note?: string } => option._tag === "Some" ? { note: option.value } : {})(Option.fromUndefinedOr(stage.note)),
   n: 2,
 });
 
 export const copyAnonymous = (stage: Stage): { readonly note?: string } => ({
-  ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.fromUndefinedOr(stage.note)),
+  ...((option): { note?: string } => option._tag === "Some" ? { note: option.value } : {})(Option.fromUndefinedOr(stage.note)),
 });
 
 export const fromComputed = (fetch: (arg0: number) => Option.Option<string>): Stage => ({
-  ...((option) => option._tag === "Some" ? { note: option.value } : {})(fetch(7)),
+  ...((option): { note?: string } => option._tag === "Some" ? { note: option.value } : {})(fetch(7)),
   n: 6,
 });
 
@@ -100,7 +100,7 @@ export const computedFlag = (n: number): { readonly ok?: boolean } => ({ ok: pos
 export const copyStages = (groups: ReadonlyArray<ReadonlyArray<Stage>>): ReadonlyArray<Stage> =>
   groups.reduce<ReadonlyArray<Stage>>((all, rows) => [...all, ...rows.map((s) => ({
     n: s.n,
-    ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.fromUndefinedOr(s.note)),
+    ...((option): { note?: string } => option._tag === "Some" ? { note: option.value } : {})(Option.fromUndefinedOr(s.note)),
   }))], []);
 
 export const parseInputs = (inputs: ReadonlyArray<string>): ReadonlyArray<number> =>
@@ -145,7 +145,7 @@ export const nestedEvents = (enabled: boolean): ReadonlyArray<Ev> => {
 };
 
 export const envelope = (enabled: boolean, billed: boolean): OptionalEnvelope => ({
-  ...((option) => option._tag === "Some" ? { event: option.value } : {})(enabled ? billed ? Option.some({ _tag: "Billed", amount: 0 } satisfies Ev) : Option.some({ _tag: "Placed", id: "p" } satisfies Ev) : Option.none()),
+  ...((option): { event?: Ev } => option._tag === "Some" ? { event: option.value } : {})(enabled ? billed ? Option.some({ _tag: "Billed", amount: 0 } satisfies Ev) : Option.some({ _tag: "Placed", id: "p" } satisfies Ev) : Option.none()),
 });
 
 export const replaceEvent = (prior: OptionalEnvelope, billed: boolean): OptionalEnvelope =>
@@ -163,7 +163,7 @@ export const differentEnvelope = (left: OptionalEnvelope, right: OptionalEnvelop
 export const appendStage = (stages: ReadonlyArray<Stage>, next: Stage): ReadonlyArray<Stage> =>
   [...stages, {
     n: next.n,
-    ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.fromUndefinedOr(next.note)),
+    ...((option): { note?: string } => option._tag === "Some" ? { note: option.value } : {})(Option.fromUndefinedOr(next.note)),
   }];
 
 export const positions = (stages: ReadonlyArray<Stage>): { readonly ids?: ReadonlyArray<number> } =>
@@ -186,24 +186,24 @@ export const resumeRow = (rows: ReadonlyArray<RunRow>, next: RunRow): Option.Opt
   });
 
 export const someStage: Stage = {
-  ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.some("present")),
+  ...((option): { note?: string } => option._tag === "Some" ? { note: option.value } : {})(Option.some("present")),
   n: 3,
 };
 
 export const noneStage: Stage = {
-  ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.none()),
+  ...((option): { note?: string } => option._tag === "Some" ? { note: option.value } : {})(Option.none()),
   n: 4,
 };
 
 export const plainStage: Stage = { note: "plain", n: 5 };
 
 export const ready: WithStatus = {
-  ...((option) => option._tag === "Some" ? { status: option.value } : {})(Option.some("ready" as const)),
+  ...((option): { status?: Status } => option._tag === "Some" ? { status: option.value } : {})(Option.some("ready" as const)),
 };
 
 export const signals: ReadonlyArray<Signal> = (() => { const off = { kind: "Off" } satisfies Signal; return [off, { kind: "On", value: 9 }] as const; })();
 
 export const chosen: Choice = {
   _tag: "Has",
-  ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.some("inside union")),
+  ...((option): { note?: string } => option._tag === "Some" ? { note: option.value } : {})(Option.some("inside union")),
 } satisfies Choice;

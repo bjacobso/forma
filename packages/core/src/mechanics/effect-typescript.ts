@@ -1634,7 +1634,13 @@ class Generator {
           // Narrow each member of Option<A> | Option<B> directly. A generic
           // predicate can infer only the first payload under exact optional types.
           const param = names.child().bind("optional:field", "option");
-          return `...((${param}) => ${param}._tag === "Some" ? { ${objectEntry(key, `${param}.value`)} } : {})(${code})`;
+          // A union of present/absent objects per spread makes TypeScript
+          // enumerate 2^N combinations. Give each spread one optional shape.
+          const target = this.info.recordTargets.get(node);
+          const field = target?.kind === "struct" ? target.fields.find(f => f.name === key) : undefined;
+          if (!field) throw new Error(`Effect TypeScript: missing optional field ${key}`);
+          const shape = `{ ${propertyName(key)}?: ${this.typeTs(field.type)} }`;
+          return `...((${param}): ${shape} => ${param}._tag === "Some" ? { ${objectEntry(key, `${param}.value`)} } : {})(${code})`;
         }
         return objectEntry(key, code);
       }),

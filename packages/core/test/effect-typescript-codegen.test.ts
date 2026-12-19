@@ -241,6 +241,28 @@ describe("Effect TypeScript projection", () => {
     expect(Mechanics.generateEffectProgram("(: bad String) (define bad (sha256-hex 1))").diagnostics.length).toBeGreaterThan(0);
   });
 
+  test("copies wide optional records without an exponential union of spreads", async () => {
+    const keys = Array.from({ length: 24 }, (_, i) => "f" + i);
+    const program = `
+(type Wide {${keys.map(k => ":" + k + " (Optional Int)").join(" ")}})
+(: copyWide (-> Wide Wide))
+(define copyWide [row] {${keys.map(k => ":" + k + " row." + k).join(" ")}})
+(: example Wide)
+(define example (copyWide {:f0 0 :f23 7}))`;
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toStrictEqual({ f0: 0, f23: 7 });
+    const interpreted = await Mechanics.runEffectProgram(program, { entry: "example" });
+    expect(interpreted.exit === "success" && interpreted.value).toStrictEqual(exports["example"]);
+  });
+
   test("lowers lexical fields inside an ascribed optional record", async () => {
     const program = `
 (type Row {:page (Optional Int) :active (Optional Bool)})
