@@ -279,8 +279,12 @@ binding patterns.
     Point                    0))
 ```
 
-Constructors belong to their type: `Shape.Circle` is always explicit. Bare
-constructors resolve from the expected type when needed. The discriminator is
+Constructors belong to their type. `Shape.Circle` is always explicit. Bare
+constructors resolve from the expected type when needed. In a match on
+`row.pair.left`, the declared type of the field can identify the constructor
+even when another type has a case with the same name. This also works with
+`(get pair :left)` on a record. A map lookup still returns an Option.
+The discriminator is
 `:_tag` by default; `(Tagged :tag kind ...)` selects another field. Record payloads
 merge into the tagged record; scalar payloads occupy `:value`.
 Inline record payloads must be closed and must not declare the discriminator

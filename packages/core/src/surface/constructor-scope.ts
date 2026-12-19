@@ -43,6 +43,14 @@ export function resolveConstructors(program: readonly SExpr[]): readonly SExpr[]
     if (n && n.includes(".")) return sym(expr, n.slice(0, n.lastIndexOf(".")));
     if (callee && payloads.has(callee)) return sym(expr, callee.slice(0, callee.lastIndexOf(".")));
     if (callee && bindings.has(callee)) return resultOfType(bindings.get(callee));
+    // Field access lowers to (get record :key). Only a declared record field
+    // supplies an owner here. Map lookup is partial and returns an Option.
+    if (callee === "get" && expr._tag === "List" && expr.items.length === 3) {
+      const key = name(expr.items[2]);
+      if (!key?.startsWith(":")) return undefined;
+      const record = resolveAlias(typeOf(expr.items[1]!, bindings));
+      return record?._tag === "Map" ? record.pairs.find(([k]) => name(k) === key)?.[1] : undefined;
+    }
     const constructor = n ?? callee;
     const candidates = constructor ? owners.get(constructor) : undefined;
     const owner = candidates?.size === 1 ? [...candidates][0] : constructor ? standard.get(constructor) : undefined;

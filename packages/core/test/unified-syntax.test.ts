@@ -326,6 +326,36 @@ describe("standard constructors and contextual records", () => {
 });
 
 describe('constructor scope',()=>{
+  test("record projections disambiguate constructors before inference", async () => {
+    const source = `
+      (type First (Tagged (Ready {:n Int}) (Failed {})))
+      (type Second (Tagged (Ready {:n Int}) (Failed {})))
+      (type Pair {:left First :right Second})
+      (: row {:pair Pair})
+      (define row {:pair {:left (First.Ready {:n 8}) :right (Second.Failed {})}})
+      (: read (-> Pair Int))
+      (define read [p]
+        (let [r (get p :right)]
+          (match r (Ready v) v.n (Failed f) 3)))
+      (: result Int)
+      (define result (match row.pair.left (Ready v) (+ v.n (read row.pair)) (Failed f) 0))`;
+    const qualified = source
+      .replace("(match r (Ready v) v.n (Failed f)", "(match r (Second.Ready v) v.n (Second.Failed f)")
+      .replace("(match row.pair.left (Ready v)", "(match row.pair.left (First.Ready v)")
+      .replace("(Failed f) 0", "(First.Failed f) 0");
+    expect(generate(source)).toEqual(generate(qualified));
+    expect(await evaluate(source + " result")).toBe(11);
+    expect(await Effect.runPromise(Type.inferSourceStr(source + " result"))).toBe("Int");
+  });
+
+  test("a missing record field cannot supply a constructor owner", () => {
+    const source = `
+      (type A (Tagged Empty)) (type B (Tagged Empty))
+      (: read (-> {:known A} Int))
+      (define read [r] (match r.unknown Empty 1))`;
+    expect(generateEffectProgram(source).diagnostics[0]?.message).toContain("Ambiguous constructor Empty");
+  });
+
   test('qualified constructors preserve their wire tag and payload shape',async()=>{
     const source='(type Shape (Tagged :tag kind (Circle {:radius Float}) Point)) (match (Shape.Circle {:radius 2}) (Shape.Circle {:radius radius}) radius Shape.Point 0)';
     expect(await evaluate(source)).toBe(2);
