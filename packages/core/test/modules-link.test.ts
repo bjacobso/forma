@@ -12,6 +12,21 @@ import {
   moduleDefinitionLocations,
   moduleOutputName,
 } from "../src/Modules.js";
+test("nested Option patterns resolve the imported payload's constructor", () => {
+  const data = { id: "data.lisp", source: "(export Datum) (type Datum (Tagged (Items {:x Int}) (Other {})))" };
+  const entry = {
+    id: "main.lisp",
+    source: '(import "./data.lisp" [Datum]) (export read) (: read (-> (Option Datum) Int)) (define read [d] (match d (Some (Items xs)) xs.x _ 0))',
+  };
+  const link = (pattern: string) => linkEffectModules(resolveModuleGraph(
+    { ...entry, source: entry.source.replace("Items xs", pattern) }, sourceModuleResolver([data]),
+  ));
+  const bare = link("Items xs");
+  expect(bare.diagnostics.map(d => d.message)).toEqual([]);
+  expect(bare.modules).toEqual(link("Datum.Items xs").modules);
+  expect(link("Missing xs").diagnostics[0]?.code).toBe("typecheck/pattern-constructor");
+});
+
 const files = [
   {
     id: "ids.lisp",

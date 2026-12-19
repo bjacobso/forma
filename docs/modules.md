@@ -49,6 +49,12 @@ Exporting a tagged type makes its constructors available through that type:
 ;; Ready is not a bare imported name.
 ```
 
+Match patterns can use the expected type to identify a constructor. For
+example, when `value` has type `(Option Status)`, the pattern
+`(Some (Ready row))` resolves `Ready` through `Status`. This also works with
+the explicit spelling `(Some (Status.Ready row))`. Constructing a value in
+an expression still requires the imported type name.
+
 Classes and errors retain nominal identity; brands and tagged types from two
 files remain distinct even when their names and representations match. All
 stage-1 type exports are transparent. Public signatures must export the owning
