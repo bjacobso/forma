@@ -195,6 +195,30 @@ describe("Effect TypeScript projection", () => {
     expect(exports["example"], code).toEqual(expected);
   });
 
+  test("checks powers and base-ten logarithms in interpreted and emitted programs", async () => {
+    const program = `
+(: example (List String))
+(define example [
+  (to-string (get-or-else (finite-log10 100.0) -1.0))
+  (to-string (is-none (finite-log10 0.0)))
+  (to-string (is-none (finite-log10 -1.0)))
+  (to-string (get-or-else (finite-power 2.0 -2.0) 0.0))
+  (to-string (is-none (finite-power -2.0 0.5)))
+  (to-string (is-none (finite-power 10.0 400.0)))])`;
+    const expected = ["2", "true", "true", "0.25", "true", "true"];
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toEqual(expected);
+  });
+
   test("hashes UTF-8 text in the interpreter and strict standalone output on demand", async () => {
     const program = `
 (: digest (-> String String))

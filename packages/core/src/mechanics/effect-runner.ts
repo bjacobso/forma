@@ -1470,6 +1470,14 @@ class EffectInterpreter {
         const ms = args[0] as number;
         return Math.abs(ms) <= 8640000000000000 ? Option.some(new Date(ms).toISOString()) : Option.none();
       }
+      case "finite-power": {
+        const result = Math.pow(Number(args[0]), Number(args[1]));
+        return Number.isFinite(result) ? Option.some(result) : Option.none();
+      }
+      case "finite-log10": {
+        const [n] = args as [number];
+        return Number.isFinite(n) && n > 0 ? Option.some(Math.log10(n)) : Option.none();
+      }
       case "fixed-decimal": {
         const [n, digits] = args as [number, number];
         return Number.isFinite(n) && Number.isInteger(digits) && digits >= 0 && digits <= 100

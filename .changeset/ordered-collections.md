@@ -47,3 +47,5 @@ Add typed JSON folding, JSON string quoting, text slicing and first-match string
 Match the interpreter's structural equality for list `includes?` in generated TypeScript.
 
 Add `sha256-hex` for UTF-8 text. Generated programs using this builtin require `@noble/hashes` 2.x.
+
+Add optional finite exponentiation and base-ten logarithms to Effect programs.

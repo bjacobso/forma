@@ -327,6 +327,20 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
       return emitCall("((n: number) => Math.abs(n) <= 8640000000000000 ? Option.some(new Date(n).toISOString()) : Option.none<string>())", value);
     },
   }]],
+  ["finite-power", [{
+    params: [tNumber, tNumber], result: bOption(tNumber),
+    emit: ([base, exponent], context) => {
+      context.use("Option");
+      return emitCall("((n: number) => Number.isFinite(n) ? Option.some(n) : Option.none<number>())", { code: emitCall("Math.pow", base, exponent), prec: Precedence.Postfix });
+    },
+  }]],
+  ["finite-log10", [{
+    params: [tNumber], result: bOption(tNumber),
+    emit: ([value], context) => {
+      context.use("Option");
+      return emitCall("((n: number) => Number.isFinite(n) && n > 0 ? Option.some(Math.log10(n)) : Option.none<number>())", value);
+    },
+  }]],
   ["fixed-decimal", [{
     params: [tNumber, tInt], result: bOption(tString),
     emit: ([value, digits], context) => {

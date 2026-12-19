@@ -165,6 +165,10 @@ keeps the first and third elements. Both preserve input order.
 limits leave the seed unchanged. Use a positive, safe integer budget and
 check the final state for unfinished work before committing a result.
 
+`(finite-power base exponent)` returns the finite result of JavaScript
+`Math.pow`, or `None` for a nonfinite result. `(finite-log10 value)`
+returns the base-ten logarithm for positive finite inputs and `None` otherwise.
+
 `(fixed-decimal value digits)` returns an optional string using JavaScript
 `toFixed` rounding. Nonfinite values and precision outside 0 through 100
 return `None`.
