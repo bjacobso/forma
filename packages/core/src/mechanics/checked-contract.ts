@@ -297,6 +297,15 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
     },
   }]],
   ["slice-text", [{ params: [tString, tInt, tInt], result: tString, emit: ([s, start, end]) => emitCall(`${emitReceiver(s)}.slice`, start, end) }]],
+  ...(["language", "region"] as const).map((part): [string, readonly BuiltinEmission[]] => [
+    "locale-" + part, [{
+      params: [tString], result: bOption(tString),
+      emit: ([s], context) => {
+        context.use("Option");
+        return emitCall(`((s: string) => { try { return Option.fromUndefinedOr(new globalThis.Intl.Locale(s).${part}); } catch { return Option.none<string>(); } })`, s);
+      },
+    }],
+  ]),
   ["canonical-json", [{
     params: [bVar(0)], result: bOption(tString),
     emit: ([v], context) => {

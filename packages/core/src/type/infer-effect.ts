@@ -198,6 +198,8 @@ export function effectBuiltinScheme(
       case "regex-test": return mono(fnType([tStr, tStr, tStr], TApp(TCon("Option"), [tBool])));
       case "slice-text": return mono(fnType([tStr, tInt, tInt], tStr));
       case "replace-first": return mono(fnType([tStr, tStr, tStr], tStr));
+      case "locale-language":
+      case "locale-region":
       case "encode-uri-component":
         return mono(fnType([tStr], TApp(TCon("Option"), [tStr])));
       case "parse-instant":

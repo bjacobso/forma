@@ -332,6 +332,27 @@ describe("Effect TypeScript projection", () => {
     expect(exports["example"]).toMatchObject(expected);
   });
 
+  test("extracts language and region without guessing missing subtags", async () => {
+    const program = `
+(: example (List (Option String)))
+(define example [(locale-language "zh-Hant-TW") (locale-region "zh-Hant-TW")
+                 (locale-language "iw-IL") (locale-region "en") (locale-language "en_US")
+                 (locale-region "es-419")])`;
+    const expected = ["zh", "TW", "he", undefined, undefined, "419"].map(value =>
+      value === undefined ? { _tag: "None" } : { _tag: "Some", value });
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toMatchObject(expected);
+  });
+
   test("canonical-json preserves wire data in the interpreter and strict standalone output", async () => {
     const program = `
 (type Row {:z Bool :a (List Int) :note (Optional String)})

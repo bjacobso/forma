@@ -1456,6 +1456,13 @@ class EffectInterpreter {
         return state;
       }
       case "sha256-hex": return sha256(String(args[0]));
+      case "locale-language":
+      case "locale-region": {
+        try {
+          const locale = new Intl.Locale(String(args[0]));
+          return Option.fromUndefinedOr(name === "locale-language" ? locale.language : locale.region);
+        } catch { return Option.none(); }
+      }
       case "canonical-json": return encodeCanonicalData(args[0]);
       case "json-quote": return JSON.stringify(args[0]);
       case "replace-first": return String(args[0]).replace(String(args[1]), String(args[2]));

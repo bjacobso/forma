@@ -201,6 +201,13 @@ the global flag when absent and collects whole matches in order, excluding
 capture groups. A valid pattern with no matches gives `Some []`. Invalid
 patterns or flags give `None`. The same trust and size limits apply.
 
+`(locale-language text)` and `(locale-region text)` extract canonical
+subtags from an explicit language tag using ECMAScript Intl.Locale. For
+example, `zh-Hant-TW` gives `Some "zh"` and `Some "TW"`. Invalid tags and
+missing parts give `None`. Neither operation uses the host's preferred
+locale or infers a default region. Alias normalization depends on runtime
+Unicode data.
+
 `(canonical-json value)` returns `(Option String)` for plain JSON data.
 Object keys sort by UTF-16 code unit at every depth, including numeric keys.
 Arrays retain their order. Strings and finite numbers use ECMAScript JSON
