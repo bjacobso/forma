@@ -241,6 +241,30 @@ describe("Effect TypeScript projection", () => {
     expect(Mechanics.generateEffectProgram("(: bad String) (define bad (sha256-hex 1))").diagnostics.length).toBeGreaterThan(0);
   });
 
+  test("lowers lexical fields inside an ascribed optional record", async () => {
+    const program = `
+(type Row {:page (Optional Int) :active (Optional Bool)})
+(: copyRow (-> Row Row))
+(define copyRow [a]
+  (let [row (: {:page a.page :active a.active} Row)] row))
+(: example (List Row))
+(define example [(copyRow {}) (copyRow {:page 0 :active false})])`;
+    const expected = [{}, { page: 0, active: false }];
+    const interpreted = await Mechanics.runEffectProgram(program, { entry: "example" });
+    expect(interpreted, JSON.stringify(interpreted)).toMatchObject({ exit: "success" });
+    if (interpreted.exit === "success") expect(interpreted.value).toStrictEqual(expected);
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toStrictEqual(expected);
+  });
+
   test("projects record expressions into tagged payloads without leaking the source tag", async () => {
     const program = `
 (type Input (Tagged (Source {:id String :active (Optional Bool)})))
