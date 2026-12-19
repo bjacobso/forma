@@ -1430,6 +1430,31 @@ class EffectInterpreter {
         for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state);
         return state;
       }
+      case "json-quote": return JSON.stringify(args[0]);
+      case "replace-first": return String(args[0]).replace(String(args[1]), String(args[2]));
+      case "slice-text": return String(args[0]).slice(Number(args[1]), Number(args[2]));
+      case "fold-json": {
+        const [source, nil, text, num, flag, list, obj] = args as [string, unknown,
+          (v: string) => unknown, (v: number) => unknown, (v: boolean) => unknown,
+          (v: readonly unknown[]) => unknown, (v: Record<string, unknown>) => unknown];
+        let tree: unknown;
+        try { tree = JSON.parse(source); } catch { return Option.none(); }
+        let valid = true;
+        const visit = (v: unknown, depth: number): unknown => {
+          if (depth > 512) { valid = false; return nil; }
+          if (v === null) return nil;
+          if (typeof v === "string") return text(v);
+          if (typeof v === "boolean") return flag(v);
+          if (typeof v === "number") {
+            if (!Number.isFinite(v)) { valid = false; return nil; }
+            return num(v);
+          }
+          if (Array.isArray(v)) return list(v.map(x => visit(x, depth + 1)));
+          return obj(Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, visit(x, depth + 1)])));
+        };
+        const result = visit(tree, 0);
+        return valid ? Option.some(result) : Option.none();
+      }
       case "encode-uri-component": {
         try { return Option.some(encodeURIComponent(args[0] as string)); }
         catch { return Option.none(); }

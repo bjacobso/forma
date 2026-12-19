@@ -265,6 +265,37 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
       return emitCall(loop, limit, initial, test, step);
     },
   }]],
+  ["json-quote", [{ params: [tString], result: tString, emit: ([s]) => emitCall("JSON.stringify", s) }]],
+  ["replace-first", [{ params: [tString, tString, tString], result: tString, emit: ([s, key, value]) => emitCall(`${emitReceiver(s)}.replace`, key, value) }]],
+  ["slice-text", [{ params: [tString, tInt, tInt], result: tString, emit: ([s, start, end]) => emitCall(`${emitReceiver(s)}.slice`, start, end) }]],
+  ["fold-json", [{
+    params: [tString, bVar(0), bFn([tString], bVar(0)), bFn([tNumber], bVar(0)), bFn([tBool], bVar(0)),
+      bFn([bArray(bVar(0))], bVar(0)), bFn([bMap(bVar(0))], bVar(0))],
+    result: bOption(bVar(0)),
+    emit: (args, context) => {
+      context.use("Option");
+      const fold = `(<A,>(source: string, nil: A, text: (v: string) => A, num: (v: number) => A, flag: (v: boolean) => A, list: (v: ReadonlyArray<A>) => A, obj: (v: { readonly [key: string]: A }) => A) => {
+        type Tree = null | boolean | number | string | Tree[] | { [key: string]: Tree };
+        let tree: Tree;
+        try { tree = JSON.parse(source); } catch { return Option.none<A>(); }
+        let valid = true;
+        const visit = (v: Tree, depth: number): A => {
+          if (depth > 512) { valid = false; return nil; }
+          if (v === null) return nil;
+          if (typeof v === "string") return text(v);
+          if (typeof v === "boolean") return flag(v);
+          if (typeof v === "number") {
+            if (!Number.isFinite(v)) { valid = false; return nil; }
+            return num(v);
+          }
+          return Array.isArray(v) ? list(v.map(x => visit(x, depth + 1))) : obj(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, visit(x, depth + 1)])));
+        };
+        const result = visit(tree, 0);
+        return valid ? Option.some(result) : Option.none<A>();
+      })`;
+      return emitCall(`${fold}<Option.Option.Value<${context.resultType()}>>`, ...args);
+    },
+  }]],
   ["encode-uri-component", [{
     params: [tString], result: bOption(tString),
     emit: ([value], context) => {

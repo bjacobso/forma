@@ -171,6 +171,34 @@ describe("Effect TypeScript projection", () => {
     expect(next).toBe(3);
   });
 
+  test("folds JSON into recursive values in the interpreter and strict output", async () => {
+    const program = `
+(type Value (Tagged (NullValue {}) (Text {:text String}) (Numeric {:n Float}) (Flag {:flag Bool}) (Items {:items (List Value)}) (Fields {:fields (Map String Value)})))
+(: parseValue (-> String (Option Value)))
+(define parseValue [s] (fold-json s (Value.NullValue {}) (fn [t] (Value.Text {:text t})) (fn [n] (Value.Numeric {:n n})) (fn [b] (Value.Flag {:flag b})) (fn [xs] (Value.Items {:items xs})) (fn [m] (Value.Fields {:fields m}))))
+
+(: example (Option Value))
+(define example (parseValue (str "{" (json-quote "a") ":[0,null,false," (json-quote (replace-first (slice-text "abb" 1 3) "b" "x")) "]}")))`;
+    const expected = { _tag: "Some", value: { _tag: "Fields", fields: { a: { _tag: "Items", items: [
+      { _tag: "Numeric", n: 0 }, { _tag: "NullValue" }, { _tag: "Flag", flag: false }, { _tag: "Text", text: "xb" },
+    ] } } } };
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toMatchObject(expected);
+    const parse = exports["parseValue"] as (s: string) => unknown;
+    for (const invalid of ["", "{", "1e999", "[".repeat(513) + "0" + "]".repeat(513)])
+      expect(parse(invalid)).toMatchObject({ _tag: "None" });
+    expect(parse("null")).toMatchObject({ _tag: "Some", value: { _tag: "NullValue" } });
+  }, 20_000);
+
   test("encodes a single URI component in the interpreter and strict output", async () => {
     const program = `(: component (-> String String))
 (define component [s] (get-or-else (encode-uri-component s) "invalid"))

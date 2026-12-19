@@ -41,3 +41,5 @@ Honor optional record keys on list insertion and keep array results such as map 
 Preserve declared Option results when a nested record update supplies a plain contextual type. Optional keys now receive the payload or are removed.
 
 Add `encode-uri-component` for percent encoding individual URI components in interpreted and generated Effect programs.
+
+Add typed JSON folding, JSON string quoting, text slicing and first-match string replacement to interpreted and generated Effect programs.

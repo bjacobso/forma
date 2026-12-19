@@ -173,6 +173,18 @@ return `None`.
 two-argument comparator returning a negative Int for earlier, zero for equal
 rank or a positive Int for later. Equal ranks retain input order.
 
+`(fold-json text nil-value on-string on-number on-bool on-list on-map)`
+decodes JSON into a value of your own type. Each callback returns the same
+type as `nil-value`. Numbers are Float. The last two callbacks receive a List
+or a string-keyed Map of already converted children. The result is `Some`
+even for JSON null. Invalid JSON, nonfinite numbers and values more than 512
+levels below the root return `None`.
+
+`(json-quote text)` produces a quoted JSON string. `(slice-text text start end)`
+uses ECMAScript UTF-16 slice indices, excluding the end. `(replace-first text
+needle replacement)` uses ECMAScript string replacement, including dollar
+substitutions, with a literal search string.
+
 `(encode-uri-component text)` encodes a single URI component using ECMAScript
 `encodeURIComponent`. It returns `Some` of the encoded string, including for
 empty input, or `None` for an unpaired UTF-16 surrogate.
