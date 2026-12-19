@@ -556,6 +556,14 @@ an empty file list. Both leave the previous good build intact. This API uses
 the default paths and in-memory resolver. Use the one-shot linker for custom
 hosts, declaration inputs or output paths.
 
+For debugging, call `moduleDefinitionLocations(graph)` on the resolved graph
+used to link the build. Save the returned array beside the build if needed.
+Each value definition includes its original name, generated binding name,
+source span and macro expansion sites. Match an unminified stack frame by
+module and generated name to locate its definition. This identifies the
+enclosing definition, not the exact JavaScript instruction. The generated
+runtime has no dependency on the compiler or this metadata.
+
 File modules can select bundled RPC, HTTP API, and Cluster descriptors with
 `forma:effect/rpc`, `forma:effect/http-api`, and `forma:effect/cluster` imports.
 These work with plain `forma check` and emit real imports between generated

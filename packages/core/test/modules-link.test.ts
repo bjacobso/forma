@@ -9,6 +9,7 @@ import {
   sourceModuleResolver,
   linkEffectModules,
   generatedBindingName,
+  moduleDefinitionLocations,
   moduleOutputName,
 } from "../src/Modules.js";
 const files = [
@@ -187,6 +188,24 @@ test("threaded updates and references inside value ascriptions survive module ex
   expect(linkEffectModules(graph).diagnostics).toEqual([]);
   const invalid = {...entry, source:entry.source.replace("(assoc-in [:active] true)", "(assoc-in [:active])")};
   expect(() => resolveModuleGraph(invalid, sourceModuleResolver([helpers]))).toThrow(/assoc-in/);
+});
+
+test("definition locations preserve private bindings, ownership and authored macro calls", () => {
+  const library = {id:"helper.lisp", source:`(import "forma:kernel" [and])
+(export positive)
+; A comment with a multibyte character λ
+(define check [n] (and (> n 0) (< n 10)))
+(define positive [n] (check n))`};
+  const entry = {id:"main.lisp",source:'(import "./helper.lisp" [positive]) (export positive)'};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([library]));
+  const locations = moduleDefinitionLocations(graph);
+  const row = locations.find(r => r.name === "check")!;
+  expect(row.generatedName).toBe(generatedBindingName(graph.modules.find(m => m.id === library.id)!.bindings.get("check")!));
+  expect(row.definition).toMatchObject({sourceId: library.id, startLine: 4, startColumn: 1});
+  expect(library.source.slice(row.definition.startOffset,row.definition.endOffset)).toBe("(define check [n] (and (> n 0) (< n 10)))");
+  const expansion = row.expansions.find(e => e.name === "and")!;
+  expect(library.source.slice(expansion.call.startOffset,expansion.call.endOffset)).toBe("(and (> n 0) (< n 10))");
+  expect(locations.filter(r => r.name === "positive")).toHaveLength(1);
 });
 
 test("inferred annotations import transitive types without macro runtime exports", () => {
