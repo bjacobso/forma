@@ -139,7 +139,7 @@ Values use ordinary Forma expressions:
 - `str`, `fn`, `if`, `cond`, `let`, `match`, and `Some`/`None`;
 - arithmetic: `+ - * / quot mod max min abs sqrt round floor`;
 - comparisons, `and`/`or`/`not`, and `=`/`!=`;
-- collections: `map filter reduce find any? every? count empty? concat conj reverse rest distinct sort-with iterate-while first nth sum`;
+- collections: `map filter map-indexed filter-indexed reduce find any? every? count empty? concat conj reverse rest distinct sort-with iterate-while first nth sum`;
 - maps: `keys vals dissoc has-key?`;
 - strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string parse-number compare-text fixed-decimal`;
   `(parse-number text)` returns `(Option Float)` using JavaScript Number conversion.
@@ -155,6 +155,11 @@ with one signature can be passed as a function, as in `(map upcase names)`.
 `concat` combines two lists; use `str` for strings. `conj` appends one element,
 and `reverse` returns a reversed copy without mutating its input. `rest` drops
 the first element, returning an empty list for empty or singleton inputs.
+`(map-indexed f xs)` and `(filter-indexed predicate xs)` pass each element
+and its zero-based input position to the callback, in that order.
+For example, `(filter-indexed (fn [item i] (not (= i 1))) ["a" "a" "b"])`
+keeps the first and third elements. Both preserve input order.
+
 `(iterate-while limit seed test step)` advances an immutable state while
 `test` holds, up to `limit` steps. The result is the last state. Nonpositive
 limits leave the seed unchanged. Use a positive, safe integer budget and

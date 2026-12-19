@@ -19,3 +19,5 @@ Propagate contextual list types through concat and list reductions, including ne
 Optional record fields updated by `assoc` now match constructor behavior. A present Option sets the field, absence removes it and nested Option values are preserved.
 
 Effect programs can run a bounded pure state transition with `iterate-while` and render a finite decimal with `fixed-decimal`.
+
+Add `map-indexed` and `filter-indexed` to Effect programs for position-aware list operations without building intermediate arrays by repeated copying.

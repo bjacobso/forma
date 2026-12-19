@@ -1329,6 +1329,10 @@ class EffectInterpreter {
         return (args[0] as string | readonly unknown[]).length;
       case "empty?":
         return (args[0] as readonly unknown[]).length === 0;
+      case "map-indexed":
+        return (args[1] as readonly unknown[]).map((x, i) => (args[0] as (v: unknown, index: number) => unknown)(x, i));
+      case "filter-indexed":
+        return (args[1] as readonly unknown[]).filter((x, i) => isTruthy((args[0] as (v: unknown, index: number) => unknown)(x, i)));
       case "map":
         return (args[1] as readonly unknown[]).map(args[0] as (x: unknown) => unknown);
       case "filter":

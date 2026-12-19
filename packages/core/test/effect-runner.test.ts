@@ -303,3 +303,18 @@ describe("bounded pure iteration and decimal formatting", () => {
       expect(generateEffectProgram(`(define bad (iterate-while 10 0 ${bad}))`).ok).toBe(false);
   });
 });
+
+describe("indexed collection callbacks", () => {
+  it("supplies the original position after the value, including duplicates", async () => {
+    const program = `
+(: selected (List String))
+(define selected (filter-indexed (fn [x i] (not (= i 1))) ["a" "a" "b"]))
+(: labels (List String))
+(define labels (map-indexed (fn [x i] (str x i)) selected))`;
+    expect(await runEffectProgram(program, { entry: "labels" })).toMatchObject({
+      exit: "success", value: ["a0", "b1"],
+    });
+    for (const bad of ["map-indexed (fn [x] x)", "filter-indexed (fn [x i] i)", "map-indexed (fn [x i] (trim i))"])
+      expect(generateEffectProgram(`(define bad (${bad} ["x"]))`).ok).toBe(false);
+  });
+});

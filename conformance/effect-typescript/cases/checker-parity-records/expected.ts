@@ -96,6 +96,9 @@ export const advanceStage = (limit: number, initial: Stage): Stage =>
 export const decimalText = (value: number, places: number): Option.Option<string> =>
   ((n: number, d: number) => Number.isFinite(n) && Number.isInteger(d) && d >= 0 && d <= 100 ? Option.some(n.toFixed(d)) : Option.none<string>())(value, places);
 
+export const stagePositions = (stages: ReadonlyArray<Stage>): ReadonlyArray<number> =>
+  stages.filter((_s, i) => !(i === 1)).map((s, i) => __formaInt(s.n + i));
+
 export const someStage: Stage = {
   ...((option) => Option.isSome(option) ? { note: option.value } : {})(Option.some("present")),
   n: 3,

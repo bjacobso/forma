@@ -54,3 +54,7 @@
   (iterate-while limit initial (fn [s] (< s.n 8)) (fn [s] (assoc s :n (+ s.n 1)))))
 (: decimal-text (-> Float Int (Option String)))
 (define decimal-text [value places] (fixed-decimal value places))
+(: stage-positions (-> (List Stage) (List Int)))
+(define stage-positions [stages]
+  (map-indexed (fn [s i] (+ s.n i))
+    (filter-indexed (fn [s i] (not (= i 1))) stages)))

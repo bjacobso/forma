@@ -152,6 +152,15 @@ export function effectBuiltinScheme(
         return mono(fnType([tInt], TCon("Schedule")));
       case "jittered":
         return mono(fnType([TCon("Schedule")], TCon("Schedule")));
+      case "map-indexed":
+      case "filter-indexed": {
+        const a = "__indexed_input", b = "__indexed_output";
+        const input = TVar(a);
+        const list = TApp(tList, [input]);
+        if (name === "filter-indexed")
+          return mkScheme([a], [], fnType([fnType([input, tInt], tBool), list], list));
+        return mkScheme([a, b], [], fnType([fnType([input, tInt], TVar(b)), list], TApp(tList, [TVar(b)])));
+      }
       case "iterate-while": {
         const id = "__iterate_state";
         const state = TVar(id);
