@@ -189,6 +189,13 @@ string. Generated TypeScript using this builtin requires `@noble/hashes` 2.x
 and the standard `TextEncoder`. Other programs omit the imports. The interpreter
 uses Forma's portable source digest implementation.
 
+`(regex-test pattern flags text)` tests a fresh ECMAScript regular expression.
+It returns `Some true` for a match, `Some false` for a miss and `None` for
+invalid patterns or flags. For example, `(regex-test "^.$" "u" "🎨")`
+matches one Unicode code point. Use `""` for default flags. Each call starts
+at index zero, even with global or sticky flags. Use trusted patterns and bound
+input sizes. The host regular expression engine can backtrack without a time limit.
+
 `(json-quote text)` produces a quoted JSON string. `(slice-text text start end)`
 uses ECMAScript UTF-16 slice indices, excluding the end. `(replace-first text
 needle replacement)` uses ECMAScript string replacement, including dollar

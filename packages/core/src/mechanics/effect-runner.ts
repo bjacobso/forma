@@ -1434,6 +1434,10 @@ class EffectInterpreter {
       case "sha256-hex": return sha256(String(args[0]));
       case "json-quote": return JSON.stringify(args[0]);
       case "replace-first": return String(args[0]).replace(String(args[1]), String(args[2]));
+      case "regex-test": {
+        try { return Option.some(new RegExp(String(args[0]), String(args[1])).test(String(args[2]))); }
+        catch { return Option.none(); }
+      }
       case "slice-text": return String(args[0]).slice(Number(args[1]), Number(args[2]));
       case "fold-json": {
         const [source, nil, text, num, flag, list, obj] = args as [string, unknown,

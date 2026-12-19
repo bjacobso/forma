@@ -241,6 +241,28 @@ describe("Effect TypeScript projection", () => {
     expect(Mechanics.generateEffectProgram("(: bad String) (define bad (sha256-hex 1))").diagnostics.length).toBeGreaterThan(0);
   });
 
+  test("keeps regex misses, invalid inputs and Unicode mode distinct in both runtimes", async () => {
+    const program = `
+(: example (List (Option Bool)))
+(define example [(regex-test "^.$" "u" "🎨") (regex-test "^.$" "" "🎨")
+                 (regex-test "[" "" "x") (regex-test "a" "ii" "a")
+                 (regex-test "abc" "gi" "ABC") (regex-test "abc" "gi" "ABC")])`;
+    const yes = { _tag: "Some", value: true };
+    const expected = [yes, { _tag: "Some", value: false }, { _tag: "None" }, { _tag: "None" }, yes, yes];
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toMatchObject(expected);
+    expect(Mechanics.generateEffectProgram('(: bad Bool) (define bad (regex-test "." "" 1))').diagnostics.length).toBeGreaterThan(0);
+  });
+
   test("folds JSON into recursive values in the interpreter and strict output", async () => {
     const program = `
 (type Value (Tagged (NullValue {}) (Text {:text String}) (Numeric {:n Float}) (Flag {:flag Bool}) (Items {:items (List Value)}) (Fields {:fields (Map String Value)})))
