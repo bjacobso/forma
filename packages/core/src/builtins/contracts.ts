@@ -52,7 +52,7 @@ group("pow uppercase lowercase length starts-with ends-with contains substring s
 // These spellings also have Effect translations, but no default runtime.
 group("upcase downcase join", false, true, true,
   "HM/Effect spelling missing from the default runtime; recorded legacy gap.");
-group("not find any? has-key? includes? get-or-else is-some is-none millis seconds minutes spaced exponential fixed recurs jittered parse-number compare-text sort-with map-indexed filter-indexed iterate-while finite-power finite-log10 fixed-decimal iso-instant fold-json sha256-hex json-quote replace-first regex-test regex-scan slice-text encode-uri-component parse-instant to-string sum", false, false, true,
+group("not find any? has-key? includes? get-or-else is-some is-none millis seconds minutes spaced exponential fixed recurs jittered parse-number compare-text sort-with map-indexed filter-indexed iterate-while finite-power finite-log10 fixed-decimal iso-instant fold-json sha256-hex json-quote canonical-json replace-first regex-test regex-scan slice-text encode-uri-component parse-instant to-string sum", false, false, true,
   "Effect-only operation; uses generated JavaScript or the Effect library, not the default evaluator registry.");
 
 // Keep one entry per name. Checked arities are deliberately the intersection

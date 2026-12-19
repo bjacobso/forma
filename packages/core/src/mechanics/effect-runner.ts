@@ -74,6 +74,30 @@ export type EffectRunExit =
   | { readonly exit: "timeout"; readonly defects: readonly string[]; readonly logs: readonly string[] }
   | { readonly exit: "crash"; readonly defects: readonly string[]; readonly logs: readonly string[] };
 
+const encodeCanonicalData = (input: unknown): Option.Option<string> => {
+  const encode = (v: unknown, depth: number): string => {
+    if (depth > 512) throw new RangeError();
+    if (v === null || typeof v === "boolean" || typeof v === "string" ||
+        (typeof v === "number" && Number.isFinite(v))) return JSON.stringify(v);
+    if (typeof v !== "object") throw new TypeError();
+    const keys = Object.keys(v);
+    const child = (key: string): string => {
+      const field = Object.getOwnPropertyDescriptor(v, key);
+      if (!field || !field.enumerable || !("value" in field)) throw new TypeError();
+      return encode(field.value, depth + 1);
+    };
+    if (Array.isArray(v)) {
+      if (keys.length !== v.length) throw new TypeError();
+      return "[" + keys.map((_, i) => child(String(i))).join(",") + "]";
+    }
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== null && proto !== Object.prototype) throw new TypeError();
+    return "{" + keys.sort().map(k => JSON.stringify(k) + ":" + child(k)).join(",") + "}";
+  };
+  try { return Option.some(encode(input, 0)); }
+  catch { return Option.none<string>(); }
+};
+
 type JsonRecord = { readonly [key: string]: JsonValue };
 type AnyEffect = Effect.Effect<unknown, unknown, never>;
 type AnyLayer = Layer.Layer<never, unknown, never>;
@@ -1432,6 +1456,7 @@ class EffectInterpreter {
         return state;
       }
       case "sha256-hex": return sha256(String(args[0]));
+      case "canonical-json": return encodeCanonicalData(args[0]);
       case "json-quote": return JSON.stringify(args[0]);
       case "replace-first": return String(args[0]).replace(String(args[1]), String(args[2]));
       case "regex-scan": {

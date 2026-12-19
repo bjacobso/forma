@@ -201,6 +201,14 @@ the global flag when absent and collects whole matches in order, excluding
 capture groups. A valid pattern with no matches gives `Some []`. Invalid
 patterns or flags give `None`. The same trust and size limits apply.
 
+`(canonical-json value)` returns `(Option String)` for plain JSON data.
+Object keys sort by UTF-16 code unit at every depth, including numeric keys.
+Arrays retain their order. Strings and finite numbers use ECMAScript JSON
+spelling. Omitted optional fields stay absent. Tagged records retain `_tag`.
+Use decoded data with own enumerable string keys. Nonfinite numbers, sparse
+arrays, accessors, functions, class instances, Effect Option wrappers and
+values more than 512 levels below the root return `None`. No `toJSON` hook runs.
+
 `(json-quote text)` produces a quoted JSON string. `(slice-text text start end)`
 uses ECMAScript UTF-16 slice indices, excluding the end. `(replace-first text
 needle replacement)` uses ECMAScript string replacement, including dollar

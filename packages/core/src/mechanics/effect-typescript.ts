@@ -195,8 +195,9 @@ class Generator {
   private needsIntCheck = false;
   private needsMod = false;
   private needsDistinct = false;
+  private needsCanonicalJson = false;
   private needsSha256 = false;
-  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaDistinct", "__formaEqual", "__formaSha256Hex", "__formaDigest", "__formaHex", "TextEncoder"]);
+  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaCanonicalJson", "__formaInt", "__formaMod", "__formaDistinct", "__formaEqual", "__formaSha256Hex", "__formaDigest", "__formaHex", "TextEncoder"]);
   private serviceVars = new Map<string, string>();
   private contextVar: string | undefined;
   private typeVariables = new Map<number,string>();
@@ -338,6 +339,29 @@ class Generator {
       const imports = [...this.imports].sort();
       header = imports.length > 0 ? [`import { ${imports.join(", ")} } from "effect";`, ""] : [];
     }
+    if (this.needsCanonicalJson) header.push(`const __formaCanonicalJson = (input: unknown): Option.Option<string> => {
+  const encode = (v: unknown, depth: number): string => {
+    if (depth > 512) throw new globalThis.RangeError();
+    if (v === null || typeof v === "boolean" || typeof v === "string" ||
+        (typeof v === "number" && Number.isFinite(v))) return JSON.stringify(v);
+    if (typeof v !== "object") throw new globalThis.TypeError();
+    const keys = Object.keys(v);
+    const child = (key: string): string => {
+      const field = Object.getOwnPropertyDescriptor(v, key);
+      if (!field || !field.enumerable || !("value" in field)) throw new globalThis.TypeError();
+      return encode(field.value, depth + 1);
+    };
+    if (Array.isArray(v)) {
+      if (keys.length !== v.length) throw new globalThis.TypeError();
+      return "[" + keys.map((_, i) => child(String(i))).join(",") + "]";
+    }
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== null && proto !== Object.prototype) throw new globalThis.TypeError();
+    return "{" + keys.sort().map(k => JSON.stringify(k) + ":" + child(k)).join(",") + "}";
+  };
+  try { return Option.some(encode(input, 0)); }
+  catch { return Option.none<string>(); }
+};`, "");
     if (this.needsSha256) header.push(
       'import { sha256 as __formaDigest } from "@noble/hashes/sha2.js";',
       'import { bytesToHex as __formaHex } from "@noble/hashes/utils.js";',
@@ -1557,6 +1581,7 @@ class Generator {
       resultType: () => this.typeTs(overload.result),
       fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
     };
+    if (name === "canonical-json") this.needsCanonicalJson = true;
     if (name === "sha256-hex") this.needsSha256 = true;
     if (name === "distinct") this.needsDistinct = true;
     let body = overload.emit(params.map((param) => atom(param)), emit);
@@ -1687,6 +1712,7 @@ class Generator {
           fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
         };
         const contextualArgs = call.overload.contextualArgs ?? [];
+        if (call.name === "canonical-json") this.needsCanonicalJson = true;
         if (call.name === "sha256-hex") this.needsSha256 = true;
         if (call.name === "distinct") this.needsDistinct = true;
         let code = call.overload.emit(

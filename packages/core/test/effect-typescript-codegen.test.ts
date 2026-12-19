@@ -332,6 +332,45 @@ describe("Effect TypeScript projection", () => {
     expect(exports["example"]).toMatchObject(expected);
   });
 
+  test("canonical-json preserves wire data in the interpreter and strict standalone output", async () => {
+    const program = `
+(type Row {:z Bool :a (List Int) :note (Optional String)})
+(: encodeRow (-> Row (Option String)))
+(define encodeRow [row] (canonical-json row))
+(: example (Option String))
+(define example (encodeRow {:z false :a [2 0]}))`;
+    const expected = { _tag: "Some", value: '{"a":[2,0],"z":false}' };
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toMatchObject(expected);
+    const encode = exports["encodeRow"] as (v: unknown) => unknown;
+    expect(encode({ z: false, a: [2, 0] })).toMatchObject(expected);
+    expect(encode({ "2": null, "10": { z: true, a: -0 } })).toMatchObject({
+      _tag: "Some", value: '{"10":{"a":0,"z":true},"2":null}',
+    });
+    const nested = (depth: number) => JSON.parse("[".repeat(depth) + "0" + "]".repeat(depth));
+    expect(encode(nested(512))).toMatchObject({ _tag: "Some" });
+    expect(encode(nested(513))).toMatchObject({ _tag: "None" });
+    expect(encode({ _tag: "Some", value: false })).toMatchObject({
+      _tag: "Some", value: '{"_tag":"Some","value":false}',
+    });
+    let invoked = false;
+    const cycle: unknown[] = [];
+    cycle.push(cycle);
+    for (const invalid of [cycle, [Infinity], { n: NaN }, undefined, [undefined], new Array(1), new Date(),
+      { get a() { invoked = true; return 0; } }, { toJSON() { invoked = true; return 0; } }])
+      expect(encode(invalid)).toMatchObject({ _tag: "None" });
+    expect(invoked).toBe(false);
+  });
+
   test("folds JSON into recursive values in the interpreter and strict output", async () => {
     const program = `
 (type Value (Tagged (NullValue {}) (Text {:text String}) (Numeric {:n Float}) (Flag {:flag Bool}) (Items {:items (List Value)}) (Fields {:fields (Map String Value)})))

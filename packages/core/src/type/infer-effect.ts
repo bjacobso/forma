@@ -178,6 +178,10 @@ export function effectBuiltinScheme(
         const list = TApp(tList, [item]);
         return mkScheme([id], [], fnType([fnType([item, item], tInt), list], list));
       }
+      case "canonical-json": {
+        const id = "__json_input";
+        return mkScheme([id], [], fnType([TVar(id)], TApp(TCon("Option"), [tStr])));
+      }
       case "fold-json": {
         const id = "__json_value";
         const a = TVar(id);

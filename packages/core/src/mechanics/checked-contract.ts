@@ -297,6 +297,13 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
     },
   }]],
   ["slice-text", [{ params: [tString, tInt, tInt], result: tString, emit: ([s, start, end]) => emitCall(`${emitReceiver(s)}.slice`, start, end) }]],
+  ["canonical-json", [{
+    params: [bVar(0)], result: bOption(tString),
+    emit: ([v], context) => {
+      context.use("Option");
+      return emitCall("__formaCanonicalJson", v);
+    },
+  }]],
   ["fold-json", [{
     params: [tString, bVar(0), bFn([tString], bVar(0)), bFn([tNumber], bVar(0)), bFn([tBool], bVar(0)),
       bFn([bArray(bVar(0))], bVar(0)), bFn([bMap(bVar(0))], bVar(0))],
