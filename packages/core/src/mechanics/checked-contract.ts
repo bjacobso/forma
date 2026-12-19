@@ -265,6 +265,13 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
       return emitCall(loop, limit, initial, test, step);
     },
   }]],
+  ["encode-uri-component", [{
+    params: [tString], result: bOption(tString),
+    emit: ([value], context) => {
+      context.use("Option");
+      return emitCall("((s: string) => { try { return Option.some(encodeURIComponent(s)); } catch { return Option.none<string>(); } })", value);
+    },
+  }]],
   ["parse-instant", [{
     params: [tString], result: bOption(tNumber),
     emit: ([value], context) => {

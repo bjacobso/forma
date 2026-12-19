@@ -172,6 +172,11 @@ return `None`.
 `(sort-with comparator items)` returns a sorted copy. Supply a consistent
 two-argument comparator returning a negative Int for earlier, zero for equal
 rank or a positive Int for later. Equal ranks retain input order.
+
+`(encode-uri-component text)` encodes a single URI component using ECMAScript
+`encodeURIComponent`. It returns `Some` of the encoded string, including for
+empty input, or `None` for an unpaired UTF-16 surrogate.
+
 `(parse-instant text)` returns optional Float epoch milliseconds for a full
 ECMAScript date-time with seconds, optional three-digit milliseconds, and an
 explicit `Z` or `±HH:MM` offset. It uses ECMAScript date normalization. Bare

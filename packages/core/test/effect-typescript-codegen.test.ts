@@ -171,6 +171,28 @@ describe("Effect TypeScript projection", () => {
     expect(next).toBe(3);
   });
 
+  test("encodes a single URI component in the interpreter and strict output", async () => {
+    const program = `(: component (-> String String))
+(define component [s] (get-or-else (encode-uri-component s) "invalid"))
+(: example String)
+(define example (component "a/b?% 🌐"))`;
+    const expected = "a%2Fb%3F%25%20%F0%9F%8C%90";
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    const component = exports["component"] as (s: string) => string;
+    expect(component("a/b?% 🌐")).toBe(expected);
+    expect(component("")).toBe("");
+    expect(component("\ud800")).toBe("invalid");
+  }, 20_000);
+
   test("rejects a body node without a translation", () => {
     const forms = Effect.runSync(Reader.parseManyToSExpr(source));
     const declarations = Mechanics.mechanicsPackageableDeclarations(forms, "effects/conformance");

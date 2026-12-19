@@ -39,3 +39,5 @@ Generate structural equality for composite data in Effect programs. Independentl
 Honor optional record keys on list insertion and keep array results such as map in plain optional fields. This avoids leaking Option wrappers into list items or silently omitting computed lists.
 
 Preserve declared Option results when a nested record update supplies a plain contextual type. Optional keys now receive the payload or are removed.
+
+Add `encode-uri-component` for percent encoding individual URI components in interpreted and generated Effect programs.

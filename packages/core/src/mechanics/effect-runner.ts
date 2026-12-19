@@ -1430,6 +1430,10 @@ class EffectInterpreter {
         for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state);
         return state;
       }
+      case "encode-uri-component": {
+        try { return Option.some(encodeURIComponent(args[0] as string)); }
+        catch { return Option.none(); }
+      }
       case "parse-instant": {
         const text = args[0] as string;
         const ms = instantPattern.test(text) ? Date.parse(text) : NaN;

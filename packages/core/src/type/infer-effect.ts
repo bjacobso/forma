@@ -178,6 +178,8 @@ export function effectBuiltinScheme(
         const list = TApp(tList, [item]);
         return mkScheme([id], [], fnType([fnType([item, item], tInt), list], list));
       }
+      case "encode-uri-component":
+        return mono(fnType([tStr], TApp(TCon("Option"), [tStr])));
       case "parse-instant":
       case "parse-number":
         return mono(fnType([tStr], TApp(TCon("Option"), [tFloat])));
