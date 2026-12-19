@@ -205,6 +205,8 @@ export const builtinDocs: readonly BuiltinDoc[] = [
   builtin("first", "(first xs)", "The first element of a list.", "(first [1 2 3])"),
   builtin("concat", "(concat xs ys)", "Joins two lists; use str for strings.", "(concat [1 2] [3])"),
   builtin("conj", "(conj xs x)", "Appends one element, returning a new list.", "(conj [1 2] 3)"),
+  builtin("rest", "(rest xs)", "Drops the first item, returning an empty list if there are no more items.", "(rest [1 2 3])"),
+  builtin("distinct", "(distinct xs)", "Keeps the first occurrence of each value in order. Objects compare by identity.", "(distinct [3 1 3 2])"),
   builtin("reverse", "(reverse xs)", "A reversed copy of a list.", "(reverse [1 2 3])"),
   builtin("sum", "(sum xs)", "Adds the numbers in a list. Effect programs only.", "(sum [1 2 3])"),
   builtin("get", "(get record :key) or (get map \"key\")", "Reads a record field or map key. An optional field or a map key gives an Option.", "(get {:name \"Ada\"} :name)"),
