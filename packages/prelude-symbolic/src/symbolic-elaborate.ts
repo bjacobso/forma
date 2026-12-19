@@ -178,6 +178,7 @@ interface TypeAliasSyntax {
 interface ModuleContext {
   readonly sourceId: string;
   readonly defines: ReadonlyMap<string, DefineInfo>;
+  readonly resultTypes: ReadonlyMap<string, SExpr>;
   readonly typeAliasesSyntax: ReadonlyMap<string, TypeAliasSyntax>;
   readonly hmTypeAliases: ReadonlyMap<string, unknown>;
   readonly hmNominalRecords: ReadonlyMap<string, Type.Type>;
@@ -345,6 +346,7 @@ function analyzeModule(
   let hmErrorTypes: ReadonlySet<string> = new Set();
   let hmSubst: Type.Subst = Type.emptySubst;
   const effectfulNames = new Set<string>();
+  const resultTypes = new Map<string, SExpr>();
 
   if (moduleExprs.length > 0) {
     try {
@@ -407,6 +409,10 @@ function analyzeModule(
       expr.items[0].name === ":" &&
       expr.items[1]?._tag === "Sym"
     ) {
+      const annotation = expr.items[2]!;
+      const result = annotation._tag === "List" && annotation.items[0]?._tag === "Sym" &&
+        annotation.items[0].name === "->" ? annotation.items.at(-1) : annotation;
+      if (result) resultTypes.set(expr.items[1].name, result);
       if (typeExprMentionsEffect(expr.items[2]!)) {
         effectfulNames.add(expr.items[1].name);
       }
@@ -432,6 +438,7 @@ function analyzeModule(
     moduleCtx: {
       sourceId,
       defines,
+      resultTypes,
       typeAliasesSyntax,
       hmTypeAliases,
       hmNominalRecords,
@@ -1412,6 +1419,21 @@ function requireScalar(
   return val;
 }
 
+// A helper can return a finite union absent from every quantified input.
+// Register only the result of the definition being inlined. Unrelated aliases
+// must not change how shared string literals are resolved in other obligations.
+function resultUnionName(def: DefineInfo, state: TranslatorState): string | undefined {
+  const result = state.ctx.resultTypes.get(def.name);
+  if (!result) return undefined;
+  const expr = result._tag === "Sym" ? state.ctx.typeAliasesSyntax.get(result.name)?.expr : result;
+  if (expr?._tag !== "List" || expr.items[0]?._tag !== "Sym" ||
+      !["Union", "StringLiteralUnion"].includes(expr.items[0].name) ||
+      !expr.items.slice(1).every((item) => item._tag === "Str")) return undefined;
+  const sort = resolveSortFromSExpr(result, state.ctx);
+  if (sort?.kind !== "StringLiteralUnion") return undefined;
+  return registerStringUnionSort(sort, state.enums).name;
+}
+
 function translateExpr(
   expr: SExpr,
   env: ReadonlyMap<string, SymVal>,
@@ -1676,7 +1698,7 @@ function translateExpr(
         return undefined;
       }
       state.callStack.add(def.name);
-      const res = translateExpr(def.body, new Map(), state, expectedEnumName);
+      const res = translateExpr(def.body, new Map(), state, resultUnionName(def, state) ?? expectedEnumName);
       state.callStack.delete(def.name);
       return res;
     }
@@ -2629,7 +2651,7 @@ function translateExpr(
       }
 
       state.callStack.add(def.name);
-      const inlined = translateExpr(def.body, fnEnv, state, expectedEnumName);
+      const inlined = translateExpr(def.body, fnEnv, state, resultUnionName(def, state) ?? expectedEnumName);
       state.callStack.delete(def.name);
       if (!inlined) return undefined;
 

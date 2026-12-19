@@ -142,6 +142,18 @@ function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Construct
     const arg = args[0];
     const tagName = name(constructor.tag) ?? "_tag";
     const tag: SExpr = { _tag: "Str", value: (e._tag === "Sym" ? e.name : head(e)!).split(".").at(-1)!, loc: e.loc };
+    // A record expression has the same flattened payload as a literal. Evaluate
+    // it once and project only declared fields so a matched source tag cannot
+    // overwrite the destination discriminator or leak unrelated fields.
+    if (e._tag === "List" && constructor.payload?._tag === "Map" && arg && args.length === 1 && arg._tag !== "Map") {
+      const temp = sym(e, `__payload_${e.loc.start}`);
+      const payload: SExpr = {
+        _tag: "Map", loc: arg.loc,
+        pairs: constructor.payload.pairs.map(([key]) => [key, call(arg, "get", temp, key)] as const),
+      };
+      return call(e, "let", vector(e, [temp, lowerConstructors(arg, constructors)]),
+        lowerConstructors(list(e, [e.items[0]!, payload]), constructors));
+    }
     const fields: (readonly [SExpr, SExpr])[] = arity > 1
       ? args.map((a, i) => [sym(a, `:_${i}`), lowerConstructors(a, constructors)] as const)
       : arg?._tag === "Map"
@@ -1126,12 +1138,12 @@ function liftHandleExpr(
         methodForms.push(list(entry.anchor, [sym(entry.anchor, mName), vector(entry.anchor, entry.params), entry.body]));
       }
     }
-    // Stub any unimplemented methods of `svcName` with a polymorphic `(succeed (first []))` so HM allows partial service mocking;
+    // Stub any unimplemented methods of `svcName` with a polymorphic HM-only placeholder.
     // `checked.ts` enforces that no unhandled method of a partially-mocked service is required.
     for (const declared of env.services.get(svcName) ?? []) {
       if (group.methods.has(declared.method)) continue;
       const a = group.anchor;
-      const stub = call(a, "succeed", call(a, "first", vector(a, [])));
+      const stub = call(a, "succeed", call(a, "__unusedServiceMethod"));
       if (declared.isValue) {
         methodForms.push(list(a, [sym(a, declared.method), stub]));
       } else {

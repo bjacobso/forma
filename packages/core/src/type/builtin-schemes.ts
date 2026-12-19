@@ -130,6 +130,7 @@ export function builtinScheme(name: string): Scheme | undefined {
       const aId = "__count_a";
       return mkScheme([aId], [], fnType([TApp(tList, [TVar(aId)])], tInt));
     }
+    case "distinct":
     case "reverse": {
       const aId = "__rev_a";
       return mkScheme([aId], [], fnType([TApp(tList, [TVar(aId)])], TApp(tList, [TVar(aId)])));

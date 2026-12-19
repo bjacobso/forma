@@ -4,6 +4,7 @@ import { TCon, TApp, TRow, RExtend, REmpty, type Row, fieldReadType, flattenRow,
 import { InferContext } from "./context.js";
 import { applyType } from "./substitution.js";
 import { typeMismatch } from "./diagnostic-types.js";
+import { typeExprToType } from "./infer-core.js";
 import { unify } from "./unify.js";
 import { assignVariantType, joinVariantType } from "./variant.js";
 import { InferenceError, type Origin } from "./errors.js";
@@ -171,6 +172,17 @@ export const assignType = (actual: Type, expected: Type, origin: Origin): Effect
   if (a._tag === "TApp" && b._tag === "TApp" && a.con._tag === "TCon" && b.con._tag === "TCon" && a.con.name === "List" && b.con.name === "List" && a.args.length === 1 && b.args.length === 1) {
     yield* assignType(a.args[0]!, b.args[0]!, origin);
     return;
+  }
+  // A recursive child is kept as a named back-reference during alias expansion.
+  // Unfold only at a record boundary, then check every field as usual.
+  const backRef = a._tag === "TCon" && b._tag === "TRow" ? a
+    : b._tag === "TCon" && a._tag === "TRow" ? b : undefined;
+  if (backRef) {
+    const alias = (yield* Ref.get(ctx.typeAliases)).get(backRef.name);
+    if (alias?._tag === "TERow") {
+      const row = yield* typeExprToType(alias, new Map([["__resolvingAlias:" + backRef.name, backRef]]), new Map());
+      return yield* assignType(a === backRef ? row : a, b === backRef ? row : b, origin);
+    }
   }
   if (a._tag === "TCon" && b._tag === "TApp" && b.con._tag === "TCon" && b.con.name === "Union") {
     const alias = (yield* Ref.get(ctx.typeAliases)).get(a.name);

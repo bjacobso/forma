@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -54,6 +55,19 @@ describe("Effect TypeScript projection", () => {
     const checked = Mechanics.checkMechanicsProgram(result.declarations);
     expect(checked.diagnostics).toEqual([]);
     checkGeneratedTypes(Mechanics.generateMechanicsEffectTypeScriptModule(result.declarations, { check: checked.check }).code);
+  }, 20_000);
+
+  test("detached updates keep a function's Option result under a plain optional key", () => {
+    const forms = Effect.runSync(Reader.parseManyToSExpr(`
+      (type Row {:note (Optional String)})
+      (: reload (-> (Option String) (Option String)))
+      (define reload [value] value)
+      (: resume (-> Row Row Row))
+      (define resume [row next] (assoc row :note (reload next.note)))
+    `));
+    const result = Mechanics.mechanicsPackageableDeclarations(forms, "resume.lisp");
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    checkGeneratedTypes(Mechanics.generateMechanicsEffectTypeScriptModule(result.declarations).code);
   }, 20_000);
 
   test("compiles and runs the shared operational effect fixture", async () => {
@@ -157,6 +171,216 @@ describe("Effect TypeScript projection", () => {
     expect(await Effect.runPromise(counted)).toBe(1);
     expect(next).toBe(3);
   });
+
+  test("includes? matches separately allocated tagged records by value", async () => {
+    const program = `
+(type Value (Tagged (Text {:text String}) (Empty {})))
+(: member (-> (List Value) Value Bool))
+(define member [items value] (includes? items value))
+(: example (List Bool))
+(define example (let [xs [(Text {:text "remote"})]]
+  [(member xs (Text {:text "remote"})) (member xs (Text {:text "other"}))
+   (member [] (Empty {})) (includes? "remote" "mot")]))`;
+    const expected = [true, false, false, true];
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"], code).toEqual(expected);
+  });
+
+  test("checks powers and base-ten logarithms in interpreted and emitted programs", async () => {
+    const program = `
+(: example (List String))
+(define example [
+  (to-string (get-or-else (finite-log10 100.0) -1.0))
+  (to-string (is-none (finite-log10 0.0)))
+  (to-string (is-none (finite-log10 -1.0)))
+  (to-string (get-or-else (finite-power 2.0 -2.0) 0.0))
+  (to-string (is-none (finite-power -2.0 0.5)))
+  (to-string (is-none (finite-power 10.0 400.0)))])`;
+    const expected = ["2", "true", "true", "0.25", "true", "true"];
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toEqual(expected);
+  });
+
+  test("hashes UTF-8 text in the interpreter and strict standalone output on demand", async () => {
+    const program = `
+(: digest (-> String String))
+(define digest [text] (sha256-hex text))
+(: example (List String))
+(define example (map (fn [text] (digest text)) ["" "Ada" "Adá 🌐" "漢字"]))`;
+    const expected = ["", "Ada", "Adá 🌐", "漢字"].map(text => createHash("sha256").update(text).digest("hex"));
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toEqual(expected);
+    expect(generatedCode()).not.toContain("@noble/hashes");
+    expect(Mechanics.generateEffectProgram("(: bad String) (define bad (sha256-hex 1))").diagnostics.length).toBeGreaterThan(0);
+  });
+
+  test("lowers lexical fields inside an ascribed optional record", async () => {
+    const program = `
+(type Row {:page (Optional Int) :active (Optional Bool)})
+(: copyRow (-> Row Row))
+(define copyRow [a]
+  (let [row (: {:page a.page :active a.active} Row)] row))
+(: example (List Row))
+(define example [(copyRow {}) (copyRow {:page 0 :active false})])`;
+    const expected = [{}, { page: 0, active: false }];
+    const interpreted = await Mechanics.runEffectProgram(program, { entry: "example" });
+    expect(interpreted, JSON.stringify(interpreted)).toMatchObject({ exit: "success" });
+    if (interpreted.exit === "success") expect(interpreted.value).toStrictEqual(expected);
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toStrictEqual(expected);
+  });
+
+  test("projects record expressions into tagged payloads without leaking the source tag", async () => {
+    const program = `
+(type Input (Tagged (Source {:id String :active (Optional Bool)})))
+(type Output (Tagged (Destination {:id String :active (Optional Bool)})))
+(: forward (-> Input Output))
+(define forward [input] (match input (Source row) (Output.Destination row)))
+(: example (List Output))
+(define example [(forward (Input.Source {:id "a"}))
+                 (forward (Input.Source {:id "b" :active false}))])`;
+    const expected = [{ _tag: "Destination", id: "a" }, { _tag: "Destination", id: "b", active: false }];
+    const interpreted = await Mechanics.runEffectProgram(program, { entry: "example" });
+    expect(interpreted, JSON.stringify(interpreted)).toMatchObject({ exit: "success" });
+    if (interpreted.exit === "success") expect(interpreted.value).toStrictEqual(expected);
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toStrictEqual(expected);
+  });
+
+  test("keeps regex misses, invalid inputs and Unicode mode distinct in both runtimes", async () => {
+    const program = `
+(: example (List (Option Bool)))
+(define example [(regex-test "^.$" "u" "🎨") (regex-test "^.$" "" "🎨")
+                 (regex-test "[" "" "x") (regex-test "a" "ii" "a")
+                 (regex-test "abc" "gi" "ABC") (regex-test "abc" "gi" "ABC")])`;
+    const yes = { _tag: "Some", value: true };
+    const expected = [yes, { _tag: "Some", value: false }, { _tag: "None" }, { _tag: "None" }, yes, yes];
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toMatchObject(expected);
+    expect(Mechanics.generateEffectProgram('(: bad Bool) (define bad (regex-test "." "" 1))').diagnostics.length).toBeGreaterThan(0);
+  });
+
+  test("scans whole matches including zero-width tokens in interpreter and emitted code", async () => {
+    const program = `
+(: example (List (Option (List String))))
+(define example [(regex-scan "(ab)+" "" "ab ababab") (regex-scan "x" "g" "ab")
+                 (regex-scan "(?=.)" "u" "🎨a") (regex-scan "[" "" "x") (regex-scan "a" "gg" "a")])`;
+    const expected = [{ _tag: "Some", value: ["ab", "ababab"] }, { _tag: "Some", value: [] },
+      { _tag: "Some", value: ["", ""] }, { _tag: "None" }, { _tag: "None" }];
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toMatchObject(expected);
+  });
+
+  test("folds JSON into recursive values in the interpreter and strict output", async () => {
+    const program = `
+(type Value (Tagged (NullValue {}) (Text {:text String}) (Numeric {:n Float}) (Flag {:flag Bool}) (Items {:items (List Value)}) (Fields {:fields (Map String Value)})))
+(: parseValue (-> String (Option Value)))
+(define parseValue [s] (fold-json s (Value.NullValue {}) (fn [t] (Value.Text {:text t})) (fn [n] (Value.Numeric {:n n})) (fn [b] (Value.Flag {:flag b})) (fn [xs] (Value.Items {:items xs})) (fn [m] (Value.Fields {:fields m}))))
+
+(: example (Option Value))
+(define example (parseValue (str "{" (json-quote "a") ":[0,null,false," (json-quote (replace-first (slice-text "abb" 1 3) "b" "x")) "]}")))`;
+    const expected = { _tag: "Some", value: { _tag: "Fields", fields: { a: { _tag: "Items", items: [
+      { _tag: "Numeric", n: 0 }, { _tag: "NullValue" }, { _tag: "Flag", flag: false }, { _tag: "Text", text: "xb" },
+    ] } } } };
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toMatchObject(expected);
+    const parse = exports["parseValue"] as (s: string) => unknown;
+    for (const invalid of ["", "{", "1e999", "[".repeat(513) + "0" + "]".repeat(513)])
+      expect(parse(invalid)).toMatchObject({ _tag: "None" });
+    expect(parse("null")).toMatchObject({ _tag: "Some", value: { _tag: "NullValue" } });
+  }, 20_000);
+
+  test("encodes a single URI component in the interpreter and strict output", async () => {
+    const program = `(: component (-> String String))
+(define component [s] (get-or-else (encode-uri-component s) "invalid"))
+(: example String)
+(define example (component "a/b?% 🌐"))`;
+    const expected = "a%2Fb%3F%25%20%F0%9F%8C%90";
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    const component = exports["component"] as (s: string) => string;
+    expect(component("a/b?% 🌐")).toBe(expected);
+    expect(component("")).toBe("");
+    expect(component("\ud800")).toBe("invalid");
+  }, 20_000);
 
   test("rejects a body node without a translation", () => {
     const forms = Effect.runSync(Reader.parseManyToSExpr(source));

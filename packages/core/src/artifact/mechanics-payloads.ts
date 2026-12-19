@@ -1,4 +1,5 @@
-import { Result, Schema, SchemaIssue } from "effect";
+import * as Schema from "effect/Schema";
+import { Result, SchemaIssue } from "effect";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import type { JsonValue, PackageableDeclaration } from "./artifact.js";
 import type { ValidatorInput } from "./validator-registry.js";

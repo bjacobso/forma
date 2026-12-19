@@ -61,10 +61,24 @@ test("Lean uses fresh names and rejects solve queries and unsupported arithmetic
   expect(emitLean(nonlinear!)).toBeUndefined();
 });
 
+test("Lean preserves referenced bindings and handles a projected decision", () => {
+  const source = `
+    (type Choice {:resume Bool :next Int})
+    (: choose (-> Int Int Choice))
+    (define choose [n next] {:resume (<= n 1) :next (+ next 1)})
+    (prove last :vars {:n Int :next Int} :when (> n 0)
+      :holds (= (get (choose n next) :resume) (= n 1)))`;
+  const [law] = elaborateSymbolicProgram(source).obligations;
+  const lean = emitLean(law!);
+  expect(lean).toContain("let v2 := v0; let _ := v1;");
+  expect(lean).toContain("first | omega | grind");
+  expect(lean).toContain("#print axioms formaLaw");
+});
+
 test("generated let names cannot capture an input in either translation", async () => {
   const src = "(prove independent :vars {:x__1 Bool} :holds (let [x true] x__1))";
   const [law] = elaborateSymbolicProgram(src).obligations;
-  expect(emitLean(law!)).toContain("let v1 := true; v0");
+  expect(emitLean(law!)).toContain("let _ := true; v0");
   const report = await verifyWithBackends(src, [finite]);
   expect(report.evidence[0]?.answer).toMatchObject({
     status: "counterexample", model: { x__1: false }, revalidated: true,
@@ -78,3 +92,71 @@ test.each(["42", "(= x 0)", "(if x true 2)", "(< x 0)", "(= (+ x 1) 0)", "(not 1
     expect(report.evidence).toEqual([]);
   },
 );
+
+test("inlined finite results resolve without a quantified variable of the result type", async () => {
+  const report = await verifyWithBackends(`
+    (type PlanState (Union "pending" "done"))
+    (type Other (Union "done" "idle"))
+    (: done PlanState)
+    (define done "done")
+    (: decide (-> Bool PlanState))
+    (define decide [busy] (if busy "pending" "done"))
+    (prove result :vars {:busy Bool :other Other} :holds (= (= (decide busy) done) (not busy)))
+    (prove bad :vars {:busy Bool} :holds (= (decide busy) "done"))
+  `, [finite]);
+  expect(report.diagnostics).toEqual([]);
+  expect(report.evidence.map((row) => row.verdict)).toEqual(["proven", "refuted"]);
+  expect(report.evidence[1]?.answer).toMatchObject({ model: { busy: true }, revalidated: true });
+});
+
+test("replay preserves qualified constructors outside the obligation's enum set", async () => {
+  const report = await verifyWithBackends(`
+    (type Outcome (Tagged (Denied {:scopes (List String)}) (Allowed {})))
+    (: denied Outcome)
+    (define denied (Outcome.Denied {:scopes []}))
+    denied
+    (prove rejected :vars {:flag Bool} :holds flag)
+    (solve accepted :vars {:flag Bool} :where flag)
+  `, [finite]);
+  expect(report.diagnostics).toEqual([]);
+  expect(report.evidence.map(row => row.answer)).toMatchObject([
+    { status: "counterexample", revalidated: true, model: { flag: false } },
+    { status: "witness", revalidated: true, model: { flag: true } },
+  ]);
+});
+
+test("replay follows transitive law dependencies without running unrelated Effect initializers", async () => {
+  const report = await verifyWithBackends(`
+    (: unused String)
+    (define unused (get-or-else (first ["unused"]) "fallback"))
+    (: allowed Bool)
+    (define allowed true)
+    (: gate (-> Bool Bool))
+    (define gate [flag] (and allowed flag))
+    (: decide (-> Bool Bool))
+    (define decide [flag] (gate flag))
+    (prove rejected :vars {:flag Bool} :when (decide flag) :holds (not flag))
+    (solve accepted :vars {:flag Bool} :where (decide flag))
+  `, [finite]);
+  expect(report.diagnostics).toEqual([]);
+  expect(report.evidence.map(row => row.answer)).toMatchObject([
+    { status: "counterexample", revalidated: true, model: { flag: true } },
+    { status: "witness", revalidated: true, model: { flag: true } },
+  ]);
+});
+
+test("dependency selection still rejects a dishonest model for an indirect call", async () => {
+  const report = await verifyWithBackends(`
+    (: unused String)
+    (define unused (get-or-else (first ["unused"]) "fallback"))
+    (define enabled [flag] flag)
+    (define denied [flag] (not (enabled flag)))
+    (prove always-denied :vars {:flag Bool} :holds (denied flag))
+  `, [{
+    ...finite, async verify() { return { status: "model", model: { flag: false } }; },
+  }]);
+  expect(report.diagnostics).toEqual([]);
+  expect(report.evidence[0]?.answer).toMatchObject({
+    status: "unknown", reason: expect.stringContaining("holds=true"),
+  });
+});

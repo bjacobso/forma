@@ -1,4 +1,4 @@
-import { isNumeric } from "../evaluator/types.js";
+import { isKFloat, isNumeric } from "../evaluator/types.js";
 import { Effect } from "effect";
 import type { BuiltinFn, KValue } from "../evaluator/types.js";
 import { asList, asKFn, asNumber, asInt, isKList, isKMap, mapKey, TypeCheckError } from "../evaluator/types.js";
@@ -215,20 +215,20 @@ export const distinct: BuiltinFn = (args) => {
   if (args.length !== 1)
     return Effect.fail(new ArityError({ name: "distinct", expected: 1, got: args.length }));
   const coll = asList(args[0]!, "distinct");
-  const seen: KValue[] = [];
-  const result: KValue[] = [];
-  for (const item of coll) {
-    const isDup = seen.some((s) => {
-      if (s === item) return true;
-      if (typeof s === typeof item && s === item) return true;
-      return false;
-    });
-    if (!isDup) {
-      seen.push(item);
-      result.push(item);
+  // Floats are boxed in the evaluator. Compare their values while retaining
+  // the original box, and keep Int and Float separate in unchecked lists.
+  const floats = new Set<number>();
+  const seen = new Set<KValue>();
+  return Effect.succeed(coll.filter(item => {
+    if (isKFloat(item)) {
+      if (floats.has(item.value)) return false;
+      floats.add(item.value);
+    } else {
+      if (seen.has(item)) return false;
+      seen.add(item);
     }
-  }
-  return Effect.succeed(result as readonly KValue[]);
+    return true;
+  }));
 };
 
 export const into: BuiltinFn = (args) => {

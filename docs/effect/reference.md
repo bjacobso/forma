@@ -133,12 +133,18 @@ Values use ordinary Forma expressions:
 
 - records `{:id id}` and vectors;
 - `get` and `assoc` for fields, `Map` keys, and classes;
+  For an optional field, `(assoc row :note (Some "ok"))` stores the string and
+  `(assoc row :note None)` removes the key. A field whose own value type is
+  `(Option String)` keeps that Option as data.
 - `str`, `fn`, `if`, `cond`, `let`, `match`, and `Some`/`None`;
 - arithmetic: `+ - * / quot mod max min abs sqrt round floor`;
 - comparisons, `and`/`or`/`not`, and `=`/`!=`;
-- collections: `map filter reduce find any? every? count empty? concat conj reverse first sum`;
+- collections: `map filter map-indexed filter-indexed reduce find any? every? count empty? concat conj reverse rest distinct sort-with iterate-while first nth sum`;
 - maps: `keys vals dissoc has-key?`;
-- strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string`;
+- strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string parse-number compare-text fixed-decimal`;
+  `(parse-number text)` returns `(Option Float)` using JavaScript Number conversion.
+  Blank input, trailing junk and non-finite results yield `None`. Whitespace around a
+  number, exponents and hexadecimal integers are accepted.
 - options: `get-or-else is-some is-none`;
 - durations: `millis seconds minutes`.
 
@@ -147,7 +153,87 @@ functions use Effect's `Record` module, which only sees own keys. A builtin
 with one signature can be passed as a function, as in `(map upcase names)`.
 
 `concat` combines two lists; use `str` for strings. `conj` appends one element,
-and `reverse` returns a reversed copy without mutating its input. `reduce`
+and `reverse` returns a reversed copy without mutating its input. `rest` drops
+the first element, returning an empty list for empty or singleton inputs.
+`(map-indexed f xs)` and `(filter-indexed predicate xs)` pass each element
+and its zero-based input position to the callback, in that order.
+For example, `(filter-indexed (fn [item i] (not (= i 1))) ["a" "a" "b"])`
+keeps the first and third elements. Both preserve input order.
+
+`(iterate-while limit seed test step)` advances an immutable state while
+`test` holds, up to `limit` steps. The result is the last state. Nonpositive
+limits leave the seed unchanged. Use a positive, safe integer budget and
+check the final state for unfinished work before committing a result.
+
+`(finite-power base exponent)` returns the finite result of JavaScript
+`Math.pow`, or `None` for a nonfinite result. `(finite-log10 value)`
+returns the base-ten logarithm for positive finite inputs and `None` otherwise.
+
+`(fixed-decimal value digits)` returns an optional string using JavaScript
+`toFixed` rounding. Nonfinite values and precision outside 0 through 100
+return `None`.
+
+`(sort-with comparator items)` returns a sorted copy. Supply a consistent
+two-argument comparator returning a negative Int for earlier, zero for equal
+rank or a positive Int for later. Equal ranks retain input order.
+
+`(fold-json text nil-value on-string on-number on-bool on-list on-map)`
+decodes JSON into a value of your own type. Each callback returns the same
+type as `nil-value`. Numbers are Float. The last two callbacks receive a List
+or a string-keyed Map of already converted children. The result is `Some`
+even for JSON null. Invalid JSON, nonfinite numbers and values more than 512
+levels below the root return `None`.
+
+`(sha256-hex text)` returns the lowercase SHA-256 digest of the UTF-8 bytes of a
+string. Generated TypeScript using this builtin requires `@noble/hashes` 2.x
+and the standard `TextEncoder`. Other programs omit the imports. The interpreter
+uses Forma's portable source digest implementation.
+
+`(regex-test pattern flags text)` tests a fresh ECMAScript regular expression.
+It returns `Some true` for a match, `Some false` for a miss and `None` for
+invalid patterns or flags. For example, `(regex-test "^.$" "u" "🎨")`
+matches one Unicode code point. Use `""` for default flags. Each call starts
+at index zero, even with global or sticky flags. Use trusted patterns and bound
+input sizes. The host regular expression engine can backtrack without a time limit.
+
+`(regex-scan pattern flags text)` returns `Option (List String)`. It adds
+the global flag when absent and collects whole matches in order, excluding
+capture groups. A valid pattern with no matches gives `Some []`. Invalid
+patterns or flags give `None`. The same trust and size limits apply.
+
+`(json-quote text)` produces a quoted JSON string. `(slice-text text start end)`
+uses ECMAScript UTF-16 slice indices, excluding the end. `(replace-first text
+needle replacement)` uses ECMAScript string replacement, including dollar
+substitutions, with a literal search string.
+
+`(encode-uri-component text)` encodes a single URI component using ECMAScript
+`encodeURIComponent`. It returns `Some` of the encoded string, including for
+empty input, or `None` for an unpaired UTF-16 surrogate.
+
+`(parse-instant text)` returns optional Float epoch milliseconds for a full
+ECMAScript date-time with seconds, optional three-digit milliseconds, and an
+explicit `Z` or `±HH:MM` offset. It uses ECMAScript date normalization. Bare
+dates and local times return `None`.
+
+`(iso-instant ms)` formats explicit Float epoch milliseconds as a UTC ISO string
+in `Some`, truncating fractional milliseconds towards zero. Non-finite inputs
+and magnitudes above 8,640,000,000,000,000 return `None`. It never reads the clock.
+
+`(compare-text a b)` compares strings in UTF-16 code unit order without a
+locale and returns -1, 0 or 1.
+
+`distinct` keeps the first occurrence of each value in input order. For example,
+`(distinct ["b" "a" "b"])` returns `["b" "a"]`. It compares objects by identity,
+so project records to stable keys before deduplicating by value. Both operations
+return new lists.
+
+In Effect programs, `(first xs)` and `(nth xs index)` return an `Option`. Indexes
+start at zero. Negative indexes and out-of-range reads return `None`. For example,
+`(get-or-else (nth [3 0] 1) -1)` returns `0`. The kernel still returns a bare
+element or `nil`. Use `includes?` for list membership or substring
+search in Effect programs, and `has-key?` for maps.
+
+`reduce`
 passes the accumulator first and the current element second to its callback.
 
 ### Literal types
@@ -196,8 +282,7 @@ generated. Forma reports them first, against the Forma source. Some checks
 are stricter than TypeScript:
 
 - conditions must be `Bool`, with no JavaScript truthiness;
-- `=` and `includes?` compare only primitives, enums, and brands, because
-  records would be compared by reference;
+- `=` and list `includes?` compare data by value, including nested records;
 - `str` and `to-string` accept only primitives, not records;
 - `Int` can flow into `Float` (`Number` and `Num` are rejected type names), so `(/ a b)` cannot flow into an `Int` (use
   `quot`);

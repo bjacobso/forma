@@ -35,6 +35,7 @@ import {
   type CheckedEffectInfo,
   type CheckedEffectProgram,
   type EffectType,
+  unwrapOptionalField,
   type LayerInfo,
 } from "./checked-contract.js";
 import { inlineBrands, isFiniteMapKey, orderSchemaDeclarations, recursiveSchemaNames, schemaExpressionTs, type SchemaNaming } from "./effect-schema.js";
@@ -50,7 +51,6 @@ import {
 import {
   arrayItems,
   containsLiterals,
-  isAssignable,
   isRecord,
   isSetVariable,
   requirementService,
@@ -191,9 +191,12 @@ type Mode = "return" | "discard";
 
 class Generator {
   private readonly imports = new Set<Module>();
+  private needsEquality = false;
   private needsIntCheck = false;
   private needsMod = false;
-  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod"]);
+  private needsDistinct = false;
+  private needsSha256 = false;
+  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaDistinct", "__formaEqual", "__formaSha256Hex", "__formaDigest", "__formaHex", "TextEncoder"]);
   private serviceVars = new Map<string, string>();
   private contextVar: string | undefined;
   private typeVariables = new Map<number,string>();
@@ -275,6 +278,34 @@ class Generator {
     for (const constant of orderConstants(constants, constantDependencies(this.declarations))) sections.push(this.constantLines(constant));
     for (const layer of orderLayers(layers)) sections.push(this.layerLines(layer));
 
+    // Keep value equality aligned with the mechanics runner across serialization.
+    if (this.needsEquality) sections.unshift([
+      "const __formaEqual = <A, B>(left: A, right: B): boolean => {",
+      "  if (Object.is(left, right)) return true;",
+      '  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;',
+      "  if (Array.isArray(left) !== Array.isArray(right)) return false;",
+      "  if (Array.isArray(left) && Array.isArray(right) && left.length !== right.length) return false;",
+      "  const compare = <T extends object>(a: T, b: T): boolean => {",
+      "    if (Object.keys(a).length !== Object.keys(b).length) return false;",
+      "    for (const key in a) {",
+      "      if (Object.hasOwn(a, key) && (!Object.hasOwn(b, key) || !__formaEqual(a[key], b[key]))) return false;",
+      "    }",
+      "    return true;",
+      "  };",
+      "  return compare<typeof left | typeof right>(left, right);",
+      "};",
+    ]);
+    // Filter the original values so the first signed zero survives Set normalization.
+    if (this.needsDistinct) sections.unshift([
+      "const __formaDistinct = <T,>(items: ReadonlyArray<T>): ReadonlyArray<T> => {",
+      "  const seen = new Set<T>();",
+      "  return items.filter(item => {",
+      "    if (seen.has(item)) return false;",
+      "    seen.add(item);",
+      "    return true;",
+      "  });",
+      "};",
+    ]);
     if (this.needsIntCheck || this.needsMod) sections.unshift([
       "const __formaInt = (value: number): number => {",
       "  if (!Number.isSafeInteger(value)) throw new RangeError(\"Int outside the safe integer range\");",
@@ -307,6 +338,13 @@ class Generator {
       const imports = [...this.imports].sort();
       header = imports.length > 0 ? [`import { ${imports.join(", ")} } from "effect";`, ""] : [];
     }
+    if (this.needsSha256) header.push(
+      'import { sha256 as __formaDigest } from "@noble/hashes/sha2.js";',
+      'import { bytesToHex as __formaHex } from "@noble/hashes/utils.js";',
+      "",
+      "const __formaSha256Hex = (text: string): string => __formaHex(__formaDigest(new TextEncoder().encode(text)));",
+      "",
+    );
     return {
       code: `${[...header, body].join("\n").trimEnd()}\n`,
       operationNames: operations.map((operation) => String(operation["name"])),
@@ -551,6 +589,8 @@ class Generator {
       if (!isPi && value.startsWith("({\n")) {
         // Hug a multi-line object literal: `=> ({` ... `});`
         const objectLines = this.contextualValue(body, names, "").code.split("\n");
+        // At zero indentation the object may fit on one line. Keep the original layout in that case.
+        if (objectLines.length === 1) return [head, `  ${value};`];
         return [`${head} (${objectLines[0]}`, ...objectLines.slice(1, -1), `${objectLines.at(-1)!});`];
       }
       return [head, `  ${value};`];
@@ -1481,7 +1521,7 @@ class Generator {
         throw new Error(`Effect TypeScript: unsupported expression value ${JSON.stringify(source)}`);
       }
       case "Record":
-        return this.preserveLiteral(node, contextual, atom(this.recordLiteral(node, names, indent)));
+        return this.preserveLiteral(node, contextual, atom(this.recordLiteral(node, names, indent, contextual)));
       case "Vector": {
         const items = arrayItems(node["items"]);
         // `as const` on the array covers its elements.
@@ -1513,9 +1553,12 @@ class Generator {
     const typed = contextual ? params : params.map((param, index) => `${param}: ${this.typeTs(overload.params[index]!)}`);
     const emit: BuiltinEmitContext = {
       use: (module: BuiltinImportName) => this.use(module),
+      useEquality: () => { this.needsEquality = true; },
       resultType: () => this.typeTs(overload.result),
       fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
     };
+    if (name === "sha256-hex") this.needsSha256 = true;
+    if (name === "distinct") this.needsDistinct = true;
     let body = overload.emit(params.map((param) => atom(param)), emit);
     if (name === "mod") {
       this.needsMod = true;
@@ -1549,22 +1592,24 @@ class Generator {
     throw new Error(`Effect TypeScript: unbound name ${name}`);
   }
 
-  private recordLiteral(node: JsonRecord, names: Names, indent: string): string {
+  private recordLiteral(node: JsonRecord, names: Names, indent: string, contextual: boolean): string {
     const entries = arrayItems(node["entries"]).filter(isRecord);
-    const target = this.info.recordTargets.get(node);
     return objectLiteral(
       entries.map((entry) => (inner: string) => {
         const key = recordKey(entry["key"]);
         if (key === undefined) throw new Error("Effect TypeScript: unsupported record key");
-        // Fields of an object literal are contextually typed by the literal's own type.
+        // An inferred outer record in a let binding supplies no TS context.
+        // Preserve nested discriminants unless the enclosing record already
+        // has a contextual type or will receive its own literal annotation.
         const value = entry["value"];
-        const code = this.contextualValue(value, names, inner).code;
-        const field = target?.kind === "struct" ? target.fields.find(field => field.name === key) : undefined;
-        const type = isRecord(value) ? this.info.valueTypes.get(value) : undefined;
-        if (field?.optional && type && resolve(type, this.info.env).kind === "option" && !isAssignable(type, field.type, this.info.env)) {
-          this.use("Option");
+        const code = contextual || this.info.literalTargets.has(node)
+          ? this.contextualValue(value, names, inner).code
+          : this.value(value, names, inner).code;
+        if (unwrapOptionalField(this.info, node, key, value)) {
+          // Narrow each member of Option<A> | Option<B> directly. A generic
+          // predicate can infer only the first payload under exact optional types.
           const param = names.child().bind("optional:field", "option");
-          return `...((${param}) => Option.isSome(${param}) ? { ${objectEntry(key, `${param}.value`)} } : {})(${code})`;
+          return `...((${param}) => ${param}._tag === "Some" ? { ${objectEntry(key, `${param}.value`)} } : {})(${code})`;
         }
         return objectEntry(key, code);
       }),
@@ -1611,6 +1656,17 @@ class Generator {
     return type !== undefined && (type.kind === "literal" || (type.kind === "union" && type.members.some((member) => member.kind === "literal")));
   }
 
+  private structuralOperand(node: JsonValue | undefined): boolean {
+    const type = isRecord(node) && this.info.valueTypes.get(node);
+    if (!type) return false;
+    const resolved = resolve(type, this.info.env);
+    if (resolved.kind === "prim") return resolved.name === "Json";
+    if (resolved.kind === "union") {
+      return resolved.members.some(member => member.kind !== "literal" && (member.kind !== "prim" || member.name === "Json"));
+    }
+    return ["array", "map", "struct", "tuple", "option", "result", "var", "intersect"].includes(resolved.kind);
+  }
+
   private application(node: JsonRecord, names: Names, indent: string, contextual: boolean): Expr {
     const call = this.info.calls.get(node);
     const items = arrayItems(node["items"]);
@@ -1622,6 +1678,7 @@ class Generator {
         const scope = names.child();
         const emit: BuiltinEmitContext = {
           use: (module: BuiltinImportName) => this.use(module),
+          useEquality: () => { this.needsEquality = true; },
           resultType: () => {
             const type = this.info.valueTypes.get(node);
             if (!type) throw new Error(`Effect TypeScript: ${call.name} has no checked type`);
@@ -1630,6 +1687,8 @@ class Generator {
           fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
         };
         const contextualArgs = call.overload.contextualArgs ?? [];
+        if (call.name === "sha256-hex") this.needsSha256 = true;
+        if (call.name === "distinct") this.needsDistinct = true;
         let code = call.overload.emit(
           args.map((item, index) =>
             // Callbacks are contextually typed by the method they are passed to.
@@ -1672,6 +1731,11 @@ class Generator {
         return result;
       }
       case "equality":
+        if (args.some(arg => this.structuralOperand(arg))) {
+          this.needsEquality = true;
+          const code = `__formaEqual(${operand(0, 0)}, ${operand(1, 0)})`;
+          return call.operator === "=" ? atom(code) : { code: `!${code}`, prec: Prec.Unary };
+        }
         return {
           code: `${operand(0, Prec.Relational)} ${call.operator === "=" ? "===" : "!=="} ${operand(1, Prec.Relational)}`,
           prec: Prec.Equality,
@@ -1693,13 +1757,22 @@ class Generator {
         return atom(propertyAccess(target, key));
       }
       case "assoc": {
+        const key = recordKey(args[1]) ?? "";
+        const type = this.info.valueTypes.get(node);
+        if (unwrapOptionalField(this.info, node, key, args[2])) {
+          const source = this.value(args[0], names, indent).code;
+          const value = this.contextualValue(args[2], names, indent).code;
+          const removed = `[${JSON.stringify(key)}]: _removed`;
+          const entry = objectEntry(key, "option.value");
+          const result = `(({ ${removed}, ...rest }, option) => option._tag === "Some" ? { ...rest, ${entry} } : rest)(${source}, ${value})`;
+          return atom(call.access === "class" && type?.kind === "class" ? `new ${typeName(type.name)}(${result})` : result);
+        }
         const spread: Render = (inner) => `...${this.value(args[0], names, inner).code}`;
         const replacement: Render =
           call.access === "map"
             ? (inner) => `[${this.value(args[1], names, inner).code}]: ${this.value(args[2], names, inner).code}`
             : (inner) => objectEntry(recordKey(args[1]) ?? "", this.contextualValue(args[2], names, inner).code);
         const updated = objectLiteral([spread, replacement], call.access === "class" ? `${indent}  ` : indent);
-        const type = this.info.valueTypes.get(node);
         if (call.access === "class") return atom(`new ${type?.kind === "class" ? typeName(type.name) : "Object"}(${updated})`);
         return this.typedLiteral(node, type, contextual, updated);
       }

@@ -234,3 +234,112 @@ describe("in-process Effect runner (runEffectProgram)", () => {
     expect(codeOnly).not.toMatch(/\bnew\s+Function\b/);
   });
 });
+
+describe("parse-instant", () => {
+  it("requires an explicit timezone and rejects invalid readings", async () => {
+    const source = `(: times (List Float))
+(define times (map (fn [s] (get-or-else (parse-instant s) -1.0))
+  ["1970-01-01T01:00:00+01:00" "1970-01-01T00:00:00.001Z"
+   "1970-01-01T00:00:00" "1970-13-01T00:00:00Z" "now"]))`;
+    expect(await runEffectProgram(source, { entry: "times" })).toMatchObject({
+      exit: "success", value: [0, 1, -1, -1, -1],
+    });
+  });
+});
+
+describe("iso-instant", () => {
+  it("formats explicit epoch milliseconds in UTC and rejects invalid times", async () => {
+    const source = `(: times (List String))
+(define times (map (fn [ms] (get-or-else (iso-instant ms) "invalid"))
+  [-1.9 0.0 8640000000000000.0 8640000000000001.0]))`;
+    expect(await runEffectProgram(source, { entry: "times" })).toMatchObject({
+      exit: "success", value: ["1969-12-31T23:59:59.999Z", "1970-01-01T00:00:00.000Z",
+        "+275760-09-13T00:00:00.000Z", "invalid"],
+    });
+    expect(generateEffectProgram('(: bad (Option String)) (define bad (iso-instant "now"))').ok).toBe(false);
+  });
+});
+
+describe("parse-number", () => {
+  it("accepts complete finite numbers and keeps absence distinct from zero", async () => {
+    const source = `(: results (List Float))
+(define results (map (fn [s] (get-or-else (parse-number s) -99.0))
+  ["0" " 2.5 " "1e3" "0x10" "001" "" " " "4px" "NaN" "Infinity" "1e999"]))`;
+    const result = await runEffectProgram(source, {entry:"results"});
+    expect(result).toMatchObject({exit:"success", value:[0,2.5,1000,16,1,-99,-99,-99,-99,-99,-99]});
+    expect(generateEffectProgram(source).code).toContain("Number.isFinite");
+    expect(generateEffectProgram("(: bad (Option Float)) (define bad (parse-number 3))").ok).toBe(false);
+  });
+});
+
+describe("sort-with and compare-text", () => {
+  it("keeps ties stable and leaves the original list intact", async () => {
+    const source = `
+(type Row {:id Int :name String})
+(: rows (List Row))
+(define rows [{:id 1 :name "ä"} {:id 2 :name "Z"} {:id 3 :name "Z"}])
+(: sortedIds (List Int))
+(define sortedIds
+  (let [sorted (sort-with (fn [a b] (compare-text a.name b.name)) rows)]
+    (map (fn [r] r.id) (concat sorted rows))))
+`;
+    expect(await runEffectProgram(source, { entry: "sortedIds" })).toMatchObject({
+      exit: "success", value: [2, 3, 1, 1, 2, 3],
+    });
+    expect(generateEffectProgram(source).code).toContain(".sort(");
+    for (const invalid of ['(compare-text "a" 3)', '(sort-with (fn [a b] (< a b)) [1 2])']) {
+      expect(generateEffectProgram(`(define bad ${invalid})`).ok).toBe(false);
+    }
+  });
+});
+
+describe("optional record updates", () => {
+  it("removes absent keys, preserves false and keeps nested Options as data", async () => {
+    const source = `
+(type Row {:id Int :value (Optional Bool)})
+(: set-value (-> Row (Option Bool) Row))
+(define set-value [row choice] (assoc row :value choice))
+(: initial Row)
+(define initial {:id 1 :value true})
+(: changed (List Row))
+(define changed [(set-value initial None) (set-value initial (Some false))
+                 (assoc initial :value false) (assoc initial :value None) initial])`;
+    expect(await runEffectProgram(source, {entry:"changed"})).toMatchObject({
+      exit:"success", value:[{id:1}, {id:1,value:false}, {id:1,value:false}, {id:1}, {id:1,value:true}],
+    });
+    const result = await runEffectProgram(source, {entry:"changed"});
+    if (result.exit === "success") expect(Object.keys((result.value as object[])[0]!)).toEqual(["id"]);
+    expect(generateEffectProgram(source.replace(":value false)", ':value "bad")')).ok).toBe(false);
+  });
+});
+
+describe("bounded pure iteration and decimal formatting", () => {
+  it("stops at the guard or the bound and preserves the seed for nonpositive limits", async () => {
+    const program = `
+(: loop-count (-> Int Int))
+(define loop-count [limit] (iterate-while limit 0 (fn [n] (< n 10000)) (fn [n] (+ n 1))))
+(: counts (List Int))
+(define counts (map (fn [n] (loop-count n)) [-1 0 1 10001]))
+(: decimals (List String))
+(define decimals (map (fn [n] (get-or-else (fixed-decimal 0.25 n) "invalid")) [-1 0 1 2 101]))`;
+    expect(await runEffectProgram(program, { entry: "counts" })).toMatchObject({exit:"success", value:[0,0,1,10000]});
+    expect(await runEffectProgram(program, { entry: "decimals" })).toMatchObject({exit:"success", value:["invalid","0","0.3","0.25","invalid"]});
+    for (const bad of ['(fn [n] 0) (fn [n] n)', '(fn [n] true) (fn [n] "x")'])
+      expect(generateEffectProgram(`(define bad (iterate-while 10 0 ${bad}))`).ok).toBe(false);
+  });
+});
+
+describe("indexed collection callbacks", () => {
+  it("supplies the original position after the value, including duplicates", async () => {
+    const program = `
+(: selected (List String))
+(define selected (filter-indexed (fn [x i] (not (= i 1))) ["a" "a" "b"]))
+(: labels (List String))
+(define labels (map-indexed (fn [x i] (str x i)) selected))`;
+    expect(await runEffectProgram(program, { entry: "labels" })).toMatchObject({
+      exit: "success", value: ["a0", "b1"],
+    });
+    for (const bad of ["map-indexed (fn [x] x)", "filter-indexed (fn [x i] i)", "map-indexed (fn [x i] (trim i))"])
+      expect(generateEffectProgram(`(define bad (${bad} ["x"]))`).ok).toBe(false);
+  });
+});

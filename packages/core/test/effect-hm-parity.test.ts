@@ -122,3 +122,19 @@ describe("HM Effect conformance parity", () => {
     });
   });
 });
+
+test("a second Effect record cannot change the type behind an already emitted schema", async () => {
+  const { generateEffectProgram } = await import("../src/mechanics/elaborate.js");
+  const first = "(type Delivery {:op String})\n";
+  const source = first + "(type Delivery {:action Int})\n(: make (-> Int Delivery))\n(define make [n] {:action n})";
+  const checked = checkEffectProgram(source);
+  expect(checked.ok).toBe(false);
+  expect(checked.diagnostics[0]).toMatchObject({
+    code: "typecheck/lower", message: "Duplicate type declaration for 'Delivery'",
+    span: { start: first.length },
+  });
+  const generated = generateEffectProgram(source, { sourceId: "duplicate.lisp" });
+  expect(generated.ok).toBe(false);
+  expect(generated.code).toBeUndefined();
+  expect(generated.diagnostics[0]?.span).toMatchObject({ sourceId: "duplicate.lisp", startLine: 2 });
+});

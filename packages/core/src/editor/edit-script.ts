@@ -8,7 +8,8 @@
  * output. See docs/language-services.md.
  */
 
-import { Result, Schema } from "effect";
+import * as Schema from "effect/Schema";
+import { Result } from "effect";
 
 import { parse, tokenizeWithTrivia } from "../reader/index.js";
 import {

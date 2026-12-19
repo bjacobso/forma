@@ -920,9 +920,12 @@ class IrProjector {
       const targetFn = expected?.kind === "function" ? expected : this.hmType(node);
       const arityMatches = targetFn?.kind === "function" ? overloads.filter((o) => o.params.length === targetFn.params.length) : overloads;
       const candidates = arityMatches.length > 0 ? arityMatches : overloads;
-      const base = targetFn?.kind === "function" && isIntType(targetFn.result)
+      let base = targetFn?.kind === "function" && isIntType(targetFn.result)
         ? (candidates.find((o) => isIntType(o.result)) ?? candidates[0]!)
         : (candidates.find((o) => !isIntType(o.result)) ?? candidates[0]!);
+      if (name === "includes?" && targetFn?.kind === "function" && resolve(targetFn.params[0] ?? tUnknown, this.env).kind === "array") {
+        base = candidates.find(o => o.params[0]?.kind === "array") ?? base;
+      }
       const resolved: BuiltinEmission = targetFn?.kind === "function" && targetFn.params.length === base.params.length
         ? { ...base, params: targetFn.params, result: targetFn.result }
         : base;
@@ -1061,9 +1064,13 @@ class IrProjector {
         const target = this.value(args[0], scope), resolved = resolve(target, this.env);
         if (resolved.kind === "map") { resolveAs({ kind: "assoc", access: "map" }); this.value(args[1], scope, resolved.key ?? tString); this.value(args[2], scope, resolved.value); return target; }
         const key = recordKey(args[1]);
-        if (resolved.kind === "class") { resolveAs({ kind: "assoc", access: "class" }); this.value(args[2], scope, (this.classes.get(resolved.name) ?? []).find((f) => f.name === key)?.type); return target; }
-        resolveAs({ kind: "assoc", access: "field" });
-        this.value(args[2], scope, resolved.kind === "struct" ? resolved.fields.find((f) => f.name === key)?.type : undefined);
+        const fields = resolved.kind === "class" ? this.classes.get(resolved.name) ?? [] :
+          resolved.kind === "struct" ? resolved.fields : [];
+        const field = fields.find((f) => f.name === key);
+        resolveAs({ kind: "assoc", access: resolved.kind === "class" ? "class" : "field" });
+        if (field?.optional) this.info.recordTargets.set(node, { kind: "struct", fields });
+        this.value(args[2], scope, field?.optional && isSomeOrNoneNode(args[2])
+          ? { kind: "option", item: field.type } : field?.type);
         return target;
       }
     }
@@ -1114,6 +1121,12 @@ class IrProjector {
     }
     const overloads = builtinEmissions.get(name);
     if (overloads) return this.projectBuiltinCall(node, name, overloads, args, scope, expected, hmRes);
+    if (name === "__unusedServiceMethod") {
+      this.error(node["span"], "mechanics/unsupported", "Internal service placeholders cannot be called directly.");
+    }
+    if (name === "contains?") {
+      this.error(node["span"], "mechanics/unsupported", "contains? has no Effect translation. Use includes? for a string or list, or has-key? for a map.");
+    }
     if (isEffectFormName(name) && !expected) {
       this.error(node["span"], "mechanics/effect-in-value", `${name} builds an effect, so it belongs in an effect body (an operation, a layer method, or an effect (fn ...) argument). In a value, call an operation instead.`);
     }
@@ -1160,6 +1173,14 @@ class IrProjector {
       const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
       this.value(args[i], scope, hmArg ? preserveNamedAliases(hmArg, params[i], this.env) : params[i]);
     }
+    // A contextual field type can also erase a callable's Option wrapper.
+    // Preserve the concrete return shape so optional-key writes unwrap once.
+    if (result.kind === "option" && !hasTypeVar(result) && hmOrExpected &&
+      resolve(hmOrExpected, this.env).kind !== "option") return result;
+    // Optional field checking may wrap a plain call's inferred result in
+    // Option. Only a callable that actually returns Option needs unwrapping.
+    if (hmOrExpected?.kind === "option" && result.kind !== "unknown" && !hasTypeVar(result)
+      && resolve(result, this.env).kind !== "option") return result;
     return hmOrExpected && hmOrExpected.kind !== "unknown" && !hasTypeVar(hmOrExpected)
       ? preserveNamedAliases(hmOrExpected, result, this.env)
       : result;
@@ -1169,7 +1190,7 @@ class IrProjector {
     node: JsonRecord, name: string, overloads: readonly BuiltinEmission[], args: readonly JsonValue[],
     scope: ValueScope, expected: MType | undefined, hmRes: MType | undefined,
   ): MType {
-    const argTypes: (MType | undefined)[] = args.map((arg) => (isContextualArg(arg) ? undefined : this.value(arg, scope)));
+    const argTypes: (MType | undefined)[] = args.map((arg) => (isContextualArg(arg) ? undefined : this.value(arg, scope, name === "concat" ? expected : undefined)));
     const a0 = argTypes[0] ? resolve(argTypes[0], this.env) : undefined;
     const a1 = argTypes[1] ? resolve(argTypes[1], this.env) : undefined;
     const a2 = argTypes[2] ? resolve(argTypes[2], this.env) : undefined;
@@ -1179,6 +1200,7 @@ class IrProjector {
       chosen = overloads.find((o) => isIntType(o.result) === intRes) ?? chosen;
     }
     const localExpectedForArg = (i: number): MType | undefined => {
+      if (name === "concat" && expected) return expected;
       if (name === "get-or-else" && i === 1) return a0?.kind === "option" ? a0.item : expected;
       if ((name === "map" || name === "filter" || name === "find" || name === "any?" || name === "every?") && i === 0) {
         const expArr = expected ? resolve(expected, this.env) : undefined;
@@ -1193,24 +1215,38 @@ class IrProjector {
     };
     const expectedForArg = (i: number): MType | undefined => {
       const local = localExpectedForArg(i);
+      // The inferred literal has required Option fields. The collection's item
+      // schema tells us which of these are optional keys at runtime.
+      if (name === "conj" && i === 1 && a0?.kind === "array" && isRecord(args[i]) && args[i]["kind"] === "Record") {
+        const target = resolve(a0.item, this.env);
+        if (target.kind === "struct" && target.fields.some(field => field.optional)) return a0.item;
+      }
       const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
       return hmArg ? preserveNamedAliases(hmArg, local, this.env) : local;
     };
     const contextual = chosen.contextualArgs ?? [];
     for (let i = 0; i < args.length; i++) if (isContextualArg(args[i]) || contextual.includes(i)) argTypes[i] = this.value(args[i], scope, expectedForArg(i));
 
+    if (name === "includes?" && resolve(argTypes[0] ?? tUnknown, this.env).kind === "array") {
+      chosen = overloads.find(o => o.params[0]?.kind === "array") ?? chosen;
+    }
     const fallbackResult = (): MType => {
       if (chosen.result.kind !== "var" && !hasTypeVar(chosen.result)) return chosen.result;
       if (name === "map") return { kind: "array", item: argTypes[0]?.kind === "function" ? argTypes[0].result : tUnknown };
-      if (name === "filter" || name === "reverse" || name === "concat" || name === "conj") return (name === "filter" ? argTypes[1] : argTypes[0]) ?? expected ?? tUnknown;
-      if (name === "find" || name === "first") { const l = resolve((name === "find" ? argTypes[1] : argTypes[0]) ?? tUnknown, this.env); return { kind: "option", item: l.kind === "array" ? l.item : tUnknown }; }
+      if (name === "filter" || name === "reverse" || name === "rest" || name === "distinct" || name === "concat" || name === "conj") return (name === "filter" ? argTypes[1] : argTypes[0]) ?? expected ?? tUnknown;
+      if (name === "find" || name === "first" || name === "nth") { const l = resolve((name === "find" ? argTypes[1] : argTypes[0]) ?? tUnknown, this.env); return { kind: "option", item: l.kind === "array" ? l.item : tUnknown }; }
       if (name === "reduce") return expected ?? (argTypes[1] ? widenLiteral(argTypes[1]) : tUnknown);
       if (name === "get-or-else") { const o = argTypes[0] ? resolve(argTypes[0], this.env) : undefined; return o?.kind === "option" ? o.item : (argTypes[1] ?? expected ?? tUnknown); }
       if (name === "vals") { const m = argTypes[0] ? resolve(argTypes[0], this.env) : undefined; return { kind: "array", item: m?.kind === "map" ? m.value : tUnknown }; }
       if (name === "dissoc") return argTypes[0] ?? tUnknown;
       return expected ?? chosen.result;
     };
-    const resultType = this.mergeHmValue(hmRes, fallbackResult());
+    const fallback = fallbackResult();
+    // An optional field can lift the contextual result to Option even though
+    // the list operation itself always emits an array.
+    const actual = hmRes?.kind === "option" && hmRes.item.kind === "array" && fallback.kind === "array" &&
+      chosen.result.kind === "array" ? hmRes.item : hmRes;
+    const resultType = this.mergeHmValue(actual, fallback);
     this.info.calls.set(node, { kind: "builtin", name, overload: { ...chosen, result: resultType } });
     return resultType;
   }

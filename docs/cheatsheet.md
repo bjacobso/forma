@@ -195,6 +195,7 @@ For example, `(reduce + 0 [1 2 3])` checks as Int. In call position
 | `concat` | `(-> (List a) (List a) (List a))` |
 | `conj` | `(-> (List a) a (List a))` |
 | `count` | `forall a0. List<a0> -> Int` |
+| `distinct` | `(-> (List a) (List a))` |
 | `ends-with?` | `String -> String -> Bool` |
 | `Err` | `forall a0 a1. a1 -> Result<a0, a1>` |
 | `fail` | `String -> Never` |
@@ -217,7 +218,7 @@ For example, `(reduce + 0 [1 2 3])` checks as Int. In call position
 | `Option.Some` | `forall a0. a0 -> Option<a0>` |
 | `quot` | `(-> Int Int Int)` |
 | `reduce` | `(-> (-> b a b) b (List a) b)` |
-| `rest` | `forall a0. List<a0> -> List<a0>` |
+| `rest` | `(-> (List a) (List a))` |
 | `Result.Err` | `forall a0 a1. a1 -> Result<a0, a1>` |
 | `Result.Ok` | `forall a0 a1. a0 -> Result<a0, a1>` |
 | `reverse` | `(-> (List a) (List a))` |

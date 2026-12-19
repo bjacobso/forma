@@ -172,12 +172,12 @@ interface RevalidationOutcome {
 
 function desugarDottedPath(
   name: string,
-  taggedEnumNames: ReadonlySet<string>,
+  qualifiedConstructors: ReadonlySet<string>,
 ): string {
   if (!name.includes(".") || name.startsWith(":")) return name;
   const parts = name.split(".");
   if (parts.length < 2 || parts.some((p) => p.length === 0)) return name;
-  if (parts.length === 2 && taggedEnumNames.has(parts[0]!)) return name;
+  if (qualifiedConstructors.has(name)) return name;
   let acc = parts[0]!;
   for (let i = 1; i < parts.length; i++) {
     acc = `(get ${acc} :${parts[i]!})`;
@@ -187,19 +187,19 @@ function desugarDottedPath(
 
 function emitStandardReplayExpr(
   expr: SExpr,
-  taggedEnumNames: ReadonlySet<string>,
+  qualifiedConstructors: ReadonlySet<string>,
 ): string {
   if (expr._tag === "Sym") {
-    return desugarDottedPath(expr.name, taggedEnumNames);
+    return desugarDottedPath(expr.name, qualifiedConstructors);
   }
   if (expr._tag === "List") {
-    return `(${expr.items.map((item) => emitStandardReplayExpr(item, taggedEnumNames)).join(" ")})`;
+    return `(${expr.items.map((item) => emitStandardReplayExpr(item, qualifiedConstructors)).join(" ")})`;
   }
   if (expr._tag === "Vector") {
-    return `[${expr.items.map((item) => emitStandardReplayExpr(item, taggedEnumNames)).join(" ")}]`;
+    return `[${expr.items.map((item) => emitStandardReplayExpr(item, qualifiedConstructors)).join(" ")}]`;
   }
   if (expr._tag === "Map") {
-    return `{${expr.pairs.map(([k, v]) => `${emitStandardReplayExpr(k, taggedEnumNames)} ${emitStandardReplayExpr(v, taggedEnumNames)}`).join(" ")}}`;
+    return `{${expr.pairs.map(([k, v]) => `${emitStandardReplayExpr(k, qualifiedConstructors)} ${emitStandardReplayExpr(v, qualifiedConstructors)}`).join(" ")}}`;
   }
   return printSExpr(expr);
 }
@@ -207,15 +207,15 @@ function emitStandardReplayExpr(
 function emitPresenceReplayExpr(
   expr: SExpr,
   mode: MissingSemantics,
-  taggedEnumNames: ReadonlySet<string>,
+  qualifiedConstructors: ReadonlySet<string>,
 ): string {
   if (expr._tag === "Sym") {
-    return desugarDottedPath(expr.name, taggedEnumNames);
+    return desugarDottedPath(expr.name, qualifiedConstructors);
   }
   if (expr._tag === "List" && expr.items.length > 0 && expr.items[0]?._tag === "Sym") {
     const op = expr.items[0].name;
     const args = expr.items.slice(1);
-    const sub = (e: SExpr) => emitPresenceReplayExpr(e, mode, taggedEnumNames);
+    const sub = (e: SExpr) => emitPresenceReplayExpr(e, mode, qualifiedConstructors);
 
     if (op === "null?" || op === "absent?" || op === "present?") {
       const inner = `(${op} ${args.map(sub).join(" ")})`;
@@ -339,10 +339,10 @@ function emitPresenceReplayExpr(
     return `(${op} ${args.map(sub).join(" ")})`;
   }
   if (expr._tag === "Vector") {
-    return `[${expr.items.map((item) => emitPresenceReplayExpr(item, mode, taggedEnumNames)).join(" ")}]`;
+    return `[${expr.items.map((item) => emitPresenceReplayExpr(item, mode, qualifiedConstructors)).join(" ")}]`;
   }
   if (expr._tag === "Map") {
-    return `{${expr.pairs.map(([k, v]) => `${emitPresenceReplayExpr(k, mode, taggedEnumNames)} ${emitPresenceReplayExpr(v, mode, taggedEnumNames)}`).join(" ")}}`;
+    return `{${expr.pairs.map(([k, v]) => `${emitPresenceReplayExpr(k, mode, qualifiedConstructors)} ${emitPresenceReplayExpr(v, mode, qualifiedConstructors)}`).join(" ")}}`;
   }
   return printSExpr(expr);
 }
@@ -383,6 +383,56 @@ const PRESENCE_REPLAY_PRELUDE = `
 (define __k_holds? [x] (let [kx (__k_lift x)] (and (get kx :__k) (get kx :__v))))
 `;
 
+// Revalidate the original clauses and all definitions they reference. Unrelated
+// Effect initializers may require builtins unavailable in the core evaluator.
+// Over-approximate dependencies (including shadowed names) and preserve source
+// order. Type/constructor declarations and other top-level forms stay intact.
+function replayModule(obligation: SymbolicObligation, moduleExprs: readonly SExpr[]): readonly SExpr[] {
+  const definitions = new Map<string, SExpr[]>();
+  const pending: SExpr[] = [];
+  const declaration = (expr: SExpr) => {
+    if (expr._tag !== "List" || expr.items[0]?._tag !== "Sym" ||
+        expr.items[1]?._tag !== "Sym") return undefined;
+    const head = expr.items[0].name;
+    return head === "define" || head === ":" ? expr.items[1].name : undefined;
+  };
+  for (const expr of moduleExprs) {
+    const name = declaration(expr);
+    if (name === undefined) pending.push(expr);
+    else {
+      const group = definitions.get(name) ?? [];
+      group.push(expr);
+      definitions.set(name, group);
+    }
+  }
+  for (const clause of [obligation.rawWhen, obligation.rawHolds, obligation.rawWhere]) {
+    if (clause) pending.push(clause);
+  }
+  const needed = new Set<string>();
+  function include(name: string) {
+    const group = definitions.get(name);
+    if (!group || needed.has(name)) return;
+    needed.add(name);
+    pending.push(...group);
+  }
+  while (pending.length) {
+    const expr = pending.pop()!;
+    if (expr._tag === "Sym") {
+      include(expr.name);
+      const dot = expr.name.indexOf(".");
+      if (dot > 0) include(expr.name.slice(0, dot));
+    } else if (expr._tag === "Map") {
+      for (const [key, value] of expr.pairs) pending.push(key, value);
+    } else if (expr._tag === "List" || expr._tag === "Vector" || expr._tag === "Set") {
+      for (const item of expr.items) pending.push(item);
+    }
+  }
+  return moduleExprs.filter(expr => {
+    const name = declaration(expr);
+    return name === undefined || needed.has(name);
+  });
+}
+
 export function revalidateModelWithEvaluator(
   obligation: SymbolicObligation,
   model: SymbolicModel,
@@ -391,11 +441,26 @@ export function revalidateModelWithEvaluator(
   sourceId: string,
 ): RevalidationOutcome {
   const usesPresence = obligation.vars.some((v) => sortUsesPresence(v.sort));
-  const taggedEnumNames = new Set(
+  const qualifiedConstructors = new Set(
     obligation.enums
       .filter((e) => e.representation === "tagged")
-      .map((e) => e.name),
+      .flatMap((e) => e.variants.map((variant) => `${e.name}.${variant}`)),
   );
+  // Preserve declared constructors outside the symbolic fragment so
+  // ordinary dotted record reads still desugar to get.
+  for (const expr of moduleExprs) {
+    if (expr._tag !== "List" || expr.items[0]?._tag !== "Sym" || expr.items[0].name !== "type") continue;
+    const [, declaration, rhs] = expr.items;
+    const owner = declaration?._tag === "List" ? declaration.items[0] : declaration;
+    if (owner?._tag !== "Sym" || rhs?._tag !== "List" ||
+        rhs.items[0]?._tag !== "Sym" || rhs.items[0].name !== "Tagged") continue;
+    for (let i = 1; i < rhs.items.length; i++) {
+      const arm = rhs.items[i]!;
+      if (arm._tag === "Sym" && arm.name === ":tag") { i++; continue; }
+      const ctor = arm._tag === "List" ? arm.items[0] : arm;
+      if (ctor?._tag === "Sym") qualifiedConstructors.add(`${owner.name}.${ctor.name}`);
+    }
+  }
   const mode: MissingSemantics = obligation.missingSemantics ?? "mismatch";
   const parts: string[] = [
     "(define implies [a b] (or (not a) b))",
@@ -403,7 +468,7 @@ export function revalidateModelWithEvaluator(
   if (usesPresence) {
     parts.push(PRESENCE_REPLAY_PRELUDE);
   }
-  for (const expr of moduleExprs) {
+  for (const expr of replayModule(obligation, moduleExprs)) {
     if (
       expr._tag === "List" &&
       expr.items[0]?._tag === "Sym" &&
@@ -411,8 +476,8 @@ export function revalidateModelWithEvaluator(
     ) {
       parts.push(
         usesPresence
-          ? emitPresenceReplayExpr(expr, mode, taggedEnumNames)
-          : emitStandardReplayExpr(expr, taggedEnumNames),
+          ? emitPresenceReplayExpr(expr, mode, qualifiedConstructors)
+          : emitStandardReplayExpr(expr, qualifiedConstructors),
       );
     } else if (
       expr._tag === "List" &&
@@ -439,8 +504,8 @@ export function revalidateModelWithEvaluator(
     .join(" ");
 
   const formatClause = (expr: SExpr): string => {
-    if (!usesPresence) return emitStandardReplayExpr(expr, taggedEnumNames);
-    const emitted = emitPresenceReplayExpr(expr, mode, taggedEnumNames);
+    if (!usesPresence) return emitStandardReplayExpr(expr, qualifiedConstructors);
+    const emitted = emitPresenceReplayExpr(expr, mode, qualifiedConstructors);
     return mode === "three-valued" ? `(__k_holds? ${emitted})` : `(__m_bool ${emitted})`;
   };
 
