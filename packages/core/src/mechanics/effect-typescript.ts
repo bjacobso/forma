@@ -1639,8 +1639,11 @@ class Generator {
           const target = this.info.recordTargets.get(node);
           const field = target?.kind === "struct" ? target.fields.find(f => f.name === key) : undefined;
           if (!field) throw new Error(`Effect TypeScript: missing optional field ${key}`);
-          const shape = `{ ${propertyName(key)}?: ${this.typeTs(field.type)} }`;
-          return `...((${param}): ${shape} => ${param}._tag === "Some" ? { ${objectEntry(key, `${param}.value`)} } : {})(${code})`;
+          // Contextualize Some("literal") inside conditional branches before
+          // TS can widen its payload to string.
+          const payload = this.typeTs(field.type);
+          const shape = `{ ${propertyName(key)}?: ${payload} }`;
+          return `...((${param}: Option.Option<${payload}>): ${shape} => ${param}._tag === "Some" ? { ${objectEntry(key, `${param}.value`)} } : {})(${code})`;
         }
         return objectEntry(key, code);
       }),

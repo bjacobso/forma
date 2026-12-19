@@ -241,6 +241,21 @@ describe("Effect TypeScript projection", () => {
     expect(Mechanics.generateEffectProgram("(: bad String) (define bad (sha256-hex 1))").diagnostics.length).toBeGreaterThan(0);
   });
 
+  test("contextualizes optional literal branches in record spreads", async () => {
+    const program = `
+(type Render {:mode (Optional (Union "native" "overlay"))})
+(: render (-> String Render))
+(define render [mode]
+  {:mode (cond (= mode "native") (Some "native") (= mode "overlay") (Some "overlay") :else None)})
+(: example (List Render))
+(define example (map (fn [s] (render s)) ["native" "" "overlay"]))`;
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    checkGeneratedTypes(result.code ?? "");
+    const interpreted = await Mechanics.runEffectProgram(program, { entry: "example" });
+    expect(interpreted.exit === "success" && interpreted.value).toStrictEqual([{ mode: "native" }, {}, { mode: "overlay" }]);
+  });
+
   test("copies wide optional records without an exponential union of spreads", async () => {
     const keys = Array.from({ length: 24 }, (_, i) => "f" + i);
     const program = `
