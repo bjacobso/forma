@@ -58,7 +58,7 @@ function tagSourceId(expr: SExpr, sourceId: string): SExpr {
 }
 
 /** Project with graph-wide resolved metadata, preserving each expression's author file. */
-function moduleMechanicsDeclarationsUnlocated(graph: ModuleGraph): {
+function moduleMechanicsDeclarationsUnlocated(graph: ModuleGraph, effectMode = false): {
   declarations: readonly PackageableDeclaration[];
   diagnostics: readonly Diagnostic[];
   expressions?: readonly SExpr[];
@@ -67,7 +67,7 @@ function moduleMechanicsDeclarationsUnlocated(graph: ModuleGraph): {
     const linked = linkEffectModules(graph);
     return { declarations: linked.declarations, diagnostics: linked.diagnostics };
   }
-  const check = checkModuleGraph(graph, { effectMode: true });
+  const check = checkModuleGraph(graph, { effectMode });
   if (!check.ok) return { declarations: [], diagnostics: check.diagnostics };
   let enriched;
   try {
@@ -136,7 +136,7 @@ function linkEffectModulesUnlocated(
   }
   const projected = declarations
     ? { declarations, diagnostics: [] as readonly Diagnostic[], expressions: undefined as readonly SExpr[] | undefined }
-    : moduleMechanicsDeclarations(graph);
+    : moduleMechanicsDeclarationsUnlocated(graph, true);
   const declarationDiagnostics: Diagnostic[] = [];
   for (const module of graph.modules) {
     for (const expression of module.expressions) {
@@ -326,9 +326,9 @@ function linkEffectModulesUnlocated(
   };
 }
 
-export function moduleMechanicsDeclarations(...args: Parameters<typeof moduleMechanicsDeclarationsUnlocated>): ReturnType<typeof moduleMechanicsDeclarationsUnlocated> {
-  const result = moduleMechanicsDeclarationsUnlocated(...args);
-  return { ...result, diagnostics: result.diagnostics.map(diagnosticLocator(id => args[0].modules.find(module => module.id === id)?.source)) };
+export function moduleMechanicsDeclarations(graph: ModuleGraph): ReturnType<typeof moduleMechanicsDeclarationsUnlocated> {
+  const result = moduleMechanicsDeclarationsUnlocated(graph);
+  return { ...result, diagnostics: result.diagnostics.map(diagnosticLocator(id => graph.modules.find(module => module.id === id)?.source)) };
 }
 
 /** @experimental Link a checked Forma module graph to native Effect TypeScript modules. */

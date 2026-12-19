@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { moduleMechanicsDeclarations } from "../src/modules/link.js";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -168,6 +169,15 @@ test("linked Effect modules compile and execute; importing prepares effects with
     rmSync(dir, { recursive: true, force: true });
   }
 }, 20000);
+
+test("ordinary module projection keeps kernel first while the Effect linker requires Option handling", () => {
+  const entry = {id:"planner.lisp", source:`(export label)
+    (: label (-> (List String) String))
+    (define label [xs] (if (empty? xs) "" (first xs)))`};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([]));
+  expect(moduleMechanicsDeclarations(graph).diagnostics).toEqual([]);
+  expect(linkEffectModules(graph).diagnostics.some(d => d.code === "typecheck/type-mismatch")).toBe(true);
+});
 
 test("linked recursive tags preserve ownership and encode plain data across modules", () => {
   const tree = `(export Tree)
