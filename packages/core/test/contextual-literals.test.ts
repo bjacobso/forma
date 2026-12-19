@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { evaluate, typecheck } from "../src/Engine.js";
-import { generateEffectProgram } from "../src/Mechanics.js";
+import { generateEffectProgram, runEffectProgram } from "../src/Mechanics.js";
 
 describe("contextual literal checking", () => {
   it("contextualizes mechanics list literals on either side of a generic call", () => {
@@ -80,4 +80,17 @@ describe("typed tree transformations", () => {
     expect(generateEffectProgram(source).diagnostics).toEqual([]);
     expect(generateEffectProgram(source.replace("(visit n)", "(visit node.name)")).ok).toBe(false);
   });
+});
+
+it("omits absent fields in record maps nested inside a list fold", async () => {
+  const source = `(type Item {:note (Optional String)})
+(: copy (-> (List Item) (List Item)))
+(define copy [xs] (reduce (fn [all x] (concat all (map (fn [i] {:note i.note}) xs))) [] xs))
+(: result (List Item))
+(define result (copy [{} {:note "x"}]))`;
+  const generated = generateEffectProgram(source);
+  expect(generated.diagnostics).toEqual([]);
+  expect(generated.code).toContain("Option.isSome");
+  const result = await runEffectProgram(source, { entry: "result" });
+  expect(result.exit === "success" && result.value).toStrictEqual([{}, { note: "x" }, {}, { note: "x" }]);
 });

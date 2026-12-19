@@ -234,3 +234,15 @@ describe("in-process Effect runner (runEffectProgram)", () => {
     expect(codeOnly).not.toMatch(/\bnew\s+Function\b/);
   });
 });
+
+describe("parse-number", () => {
+  it("accepts complete finite numbers and keeps absence distinct from zero", async () => {
+    const source = `(: results (List Float))
+(define results (map (fn [s] (get-or-else (parse-number s) -99.0))
+  ["0" " 2.5 " "1e3" "0x10" "001" "" " " "4px" "NaN" "Infinity" "1e999"]))`;
+    const result = await runEffectProgram(source, {entry:"results"});
+    expect(result).toMatchObject({exit:"success", value:[0,2.5,1000,16,1,-99,-99,-99,-99,-99,-99]});
+    expect(generateEffectProgram(source).code).toContain("Number.isFinite");
+    expect(generateEffectProgram("(: bad (Option Float)) (define bad (parse-number 3))").ok).toBe(false);
+  });
+});

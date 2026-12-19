@@ -1166,6 +1166,10 @@ class IrProjector {
       const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
       this.value(args[i], scope, hmArg ? preserveNamedAliases(hmArg, params[i], this.env) : params[i]);
     }
+    // Optional field checking may wrap a plain call's inferred result in
+    // Option. Only a callable that actually returns Option needs unwrapping.
+    if (hmOrExpected?.kind === "option" && result.kind !== "unknown" && !hasTypeVar(result)
+      && resolve(result, this.env).kind !== "option") return result;
     return hmOrExpected && hmOrExpected.kind !== "unknown" && !hasTypeVar(hmOrExpected)
       ? preserveNamedAliases(hmOrExpected, result, this.env)
       : result;
@@ -1175,7 +1179,7 @@ class IrProjector {
     node: JsonRecord, name: string, overloads: readonly BuiltinEmission[], args: readonly JsonValue[],
     scope: ValueScope, expected: MType | undefined, hmRes: MType | undefined,
   ): MType {
-    const argTypes: (MType | undefined)[] = args.map((arg) => (isContextualArg(arg) ? undefined : this.value(arg, scope)));
+    const argTypes: (MType | undefined)[] = args.map((arg) => (isContextualArg(arg) ? undefined : this.value(arg, scope, name === "concat" ? expected : undefined)));
     const a0 = argTypes[0] ? resolve(argTypes[0], this.env) : undefined;
     const a1 = argTypes[1] ? resolve(argTypes[1], this.env) : undefined;
     const a2 = argTypes[2] ? resolve(argTypes[2], this.env) : undefined;
@@ -1185,6 +1189,7 @@ class IrProjector {
       chosen = overloads.find((o) => isIntType(o.result) === intRes) ?? chosen;
     }
     const localExpectedForArg = (i: number): MType | undefined => {
+      if (name === "concat" && expected) return expected;
       if (name === "get-or-else" && i === 1) return a0?.kind === "option" ? a0.item : expected;
       if ((name === "map" || name === "filter" || name === "find" || name === "any?" || name === "every?") && i === 0) {
         const expArr = expected ? resolve(expected, this.env) : undefined;

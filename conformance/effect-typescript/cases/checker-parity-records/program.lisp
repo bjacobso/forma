@@ -31,3 +31,12 @@
 (define chosen (Choice.Has {:note (Some "inside union")}))
 (: nested-plain (-> (Option String) {:note (Optional (Option String))}))
 (define nested-plain [note] {:note note})
+(: positive (-> Int Bool))
+(define positive [n] (> n 0))
+(: computed-flag (-> Int {:ok (Optional Bool)}))
+(define computed-flag [n] {:ok (positive n)})
+(: copy-stages (-> (List (List Stage)) (List Stage)))
+(define copy-stages [groups]
+  (reduce (fn [all rows] (concat all (map (fn [s] {:n s.n :note s.note}) rows))) [] groups))
+(: parse-inputs (-> (List String) (List Float)))
+(define parse-inputs [inputs] (map (fn [v] (get-or-else (parse-number v) -99.0)) inputs))

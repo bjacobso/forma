@@ -9,3 +9,7 @@ Effect programs check `first` and `nth` as Option-valued reads. Functions declar
 Reject duplicate local type declarations in Effect programs at the second declaration. Previously type checking could accept a different record from the one emitted in TypeScript.
 
 Check recursive record children against the declared structure when passing them to a visitor. Propagate a declared list element type into inline map callbacks so literal unions in returned records retain their expected types.
+
+Add `parse-number` to Effect programs for finite numeric conversion of nonblank strings with an explicit Option result.
+
+Propagate contextual list types through concat and list reductions, including nested maps. The interpreter now follows the emitter when copying optional fields, omitting None and preserving explicitly stored Options.

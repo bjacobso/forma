@@ -29,6 +29,7 @@ import {
   keywordName,
   parsePattern,
   recordKey,
+  unwrapOptionalField,
   type CheckedEffectInfo,
   type MatchShape,
 } from "./checked-contract.js";
@@ -1043,7 +1044,10 @@ class EffectInterpreter {
           if (!isRecord(entry)) continue;
           const k = recordKey(entry["key"]);
           const keyStr = k !== undefined ? k : String(this.evalValue(entry["key"], env));
-          out[keyStr] = this.evalValue(entry["value"], env);
+          const value = this.evalValue(entry["value"], env);
+          if (unwrapOptionalField(this.info, node, keyStr, entry["value"]) && Option.isOption(value)) {
+            if (Option.isSome(value)) out[keyStr] = value.value;
+          } else out[keyStr] = value;
         }
         return out;
       }
@@ -1409,6 +1413,11 @@ class EffectInterpreter {
         return Schedule.recurs(args[0] as number);
       case "jittered":
         return Schedule.jittered(args[0] as Schedule.Schedule<unknown, unknown, unknown>);
+      case "parse-number": {
+        const text = String(args[0]);
+        const value = Number(text);
+        return text.trim() !== "" && Number.isFinite(value) ? Option.some(value) : Option.none();
+      }
       case "to-string":
         return String(args[0]);
       case "abs":

@@ -152,6 +152,8 @@ export function effectBuiltinScheme(
         return mono(fnType([tInt], TCon("Schedule")));
       case "jittered":
         return mono(fnType([TCon("Schedule")], TCon("Schedule")));
+      case "parse-number":
+        return mono(fnType([tStr], TApp(TCon("Option"), [tFloat])));
       case "to-string": {
         const aId = "__tostr_a";
         return mkScheme([aId], [], fnType([TVar(aId)], tStr));

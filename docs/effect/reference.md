@@ -138,7 +138,10 @@ Values use ordinary Forma expressions:
 - comparisons, `and`/`or`/`not`, and `=`/`!=`;
 - collections: `map filter reduce find any? every? count empty? concat conj reverse rest distinct first nth sum`;
 - maps: `keys vals dissoc has-key?`;
-- strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string`;
+- strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string parse-number`;
+  `(parse-number text)` returns `(Option Float)` using JavaScript Number conversion.
+  Blank input, trailing junk and non-finite results yield `None`. Whitespace around a
+  number, exponents and hexadecimal integers are accepted.
 - options: `get-or-else is-some is-none`;
 - durations: `millis seconds minutes`.
 

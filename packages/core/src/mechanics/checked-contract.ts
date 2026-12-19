@@ -8,6 +8,8 @@
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import {
   arrayItems,
+  isAssignable,
+  resolve,
   isRecord,
   prim,
   tBool,
@@ -249,6 +251,13 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
       ],
     ],
   ),
+  ["parse-number", [{
+    params: [tString], result: bOption(tNumber),
+    emit: ([s], context) => {
+      context.use("Option");
+      return `((text: string) => { const n = Number(text); return text.trim() !== "" && Number.isFinite(n) ? Option.some(n) : Option.none<number>(); })(${emitArg(s)})`;
+    },
+  }]],
   ["to-string", [{ params: [bVar(0)], result: tString, emit: ([a]) => emitCall("String", a) }]],
   [
     "abs",
@@ -376,6 +385,14 @@ export interface CheckedEffectInfo {
   readonly literalTargets: WeakMap<object, MType>;
   /** Operation calls inside layer methods that must be given the layer's captured context. */
   readonly contextCalls: WeakSet<object>;
+}
+
+/** Optional fields omit None and unwrap Some unless the field itself stores an Option. */
+export function unwrapOptionalField(info: CheckedEffectInfo, node: object, key: string, value: JsonValue | undefined): boolean {
+  const target = info.recordTargets.get(node);
+  const field = target?.kind === "struct" ? target.fields.find(field => field.name === key) : undefined;
+  const type = isRecord(value) ? info.valueTypes.get(value) : undefined;
+  return !!field?.optional && !!type && resolve(type, info.env).kind === "option" && !isAssignable(type, field.type, info.env);
 }
 
 /**

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { Option } from "effect";
-import { chosen, copyAnonymous, copyStage, events, fromComputed, nestedPlain, noneStage, plainStage, ready, signals, someStage } from "./expected.js";
+import { computedFlag, copyStages, parseInputs, chosen, copyAnonymous, copyStage, events, fromComputed, nestedPlain, noneStage, plainStage, ready, signals, someStage } from "./expected.js";
 
 export default async function check(): Promise<void> {
+  assert.deepEqual(computedFlag(0), { ok: false });
+  assert.deepEqual(copyStages([[{ n: 1 }], [{ n: 2, note: "" }]]), [{ n: 1 }, { n: 2, note: "" }]);
+  assert.deepEqual(parseInputs(["0", " 2.5 ", "1e3", "0x10", "001", "", " ", "4px", "NaN", "Infinity", "1e999"]), [0, 2.5, 1000, 16, 1, -99, -99, -99, -99, -99, -99]);
   const base = [{ _tag: "Placed", id: "order-7" }, { _tag: "Billed", amount: 37 }];
   assert.deepEqual(events("order-7", false), base);
   assert.deepEqual(events("order-7", true), [...base, { _tag: "Acked", to: "buyer" }]);

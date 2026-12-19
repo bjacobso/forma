@@ -35,7 +35,7 @@ export type Choice = typeof Choice.Type;
 
 export const events = (id: string, acked: boolean): ReadonlyArray<Ev> => {
   const placed = { _tag: "Placed", id } satisfies Ev;
-  return [...([placed, { _tag: "Billed", amount: 37 }] as const), ...(acked ? [{ _tag: "Acked", to: "buyer" } satisfies Ev] : [])];
+  return [...([placed, { _tag: "Billed", amount: 37 }] as const), ...(acked ? [{ _tag: "Acked", to: "buyer" }] as const : [])];
 };
 
 export const copyStage = (stage: Stage): Stage => ({
@@ -56,6 +56,19 @@ export const nestedPlain = (
   note: Option.Option<string>,
 ): { readonly note?: Option.Option<string> } =>
   ({ note });
+
+export const positive = (n: number): boolean => n > 0;
+
+export const computedFlag = (n: number): { readonly ok?: boolean } => ({ ok: positive(n) });
+
+export const copyStages = (groups: ReadonlyArray<ReadonlyArray<Stage>>): ReadonlyArray<Stage> =>
+  groups.reduce<ReadonlyArray<Stage>>((all, rows) => [...all, ...rows.map((s) => ({
+    n: s.n,
+    ...((option) => Option.isSome(option) ? { note: option.value } : {})(Option.fromUndefinedOr(s.note)),
+  }))], []);
+
+export const parseInputs = (inputs: ReadonlyArray<string>): ReadonlyArray<number> =>
+  inputs.map((v) => Option.getOrElse(((text: string) => { const n = Number(text); return text.trim() !== "" && Number.isFinite(n) ? Option.some(n) : Option.none<number>(); })(v), (): number => -99));
 
 export const someStage: Stage = {
   ...((option) => Option.isSome(option) ? { note: option.value } : {})(Option.some("present")),

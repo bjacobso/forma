@@ -35,6 +35,7 @@ import {
   type CheckedEffectInfo,
   type CheckedEffectProgram,
   type EffectType,
+  unwrapOptionalField,
   type LayerInfo,
 } from "./checked-contract.js";
 import { inlineBrands, isFiniteMapKey, orderSchemaDeclarations, recursiveSchemaNames, schemaExpressionTs, type SchemaNaming } from "./effect-schema.js";
@@ -50,7 +51,6 @@ import {
 import {
   arrayItems,
   containsLiterals,
-  isAssignable,
   isRecord,
   isSetVariable,
   requirementService,
@@ -1564,7 +1564,6 @@ class Generator {
 
   private recordLiteral(node: JsonRecord, names: Names, indent: string): string {
     const entries = arrayItems(node["entries"]).filter(isRecord);
-    const target = this.info.recordTargets.get(node);
     return objectLiteral(
       entries.map((entry) => (inner: string) => {
         const key = recordKey(entry["key"]);
@@ -1572,9 +1571,7 @@ class Generator {
         // Fields of an object literal are contextually typed by the literal's own type.
         const value = entry["value"];
         const code = this.contextualValue(value, names, inner).code;
-        const field = target?.kind === "struct" ? target.fields.find(field => field.name === key) : undefined;
-        const type = isRecord(value) ? this.info.valueTypes.get(value) : undefined;
-        if (field?.optional && type && resolve(type, this.info.env).kind === "option" && !isAssignable(type, field.type, this.info.env)) {
+        if (unwrapOptionalField(this.info, node, key, value)) {
           this.use("Option");
           const param = names.child().bind("optional:field", "option");
           return `...((${param}) => Option.isSome(${param}) ? { ${objectEntry(key, `${param}.value`)} } : {})(${code})`;

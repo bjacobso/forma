@@ -1,7 +1,7 @@
 | Conformance case | Forma lines | Generated TypeScript lines | Ratio |
 | --- | ---: | ---: | ---: |
 | `builtin-contracts` | 22 | 36 | 1.64× |
-| `checker-parity-records` | 31 | 64 | 2.06× |
+| `checker-parity-records` | 40 | 73 | 1.82× |
 | `cluster-account` | 21 | 56 | 2.67× |
 | `concurrent-workflow` | 95 | 120 | 1.26× |
 | `config-and-logging` | 46 | 38 | 0.83× |
@@ -27,4 +27,4 @@
 | `surface-review` | 45 | 95 | 2.11× |
 | `typed-errors` | 59 | 76 | 1.29× |
 | `verified-ledger` | 48 | 77 | 1.60× |
-| **All cases** | **1346** | **1996** | **1.48×** |
+| **All cases** | **1355** | **2005** | **1.48×** |
