@@ -90,7 +90,7 @@ it("omits absent fields in record maps nested inside a list fold", async () => {
 (define result (copy [{} {:note "x"}]))`;
   const generated = generateEffectProgram(source);
   expect(generated.diagnostics).toEqual([]);
-  expect(generated.code).toContain("Option.isSome");
+  expect(generated.code).toContain('option._tag === "Some" ? { note: option.value } : {}');
   const result = await runEffectProgram(source, { entry: "result" });
   expect(result.exit === "success" && result.value).toStrictEqual([{}, { note: "x" }, {}, { note: "x" }]);
 });

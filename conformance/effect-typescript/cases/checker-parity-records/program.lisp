@@ -71,3 +71,14 @@
 (define nested-events [enabled]
   (let [rows (if enabled [{:event (Ev.Placed {:id "order"})}] [{:event (Ev.Billed {:amount 7})}])]
     (unwrap-event rows)))
+
+;; Joining independent Some constructors must preserve every payload type.
+(type OptionalEnvelope {:event (Optional Ev)})
+(: envelope (-> Bool Bool OptionalEnvelope))
+(define envelope [enabled billed]
+  {:event (if enabled
+    (if billed (Some (Ev.Billed {:amount 0})) (Some (Ev.Placed {:id "p"})))
+    None)})
+(: replace-event (-> OptionalEnvelope Bool OptionalEnvelope))
+(define replace-event [prior billed]
+  (assoc prior :event (if billed (Some (Ev.Billed {:amount 5})) (Some (Ev.Placed {:id "q"})))))

@@ -1576,9 +1576,10 @@ class Generator {
           ? this.contextualValue(value, names, inner).code
           : this.value(value, names, inner).code;
         if (unwrapOptionalField(this.info, node, key, value)) {
-          this.use("Option");
+          // Narrow each member of Option<A> | Option<B> directly. A generic
+          // predicate can infer only the first payload under exact optional types.
           const param = names.child().bind("optional:field", "option");
-          return `...((${param}) => Option.isSome(${param}) ? { ${objectEntry(key, `${param}.value`)} } : {})(${code})`;
+          return `...((${param}) => ${param}._tag === "Some" ? { ${objectEntry(key, `${param}.value`)} } : {})(${code})`;
         }
         return objectEntry(key, code);
       }),
@@ -1711,12 +1712,11 @@ class Generator {
         const key = recordKey(args[1]) ?? "";
         const type = this.info.valueTypes.get(node);
         if (unwrapOptionalField(this.info, node, key, args[2])) {
-          this.use("Option");
           const source = this.value(args[0], names, indent).code;
           const value = this.contextualValue(args[2], names, indent).code;
           const removed = `[${JSON.stringify(key)}]: _removed`;
           const entry = objectEntry(key, "option.value");
-          const result = `(({ ${removed}, ...rest }, option) => Option.isSome(option) ? { ...rest, ${entry} } : rest)(${source}, ${value})`;
+          const result = `(({ ${removed}, ...rest }, option) => option._tag === "Some" ? { ...rest, ${entry} } : rest)(${source}, ${value})`;
           return atom(call.access === "class" && type?.kind === "class" ? `new ${typeName(type.name)}(${result})` : result);
         }
         const spread: Render = (inner) => `...${this.value(args[0], names, inner).code}`;
