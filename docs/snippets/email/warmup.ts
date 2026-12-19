@@ -1,5 +1,20 @@
 import { Context, Effect, Option, Record, Schema } from "effect";
 
+const __formaEqual = <A, B>(left: A, right: B): boolean => {
+  if (Object.is(left, right)) return true;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left) && Array.isArray(right) && left.length !== right.length) return false;
+  const compare = <T extends object>(a: T, b: T): boolean => {
+    if (Object.keys(a).length !== Object.keys(b).length) return false;
+    for (const key in a) {
+      if (Object.hasOwn(a, key) && (!Object.hasOwn(b, key) || !__formaEqual(a[key], b[key]))) return false;
+    }
+    return true;
+  };
+  return compare<typeof left | typeof right>(left, right);
+};
+
 export const EmailLane = Schema.Literals(["gmail", "default"]);
 export type EmailLane = typeof EmailLane.Type;
 
@@ -44,7 +59,8 @@ export const defer = (hours: number): EmailDecision => ({ _tag: "Defer", hours }
 
 export const skip = (reason: string): EmailDecision => ({ _tag: "Skip", reason });
 
-export const isTag = (contact: EmailContact, tag: string): boolean => contact.tags.includes(tag);
+export const isTag = (contact: EmailContact, tag: string): boolean =>
+  (<A, B>(items: ReadonlyArray<A>, value: B) => items.some(item => __formaEqual(item, value)))(contact.tags, tag);
 
 export const isDomain = (contact: EmailContact, domain: string): boolean =>
   contact.domain === domain;
