@@ -131,6 +131,22 @@ built-in `get` and `assoc`, so keep both names available in scope.
 In Effect programs, `None` removes an optional field. For an
 `(Optional (Nullable String))` field, `(Some nil)` writes a present JSON null.
 
+### Threading in Effect programs
+
+In an expression, `->` inserts the previous result as the first argument
+of each call. The expression `(-> n (- 2) (* 3))` means `(* (- n 2) 3)`.
+Use `->>` when the collection comes last. A bare function name takes the
+previous result as its only argument. With no steps, both forms return the
+initial expression. In a type signature, `->` still declares a function type.
+
+```lisp
+(: positiveScores (-> (List Int) (List Int)))
+(define positiveScores [scores]
+  (->> scores
+       (filter (fn [score] (> score 0)))
+       (map (fn [score] (-> score (- 1) (* 3))))))
+```
+
 ### Migrating field contracts from 0.18
 
 For each raw Forma source, import `migrateOptionalFields` from

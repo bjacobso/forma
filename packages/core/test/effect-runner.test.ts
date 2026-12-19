@@ -293,6 +293,24 @@ describe("sort-with and compare-text", () => {
   });
 });
 
+describe("Effect threading", () => {
+  it("locates unsupported threading steps in the author's source", () => {
+    for (const step of ["()", "42", "(missing 2)", "(+ false)"]) {
+      const source = `(: result Int)\n(define result (->> 4 (- 1) ${step}))`;
+      const result = generateEffectProgram(source, {sourceId:"thread.lisp"});
+      expect(result.ok).toBe(false);
+      const span = result.diagnostics[0]?.span;
+      expect(span?.sourceId).toBe("thread.lisp");
+      expect(source.slice(span!.startOffset, span!.endOffset)).toBe(step);
+    }
+  });
+
+  it("threads into an Effect and preserves nested argument order", async () => {
+    const program = "(: result (Effect Int)) (define result (-> 5 (->> (- 7)) succeed))";
+    expect(await runEffectProgram(program, {entry:"result"})).toMatchObject({exit:"success", value:2});
+  });
+});
+
 describe("optional record updates", () => {
   it("requires a present record at each intermediate assoc-in segment", () => {
     const setup = "(type Data {:n Int}) (type Row {:data Data :maybe (Optional Data) :table (Map String Data)})\n" +

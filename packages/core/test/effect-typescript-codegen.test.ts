@@ -38,6 +38,38 @@ function checkGeneratedTypes(code: string): void {
 }
 
 describe("Effect TypeScript projection", () => {
+  test("kernel threads preserve scope, order and single evaluation in Effect bodies", async () => {
+    const program = `
+(type Data {:x Int :y Int})
+(type Row {:data Data})
+(: seed (-> Int Row))
+(define seed [n] {:data {:x n :y 0}})
+(: score (-> Row Int))
+(define score [r] (- r.data.x r.data.y))
+(: run (-> Int Int))
+(define run [n]
+  (let [offset (-> n (- 2))
+        delta (-> (seed n) (assoc-in [:data :y] offset) score)]
+    (->> [0 1 2 3]
+         (filter (fn [n] (> n 1)))
+         (map (fn [x] (- x delta)))
+         (reduce (fn [acc x] (+ (* acc 10) x)) (-> n)))))
+(: answer Int)
+(define answer (run 7))`;
+    const generated = Mechanics.generateEffectProgram(program);
+    expect(generated.diagnostics).toEqual([]);
+    const code = generated.code!;
+    checkGeneratedTypes(code);
+    expect(code.match(/\bseed\(/g)).toHaveLength(1);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["answer"]).toBe(701);
+    expect(await Mechanics.runEffectProgram(program, {entry:"answer"})).toMatchObject({exit:"success", value:701});
+  }, 20_000);
+
   test("assoc-in preserves optional nulls, tagged options and computed map leaves", async () => {
     const program = `
 (type Data {:note (Optional (Nullable String)) :active Bool :choice (Option Bool)})

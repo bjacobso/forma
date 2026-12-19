@@ -21,6 +21,7 @@ import { toSExprMany } from "../reader/to-sexpr.js";
 import type { SExpr } from "../reader/types.js";
 import { normalizeCoreProgram } from "../surface/core.js";
 import type { SExpr as Expr } from "../reader/types.js";
+import { surfaceError } from "../surface/errors.js";
 
 const name = (e: Expr | undefined): string | undefined => e?._tag === "Sym" ? e.name : undefined;
 const head = (e: Expr | undefined): string | undefined => e?._tag === "List" ? name(e.items[0]) : undefined;
@@ -174,19 +175,36 @@ export function expandEffectDeclarations(exprs: readonly SExpr[]): readonly SExp
   let cachedEnv: Env | undefined;
   const getEnv = (): Env => (cachedEnv ??= effectLibrary().env);
 
-  const expandBodyForms = (node: SExpr): SExpr => {
+  const expandBodyForms = (node: SExpr, value: boolean): SExpr => {
     if (node._tag === "Vector") {
-      const items = node.items.map(expandBodyForms);
+      const items = node.items.map(item => expandBodyForms(item, value));
       return items.every((item, i) => item === node.items[i]) ? node : copySourceTrace(node, { ...node, items });
     }
     if (node._tag === "Map") {
-      const pairs = node.pairs.map(([k, v]) => [k, expandBodyForms(v)] as const);
+      const pairs = node.pairs.map(([k, v]) => [k, expandBodyForms(v, value)] as const);
       return pairs.every(([k, v], i) => k === node.pairs[i]![0] && v === node.pairs[i]![1]) ? node : copySourceTrace(node, { ...node, pairs });
     }
     if (node._tag !== "List" || node.items.length === 0) return node;
     const h = head(node);
     if (h === "quote" || h === "quasiquote") return node;
-    const items = node.items.map(expandBodyForms);
+    // Expand before checking partial steps such as (assoc-in [:data :x] v).
+    // Run the kernel macro one step at a time so each call keeps its own span.
+    if (value && (h === "->" || h === "->>")) {
+      if (!node.items[1]) throw surfaceError(`${h} needs an initial value`, node);
+      let result: SExpr = node.items[1];
+      for (const step of node.items.slice(2)) {
+        if (step._tag !== "Sym" && !(step._tag === "List" && step.items.length)) {
+          throw surfaceError(`${h} expects a function name or a nonempty call`, step);
+        }
+        const call: SExpr = { ...node, items: [node.items[0]!, result, step], loc: step.loc };
+        const expanded = expandMacroOnce(call, getEnv(), { normalize: false })?.expr;
+        if (!expanded) throw surfaceError(`Cannot expand ${h} step`, step);
+        result = copySourceTrace(expanded, { ...expanded, loc: step.loc });
+      }
+      return expandBodyForms(result, true);
+    }
+    // The arrow in a signature or the type of (: value Type) is not a pipeline.
+    const items = node.items.map((item, i) => expandBodyForms(item, value && (h !== ":" || i === 1)));
     const updated: SExpr = items.every((item, i) => item === node.items[i]) ? node : copySourceTrace(node, { ...node, items });
     if (!h || !bodyForms.has(h)) return updated;
     try {
@@ -207,6 +225,6 @@ export function expandEffectDeclarations(exprs: readonly SExpr[]): readonly SExp
         rethrowLibraryError(error, e.loc);
       }
     }
-    return expandBodyForms(lowered);
+    return expandBodyForms(lowered, ["define", "__operation", "__layer"].includes(head(lowered) ?? ""));
   });
 }
