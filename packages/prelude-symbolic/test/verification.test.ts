@@ -78,3 +78,19 @@ test.each(["42", "(= x 0)", "(if x true 2)", "(< x 0)", "(= (+ x 1) 0)", "(not 1
     expect(report.evidence).toEqual([]);
   },
 );
+
+test("inlined finite results resolve without a quantified variable of the result type", async () => {
+  const report = await verifyWithBackends(`
+    (type PlanState (Union "pending" "done"))
+    (type Other (Union "done" "idle"))
+    (: done PlanState)
+    (define done "done")
+    (: decide (-> Bool PlanState))
+    (define decide [busy] (if busy "pending" "done"))
+    (prove result :vars {:busy Bool :other Other} :holds (= (= (decide busy) done) (not busy)))
+    (prove bad :vars {:busy Bool} :holds (= (decide busy) "done"))
+  `, [finite]);
+  expect(report.diagnostics).toEqual([]);
+  expect(report.evidence.map((row) => row.verdict)).toEqual(["proven", "refuted"]);
+  expect(report.evidence[1]?.answer).toMatchObject({ model: { busy: true }, revalidated: true });
+});
