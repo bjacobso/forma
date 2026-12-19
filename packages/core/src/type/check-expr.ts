@@ -9,7 +9,7 @@ import type { CoreExpr } from "./core-expr.js";
 import { InferContext } from "./context.js";
 import { InferenceError } from "./errors.js";
 import { assignType, flattenIntersectMembers, isIntersectType, literalBase, mergeIntersectRows } from "./assign.js";
-import { inferExpr, inferLam, originOf } from "./infer-core.js";
+import { inferApp, inferExpr, inferLam, originOf } from "./infer-core.js";
 import { inferLet } from "./infer-binding.js";
 import { inferMatch } from "./infer-control.js";
 import { EFFECT_COMBINATORS, inferEffectCombinator } from "./infer-effect.js";
@@ -99,6 +99,15 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
       yield* checkExpr(env, field.value, applyType(yield* Ref.get(ctx.subst), target.args[1]!));
     }
     return applyType(yield* Ref.get(ctx.subst), target);
+  }
+  if (target._tag === "TApp" && target.con._tag === "TCon" && target.con.name === "List"
+    && target.args[0] && target.args[0]._tag !== "TVar" && expr._tag === "App"
+    && expr.fn._tag === "Var" && expr.fn.name === "map" && !env.has("map")
+    && expr.args.length === 2 && expr.args[0]?._tag === "Lam") {
+    const actual = yield* inferApp(env, expr, target.args[0]);
+    yield* assignType(actual, target, originOf(expr, "map-check"));
+    yield* ctx.recordType(expr.id, actual);
+    return actual;
   }
   // Each element of a vector literal is checked against the list's item type, so
   // ["warehouse" "office"] can be a List of an enum.

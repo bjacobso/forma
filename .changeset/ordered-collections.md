@@ -7,3 +7,5 @@ Check and emit `distinct` and `rest` for lists in Effect programs. The evaluator
 Effect programs check `first` and `nth` as Option-valued reads. Functions declaring a bare element result for `first` now need to handle absence, for example with `get-or-else`. An unsupported Effect `contains?` call now produces a located diagnostic.
 
 Reject duplicate local type declarations in Effect programs at the second declaration. Previously type checking could accept a different record from the one emitted in TypeScript.
+
+Check recursive record children against the declared structure when passing them to a visitor. Propagate a declared list element type into inline map callbacks so literal unions in returned records retain their expected types.

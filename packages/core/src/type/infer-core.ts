@@ -973,9 +973,10 @@ function mentionsAny(expr: unknown, names: ReadonlySet<string>): boolean {
   return Object.entries(expr).some(([key, value]) => key !== "span" && mentionsAny(value, names));
 }
 
-const inferApp = (
+export const inferApp = (
   env: TypeEnv,
   expr: CoreExpr & { _tag: "App" },
+  mapItemHint?: Type,
 ): Effect.Effect<Type, InferenceError, InferContext> =>
   Effect.gen(function* () {
     const ctx = yield* InferContext;
@@ -1209,6 +1210,11 @@ const inferApp = (
     let callbackCursor = fnT;
     while (callbackCursor._tag === "TFun" && callbackParameters.length < expr.args.length) {
       callbackParameters.push(callbackCursor.arg); callbackCursor = callbackCursor.res;
+    }
+    // Bind the fresh output variable before checking a contextual map lambda.
+    // Input inference still comes from the collection argument below.
+    if (mapItemHint && callbackCursor._tag === "TApp" && callbackCursor.args[0]?._tag === "TVar") {
+      yield* unify(callbackCursor.args[0], mapItemHint, originOf(expr, "map-result"));
     }
     const callback = expr.args[0];
     const numericReducer = callback?._tag === "Var" ? (env.get(callback.name)?.type ?? ctx.builtinScheme(callback.name)?.type)?.numericOperator : undefined;

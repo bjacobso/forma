@@ -62,3 +62,22 @@ describe("contextual literal checking", () => {
     ]));
   });
 });
+
+describe("typed tree transformations", () => {
+  it("checks record fields against the expected map result", () => {
+    const source = `(type Cause (Union "first" "second"))
+(type Edit {:path String :cause Cause})
+(: edits (-> (List String) (List Edit)))
+(define edits [paths] (map (fn [p] {:path p :cause (if (= p "") "first" "second")}) paths))`;
+    expect(generateEffectProgram(source).diagnostics).toEqual([]);
+    expect(generateEffectProgram(source.replace('"second")}', '"third")}')).diagnostics[0]?.code).toBe("typecheck/type-mismatch");
+  });
+
+  it("checks recursive children against their declared record", () => {
+    const source = `(type Node {:name String :children (List Node)})
+(: visit (-> Node Node))
+(define visit [node] {:name node.name :children (map (fn [n] (visit n)) node.children)})`;
+    expect(generateEffectProgram(source).diagnostics).toEqual([]);
+    expect(generateEffectProgram(source.replace("(visit n)", "(visit node.name)")).ok).toBe(false);
+  });
+});
