@@ -40,12 +40,22 @@ describe("builtin contracts", () => {
     }
   });
 
+  it("runs ordered collection operations in the Effect interpreter", async () => {
+    const result = await Mechanics.runEffectProgram(`
+      (: __repl (Effect (List String) [] []))
+      (define __repl (succeed (rest (distinct ["b" "a" "b" "c" "a"]))))`);
+    expect(result).toEqual({ exit: "success", value: ["a", "c"], logs: [] });
+  });
+
   it("checks and runs the shared fixture in the VM and interpreter", async () => {
     expect(await Effect.runPromise(Type.inferSourceStr(source))).toBe("List<Bool>");
     for (const interpreter of [false, true]) expect(run(source, interpreter)).toEqual(Array(15).fill(true));
   });
 
   it.each([
+    ['(distinct ["b" "a" "b" "c" "a"])', 'List<String>', ['b', 'a', 'c']],
+    ['(distinct [1.5 2.0 1.5])', 'List<Float>', [new Evaluator.KFloat(1.5), new Evaluator.KFloat(2)]],
+    ['(rest [3 1 2])', 'List<Int>', [1, 2]],
     ['(reverse [3 1 2])', 'List<Int>', [2, 1, 3]],
     ['(sqrt 2.25)', 'Float', new Evaluator.KFloat(1.5)],
     // A list accumulator and Int elements distinguish callback parameter order.
@@ -64,6 +74,10 @@ describe("builtin contracts", () => {
     ['(conj [1] "a")', '(List Int)'],
     ['(reduce (fn [acc item] item) "" [1])', 'String'],
     ['(quot 7.5 2)', 'Int'],
+    ['(distinct "abc")', '(List String)'],
+    ['(rest 3)', '(List Int)'],
+    ['(rest [1] [2])', '(List Int)'],
+    ['(distinct)', '(List Int)'],
     ['(reverse "abc")', '(List Int)'],
     ['(sqrt "9")', 'Float'],
   ])("rejects incompatible checked calls: %s", async (text, resultType) => {
@@ -75,6 +89,7 @@ describe("builtin contracts", () => {
   it("rejects zero division and invalid runtime arguments in both execution paths", () => {
     for (const interpreter of [false, true]) for (const text of [
       '(quot 1 0)', '(quot 1.0 2)', '(quot 1)', '(quot 1 2 3)',
+      '(distinct)', '(distinct "abc")', '(rest 3)', '(rest [1] [2])',
       '(sqrt)', '(sqrt 1.0 2.0)', '(reverse)', '(reverse [1] [2])',
       '(concat "a" "b")', '(reverse "abc")',
     ]) expect(() => run(text, interpreter), text).toThrow();

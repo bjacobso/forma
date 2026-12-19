@@ -193,7 +193,8 @@ class Generator {
   private readonly imports = new Set<Module>();
   private needsIntCheck = false;
   private needsMod = false;
-  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod"]);
+  private needsDistinct = false;
+  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaDistinct"]);
   private serviceVars = new Map<string, string>();
   private contextVar: string | undefined;
   private typeVariables = new Map<number,string>();
@@ -275,6 +276,17 @@ class Generator {
     for (const constant of orderConstants(constants, constantDependencies(this.declarations))) sections.push(this.constantLines(constant));
     for (const layer of orderLayers(layers)) sections.push(this.layerLines(layer));
 
+    // Filter the original values so the first signed zero survives Set normalization.
+    if (this.needsDistinct) sections.unshift([
+      "const __formaDistinct = <T,>(items: ReadonlyArray<T>): ReadonlyArray<T> => {",
+      "  const seen = new Set<T>();",
+      "  return items.filter(item => {",
+      "    if (seen.has(item)) return false;",
+      "    seen.add(item);",
+      "    return true;",
+      "  });",
+      "};",
+    ]);
     if (this.needsIntCheck || this.needsMod) sections.unshift([
       "const __formaInt = (value: number): number => {",
       "  if (!Number.isSafeInteger(value)) throw new RangeError(\"Int outside the safe integer range\");",
@@ -1516,6 +1528,7 @@ class Generator {
       resultType: () => this.typeTs(overload.result),
       fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
     };
+    if (name === "distinct") this.needsDistinct = true;
     let body = overload.emit(params.map((param) => atom(param)), emit);
     if (name === "mod") {
       this.needsMod = true;
@@ -1630,6 +1643,7 @@ class Generator {
           fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
         };
         const contextualArgs = call.overload.contextualArgs ?? [];
+        if (call.name === "distinct") this.needsDistinct = true;
         let code = call.overload.emit(
           args.map((item, index) =>
             // Callbacks are contextually typed by the method they are passed to.

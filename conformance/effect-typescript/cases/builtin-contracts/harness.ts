@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
-import { reversed, root, appended, concatenated, collected, quotient } from "./expected.js";
+import { reversed, root, appended, concatenated, collected, quotient, ordered, remaining, tail } from "./expected.js";
 
 export default async function check(): Promise<void> {
+  const keys = Object.freeze(["b", "a", "b", "", "c", "a"]);
+  assert.deepEqual(ordered(keys), ["b", "a", "", "c"]);
+  assert.deepEqual(ordered([]), []);
+  assert.deepEqual(remaining([1, 2, 1, 3]), [2, 3]);
+  assert.deepEqual(remaining([]), []);
+  assert.deepEqual(remaining([1]), []);
+  assert.deepEqual(tail([1, -0, 0, 2.5, 2.5]), [-0, 2.5]);
   const xs = [3, 1, 2];
   assert.deepEqual(reversed(xs), [2, 1, 3]);
   assert.deepEqual(xs, [3, 1, 2]);

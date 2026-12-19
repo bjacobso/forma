@@ -136,7 +136,7 @@ Values use ordinary Forma expressions:
 - `str`, `fn`, `if`, `cond`, `let`, `match`, and `Some`/`None`;
 - arithmetic: `+ - * / quot mod max min abs sqrt round floor`;
 - comparisons, `and`/`or`/`not`, and `=`/`!=`;
-- collections: `map filter reduce find any? every? count empty? concat conj reverse first sum`;
+- collections: `map filter reduce find any? every? count empty? concat conj reverse rest distinct first sum`;
 - maps: `keys vals dissoc has-key?`;
 - strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string`;
 - options: `get-or-else is-some is-none`;
@@ -147,7 +147,12 @@ functions use Effect's `Record` module, which only sees own keys. A builtin
 with one signature can be passed as a function, as in `(map upcase names)`.
 
 `concat` combines two lists; use `str` for strings. `conj` appends one element,
-and `reverse` returns a reversed copy without mutating its input. `reduce`
+and `reverse` returns a reversed copy without mutating its input. `rest` drops
+the first element, returning an empty list for empty or singleton inputs.
+`distinct` keeps the first occurrence of each value in input order. For example,
+`(distinct ["b" "a" "b"])` returns `["b" "a"]`. It compares objects by identity,
+so project records to stable keys before deduplicating by value. Both operations
+return new lists. `reduce`
 passes the accumulator first and the current element second to its callback.
 
 ### Literal types

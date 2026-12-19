@@ -1202,7 +1202,7 @@ class IrProjector {
     const fallbackResult = (): MType => {
       if (chosen.result.kind !== "var" && !hasTypeVar(chosen.result)) return chosen.result;
       if (name === "map") return { kind: "array", item: argTypes[0]?.kind === "function" ? argTypes[0].result : tUnknown };
-      if (name === "filter" || name === "reverse" || name === "concat" || name === "conj") return (name === "filter" ? argTypes[1] : argTypes[0]) ?? expected ?? tUnknown;
+      if (name === "filter" || name === "reverse" || name === "rest" || name === "distinct" || name === "concat" || name === "conj") return (name === "filter" ? argTypes[1] : argTypes[0]) ?? expected ?? tUnknown;
       if (name === "find" || name === "first") { const l = resolve((name === "find" ? argTypes[1] : argTypes[0]) ?? tUnknown, this.env); return { kind: "option", item: l.kind === "array" ? l.item : tUnknown }; }
       if (name === "reduce") return expected ?? (argTypes[1] ? widenLiteral(argTypes[1]) : tUnknown);
       if (name === "get-or-else") { const o = argTypes[0] ? resolve(argTypes[0], this.env) : undefined; return o?.kind === "option" ? o.item : (argTypes[1] ?? expected ?? tUnknown); }

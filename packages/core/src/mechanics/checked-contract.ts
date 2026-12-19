@@ -115,6 +115,11 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
   ["empty?", [{ params: [bArray(bVar(0))], result: tBool, emit: ([a]) => `${emitReceiver(a)}.length === 0`, prec: Precedence.Equality }]],
   ["map", [{ params: [bFn([bVar(0)], bVar(1)), bArray(bVar(0))], result: bArray(bVar(1)), emit: ([f, xs]) => emitCall(`${emitReceiver(xs)}.map`, f) }]],
   ["filter", [{ params: [bFn([bVar(0)], tBool), bArray(bVar(0))], result: bArray(bVar(0)), emit: ([f, xs]) => emitCall(`${emitReceiver(xs)}.filter`, f) }]],
+  ["rest", [{ params: [bArray(bVar(0))], result: bArray(bVar(0)), emit: ([xs]) => `${emitReceiver(xs)}.slice(1)` }]],
+  ["distinct", [{
+    params: [bArray(bVar(0))], result: bArray(bVar(0)),
+    emit: ([xs]) => emitCall("__formaDistinct", xs),
+  }]],
   ["reverse", [{ params: [bArray(bVar(0))], result: bArray(bVar(0)), emit: ([xs]) => `[...${emitReceiver(xs)}].reverse()` }]],
   ["sqrt", [{ params: [tNumber], result: tNumber, emit: ([x]) => emitCall("Math.sqrt", x) }]],
   [

@@ -1323,6 +1323,16 @@ class EffectInterpreter {
         return (args[1] as readonly unknown[]).map(args[0] as (x: unknown) => unknown);
       case "filter":
         return (args[1] as readonly unknown[]).filter((x) => isTruthy((args[0] as (v: unknown) => unknown)(x)));
+      case "rest":
+        return (args[0] as readonly unknown[]).slice(1);
+      case "distinct": {
+        const seen = new Set<unknown>();
+        return (args[0] as readonly unknown[]).filter(item => {
+          if (seen.has(item)) return false;
+          seen.add(item);
+          return true;
+        });
+      }
       case "reverse":
         return [...(args[0] as readonly unknown[])].reverse();
       case "sqrt":
