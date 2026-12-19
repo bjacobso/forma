@@ -94,3 +94,18 @@ test("inlined finite results resolve without a quantified variable of the result
   expect(report.evidence.map((row) => row.verdict)).toEqual(["proven", "refuted"]);
   expect(report.evidence[1]?.answer).toMatchObject({ model: { busy: true }, revalidated: true });
 });
+
+test("replay preserves qualified constructors outside the obligation's enum set", async () => {
+  const report = await verifyWithBackends(`
+    (type Outcome (Tagged (Denied {:scopes (List String)}) (Allowed {})))
+    (: denied Outcome)
+    (define denied (Outcome.Denied {:scopes []}))
+    (prove rejected :vars {:flag Bool} :holds flag)
+    (solve accepted :vars {:flag Bool} :where flag)
+  `, [finite]);
+  expect(report.diagnostics).toEqual([]);
+  expect(report.evidence.map(row => row.answer)).toMatchObject([
+    { status: "counterexample", revalidated: true, model: { flag: false } },
+    { status: "witness", revalidated: true, model: { flag: true } },
+  ]);
+});

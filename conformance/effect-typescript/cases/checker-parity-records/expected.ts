@@ -38,6 +38,11 @@ export const Choice = Schema.Union([
 ]);
 export type Choice = typeof Choice.Type;
 
+export const Envelope = Schema.Struct({
+  event: Ev,
+});
+export type Envelope = typeof Envelope.Type;
+
 export const events = (id: string, acked: boolean): ReadonlyArray<Ev> => {
   const placed = { _tag: "Placed", id } satisfies Ev;
   return [...([placed, { _tag: "Billed", amount: 37 }] as const), ...(acked ? [{ _tag: "Acked", to: "buyer" }] as const : [])];
@@ -98,6 +103,14 @@ export const decimalText = (value: number, places: number): Option.Option<string
 
 export const stagePositions = (stages: ReadonlyArray<Stage>): ReadonlyArray<number> =>
   stages.filter((_s, i) => !(i === 1)).map((s, i) => __formaInt(s.n + i));
+
+export const unwrapEvent = (rows: ReadonlyArray<Envelope>): ReadonlyArray<Ev> =>
+  rows.map((row) => row.event);
+
+export const nestedEvents = (enabled: boolean): ReadonlyArray<Ev> => {
+  const rows = enabled ? [{ event: { _tag: "Placed", id: "order" } satisfies Ev }] : [{ event: { _tag: "Billed", amount: 7 } satisfies Ev }];
+  return unwrapEvent(rows);
+};
 
 export const someStage: Stage = {
   ...((option) => Option.isSome(option) ? { note: option.value } : {})(Option.some("present")),

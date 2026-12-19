@@ -58,3 +58,10 @@
 (define stage-positions [stages]
   (map-indexed (fn [s i] (+ s.n i))
     (filter-indexed (fn [s i] (not (= i 1))) stages)))
+(type Envelope {:event Ev})
+(: unwrap-event (-> (List Envelope) (List Ev)))
+(define unwrap-event [rows] (map (fn [row] row.event) rows))
+(: nested-events (-> Bool (List Ev)))
+(define nested-events [enabled]
+  (let [rows (if enabled [{:event (Ev.Placed {:id "order"})}] [{:event (Ev.Billed {:amount 7})}])]
+    (unwrap-event rows)))

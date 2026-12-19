@@ -1493,7 +1493,7 @@ class Generator {
         throw new Error(`Effect TypeScript: unsupported expression value ${JSON.stringify(source)}`);
       }
       case "Record":
-        return this.preserveLiteral(node, contextual, atom(this.recordLiteral(node, names, indent)));
+        return this.preserveLiteral(node, contextual, atom(this.recordLiteral(node, names, indent, contextual)));
       case "Vector": {
         const items = arrayItems(node["items"]);
         // `as const` on the array covers its elements.
@@ -1562,15 +1562,19 @@ class Generator {
     throw new Error(`Effect TypeScript: unbound name ${name}`);
   }
 
-  private recordLiteral(node: JsonRecord, names: Names, indent: string): string {
+  private recordLiteral(node: JsonRecord, names: Names, indent: string, contextual: boolean): string {
     const entries = arrayItems(node["entries"]).filter(isRecord);
     return objectLiteral(
       entries.map((entry) => (inner: string) => {
         const key = recordKey(entry["key"]);
         if (key === undefined) throw new Error("Effect TypeScript: unsupported record key");
-        // Fields of an object literal are contextually typed by the literal's own type.
+        // An inferred outer record in a let binding supplies no TS context.
+        // Preserve nested discriminants unless the enclosing record already
+        // has a contextual type or will receive its own literal annotation.
         const value = entry["value"];
-        const code = this.contextualValue(value, names, inner).code;
+        const code = contextual || this.info.literalTargets.has(node)
+          ? this.contextualValue(value, names, inner).code
+          : this.value(value, names, inner).code;
         if (unwrapOptionalField(this.info, node, key, value)) {
           this.use("Option");
           const param = names.child().bind("optional:field", "option");
