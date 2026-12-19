@@ -1267,10 +1267,13 @@ class IrProjector {
       return expected ?? chosen.result;
     };
     const fallback = fallbackResult();
-    // An optional field can lift the contextual result to Option even though
-    // the list operation itself always emits an array.
-    const actual = hmRes?.kind === "option" && hmRes.item.kind === "array" && fallback.kind === "array" &&
-      chosen.result.kind === "array" ? hmRes.item : hmRes;
+    // A contextual optional key may lift the inferred type. The builtin's
+    // declared outer shape determines whether its emitted value needs unwrapping.
+    // Polymorphic returns (e.g. reduce) can themselves be Options.
+    const actual = hmRes?.kind === "option" &&
+      (chosen.result.kind === "array" || chosen.result.kind === "prim") &&
+      hmRes.item.kind === chosen.result.kind && fallback.kind === chosen.result.kind
+      ? hmRes.item : hmRes;
     const resultType = this.mergeHmValue(actual, fallback);
     this.info.calls.set(node, { kind: "builtin", name, overload: { ...chosen, result: resultType } });
     return resultType;

@@ -271,12 +271,16 @@ test("ordinary module projection keeps kernel first while the Effect linker requ
 test("linked recursive tags preserve ownership and encode plain data across modules", () => {
   const tree = `(export Tree)
     (type Tree (Tagged (Leaf {:label String}) (Branch {:children (List Tree) :extra (Optional (Map String Tree))}) (Empty {})))`;
-  const library = {id:"tree.lisp", source:tree};
+  const library = {id:"tree.lisp", source:tree.replace("(export Tree)", "(export Tree Receipt)") +
+    " (type Receipt (Tagged (Created {:found (Optional Bool) :size (Optional Int) :first (Optional String)}) (Failed {})))"};
   const other = {id:"other.lisp", source:tree};
   const entry = {id:"main.lisp", source:`
-    (import "./tree.lisp" [Tree])
+    (import "./tree.lisp" [Tree Receipt])
     (import "./other.lisp" :as other)
-    (export head Envelope)
+    (export head Envelope inspect)
+    (: inspect (-> String (List String) Receipt))
+    (define inspect [key xs] (Receipt.Created {:found (any? (fn [x] (= x key)) xs)
+      :size (count xs) :first (first xs)}))
     (type Envelope {:tree (Optional Tree)})
     (: head (-> (List Tree) Tree))
     (define head [items] (get-or-else (first items) (Tree.Empty {})))`};
@@ -297,7 +301,7 @@ test("linked recursive tags preserve ownership and encode plain data across modu
       import { Schema } from "effect";
       import { ${exported(library.id)} as Tree, ${exported(library.id)}Constructors as make } from "${path(library.id)}";
       import { ${exported(other.id)}Constructors as foreign } from "${path(other.id)}";
-      import { ${exported(entry.id, "head")} as head } from "${path(entry.id)}";
+      import { ${exported(entry.id, "head")} as head, ${exported(entry.id, "inspect")} as inspect } from "${path(entry.id)}";
       const wire: typeof Tree.Encoded = { _tag:"Branch", children:[{_tag:"Leaf", label:"ok"}] };
       const decoded: Tree = Schema.decodeUnknownSync(Tree)(wire);
       const item = make.Branch({children:[decoded], extra:{a:make.Empty()}});
@@ -305,7 +309,7 @@ test("linked recursive tags preserve ownership and encode plain data across modu
       const invalid: Tree = foreign.Branch({ children: [] });
       // @ts-expect-error children must be decoded too
       const invalidChild: Tree = make.Branch({children:[foreign.Empty()]});
-      console.log(JSON.stringify([Schema.encodeSync(Tree)(head([item])),head([])]));`);
+      console.log(JSON.stringify([Schema.encodeSync(Tree)(head([item])),head([]),inspect("x", []),inspect("x", ["x"])]));`);
     try {
       execFileSync(process.execPath, [resolve(root, "node_modules/typescript/bin/tsc"), "--module", "NodeNext",
         "--target", "ES2022", "--strict", "--exactOptionalPropertyTypes", "--skipLibCheck", "--declaration",
@@ -316,6 +320,8 @@ test("linked recursive tags preserve ownership and encode plain data across modu
     expect(JSON.parse(execFileSync(process.execPath, [resolve(dir, "out/run.js")], {encoding:"utf8"}))).toEqual([
       {_tag:"Branch", children:[{_tag:"Branch", children:[{_tag:"Leaf",label:"ok"}]}], extra:{a:{_tag:"Empty"}}},
       {_tag:"Empty"},
+      {_tag:"Created", found:false, size:0},
+      {_tag:"Created", found:true, size:1, first:"x"},
     ]);
   } finally {
     rmSync(dir, {recursive:true, force:true});
