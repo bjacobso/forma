@@ -190,6 +190,7 @@ export function effectBuiltinScheme(
       case "finite-log10": return mono(fnType([tFloat], TApp(TCon("Option"), [tFloat])));
       case "sha256-hex":
       case "json-quote": return mono(fnType([tStr], tStr));
+      case "regex-scan": return mono(fnType([tStr, tStr, tStr], TApp(TCon("Option"), [TApp(tList, [tStr])])));
       case "regex-test": return mono(fnType([tStr, tStr, tStr], TApp(TCon("Option"), [tBool])));
       case "slice-text": return mono(fnType([tStr, tInt, tInt], tStr));
       case "replace-first": return mono(fnType([tStr, tStr, tStr], tStr));

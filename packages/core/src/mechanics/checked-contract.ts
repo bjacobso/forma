@@ -277,6 +277,18 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
   ["sha256-hex", [{ params: [tString], result: tString, emit: ([s]) => emitCall("__formaSha256Hex", s) }]],
   ["json-quote", [{ params: [tString], result: tString, emit: ([s]) => emitCall("JSON.stringify", s) }]],
   ["replace-first", [{ params: [tString, tString, tString], result: tString, emit: ([s, key, value]) => emitCall(`${emitReceiver(s)}.replace`, key, value) }]],
+  ["regex-scan", [{
+    params: [tString, tString, tString], result: bOption(bArray(tString)),
+    emit: (args, context) => {
+      context.use("Option");
+      return emitCall(`((pattern: string, flags: string, text: string) => {
+        try {
+          const re = new globalThis.RegExp(pattern, flags.includes("g") ? flags : flags + "g");
+          return Option.some<ReadonlyArray<string>>(text.match(re) ?? []);
+        } catch { return Option.none<ReadonlyArray<string>>(); }
+      })`, ...args);
+    },
+  }]],
   ["regex-test", [{
     params: [tString, tString, tString], result: bOption(tBool),
     emit: (args, context) => {

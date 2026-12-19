@@ -196,6 +196,11 @@ matches one Unicode code point. Use `""` for default flags. Each call starts
 at index zero, even with global or sticky flags. Use trusted patterns and bound
 input sizes. The host regular expression engine can backtrack without a time limit.
 
+`(regex-scan pattern flags text)` returns `Option (List String)`. It adds
+the global flag when absent and collects whole matches in order, excluding
+capture groups. A valid pattern with no matches gives `Some []`. Invalid
+patterns or flags give `None`. The same trust and size limits apply.
+
 `(json-quote text)` produces a quoted JSON string. `(slice-text text start end)`
 uses ECMAScript UTF-16 slice indices, excluding the end. `(replace-first text
 needle replacement)` uses ECMAScript string replacement, including dollar
