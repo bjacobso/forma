@@ -173,12 +173,12 @@ export const reloadStage = (
   prior: Option.Option<Stage>,
   current: Option.Option<Stage>,
 ): Option.Option<Stage> =>
-  Option.isSome(prior) ? current : Option.none();
+  prior._tag === "Some" ? current : Option.none();
 
 export const keepRow = (row: RunRow): RunRow => row;
 
 export const resumeRow = (rows: ReadonlyArray<RunRow>, next: RunRow): Option.Option<RunRow> =>
-  Option.match(Option.fromUndefinedOr(rows.find((r) => Option.isSome(Option.fromUndefinedOr(r.current)))), {
+  Option.match(Option.fromUndefinedOr(rows.find((r) => Option.fromUndefinedOr(r.current)._tag === "Some")), {
     onNone: () => Option.none(),
     onSome: (row) => (() => { const updated = keepRow(
       (({ ["current"]: _removed, ...rest }, option) => option._tag === "Some" ? { ...rest, current: option.value } : rest)((({ ["prior"]: _removed, ...rest }, option) => option._tag === "Some" ? { ...rest, prior: option.value } : rest)(row, Option.fromUndefinedOr(row.current)), reloadStage(Option.fromUndefinedOr(row.current), Option.fromUndefinedOr(next.current))),

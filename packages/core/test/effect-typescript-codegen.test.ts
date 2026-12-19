@@ -241,6 +241,23 @@ describe("Effect TypeScript projection", () => {
     expect(Mechanics.generateEffectProgram("(: bad String) (define bad (sha256-hex 1))").diagnostics.length).toBeGreaterThan(0);
   });
 
+  test("checks presence across locally inferred Option branches with distinct payload tags", async () => {
+    const program = `
+(type Change (Tagged (Reset {}) (SetValue {:value String})))
+(: present (-> String (List Bool)))
+(define present [s]
+  (let [change (cond (= s "none") None (= s "reset") (Some (Change.Reset {}))
+                     :else (Some (Change.SetValue {:value s})))]
+    [(is-none change) (is-some change)]))
+(: example (List (List Bool)))
+(define example (map (fn [s] (present s)) ["none" "reset" "x"]))`;
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    checkGeneratedTypes(result.code ?? "");
+    const interpreted = await Mechanics.runEffectProgram(program, { entry: "example" });
+    expect(interpreted.exit === "success" && interpreted.value).toStrictEqual([[true, false], [false, true], [false, true]]);
+  });
+
   test("contextualizes optional literal branches in record spreads", async () => {
     const program = `
 (type Render {:mode (Optional (Union "native" "overlay"))})

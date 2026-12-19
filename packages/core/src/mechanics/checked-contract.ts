@@ -215,10 +215,10 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
         {
           params: [bOption(bVar(0))],
           result: tBool,
-          emit: ([o], context) => {
-            context.use("Option");
-            return emitCall(name === "is-some" ? "Option.isSome" : "Option.isNone", o);
-          },
+          // Presence depends only on the tag. Inferring A from Option<A> |
+          // Option<B> can select the first branch and reject the other.
+          emit: ([o]) => `${emitReceiver(o)}._tag === "${name === "is-some" ? "Some" : "None"}"`,
+          prec: Precedence.Equality,
         },
       ],
     ],
