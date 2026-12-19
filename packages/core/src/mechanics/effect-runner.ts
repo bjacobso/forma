@@ -1283,6 +1283,8 @@ class EffectInterpreter {
             return v === undefined || v === null ? "" : String(v);
           })
           .join("");
+      case "__dictionary":
+      case "__float":
       case ":":
         return this.evalValue(args[0], env);
       case "some":

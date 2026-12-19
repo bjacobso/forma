@@ -3,9 +3,10 @@ import { hasEffectLibraries, linkEffectLibraryModules, ordinaryEffectGraph } fro
 import { diagnosticLocator } from "../diagnostic/locations.js";
 import type { PackageableDeclaration } from "../artifact/artifact.js";
 import { checkModuleGraph } from "./check.js";
+import { collectSymbols } from "./compile-time.js";
 import { inferredModuleSignatures } from "./signatures.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
-import { mechanicsPackageableDeclarations } from "../mechanics/artifact.js";
+import { moduleProjector } from "../mechanics/artifact.js";
 import { normalizeEffectProgram } from "../surface/effect.js";
 import { projectCheckedMechanics, projectDetachedMechanics } from "../mechanics/checked.js";
 import { checkEffectForms } from "../type/effect-check.js";
@@ -58,7 +59,7 @@ function tagSourceId(expr: SExpr, sourceId: string): SExpr {
 }
 
 /** Project with graph-wide resolved metadata, preserving each expression's author file. */
-function moduleMechanicsDeclarationsUnlocated(graph: ModuleGraph, effectMode = false): {
+function moduleMechanicsDeclarationsUnlocated(graph: ModuleGraph, checked?: ReturnType<typeof checkModuleGraph>): {
   declarations: readonly PackageableDeclaration[];
   diagnostics: readonly Diagnostic[];
   expressions?: readonly SExpr[];
@@ -67,7 +68,7 @@ function moduleMechanicsDeclarationsUnlocated(graph: ModuleGraph, effectMode = f
     const linked = linkEffectModules(graph);
     return { declarations: linked.declarations, diagnostics: linked.diagnostics };
   }
-  const check = checkModuleGraph(graph, { effectMode });
+  const check = checked ?? checkModuleGraph(graph);
   if (!check.ok) return { declarations: [], diagnostics: check.diagnostics };
   let enriched;
   try {
@@ -98,17 +99,13 @@ function moduleMechanicsDeclarationsUnlocated(graph: ModuleGraph, effectMode = f
   }
   const expressions = enriched.flatMap((m) => m.expressions);
   const normalized = normalizeEffectProgram(expressions, true, true);
+  const project = moduleProjector(normalized);
   const declarations: PackageableDeclaration[] = [],
     diagnostics: Diagnostic[] = [];
   for (const module of enriched) {
     const locations = new Set(module.expressions.map((e) => e.loc));
     const owned = normalized.filter((e) => locations.has(e.loc));
-    const result = mechanicsPackageableDeclarations(
-      owned,
-      module.id,
-      true,
-      normalized,
-    );
+    const result = project(owned, module.id);
     if (result.ok) declarations.push(...result.declarations);
     else
       diagnostics.push(
@@ -134,9 +131,10 @@ function linkEffectModulesUnlocated(
     if (!checked.ok) return { ok: false, entry: outputPath(graph.entry), interfaces: checked.interfaces, declarations: [], modules: [], diagnostics: checked.diagnostics };
     return linkEffectLibraryModules(graph, checked.environments, options);
   }
+  const graphCheck = checkModuleGraph(graph, { effectMode: true });
   const projected = declarations
     ? { declarations, diagnostics: [] as readonly Diagnostic[], expressions: undefined as readonly SExpr[] | undefined }
-    : moduleMechanicsDeclarationsUnlocated(graph, true);
+    : moduleMechanicsDeclarationsUnlocated(graph, graphCheck);
   const declarationDiagnostics: Diagnostic[] = [];
   for (const module of graph.modules) {
     for (const expression of module.expressions) {
@@ -218,7 +216,7 @@ function linkEffectModulesUnlocated(
     ...declarationDiagnostics,
     ...checked.diagnostics.map((d) => ({ ...d, phase: "typecheck" as const })),
   ];
-  const interfaces = checkModuleGraph(graph, { effectMode: true }).interfaces,
+  const interfaces = graphCheck.interfaces,
     modules: LinkedEffectModule[] = [];
   if (!diagnostics.some((d) => d.severity === "error")) {
     const owners = new Map(
@@ -226,6 +224,15 @@ function linkEffectModulesUnlocated(
         .filter((d) => d.summary.name)
         .map((d) => [d.summary.name!, d.sourceId]),
     );
+    // Macro expansion may reference private definition-site helpers. Index
+    // actual symbols once instead of searching serialized trees per owner.
+    const crossModule = new Set<string>();
+    for (const consumer of graph.modules)
+      for (const expression of consumer.expressions)
+        for (const symbol of collectSymbols(expression)) {
+          const owner = owners.get(symbol);
+          if (owner && owner !== consumer.id) crossModule.add(symbol);
+        }
     for (const module of graph.modules) {
       const local = projected.declarations.filter(
         (d) => d.sourceId === module.id,
@@ -242,7 +249,7 @@ function linkEffectModulesUnlocated(
       local.forEach((d) => visit(d.payload));
       // Public signatures may refer to transitive types even without a local runtime use.
       for (const b of module.interface.exports)
-        if (b.identity.moduleId !== module.id)
+        if (b.kind !== "macro" && b.identity.moduleId !== module.id)
           external.set(b.symbol, b.identity.moduleId);
       const imports: string[] = [];
       const byOwner = new Map<string, string[]>();
@@ -291,20 +298,27 @@ function linkEffectModulesUnlocated(
       // Macro expansion can refer to private definition-site helpers by compiler
       // identity. Export them only in generated code so other generated modules
       // can link the reference; the language interface remains private.
-      for (const consumer of graph.modules)
-        if (consumer.id !== module.id) {
-          const references = JSON.stringify(consumer.expressions);
-          for (const binding of module.bindings.values())
-            if (references.includes(JSON.stringify(binding.symbol)))
-              exported.add(binding.symbol);
-        }
+      for (const binding of module.bindings.values())
+        if (crossModule.has(binding.symbol)) exported.add(binding.symbol);
+      const inferred = new Map<string, Set<string>>();
       const generated = generateMechanicsEffectTypeScriptModule(local, {
         check: checked.check,
         externalNames: new Set(external.keys()),
         exports: exported,
+        onTypeReference(symbol) {
+          const owner = owners.get(symbol);
+          if (!owner || owner === module.id || external.has(symbol)) return;
+          const names = inferred.get(owner) ?? new Set<string>();
+          names.add(typeName(symbol));
+          inferred.set(owner, names);
+        },
       });
+      for (const [owner, names] of inferred) {
+        const path = moduleImportPath(outputPath(module.id), outputPath(owner)).replace(/\.ts$/, ".js");
+        imports.push(`import type { ${[...names].sort().join(", ")} } from ${JSON.stringify(path)};`);
+      }
       const reexports = module.interface.exports
-        .filter((b) => b.identity.moduleId !== module.id)
+        .filter((b) => b.kind !== "macro" && b.identity.moduleId !== module.id)
         .map(
           (b) =>
             `export { ${[generatedBindingName(b), ...(b.constructors.length ? [`${typeName(b.symbol)}Constructors`] : [])].join(", ")} } from ${JSON.stringify(moduleImportPath(outputPath(module.id), outputPath(b.identity.moduleId)).replace(/\.ts$/, ".js"))};`,

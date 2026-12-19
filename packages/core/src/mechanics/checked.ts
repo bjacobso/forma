@@ -1037,6 +1037,17 @@ class IrProjector {
       case "and":
       case "or": resolveAs({ kind: "special", name }); args.forEach((a) => this.value(a, scope, tBool)); return tBool;
       case "str": resolveAs({ kind: "special", name }); args.forEach((a) => this.value(a, scope)); return tString;
+      case "__dictionary": {
+        resolveAs({ kind: "special", name });
+        const value = this.value(args[0], scope, hmRes ?? expected);
+        return hmRes ?? expected ?? value;
+      }
+      case "__float":
+        // Kernel expansion inserts this coercion in mixed numeric branches.
+        // HM checks its operand. Both numeric types use JS numbers at runtime.
+        resolveAs({ kind: "special", name });
+        this.value(args[0], scope);
+        return tNumber;
       case ":": {
         resolveAs({ kind: "special", name });
         const target = typeFromValueSyntax(args[1], this.env) ?? hmRes ?? expected;

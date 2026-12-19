@@ -521,6 +521,13 @@ values. Use the owning constructors for new values or decode plain data with
 data without brands, including nested children. Two modules can declare
 identically shaped trees and still reject each other's decoded children.
 
+The linker emits type-only imports when an inferred TypeScript annotation
+mentions a type from another module. For example, collecting `row.item`
+from a list of `Row` values can introduce `Item` in the generated accumulator
+type. The Forma file can import just `Row` if it never names `Item` or its
+constructors. Macro re-exports stay at compile time. An imported threading
+macro can supply the record in `(-> state (assoc-in [:count] 2))`.
+
 File modules can select bundled RPC, HTTP API, and Cluster descriptors with
 `forma:effect/rpc`, `forma:effect/http-api`, and `forma:effect/cluster` imports.
 These work with plain `forma check` and emit real imports between generated

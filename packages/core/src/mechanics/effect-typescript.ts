@@ -72,6 +72,8 @@ export interface MechanicsEffectTypeScriptOptions {
   readonly check?: CheckedEffectInfo;
   /** Resolved names owned by dependency modules; never synthesize their brands. */
   readonly externalNames?: ReadonlySet<string>;
+  /** Named types in inferred annotations can come from a transitive dependency. */
+  readonly onTypeReference?: (symbol: string) => void;
   /** Only these resolved declarations are public in a linked file module. */
   readonly exports?: ReadonlySet<string>;
   /** Declarative imports from a prelude manifest, pruned to referenced identifiers. */
@@ -117,7 +119,7 @@ export function generateMechanicsEffectTypeScriptModule(
   if (!info) {
     throw new Error("Effect TypeScript: checked metadata is required (pass { check } or use generateCheckedEffectTypeScriptModule)");
   }
-  const generated = new Generator(declarations, info, options.externalNames, options.exports !== undefined, options.imports).module();
+  const generated = new Generator(declarations, info, options.externalNames, options.exports !== undefined, options.imports, options.onTypeReference).module();
   if (!options.exports) return generated;
   const publicNames = new Set([...options.exports].flatMap(name => [typeName(name), camelIdentifier(name), `${typeName(name)}Constructors`, `${typeName(name)}Encoded`]));
   return { ...generated, code: generated.code.replace(/^export (const|class|type) ([A-Za-z_$][\w$]*)/gm, (line, kind:string, name:string) => publicNames.has(name) ? line : `${kind} ${name}`) };
@@ -227,6 +229,7 @@ class Generator {
     private readonly externalNames: ReadonlySet<string> = new Set(),
     private readonly linked = false,
     private readonly declarativeImports?: DeclarativeImports,
+    private readonly onTypeReference?: (symbol: string) => void,
   ) {}
 
   module(): MechanicsEffectTypeScriptModule {
@@ -1906,6 +1909,8 @@ class Generator {
         });
         return atom(`\`${parts.join("")}\``);
       }
+      case "__dictionary":
+      case "__float":
       case ":":
         this.contextual = contextual;
         return this.value(args[0], names, indent);
@@ -2096,6 +2101,7 @@ class Generator {
       case "literal":
         return JSON.stringify(type.value);
       case "named": {
+        this.onTypeReference?.(type.name);
         const base = typeName(type.name);
         if (type.args && type.args.length > 0 && this.schemaTypeParams.has(type.name)) {
           const rendered = type.args.map((a) => (a.kind === "unknown" ? "unknown" : this.typeTs(a)));
@@ -2105,6 +2111,7 @@ class Generator {
       }
       case "brand":
       case "class":
+        this.onTypeReference?.(type.name);
         return typeName(type.name);
       case "error":
         return this.errorTypeName(type.name);

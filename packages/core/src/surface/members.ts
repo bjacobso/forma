@@ -119,6 +119,13 @@ function lowerMembersInner(e: SExpr, bound: ReadonlySet<string>): SExpr {
       } else {bindings.push(p,lowerValue(value,scope)); patternBindings(p).forEach(n=>scope.add(n));}
     }
     items = [e.items[0]!,copySourceTrace(e.items[1],{...e.items[1],items:bindings}),...e.items.slice(2).map(v=>lowerValue(v,scope))];
+  } else if (/^->>?(?:__forma_|$)/.test(head(e) ?? "") && !bound.has(head(e)!)) {
+    // The thread macro supplies one argument. Resolve lexical fields now,
+    // but lower each partial update only after the macro fills that slot.
+    items = e.items.map((step, i) =>
+      i >= 2 && step._tag === "List" && ["assoc", "assoc-in"].includes(head(step) ?? "")
+        ? copySourceTrace(step, { ...step, items: step.items.map(v => lowerValue(v, bound)) })
+        : lowerValue(step, bound));
   } else if (head(e)==="match" || head(e)==="catch") {
     items=e.items.map((v,i)=>i<2 ? lowerValue(v,bound) : i%2===0 ? v : lowerValue(v,new Set([...bound,...patternBindings(e.items[i-1])])));
   } else if (head(e)==="define" && e.items[2]?._tag==="Vector" && e.items.length>3) {

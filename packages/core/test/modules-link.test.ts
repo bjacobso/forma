@@ -170,6 +170,61 @@ test("linked Effect modules compile and execute; importing prepares effects with
   }
 }, 20000);
 
+test("threaded updates and references inside value ascriptions survive module expansion", () => {
+  const helpers = {id:"helpers.lisp", source:`(export increment)
+    (: increment (-> Int Int))
+    (define increment [n] (+ n 1))`};
+  const entry = {id:"main.lisp", source:`
+    (import "forma:kernel" [->])
+    (import "./helpers.lisp" [increment])
+    (export State step)
+    (type State {:count Int :active Bool})
+    (: step (-> State State))
+    (define step [state]
+      (let [initial (: {:count (increment state.count) :active false} State)]
+        (-> initial (assoc-in [:active] true) (assoc :count 2 :active true))))`};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([helpers]));
+  expect(linkEffectModules(graph).diagnostics).toEqual([]);
+  const invalid = {...entry, source:entry.source.replace("(assoc-in [:active] true)", "(assoc-in [:active])")};
+  expect(() => resolveModuleGraph(invalid, sourceModuleResolver([helpers]))).toThrow(/assoc-in/);
+});
+
+test("inferred annotations import transitive types without macro runtime exports", () => {
+  const item = {id:"item.lisp", source:`(export Item)
+    (type Item (Tagged (Leaf {:name String}) (Empty {})))`};
+  const row = {id:"row.lisp", source:`(import "./item.lisp" [Item])
+    (export Row) (type Row {:item Item})`};
+  const entry = {id:"main.lisp", source:`
+    (import "forma:clojure" [if-let])
+    (import "./row.lisp" [Row])
+    (export present)
+    (: present (-> (List Row) Bool))
+    (define present [rows]
+      (let [items (reduce (fn [out row] (conj out row.item)) [] rows)]
+        (if-let [item (first items)] true false)))`};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([item, row]));
+  const linked = linkEffectModules(graph);
+  expect(linked.diagnostics).toEqual([]);
+  const symbol = generatedBindingName(graph.modules.find(m => m.id === item.id)!.interface.exports[0]!);
+  const code = linked.modules.find(m => m.moduleId === entry.id)!.code;
+  expect(code).toContain(`import type { ${symbol} } from "./${moduleOutputName(item.id).replace(/\.ts$/, ".js")}"`);
+  expect(code).toContain(`reduce<ReadonlyArray<${symbol}>>`);
+  expect(linked.modules.find(m => m.moduleId === "forma:clojure")!.code).not.toMatch(/(?:import|export) \{.*__forma_/);
+});
+
+test("linked code erases checked numeric and dictionary coercions", () => {
+  const entry = {id:"metrics.lisp", source:`
+    (export score counters)
+    (: score (-> Bool Int Float))
+    (define score [flag n] (if flag 0.5 n))
+    (: counters (-> String (Map String Int)))
+    (define counters [key] (assoc (: {} (Map String Int)) key 1))`};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([]));
+  const linked = linkEffectModules(graph);
+  expect(linked.diagnostics).toEqual([]);
+  expect(linked.modules[0]!.code).not.toMatch(/__float|__dictionary/);
+});
+
 test("ordinary module projection keeps kernel first while the Effect linker requires Option handling", () => {
   const entry = {id:"planner.lisp", source:`(export label)
     (: label (-> (List String) String))

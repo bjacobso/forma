@@ -1182,7 +1182,7 @@ function resolveModuleGraphUnlocated(
           ...e,
           items: [
             items[0]!,
-            resolve(items[1]!, locals),
+            walk(items[1]!, locals),
             walk(items[2]!, locals, true),
           ],
         };
