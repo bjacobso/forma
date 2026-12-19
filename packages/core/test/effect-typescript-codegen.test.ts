@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -192,6 +193,28 @@ describe("Effect TypeScript projection", () => {
     const exports: Record<string, unknown> = {};
     new Function("require", "exports", js)(createRequire(import.meta.url), exports);
     expect(exports["example"], code).toEqual(expected);
+  });
+
+  test("hashes UTF-8 text in the interpreter and strict standalone output on demand", async () => {
+    const program = `
+(: digest (-> String String))
+(define digest [text] (sha256-hex text))
+(: example (List String))
+(define example (map (fn [text] (digest text)) ["" "Ada" "Adá 🌐" "漢字"]))`;
+    const expected = ["", "Ada", "Adá 🌐", "漢字"].map(text => createHash("sha256").update(text).digest("hex"));
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toEqual(expected);
+    expect(generatedCode()).not.toContain("@noble/hashes");
+    expect(Mechanics.generateEffectProgram("(: bad String) (define bad (sha256-hex 1))").diagnostics.length).toBeGreaterThan(0);
   });
 
   test("folds JSON into recursive values in the interpreter and strict output", async () => {

@@ -45,3 +45,5 @@ Add `encode-uri-component` for percent encoding individual URI components in int
 Add typed JSON folding, JSON string quoting, text slicing and first-match string replacement to interpreted and generated Effect programs.
 
 Match the interpreter's structural equality for list `includes?` in generated TypeScript.
+
+Add `sha256-hex` for UTF-8 text. Generated programs using this builtin require `@noble/hashes` 2.x.

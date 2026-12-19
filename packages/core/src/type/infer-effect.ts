@@ -186,6 +186,7 @@ export function effectBuiltinScheme(
           fnType([TApp(tList, [a])], a), fnType([TApp(TCon("Map"), [tStr, a])], a),
         ], TApp(TCon("Option"), [a])));
       }
+      case "sha256-hex":
       case "json-quote": return mono(fnType([tStr], tStr));
       case "slice-text": return mono(fnType([tStr, tInt, tInt], tStr));
       case "replace-first": return mono(fnType([tStr, tStr, tStr], tStr));

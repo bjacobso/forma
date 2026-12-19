@@ -180,6 +180,11 @@ or a string-keyed Map of already converted children. The result is `Some`
 even for JSON null. Invalid JSON, nonfinite numbers and values more than 512
 levels below the root return `None`.
 
+`(sha256-hex text)` returns the lowercase SHA-256 digest of the UTF-8 bytes of a
+string. Generated TypeScript using this builtin requires `@noble/hashes` 2.x
+and the standard `TextEncoder`. Other programs omit the imports. The interpreter
+uses Forma's portable source digest implementation.
+
 `(json-quote text)` produces a quoted JSON string. `(slice-text text start end)`
 uses ECMAScript UTF-16 slice indices, excluding the end. `(replace-first text
 needle replacement)` uses ECMAScript string replacement, including dollar

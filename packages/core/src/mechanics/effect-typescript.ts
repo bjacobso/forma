@@ -195,7 +195,8 @@ class Generator {
   private needsIntCheck = false;
   private needsMod = false;
   private needsDistinct = false;
-  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaDistinct", "__formaEqual"]);
+  private needsSha256 = false;
+  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaDistinct", "__formaEqual", "__formaSha256Hex", "__formaDigest", "__formaHex", "TextEncoder"]);
   private serviceVars = new Map<string, string>();
   private contextVar: string | undefined;
   private typeVariables = new Map<number,string>();
@@ -337,6 +338,13 @@ class Generator {
       const imports = [...this.imports].sort();
       header = imports.length > 0 ? [`import { ${imports.join(", ")} } from "effect";`, ""] : [];
     }
+    if (this.needsSha256) header.push(
+      'import { sha256 as __formaDigest } from "@noble/hashes/sha2.js";',
+      'import { bytesToHex as __formaHex } from "@noble/hashes/utils.js";',
+      "",
+      "const __formaSha256Hex = (text: string): string => __formaHex(__formaDigest(new TextEncoder().encode(text)));",
+      "",
+    );
     return {
       code: `${[...header, body].join("\n").trimEnd()}\n`,
       operationNames: operations.map((operation) => String(operation["name"])),
@@ -1549,6 +1557,7 @@ class Generator {
       resultType: () => this.typeTs(overload.result),
       fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
     };
+    if (name === "sha256-hex") this.needsSha256 = true;
     if (name === "distinct") this.needsDistinct = true;
     let body = overload.emit(params.map((param) => atom(param)), emit);
     if (name === "mod") {
@@ -1678,6 +1687,7 @@ class Generator {
           fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
         };
         const contextualArgs = call.overload.contextualArgs ?? [];
+        if (call.name === "sha256-hex") this.needsSha256 = true;
         if (call.name === "distinct") this.needsDistinct = true;
         let code = call.overload.emit(
           args.map((item, index) =>

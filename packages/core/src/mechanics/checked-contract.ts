@@ -274,6 +274,7 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
       return emitCall(loop, limit, initial, test, step);
     },
   }]],
+  ["sha256-hex", [{ params: [tString], result: tString, emit: ([s]) => emitCall("__formaSha256Hex", s) }]],
   ["json-quote", [{ params: [tString], result: tString, emit: ([s]) => emitCall("JSON.stringify", s) }]],
   ["replace-first", [{ params: [tString, tString, tString], result: tString, emit: ([s, key, value]) => emitCall(`${emitReceiver(s)}.replace`, key, value) }]],
   ["slice-text", [{ params: [tString, tInt, tInt], result: tString, emit: ([s, start, end]) => emitCall(`${emitReceiver(s)}.slice`, start, end) }]],

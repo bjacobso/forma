@@ -10,6 +10,7 @@
  *
  * @module
  */
+import { sha256 } from "../source/sha256.js";
 import {
   Context,
   Duration,
@@ -1430,6 +1431,7 @@ class EffectInterpreter {
         for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state);
         return state;
       }
+      case "sha256-hex": return sha256(String(args[0]));
       case "json-quote": return JSON.stringify(args[0]);
       case "replace-first": return String(args[0]).replace(String(args[1]), String(args[2]));
       case "slice-text": return String(args[0]).slice(Number(args[1]), Number(args[2]));
