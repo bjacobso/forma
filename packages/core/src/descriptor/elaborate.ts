@@ -26,7 +26,7 @@ import { isKKeyword, isKSymbol, mapKeyValue, type KValue } from "../evaluator/ty
 
 import { describeExpressions } from "./meta-fn-decl.js";
 import { domainLowering } from "../surface/lowering.js";
-import { matchFormSyntax, unifiedFormHooks } from "../surface/form.js";
+import { formPatternSlots, matchFormSyntax, unifiedFormHooks } from "../surface/form.js";
 import { head, name as surfaceName } from "../surface/effect.js";
 import { showType, TCon } from "../type/types.js";
 import { Effect, Exit } from "effect";
@@ -657,7 +657,7 @@ const syntaxOf = (expression: SExpr, registry: FormDescriptorRegistry, locate: (
     for (const [name, value] of values ?? []) {
       let type = spec.holes.get(name);
       if (head(type) === "Optional" && type?._tag === "List") type = type.items[1];
-      const repeated = spec.pattern.some((item, i) => surfaceName(item) === name && surfaceName(spec.pattern[i + 1]) === "...");
+      const repeated = formPatternSlots(spec).some(slot => slot.hole === name && slot.repeated);
       const items = (repeated || head(type) === "List") && value._tag === "Vector" ? value.items : [value];
       holes[name] = items.map(item => syntaxOf(item, registry, locate));
     }

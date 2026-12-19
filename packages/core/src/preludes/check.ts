@@ -70,7 +70,7 @@ function formPatternSlots(signature: SExpr | undefined): readonly Extract<SExpr,
       for (const [k, v] of item.pairs) {
         if (k._tag === "Sym" && k.name === ":keys" && v._tag === "Vector") {
           for (const key of v.items) {
-            if (key._tag === "Sym") slots.push(key);
+            if (key._tag === "Sym" && key.name !== "...") slots.push(key);
           }
         }
       }
