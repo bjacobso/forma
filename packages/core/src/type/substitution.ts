@@ -4,6 +4,7 @@
  * Substitutions are stored as three separate maps — one for type vars,
  * one for row vars, one for effect vars — so occurs checks can be precise.
  */
+import { HashMap, Option } from "effect";
 import type { Type, Row, Scheme, ERow } from "./types.js";
 import {
   TFun,
@@ -35,6 +36,47 @@ export const emptySubst: Subst = {
   rvars: new Map(),
   evars: new Map(),
 };
+
+// Effect programs can accumulate thousands of bindings. Copying the whole
+// map on every unification is quadratic. Keep previous versions available for
+// speculative checks and materialize insertion order only for map iteration.
+class Bindings<V> implements ReadonlyMap<string, V> {
+  constructor(private readonly table = HashMap.empty<string, { index: number; value: V }>()) {}
+
+  get size() { return HashMap.size(this.table); }
+  has(key: string) { return HashMap.has(this.table, key); }
+  get(key: string) { return Option.getOrUndefined(HashMap.get(this.table, key))?.value; }
+
+  bind(key: string, value: V) {
+    const index = Option.getOrUndefined(HashMap.get(this.table, key))?.index ?? this.size;
+    return new Bindings(HashMap.set(this.table, key, { index, value }));
+  }
+
+  private ordered() {
+    const entries = new Array<[string, V]>(this.size);
+    for (const [key, { index, value }] of this.table) entries[index] = [key, value];
+    return new Map(entries);
+  }
+
+  entries() { return this.ordered().entries(); }
+  keys() { return this.ordered().keys(); }
+  values() { return this.ordered().values(); }
+  [Symbol.iterator]() { return this.entries(); }
+  forEach(fn: (value: V, key: string, map: ReadonlyMap<string, V>) => void, thisArg?: unknown) {
+    for (const [key, value] of this) fn.call(thisArg, value, key, this);
+  }
+}
+
+/** Internal to checking. Published inference snapshots retain ordinary Maps. */
+export const effectSubst: Subst = {
+  tvars: new Bindings<Type>(),
+  rvars: new Bindings<Row>(),
+  evars: new Bindings<ERow>(),
+};
+
+export function bindVariable<V>(map: ReadonlyMap<string, V>, key: string, value: V): ReadonlyMap<string, V> {
+  return map instanceof Bindings ? map.bind(key, value) : new Map(map).set(key, value);
+}
 
 // ---------------------------------------------------------------------------
 // Apply substitution
