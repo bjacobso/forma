@@ -101,7 +101,24 @@ export function lowerProgram(
   setInternalBindingCounter(0);
 
   try {
-    const formTypes = new Map([...options.types ?? [], ...exprs.flatMap(expr => {const entry=typeDefinition(expr);return entry ? [entry] : [];})]);
+    const formTypes = new Map(options.types);
+    const localTypes = new Set<string>();
+    for (const expr of exprs) {
+      const entry = typeDefinition(expr);
+      if (!entry) continue;
+      const [typeName, body] = entry;
+      // Effect projection emits one schema per name. A later declaration must
+      // not silently change the type used to check values of the first schema.
+      if (options.effectMode && localTypes.has(typeName)) {
+        throw new InferenceError({
+          details: { code: "typecheck/lower" },
+          message: `Duplicate type declaration for '${typeName}'`,
+          origin: { nodeId: `type:${expr.loc.start}`, kind: "type", span: spanOf(expr) },
+        });
+      }
+      localTypes.add(typeName);
+      formTypes.set(typeName, body);
+    }
     const effectModule = exprs.some(e => ["service","layer"].includes(head(e) ?? ""));
     const signatures = new Map(exprs.flatMap(e=>head(e)===":" && e._tag === "List" ? [[name(e.items[1])!,e.items[2]!] as const] : []));
     const normalized = effectModule ? normalizeEffectProgram(exprs).map((e, i)=>{
