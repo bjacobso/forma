@@ -202,6 +202,9 @@ export function literalBasePrimitive(literal: DataLiteral): "String" | "Keyword"
 /** Parses an HM literal `TCon` name (`"a"`, `:ok`, `true`, `42`, `1.5`) into a typed `DataLiteral`. */
 export function parseLiteralTypeName(name: string): DataLiteral | undefined {
   if (name.startsWith(":")) return { kind: "keyword", value: name };
+  // Most calls see a nominal type or a primitive such as String. Avoid
+  // constructing a JSON parser exception for every such comparison.
+  if (!/^[\t\n\r ]*(?:["0-9-]|true|false)/.test(name)) return undefined;
   try {
     const value: unknown = JSON.parse(name);
     if (typeof value === "string") return { kind: "string", value };

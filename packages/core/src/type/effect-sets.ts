@@ -289,10 +289,18 @@ export function collectEffectSetVariables(type: Type): {
   return { errors, requirements };
 }
 
+// Specialization scans the environment for each definition. Immutable types
+// are shared by many environments and substitutions allocate new values.
+const effectSetPresence = new WeakMap<Type, boolean>();
+
 /** Whether an HM `Type` mentions any error-set or requirement-set variable. */
 export function containsEffectSetVariables(type: Type): boolean {
+  const cached = effectSetPresence.get(type);
+  if (cached !== undefined) return cached;
   const { errors, requirements } = collectEffectSetVariables(type);
-  return errors.size > 0 || requirements.size > 0;
+  const present = errors.size > 0 || requirements.size > 0;
+  effectSetPresence.set(type, present);
+  return present;
 }
 
 // ---------------------------------------------------------------------------

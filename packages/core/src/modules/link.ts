@@ -18,6 +18,9 @@ import {
   type ModuleGraph,
   type ModuleBinding,
   type ModuleInterface,
+  type ModuleSource,
+  resolveModuleGraph,
+  sourceModuleResolver,
 } from "./graph.js";
 
 export interface LinkedEffectModule {
@@ -124,6 +127,7 @@ function linkEffectModulesUnlocated(
   graph: ModuleGraph,
   declarations?: readonly PackageableDeclaration[],
   options: EffectModuleOutputOptions = {},
+  reuse?: (id: string, local: readonly PackageableDeclaration[], helpers: ReadonlySet<string>) => LinkedEffectModule | undefined,
 ): LinkedEffectProgram {
   const outputPath = options.outputPath ?? moduleOutputName;
   if (hasEffectLibraries(graph)) {
@@ -237,6 +241,11 @@ function linkEffectModulesUnlocated(
       const local = projected.declarations.filter(
         (d) => d.sourceId === module.id,
       );
+      const cached = reuse?.(module.id, local, crossModule);
+      if (cached) {
+        modules.push(cached);
+        continue;
+      }
       const external = new Map<string, string>();
       const visit = (v: unknown): void => {
         if (typeof v === "string") {
@@ -346,7 +355,73 @@ export function moduleMechanicsDeclarations(graph: ModuleGraph): ReturnType<type
 }
 
 /** @experimental Link a checked Forma module graph to native Effect TypeScript modules. */
-export function linkEffectModules(...args: Parameters<typeof linkEffectModulesUnlocated>): ReturnType<typeof linkEffectModulesUnlocated> {
-  const result = linkEffectModulesUnlocated(...args);
-  return { ...result, diagnostics: result.diagnostics.map(diagnosticLocator(id => args[0].modules.find(module => module.id === id)?.source)) };
+export function linkEffectModules(
+  graph: ModuleGraph, declarations?: readonly PackageableDeclaration[], options?: EffectModuleOutputOptions,
+): LinkedEffectProgram {
+  return locateLink(graph, linkEffectModulesUnlocated(graph, declarations, options));
+}
+
+function locateLink(graph: ModuleGraph, result: LinkedEffectProgram): LinkedEffectProgram {
+  return { ...result, diagnostics: result.diagnostics.map(diagnosticLocator(id => graph.modules.find(module => module.id === id)?.source)) };
+}
+
+export interface EffectModuleBuild {
+  readonly ok: boolean;
+  readonly modules: readonly LinkedEffectModule[];
+  readonly diagnostics: readonly Diagnostic[];
+  /** Module IDs emitted, reused, or removed relative to the last successful build. */
+  readonly emitted: readonly string[];
+  readonly reused: readonly string[];
+  readonly removed: readonly string[];
+}
+
+/**
+ * @experimental In-memory builds with the bundled resolver and default output paths.
+ * Keep one compiler per project. Unchanged requests skip the compiler. Edits run
+ * full resolution and checking before reusing any emitted files.
+ */
+export function createEffectModuleCompiler(): {
+  build(entry: ModuleSource, sources: readonly ModuleSource[]): EffectModuleBuild;
+} {
+  let previous: {
+    request: string;
+    keys: Map<string, string>;
+    files: Map<string, LinkedEffectModule>;
+  } | undefined;
+  return {
+    build(entry, sources) {
+      const request = JSON.stringify([entry, ...sources].map(s => [s.id, s.source, s.projectId]));
+      if (previous?.request === request) {
+        return {
+          ok: true, diagnostics: [], modules: [...previous.files.values()],
+          emitted: [], reused: [...previous.files.keys()], removed: [],
+        };
+      }
+      const graph = resolveModuleGraph(entry, sourceModuleResolver(sources));
+      const keys = new Map<string, string>();
+      const reused = new Set<string>();
+      const byId = new Map(graph.modules.map(m => [m.id, m]));
+      const result = locateLink(graph, linkEffectModulesUnlocated(graph, undefined, {}, (id, local, helpers) => {
+        const module = byId.get(id)!;
+        // A macro consumer can change which private helpers its owner must
+        // export, even when that owner's own source stayed the same.
+        const exports = [...module.bindings.values()].map(b => b.symbol).filter(s => helpers.has(s));
+        const key = JSON.stringify([module.source, module.dependencies, local, exports]);
+        keys.set(id, key);
+        if (previous?.keys.get(id) !== key || !module.dependencies.every(dep => reused.has(dep))) return;
+        const file = previous.files.get(id);
+        if (file) reused.add(id);
+        return file;
+      }));
+      if (!result.ok) return { ok: false, modules: [], diagnostics: result.diagnostics, emitted: [], reused: [], removed: [] };
+      const files = new Map(result.modules.map(m => [m.moduleId, Object.freeze(m)]));
+      const removed = [...previous?.files.keys() ?? []].filter(id => !files.has(id));
+      // Replay only diagnostic-free requests. Warnings must remain visible.
+      previous = { request: result.diagnostics.length ? "" : request, keys, files };
+      return {
+        ok: true, modules: result.modules, diagnostics: result.diagnostics,
+        emitted: [...files.keys()].filter(id => !reused.has(id)), reused: [...reused], removed,
+      };
+    },
+  };
 }

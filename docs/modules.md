@@ -528,6 +528,34 @@ type. The Forma file can import just `Row` if it never names `Item` or its
 constructors. Macro re-exports stay at compile time. An imported threading
 macro can supply the record in `(-> state (assoc-in [:count] 2))`.
 
+### Rebuilding an in-memory project
+
+Keep one experimental compiler per project when an editor or watcher supplies
+the complete source list on every build.
+
+```ts
+import { createEffectModuleCompiler } from "@forma-language/forma/modules"
+
+const compiler = createEffectModuleCompiler()
+const entry = { id: "main.lisp", source: '(import "./data.lisp" [n]) (export n)' }
+const data = { id: "data.lisp", source: "(export n) (define n 1)" }
+const initial = compiler.build(entry, [data])
+const unchanged = compiler.build(entry, [data])
+const edited = compiler.build(entry, [{ ...data, source: "(export n) (define n 2)" }])
+```
+
+Each successful build returns the complete `modules` array plus module IDs
+in `emitted`, `reused` and `removed`. Identical ordered inputs reuse the last
+diagnostic-free result. Changed inputs always run resolution and type checking.
+The linker reuses previously emitted files only when the module, its projected
+declarations, its private helper exports and all its dependencies still match.
+Bundled Effect library adapters rebuild their whole output on edits.
+
+Resolution errors throw `ModuleError`. A failed check returns diagnostics and
+an empty file list. Both leave the previous good build intact. This API uses
+the default paths and in-memory resolver. Use the one-shot linker for custom
+hosts, declaration inputs or output paths.
+
 File modules can select bundled RPC, HTTP API, and Cluster descriptors with
 `forma:effect/rpc`, `forma:effect/http-api`, and `forma:effect/cluster` imports.
 These work with plain `forma check` and emit real imports between generated
