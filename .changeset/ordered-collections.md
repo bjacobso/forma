@@ -49,3 +49,5 @@ Match the interpreter's structural equality for list `includes?` in generated Ty
 Add `sha256-hex` for UTF-8 text. Generated programs using this builtin require `@noble/hashes` 2.x.
 
 Add optional finite exponentiation and base-ten logarithms to Effect programs.
+
+Revalidate symbolic witnesses and counterexamples using the definitions referenced by the law, so unrelated Effect initializers cannot prevent replay.

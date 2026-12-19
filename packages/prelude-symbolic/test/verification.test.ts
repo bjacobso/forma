@@ -114,6 +114,7 @@ test("replay preserves qualified constructors outside the obligation's enum set"
     (type Outcome (Tagged (Denied {:scopes (List String)}) (Allowed {})))
     (: denied Outcome)
     (define denied (Outcome.Denied {:scopes []}))
+    denied
     (prove rejected :vars {:flag Bool} :holds flag)
     (solve accepted :vars {:flag Bool} :where flag)
   `, [finite]);
@@ -122,4 +123,40 @@ test("replay preserves qualified constructors outside the obligation's enum set"
     { status: "counterexample", revalidated: true, model: { flag: false } },
     { status: "witness", revalidated: true, model: { flag: true } },
   ]);
+});
+
+test("replay follows transitive law dependencies without running unrelated Effect initializers", async () => {
+  const report = await verifyWithBackends(`
+    (: unused String)
+    (define unused (get-or-else (first ["unused"]) "fallback"))
+    (: allowed Bool)
+    (define allowed true)
+    (: gate (-> Bool Bool))
+    (define gate [flag] (and allowed flag))
+    (: decide (-> Bool Bool))
+    (define decide [flag] (gate flag))
+    (prove rejected :vars {:flag Bool} :when (decide flag) :holds (not flag))
+    (solve accepted :vars {:flag Bool} :where (decide flag))
+  `, [finite]);
+  expect(report.diagnostics).toEqual([]);
+  expect(report.evidence.map(row => row.answer)).toMatchObject([
+    { status: "counterexample", revalidated: true, model: { flag: true } },
+    { status: "witness", revalidated: true, model: { flag: true } },
+  ]);
+});
+
+test("dependency selection still rejects a dishonest model for an indirect call", async () => {
+  const report = await verifyWithBackends(`
+    (: unused String)
+    (define unused (get-or-else (first ["unused"]) "fallback"))
+    (define enabled [flag] flag)
+    (define denied [flag] (not (enabled flag)))
+    (prove always-denied :vars {:flag Bool} :holds (denied flag))
+  `, [{
+    ...finite, async verify() { return { status: "model", model: { flag: false } }; },
+  }]);
+  expect(report.diagnostics).toEqual([]);
+  expect(report.evidence[0]?.answer).toMatchObject({
+    status: "unknown", reason: expect.stringContaining("holds=true"),
+  });
 });

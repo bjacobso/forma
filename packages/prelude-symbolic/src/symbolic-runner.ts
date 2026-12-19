@@ -383,6 +383,56 @@ const PRESENCE_REPLAY_PRELUDE = `
 (define __k_holds? [x] (let [kx (__k_lift x)] (and (get kx :__k) (get kx :__v))))
 `;
 
+// Revalidate the original clauses and all definitions they reference. Unrelated
+// Effect initializers may require builtins unavailable in the core evaluator.
+// Over-approximate dependencies (including shadowed names) and preserve source
+// order. Type/constructor declarations and other top-level forms stay intact.
+function replayModule(obligation: SymbolicObligation, moduleExprs: readonly SExpr[]): readonly SExpr[] {
+  const definitions = new Map<string, SExpr[]>();
+  const pending: SExpr[] = [];
+  const declaration = (expr: SExpr) => {
+    if (expr._tag !== "List" || expr.items[0]?._tag !== "Sym" ||
+        expr.items[1]?._tag !== "Sym") return undefined;
+    const head = expr.items[0].name;
+    return head === "define" || head === ":" ? expr.items[1].name : undefined;
+  };
+  for (const expr of moduleExprs) {
+    const name = declaration(expr);
+    if (name === undefined) pending.push(expr);
+    else {
+      const group = definitions.get(name) ?? [];
+      group.push(expr);
+      definitions.set(name, group);
+    }
+  }
+  for (const clause of [obligation.rawWhen, obligation.rawHolds, obligation.rawWhere]) {
+    if (clause) pending.push(clause);
+  }
+  const needed = new Set<string>();
+  function include(name: string) {
+    const group = definitions.get(name);
+    if (!group || needed.has(name)) return;
+    needed.add(name);
+    pending.push(...group);
+  }
+  while (pending.length) {
+    const expr = pending.pop()!;
+    if (expr._tag === "Sym") {
+      include(expr.name);
+      const dot = expr.name.indexOf(".");
+      if (dot > 0) include(expr.name.slice(0, dot));
+    } else if (expr._tag === "Map") {
+      for (const [key, value] of expr.pairs) pending.push(key, value);
+    } else if (expr._tag === "List" || expr._tag === "Vector" || expr._tag === "Set") {
+      for (const item of expr.items) pending.push(item);
+    }
+  }
+  return moduleExprs.filter(expr => {
+    const name = declaration(expr);
+    return name === undefined || needed.has(name);
+  });
+}
+
 export function revalidateModelWithEvaluator(
   obligation: SymbolicObligation,
   model: SymbolicModel,
@@ -396,9 +446,8 @@ export function revalidateModelWithEvaluator(
       .filter((e) => e.representation === "tagged")
       .flatMap((e) => e.variants.map((variant) => `${e.name}.${variant}`)),
   );
-  // Replay evaluates the whole module, including constants whose tagged
-  // types are outside the symbolic fragment. Preserve just the declared
-  // constructors so ordinary dotted record reads still desugar to get.
+  // Preserve declared constructors outside the symbolic fragment so
+  // ordinary dotted record reads still desugar to get.
   for (const expr of moduleExprs) {
     if (expr._tag !== "List" || expr.items[0]?._tag !== "Sym" || expr.items[0].name !== "type") continue;
     const [, declaration, rhs] = expr.items;
@@ -419,7 +468,7 @@ export function revalidateModelWithEvaluator(
   if (usesPresence) {
     parts.push(PRESENCE_REPLAY_PRELUDE);
   }
-  for (const expr of moduleExprs) {
+  for (const expr of replayModule(obligation, moduleExprs)) {
     if (
       expr._tag === "List" &&
       expr.items[0]?._tag === "Sym" &&
