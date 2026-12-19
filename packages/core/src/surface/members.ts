@@ -1,11 +1,11 @@
 import { copySourceTrace } from "../evaluator/source-trace.js";
 import type { SExpr } from "../reader/types.js";
-import { head, name, list, sym } from "./effect.js";
+import { head, name, list, sym, vector } from "./effect.js";
 import { surfaceError } from "./errors.js";
 
 // Share the single-key checker, interpreter and emitter. Each operand occurs
 // once, with its own source location. Later writes replace earlier ones.
-export function lowerAssocPairs(e: SExpr, items: readonly SExpr[]): SExpr {
+function lowerAssocPairs(e: SExpr, items: readonly SExpr[]): SExpr {
   if (items.length % 2 !== 0) {
     throw surfaceError("assoc needs a value after every key", items.at(-1)!, "surface/assoc-pairs");
   }
@@ -14,6 +14,53 @@ export function lowerAssocPairs(e: SExpr, items: readonly SExpr[]): SExpr {
     updated = list(e, [items[0]!, updated, items[i]!, items[i + 1]!]);
   }
   return updated;
+}
+
+// Lower before both HM checking and Effect projection. Intermediate keys are
+// required record fields. A map lookup or optional parent produces an Option,
+// so the ordinary checker requires the author to handle its absence explicitly.
+export function lowerUpdate(e: SExpr, items: readonly SExpr[], bound: ReadonlySet<string>): SExpr | undefined {
+  const op = head(e);
+  if (op === "assoc" && !bound.has(op) && items.length > 4) return lowerAssocPairs(e, items);
+  if (op !== "assoc-in" || bound.has(op)) return;
+  if (items.length < 4 || items.length % 2 !== 0) {
+    throw surfaceError("assoc-in needs a base and complete path/value pairs", items.at(-1) ?? e, "surface/assoc-path");
+  }
+  if (bound.has("get") || bound.has("assoc")) {
+    throw surfaceError("assoc-in requires the built-in get and assoc", e, "surface/assoc-path");
+  }
+  const bindings: SExpr[] = [];
+  let serial = 0;
+  const once = (value: SExpr): SExpr => {
+    if (value._tag === "Sym") return value;
+    let id: string;
+    do { id = `assocBase${e.loc.start}_${serial++}`; } while (bound.has(id));
+    const local = sym(value, id);
+    bindings.push(local, value);
+    return local;
+  };
+  let updated = items[1]!;
+  for (let i = 2; i < items.length; i += 2) {
+    const path = items[i]!;
+    if (path._tag !== "Vector" || !path.items.length) {
+      throw surfaceError("assoc-in expects a nonempty path vector", path, "surface/assoc-path");
+    }
+    const parents: SExpr[] = [];
+    let target = updated;
+    for (const field of path.items.slice(0, -1)) {
+      if (!name(field)?.startsWith(":")) {
+        throw surfaceError("Intermediate assoc-in keys must be record field keywords", field, "surface/assoc-path");
+      }
+      target = once(target);
+      parents.push(target);
+      target = list(field, [sym(field, "get"), target, field]);
+    }
+    updated = list(path, [sym(path, "assoc"), target, path.items.at(-1)!, items[i + 1]!]);
+    for (let j = parents.length - 1; j >= 0; j--) {
+      updated = list(path, [sym(path, "assoc"), parents[j]!, path.items[j]!, updated]);
+    }
+  }
+  return bindings.length ? list(e, [sym(e, "let"), vector(e, bindings), updated]) : updated;
 }
 
 export function patternBindings(e: SExpr | undefined): readonly string[] {
@@ -78,8 +125,7 @@ function lowerMembersInner(e: SExpr, bound: ReadonlySet<string>): SExpr {
     const scope=new Set([...bound,...patternBindings(e.items[2])]);
     items=[...e.items.slice(0,3),...e.items.slice(3).map(v=>lowerValue(v,scope))];
   } else items=e.items.map(v=>lowerValue(v,bound));
-  if (head(e) === "assoc" && !bound.has("assoc") && items.length > 4) return lowerAssocPairs(e, items);
-  return items.every((v,i)=>v===e.items[i]) ? e : {...e,items};
+  return lowerUpdate(e, items, bound) ?? (items.every((v,i)=>v===e.items[i]) ? e : {...e,items});
 }
 export function moduleBindings(exprs: readonly SExpr[]): ReadonlySet<string> {
   return new Set(exprs.flatMap(e=>head(e)==="define" && e._tag==="List" && name(e.items[1]) ? [name(e.items[1])!] : []));

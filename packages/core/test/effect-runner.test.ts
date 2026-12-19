@@ -294,6 +294,18 @@ describe("sort-with and compare-text", () => {
 });
 
 describe("optional record updates", () => {
+  it("requires a present record at each intermediate assoc-in segment", () => {
+    const setup = "(type Data {:n Int}) (type Row {:data Data :maybe (Optional Data) :table (Map String Data)})\n" +
+      "(: put (-> Row Row)) (define put [r] ";
+    for (const body of ["(assoc-in r [] 2)", "(assoc-in r :data 2)", "(assoc-in r [:data :n])",
+      '(assoc-in r [:table "key" :n] 2)', "(assoc-in r [:maybe :n] 2)", "(assoc-in r [:missing :n] 2)",
+      "(assoc-in r [:data :n] false)", "(assoc-in r [:data :missing] 2)"]) {
+      const result = generateEffectProgram(setup + body + ")", {sourceId:"nested.lisp"});
+      expect(result.ok, body).toBe(false);
+      expect(result.diagnostics[0]?.span?.sourceId, body).toBe("nested.lisp");
+    }
+  });
+
   it("updates map keys in order and preserves lexical references", async () => {
     const source = `
 (: sample (Map String Int))

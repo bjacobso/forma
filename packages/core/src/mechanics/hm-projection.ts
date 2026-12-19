@@ -449,7 +449,9 @@ function mtypesStructurallyEqual(
 
   switch (a.kind) {
     case "prim":
-      return a.name === (b as typeof a).name;
+      // The first operand is the declared schema. HM lowers Nullable's nil
+      // arm to Unit. Retain Null only when the declaration supplies that hint.
+      return a.name === (b as typeof a).name || (a.name === "Null" && (b as typeof a).name === "Unit");
     case "literal":
       return a.value === (b as typeof a).value;
     case "never":
@@ -583,6 +585,8 @@ export function preserveNamedAliases(
   if (hmType.kind !== nominalHint.kind) return hmType;
 
   switch (hmType.kind) {
+    case "union":
+      return mtypesStructurallyEqual(nominalHint, hmType, env) ? nominalHint : hmType;
     case "effect": {
       const hint = nominalHint as typeof hmType;
       return effectOf(

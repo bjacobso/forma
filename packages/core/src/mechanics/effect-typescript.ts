@@ -35,7 +35,7 @@ import {
   type CheckedEffectInfo,
   type CheckedEffectProgram,
   type EffectType,
-  unwrapOptionalField,
+  isJsonNull, isNilLiteral, unwrapOptionalField,
   type LayerInfo,
 } from "./checked-contract.js";
 import { inlineBrands, isFiniteMapKey, orderSchemaDeclarations, recursiveSchemaNames, schemaExpressionTs, type SchemaNaming } from "./effect-schema.js";
@@ -911,7 +911,7 @@ class Generator {
 
   private valueStatement(value: JsonValue | undefined, names: Names, indent: string, mode: Mode): string[] {
     if (mode === "discard") return [];
-    if (isUnitLiteral(value)) return [`${indent}return;`];
+    if (isNilLiteral(value) && !isJsonNull(this.info, value)) return [`${indent}return;`];
     const block = this.letBlock(value, names, indent);
     if (block) return block;
     const code = this.value(value, names, indent).code;
@@ -963,7 +963,7 @@ class Generator {
       case "Pure":
         if (node["kind"] === "Pure" && this.isEffectValue(node["value"])) return this.value(node["value"], names, indent).code;
         this.use("Effect");
-        if (isUnitLiteral(node["value"])) return "Effect.void";
+        if (isNilLiteral(node["value"]) && !isJsonNull(this.info, node["value"])) return "Effect.void";
         return `Effect.succeed(${this.value(node["value"], names, indent).code})`;
       case "Fail":
         this.use("Effect");
@@ -1520,6 +1520,7 @@ class Generator {
 
   private valueInner(node: JsonValue | undefined, names: Names, indent: string, contextual: boolean): Expr {
     if (!isRecord(node)) throw new Error("Effect TypeScript: missing value node");
+    if (isJsonNull(this.info, node)) return atom("null");
     switch (node["kind"]) {
       case "Literal": {
         const value = node["value"];
@@ -2294,14 +2295,6 @@ function isFnLiteral(node: JsonValue | undefined): boolean {
   if (!isRecord(node) || node["kind"] !== "List") return false;
   const head = arrayItems(node["items"])[0];
   return isRecord(head) && head["kind"] === "Var" && head["name"] === "fn";
-}
-
-function isUnitLiteral(value: JsonValue | undefined): boolean {
-  if (!isRecord(value)) return false;
-  if (value["kind"] === "Var" && value["name"] === "nil") return true;
-  if (value["kind"] === "Literal" && value["value"] === null) return true;
-  const source = value["source"];
-  return value["kind"] === "Expr" && isRecord(source) && source["kind"] === "Nil";
 }
 
 const usageCache = new WeakMap<object, Map<string, boolean>>();

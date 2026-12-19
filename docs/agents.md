@@ -20,6 +20,8 @@ tools and language server. The earlier OCaml engine was removed.
 Conformance fixtures and reviewed stored goldens pin implemented behavior.
 Use `(assoc row :x 1 :y 2)` for ordered immutable updates in Effect programs.
 Later pairs replace earlier values for the same key.
+Use `(assoc-in row [:data :active] false [:counts key] 0)` to update required
+record paths. Handle optional parents explicitly before descending.
 The TypeScript engine distinguishes Int and Float, including integral Float
 literals and results; Int arithmetic checks the JavaScript safe integer range.
 One Hindley–Milner type checker (`packages/core/src/type/`) checks pure, DSL, and

@@ -31,7 +31,7 @@ import {
   keywordName,
   parsePattern,
   recordKey,
-  unwrapOptionalField,
+  isJsonNull, unwrapOptionalField,
   type CheckedEffectInfo,
   type MatchShape,
 } from "./checked-contract.js";
@@ -1041,6 +1041,7 @@ class EffectInterpreter {
   private evalValue(node: JsonValue | undefined, env: ReadonlyMap<string, unknown>): unknown {
     this.tick();
     if (!isRecord(node)) return node;
+    if (isJsonNull(this.info, node)) return null;
 
     switch (node["kind"]) {
       case "Literal":

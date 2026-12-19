@@ -38,6 +38,48 @@ function checkGeneratedTypes(code: string): void {
 }
 
 describe("Effect TypeScript projection", () => {
+  test("assoc-in preserves optional nulls, tagged options and computed map leaves", async () => {
+    const program = `
+(type Data {:note (Optional (Nullable String)) :active Bool :choice (Option Bool)})
+(type Task {:data Data :index (Map String Int)})
+(type State {:task Task :stable String})
+(: base (-> State State))
+(define base [s] s)
+(: change (-> State String State))
+(define change [s k]
+  (assoc-in (base s) [:task :data :note] (Some nil)
+                     [:task :data :active] false
+                     [:task :data :choice] (Some false)
+                     [:task :index k] 4
+                     [:task :index k] 0))
+(: initial State)
+(define initial {:stable "keep" :task {:data {:active true :choice None} :index {"prior" 2}}})
+(: changed State)
+(define changed (change initial "next"))
+(: cleared State)
+(define cleared (assoc-in changed [:task :data :note] None))
+(: wire (Option String))
+(define wire (match changed.task.data.note (Some value) (canonical-json value) None None))`;
+    const generated = Mechanics.generateEffectProgram(program);
+    expect(generated.diagnostics).toEqual([]);
+    const code = generated.code!;
+    checkGeneratedTypes(code);
+    expect(code.match(/\bbase\(/g)).toHaveLength(1);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    const changed = { stable:"keep", task:{ data:{note:null, active:false, choice:{_tag:"Some",value:false}}, index:{prior:2,next:0} } };
+    expect(exports["changed"]).toMatchObject(changed);
+    expect(exports["initial"]).toMatchObject({task:{data:{active:true,choice:{_tag:"None"}},index:{prior:2}}});
+    expect(exports["initial"]).not.toHaveProperty("task.index.next");
+    expect(exports["cleared"]).not.toHaveProperty("task.data.note");
+    expect(exports["wire"]).toMatchObject({_tag:"Some",value:"null"});
+    expect(await Mechanics.runEffectProgram(program, {entry:"wire"})).toMatchObject({exit:"success",value:{_tag:"Some",value:"null"}});
+    expect(await Mechanics.runEffectProgram(program, {entry:"changed"})).toMatchObject({exit:"success",value:changed});
+  }, 20_000);
+
   test("multi-field assoc checks each update and evaluates the base once", async () => {
     const program = `
 (: sumFive (-> Int Int Int Int Int Int))

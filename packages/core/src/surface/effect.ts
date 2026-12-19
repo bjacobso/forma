@@ -1,6 +1,6 @@
 import { head, name, sym, list, vector } from "@forma-language/surface-syntax";
 export { head, name, sym, list, vector };
-import { lowerMembers, lowerAssocPairs, moduleBindings, patternBindings } from "./members.js";
+import { lowerMembers, lowerUpdate, moduleBindings, patternBindings } from "./members.js";
 /** The unified authoring surface lowers to the portable mechanics IR grammar.
  * Child nodes retain their author locations; quoted data is never rewritten.
  */
@@ -600,8 +600,7 @@ function lowerMembersWithHandle(e: SExpr, bound: ReadonlySet<string>): SExpr {
     return list(e, e.items.map((v, i) => i < 2 ? lowerMembersWithHandle(v, bound) : i % 2 === 0 ? v : lowerMembersWithHandle(v, new Set([...bound, ...patternBindings(e.items[i - 1])]))));
   }
   const items = e.items.map(v => lowerMembersWithHandle(v, bound));
-  if (head(e) === "assoc" && !bound.has("assoc") && items.length > 4) return lowerAssocPairs(e, items);
-  return items.every((v, i) => v === e.items[i]) ? e : list(e, items);
+  return lowerUpdate(e, items, bound) ?? (items.every((v, i) => v === e.items[i]) ? e : list(e, items));
 }
 
 /** Unwrap tail-resumptive `(resume expr)` -> `expr` inside a `handle` clause body. */

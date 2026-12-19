@@ -527,6 +527,20 @@ export interface CheckedEffectInfo {
   readonly contextCalls: WeakSet<object>;
 }
 
+export function isNilLiteral(value: JsonValue | undefined): boolean {
+  if (!isRecord(value)) return false;
+  if (value["kind"] === "Var" && value["name"] === "nil") return true;
+  if (value["kind"] === "Literal" && value["value"] === null) return true;
+  const source = value["source"];
+  return value["kind"] === "Expr" && isRecord(source) && source["kind"] === "Nil";
+}
+
+export function isJsonNull(info: CheckedEffectInfo, value: JsonValue | undefined): boolean {
+  if (!isRecord(value) || !isNilLiteral(value)) return false;
+  const type = info.valueTypes.get(value);
+  return type?.kind === "prim" && type.name === "Null";
+}
+
 /** Optional fields omit None and unwrap Some unless the field itself stores an Option. */
 export function unwrapOptionalField(info: CheckedEffectInfo, node: object, key: string, value: JsonValue | undefined): boolean {
   const target = info.recordTargets.get(node);

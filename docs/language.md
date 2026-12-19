@@ -113,6 +113,24 @@ evaluates the base once and applies the pairs from left to right. A repeated
 key takes its last value, and each value must typecheck. Expressions that
 refer to `example` still read the original order. Map keys can be computed.
 
+Use `assoc-in` for a nested update. Each path is a nonempty vector. All
+intermediate keys must name required record fields. The final key can also
+be a computed map key. This function applies path/value pairs in order and
+evaluates the base once. Resolve missing map entries and optional parents
+with `match` or a default before updating them. The expansion uses the
+built-in `get` and `assoc`, so keep both names available in scope.
+
+```lisp
+(type CartOrder {:coupon (Optional String)})
+(type Cart {:order CartOrder :counts (Map String Int)})
+(: clear-item (-> Cart String Cart))
+(define clear-item [cart sku]
+  (assoc-in cart [:order :coupon] None [:counts sku] 0))
+```
+
+In Effect programs, `None` removes an optional field. For an
+`(Optional (Nullable String))` field, `(Some nil)` writes a present JSON null.
+
 ### Migrating field contracts from 0.18
 
 For each raw Forma source, import `migrateOptionalFields` from

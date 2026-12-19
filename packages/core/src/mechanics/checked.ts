@@ -13,7 +13,7 @@ import type { Diagnostic, Span } from "../diagnostic/diagnostic.js";
 import type { CheckedEffectProgram as HmCheckedEffectProgram } from "../type/effect-check.js";
 import { isEffectFormName } from "./artifact.js";
 import {
-  builtinArithmeticOperators, builtinEmissions, builtinErrors, constantDependencies, keywordName, parsePattern, recordKey,
+  builtinArithmeticOperators, builtinEmissions, builtinErrors, constantDependencies, isNilLiteral, keywordName, parsePattern, recordKey,
   type BuiltinEmission, type CallableSignature, type CheckedEffectDiagnostic, type CheckedEffectInfo, type CheckedEffectSourceSpan,
   type CheckedOperationSignature, type EffectType, type LayerInfo, type MatchShape, type ResolvedCall, type ServiceMethodSignature,
 } from "./checked-contract.js";
@@ -851,6 +851,17 @@ class IrProjector {
 
   private value(node: JsonValue | undefined, scope: ValueScope, expected?: MType): MType {
     if (!isRecord(node)) return tUnknown;
+    // Unit uses undefined in Effect. Preserve an explicit JSON null when
+    // checking nil against a nullable field, including the payload of Some.
+    if (expected && isNilLiteral(node)) {
+      const target = resolve(expected, this.env);
+      const members = target.kind === "union" ? target.members : [target];
+      if (members.some(m => m.kind === "prim" && (m.name === "Null" || m.name === "Json"))) {
+        const type = prim("Null");
+        this.info.valueTypes.set(node, type);
+        return type;
+      }
+    }
     const type = this.valueInner(node, scope, expected);
     this.info.valueTypes.set(node, type);
     return type;
