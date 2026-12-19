@@ -31,3 +31,5 @@ Preserve discriminant literals of nested tagged constructors inside inferred rec
 Symbolic model replay now preserves qualified tagged constructors in module constants even when the proof itself uses only primitive types. This fixes spurious unknown verdicts while retaining evaluator revalidation.
 
 Narrow optional record fields by their Option tag on construction and update. This keeps both payloads when branches return different tagged constructors under exact optional property types.
+
+Fix duplicate TypeScript object literals when a returned record fits on one line only after removing indentation.

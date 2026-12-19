@@ -4,6 +4,17 @@ import { evaluate, typecheck } from "../src/Engine.js";
 import { generateEffectProgram, runEffectProgram } from "../src/Mechanics.js";
 
 describe("contextual literal checking", () => {
+  it("prints a returned record once when removing indentation makes it fit on one line", () => {
+    const source = `(type Receipt (Tagged (Failed {:message String})))
+(type Fulfillment {:world String :events (List String) :receipt Receipt})
+(: actionError (-> String String Fulfillment))
+(define actionError [world message]
+  {:world world :events [] :receipt (Receipt.Failed {:message (str "Error: " message)})})`;
+    const generated = generateEffectProgram(source);
+    expect(generated.diagnostics).toEqual([]);
+    expect(generated.code?.match(/events: \[\]/g)).toHaveLength(1);
+  });
+
   it("contextualizes mechanics list literals on either side of a generic call", () => {
     const source = `(type Role (Union "manager" "finance"))
 (: roles (List Role)) (define roles ["manager" "finance"])

@@ -563,6 +563,8 @@ class Generator {
       if (!isPi && value.startsWith("({\n")) {
         // Hug a multi-line object literal: `=> ({` ... `});`
         const objectLines = this.contextualValue(body, names, "").code.split("\n");
+        // At zero indentation the object may fit on one line. Keep the original layout in that case.
+        if (objectLines.length === 1) return [head, `  ${value};`];
         return [`${head} (${objectLines[0]}`, ...objectLines.slice(1, -1), `${objectLines.at(-1)!});`];
       }
       return [head, `  ${value};`];
