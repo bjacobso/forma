@@ -27,6 +27,9 @@ argument and `(->> rows (filter eligible) (map nameOf))` for a last argument.
 Use `(let [{:keys [cursor request]} branch] ...)` to bind record fields.
 An Effect match can use `(Some (Reply {:keys [code]}))` with a final wildcard.
 Use separate matches for multiple nested cases, and bind fields before testing literals.
+For dependent Option lookups use `(if-let [x firstValue y (lookup x)] y fallback)`
+in a single-source Effect program. The first None selects the fallback in the
+outer scope. File modules can import the macro from `forma:clojure`.
 The TypeScript engine distinguishes Int and Float, including integral Float
 literals and results; Int arithmetic checks the JavaScript safe integer range.
 One Hindley–Milner type checker (`packages/core/src/type/`) checks pure, DSL, and

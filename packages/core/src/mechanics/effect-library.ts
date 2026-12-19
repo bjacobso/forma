@@ -40,7 +40,10 @@ function effectLibrary(): Library {
   if (library) return library;
   const read = (id: string, source: string) => toSExprMany(parse(source).redTree, id);
   const own = read(EFFECT_LIBRARY, bundledModuleSources.effect);
-  const macros = [...read("forma:kernel", bundledModuleSources.kernel), ...own].filter((e) => head(e) === "macro");
+  const optionBind = read("forma:clojure", bundledModuleSources.clojure).filter(
+    e => e._tag === "List" && head(e) === "macro" && head(e.items[1]) === "if-let",
+  );
+  const macros = [...read("forma:kernel", bundledModuleSources.kernel), ...optionBind, ...own].filter((e) => head(e) === "macro");
   const env = Effect.runSync(
     evaluateCompileTimeExprs(normalizeCoreProgram(macros), { env: Env.empty(), builtins: defaultBuiltins, stepLimit: 100_000 }),
   ).env;
@@ -127,7 +130,7 @@ export function expandEffectLibrary(authored: readonly SExpr[], sourceId: string
 function atAuthoredSyntax(expanded: SExpr, call: SExpr): SExpr {
   const members = call._tag === "List" ? call.items.slice(2) : [];
   const relocate = (node: SExpr): SExpr => {
-    const own = node.loc.sourceId === EFFECT_LIBRARY;
+    const own = node.loc.sourceId === EFFECT_LIBRARY || node.loc.sourceId === "forma:clojure";
     if (node._tag === "List" || node._tag === "Vector") {
       const items = node.items.map(relocate);
       if (node._tag === "List") {
@@ -149,7 +152,15 @@ function atAuthoredSyntax(expanded: SExpr, call: SExpr): SExpr {
     }
     return own ? copySourceTrace(node, { ...node, loc: call.loc } as SExpr) : node;
   };
-  return relocate(expanded);
+  const result = relocate(expanded);
+  // The inner match returns Option<A>, the outer one returns A. Giving
+  // both the call span makes their inferred types collide in spanTypes.
+  if (head(call) === "if-let" && call._tag === "List" && call.items[1]?._tag === "Vector" &&
+      call.items[1].items.length > 2 && result._tag === "List" && result.items[1]?._tag === "List") {
+    const chain = { ...result.items[1], loc: call.items[1].loc };
+    return copySourceTrace(result, { ...result, items: [result.items[0]!, chain, ...result.items.slice(2)] });
+  }
+  return result;
 }
 
 /** Declarations `forma:effect` lowers in every Effect program, imported or not (RFC 0029, stages 2-4). */
@@ -206,7 +217,7 @@ export function expandEffectDeclarations(exprs: readonly SExpr[]): readonly SExp
     // The arrow in a signature or the type of (: value Type) is not a pipeline.
     const items = node.items.map((item, i) => expandBodyForms(item, value && (h !== ":" || i === 1)));
     const updated: SExpr = items.every((item, i) => item === node.items[i]) ? node : copySourceTrace(node, { ...node, items });
-    if (!h || !bodyForms.has(h)) return updated;
+    if (!h || !(bodyForms.has(h) || (value && h === "if-let"))) return updated;
     try {
       const expanded = expandMacroOnce(updated, getEnv(), { normalize: false })?.expr;
       return expanded ? atAuthoredSyntax(expanded, updated) : updated;

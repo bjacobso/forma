@@ -38,6 +38,44 @@ function checkGeneratedTypes(code: string): void {
 }
 
 describe("Effect TypeScript projection", () => {
+  test("if-let short-circuits dependent options and keeps the fallback outside their scope", async () => {
+    const program = `
+(: nextValue (-> Int (Option Int)))
+(define nextValue [n] (if (= n 0) None (Some (+ n 2))))
+(: pick (-> Int (Option Int) Int))
+(define pick [x input]
+  (if-let [x input y (nextValue x) z (Some (+ y 3))] z x))
+(: skip (-> (Option Int) Int))
+(define skip [input]
+  (if-let [x input y (Some (+ 9007199254740991 1))] (+ x y) 17))
+(: present (Option (Nullable String)))
+(define present (Some nil))
+(: wire (Option String))
+(define wire (if-let [value present encoded (canonical-json value)] (Some encoded) None))
+(: flags Bool)
+(define flags (if-let [x (Some false) y (Some 0)] (or x (> y 0)) true))
+(: answers (List Int))
+(define answers [(pick 9 None) (pick 9 (Some 0)) (pick 9 (Some 3)) (skip None)
+                 (if-let [n (Some 1) m (Some (+ n 1))] m (+ 9007199254740991 1))])`;
+    const generated = Mechanics.generateEffectProgram(program);
+    expect(generated.diagnostics).toEqual([]);
+    const code = generated.code!;
+    checkGeneratedTypes(code);
+    expect(code.match(/\bnextValue\(/g)).toHaveLength(1);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["present"]).toMatchObject({_tag:"Some", value:null});
+    expect(exports["wire"]).toMatchObject({_tag:"Some", value:"null"});
+    expect(await Mechanics.runEffectProgram(program, {entry:"wire"})).toMatchObject({exit:"success",value:{_tag:"Some",value:"null"}});
+    for (const [entry, value] of Object.entries({answers:[9, 9, 8, 17, 2], flags:false})) {
+      expect(exports[entry]).toEqual(value);
+      expect(await Mechanics.runEffectProgram(program, {entry})).toMatchObject({exit:"success", value});
+    }
+  }, 20_000);
+
   test("Effect record bindings evaluate once and retain match fallthrough", async () => {
     const program = `
 (type Receipt (Tagged (Reply {:x Int :y Int}) (Failed {:message String})))

@@ -166,6 +166,19 @@ To test a field against a literal, bind it first and compare it in the body.
 The wildcard handles both `None` and a different receipt tag. For more
 than one nested arm, match the option first and then match its payload.
 
+### Dependent Option lookups
+
+In a single-source Effect program you can write
+`(if-let [task (findTask id) owner (lookupOwner task.placement)] owner.name "Unknown")`.
+In file modules import `if-let` from `forma:clojure`. Each name binds the value
+inside a `Some`. Bindings run once from left to right, so `lookupOwner` runs
+only if the task exists. The first `None` selects the fallback in the original
+scope. The success branch sees all the names. Both branches return the same type.
+
+Presence is independent of the payload. `(Some false)`, `(Some 0)` and a
+nullable `(Some nil)` all select the success branch. Use separate matches
+when each missing input needs a different error.
+
 ### Migrating field contracts from 0.18
 
 For each raw Forma source, import `migrateOptionalFields` from

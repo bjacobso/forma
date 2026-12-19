@@ -293,6 +293,18 @@ describe("sort-with and compare-text", () => {
   });
 });
 
+describe("Effect if-let", () => {
+  it.each(["[]", "[n]", "[n (Some 1) m]", "n", "[7 (Some 1)]", "[n 1]", "[n (Some 1) m absent]"])(
+    "rejects invalid bindings %s at the author's source",
+    bindings => {
+      const source = `(: result Int)\n(define result (if-let ${bindings} 1 0))`;
+      const result = generateEffectProgram(source, {sourceId:"bind.lisp"});
+      expect(result.ok).toBe(false);
+      expect(result.diagnostics[0]?.span).toMatchObject({sourceId:"bind.lisp",startLine:2});
+    },
+  );
+});
+
 describe("Effect threading", () => {
   it("locates unsupported threading steps in the author's source", () => {
     for (const step of ["()", "42", "(missing 2)", "(+ false)"]) {
