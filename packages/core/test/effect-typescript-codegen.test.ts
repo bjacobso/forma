@@ -171,6 +171,29 @@ describe("Effect TypeScript projection", () => {
     expect(next).toBe(3);
   });
 
+  test("includes? matches separately allocated tagged records by value", async () => {
+    const program = `
+(type Value (Tagged (Text {:text String}) (Empty {})))
+(: member (-> (List Value) Value Bool))
+(define member [items value] (includes? items value))
+(: example (List Bool))
+(define example (let [xs [(Text {:text "remote"})]]
+  [(member xs (Text {:text "remote"})) (member xs (Text {:text "other"}))
+   (member [] (Empty {})) (includes? "remote" "mot")]))`;
+    const expected = [true, false, false, true];
+    expect(await Mechanics.runEffectProgram(program, { entry: "example" })).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"], code).toEqual(expected);
+  });
+
   test("folds JSON into recursive values in the interpreter and strict output", async () => {
     const program = `
 (type Value (Tagged (NullValue {}) (Text {:text String}) (Numeric {:n Float}) (Flag {:flag Bool}) (Items {:items (List Value)}) (Fields {:fields (Map String Value)})))

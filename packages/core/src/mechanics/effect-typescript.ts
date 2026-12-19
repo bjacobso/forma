@@ -1545,6 +1545,7 @@ class Generator {
     const typed = contextual ? params : params.map((param, index) => `${param}: ${this.typeTs(overload.params[index]!)}`);
     const emit: BuiltinEmitContext = {
       use: (module: BuiltinImportName) => this.use(module),
+      useEquality: () => { this.needsEquality = true; },
       resultType: () => this.typeTs(overload.result),
       fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
     };
@@ -1668,6 +1669,7 @@ class Generator {
         const scope = names.child();
         const emit: BuiltinEmitContext = {
           use: (module: BuiltinImportName) => this.use(module),
+          useEquality: () => { this.needsEquality = true; },
           resultType: () => {
             const type = this.info.valueTypes.get(node);
             if (!type) throw new Error(`Effect TypeScript: ${call.name} has no checked type`);

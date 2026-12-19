@@ -51,6 +51,7 @@ export interface BuiltinEmitArg {
 
 /** Callbacks provided by the Effect TypeScript emitter to a builtin translator. */
 export interface BuiltinEmitContext {
+  readonly useEquality: () => void;
   readonly use: (name: BuiltinImportName) => void;
   /** The TypeScript type of the call's result, for translations that need an explicit type argument. */
   readonly resultType: () => string;
@@ -180,7 +181,15 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
     "includes?",
     [
       { params: [tString, tString], result: tBool, emit: ([s, p]) => emitCall(`${emitReceiver(s)}.includes`, p) },
-      { params: [bArray(bVar(0)), bVar(0)], result: tBool, emit: ([xs, x]) => emitCall(`${emitReceiver(xs)}.includes`, x) },
+      {
+        params: [bArray(bVar(0)), bVar(0)],
+        result: tBool,
+        emit: ([xs, x], context) => {
+          context.useEquality();
+          // Evaluate both operands once, in order, even for an empty list.
+          return `(<A, B>(items: ReadonlyArray<A>, value: B) => items.some(item => __formaEqual(item, value)))(${emitArg(xs)}, ${emitArg(x)})`;
+        },
+      },
     ],
   ],
   ["split", [{ params: [tString, tString], result: bArray(tString), emit: ([s, sep]) => emitCall(`${emitReceiver(s)}.split`, sep) }]],

@@ -209,7 +209,7 @@ return new lists.
 In Effect programs, `(first xs)` and `(nth xs index)` return an `Option`. Indexes
 start at zero. Negative indexes and out-of-range reads return `None`. For example,
 `(get-or-else (nth [3 0] 1) -1)` returns `0`. The kernel still returns a bare
-element or `nil`. Use `includes?` for primitive list membership or substring
+element or `nil`. Use `includes?` for list membership or substring
 search in Effect programs, and `has-key?` for maps.
 
 `reduce`
@@ -261,8 +261,7 @@ generated. Forma reports them first, against the Forma source. Some checks
 are stricter than TypeScript:
 
 - conditions must be `Bool`, with no JavaScript truthiness;
-- `=` and `includes?` compare only primitives, enums, and brands, because
-  records would be compared by reference;
+- `=` and list `includes?` compare data by value, including nested records;
 - `str` and `to-string` accept only primitives, not records;
 - `Int` can flow into `Float` (`Number` and `Num` are rejected type names), so `(/ a b)` cannot flow into an `Int` (use
   `quot`);

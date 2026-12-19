@@ -920,9 +920,12 @@ class IrProjector {
       const targetFn = expected?.kind === "function" ? expected : this.hmType(node);
       const arityMatches = targetFn?.kind === "function" ? overloads.filter((o) => o.params.length === targetFn.params.length) : overloads;
       const candidates = arityMatches.length > 0 ? arityMatches : overloads;
-      const base = targetFn?.kind === "function" && isIntType(targetFn.result)
+      let base = targetFn?.kind === "function" && isIntType(targetFn.result)
         ? (candidates.find((o) => isIntType(o.result)) ?? candidates[0]!)
         : (candidates.find((o) => !isIntType(o.result)) ?? candidates[0]!);
+      if (name === "includes?" && targetFn?.kind === "function" && resolve(targetFn.params[0] ?? tUnknown, this.env).kind === "array") {
+        base = candidates.find(o => o.params[0]?.kind === "array") ?? base;
+      }
       const resolved: BuiltinEmission = targetFn?.kind === "function" && targetFn.params.length === base.params.length
         ? { ...base, params: targetFn.params, result: targetFn.result }
         : base;
@@ -1122,7 +1125,7 @@ class IrProjector {
       this.error(node["span"], "mechanics/unsupported", "Internal service placeholders cannot be called directly.");
     }
     if (name === "contains?") {
-      this.error(node["span"], "mechanics/unsupported", "contains? has no Effect translation. Use includes? for a string or primitive list, or has-key? for a map.");
+      this.error(node["span"], "mechanics/unsupported", "contains? has no Effect translation. Use includes? for a string or list, or has-key? for a map.");
     }
     if (isEffectFormName(name) && !expected) {
       this.error(node["span"], "mechanics/effect-in-value", `${name} builds an effect, so it belongs in an effect body (an operation, a layer method, or an effect (fn ...) argument). In a value, call an operation instead.`);
@@ -1224,6 +1227,9 @@ class IrProjector {
     const contextual = chosen.contextualArgs ?? [];
     for (let i = 0; i < args.length; i++) if (isContextualArg(args[i]) || contextual.includes(i)) argTypes[i] = this.value(args[i], scope, expectedForArg(i));
 
+    if (name === "includes?" && resolve(argTypes[0] ?? tUnknown, this.env).kind === "array") {
+      chosen = overloads.find(o => o.params[0]?.kind === "array") ?? chosen;
+    }
     const fallbackResult = (): MType => {
       if (chosen.result.kind !== "var" && !hasTypeVar(chosen.result)) return chosen.result;
       if (name === "map") return { kind: "array", item: argTypes[0]?.kind === "function" ? argTypes[0].result : tUnknown };
