@@ -338,8 +338,8 @@ export const effectExamples = [
       {
         "code": "typecheck/pattern",
         "message": "Invalid match pattern",
-        "line": 6,
-        "column": 3
+        "line": 8,
+        "column": 5
       },
       {
         "code": "typecheck/pattern-arity",
