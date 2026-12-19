@@ -52,6 +52,12 @@
 (: advance-stage (-> Int Stage Stage))
 (define advance-stage [limit initial]
   (iterate-while limit initial (fn [s] (< s.n 8)) (fn [s] (assoc s :n (+ s.n 1)))))
+(: instant-millis (-> String (Option Float)))
+(define instant-millis [text] (parse-instant text))
+
+(: instant-text (-> Float (Option String)))
+(define instant-text [ms] (iso-instant ms))
+
 (: decimal-text (-> Float Int (Option String)))
 (define decimal-text [value places] (fixed-decimal value places))
 (: stage-positions (-> (List Stage) (List Int)))

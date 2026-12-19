@@ -26,6 +26,7 @@ import {
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import {
   isElseCondition,
+  instantPattern,
   keywordName,
   parsePattern,
   recordKey,
@@ -1428,6 +1429,15 @@ class EffectInterpreter {
         let state = initial;
         for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state);
         return state;
+      }
+      case "parse-instant": {
+        const text = args[0] as string;
+        const ms = instantPattern.test(text) ? Date.parse(text) : NaN;
+        return Number.isFinite(ms) ? Option.some(ms) : Option.none();
+      }
+      case "iso-instant": {
+        const ms = args[0] as number;
+        return Math.abs(ms) <= 8640000000000000 ? Option.some(new Date(ms).toISOString()) : Option.none();
       }
       case "fixed-decimal": {
         const [n, digits] = args as [number, number];

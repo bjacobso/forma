@@ -98,6 +98,12 @@ export const updateNested = (
 export const advanceStage = (limit: number, initial: Stage): Stage =>
   (<S,>(limit: number, state: S, test: (s: S) => boolean, step: (s: S) => S) => { for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state); return state; })<Stage>(limit, initial, (s) => s.n < 8, (s) => ({ ...s, n: __formaInt(s.n + 1) }));
 
+export const instantMillis = (text: string): Option.Option<number> =>
+  ((s: string) => { const n = /^(?:\d{4}|[+-]\d{6})-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?(?:Z|[+-]\d\d:\d\d)$/.test(s) ? Date.parse(s) : NaN; return Number.isFinite(n) ? Option.some(n) : Option.none<number>(); })(text);
+
+export const instantText = (ms: number): Option.Option<string> =>
+  ((n: number) => Math.abs(n) <= 8640000000000000 ? Option.some(new Date(n).toISOString()) : Option.none<string>())(ms);
+
 export const decimalText = (value: number, places: number): Option.Option<string> =>
   ((n: number, d: number) => Number.isFinite(n) && Number.isInteger(d) && d >= 0 && d <= 100 ? Option.some(n.toFixed(d)) : Option.none<string>())(value, places);
 

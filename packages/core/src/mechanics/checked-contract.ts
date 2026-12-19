@@ -22,6 +22,10 @@ import {
   type TypeEnvironment,
 } from "./types.js";
 
+/** Only admit standard ECMAScript date-time strings with explicit zones.
+ * Bare dates, local clock readings and implementation-defined formats are excluded. */
+export const instantPattern = /^(?:\d{4}|[+-]\d{6})-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?(?:Z|[+-]\d\d:\d\d)$/;
+
 /** Effect / stdlib module names that builtin emission callbacks may request. */
 export type BuiltinImportName = "Duration" | "Option" | "Record" | "Schedule";
 
@@ -259,6 +263,20 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
       const state = context.resultType();
       const loop = `(<S,>(limit: number, state: S, test: (s: S) => boolean, step: (s: S) => S) => { for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state); return state; })<${state}>`;
       return emitCall(loop, limit, initial, test, step);
+    },
+  }]],
+  ["parse-instant", [{
+    params: [tString], result: bOption(tNumber),
+    emit: ([value], context) => {
+      context.use("Option");
+      return emitCall(`((s: string) => { const n = ${instantPattern}.test(s) ? Date.parse(s) : NaN; return Number.isFinite(n) ? Option.some(n) : Option.none<number>(); })`, value);
+    },
+  }]],
+  ["iso-instant", [{
+    params: [tNumber], result: bOption(tString),
+    emit: ([value], context) => {
+      context.use("Option");
+      return emitCall("((n: number) => Math.abs(n) <= 8640000000000000 ? Option.some(new Date(n).toISOString()) : Option.none<string>())", value);
     },
   }]],
   ["fixed-decimal", [{

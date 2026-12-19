@@ -20,6 +20,8 @@ Optional record fields updated by `assoc` now match constructor behavior. A pres
 
 Effect programs can run a bounded pure state transition with `iterate-while` and render a finite decimal with `fixed-decimal`.
 
+Add `iso-instant` and `parse-instant` for UTC formatting and explicit-zone date-time parsing in Effect programs.
+
 Add `map-indexed` and `filter-indexed` to Effect programs for position-aware list operations without building intermediate arrays by repeated copying.
 
 Preserve discriminant literals of nested tagged constructors inside inferred records, including records in conditional lists bound by `let`.

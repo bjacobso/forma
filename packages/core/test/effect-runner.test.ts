@@ -235,6 +235,31 @@ describe("in-process Effect runner (runEffectProgram)", () => {
   });
 });
 
+describe("parse-instant", () => {
+  it("requires an explicit timezone and rejects invalid readings", async () => {
+    const source = `(: times (List Float))
+(define times (map (fn [s] (get-or-else (parse-instant s) -1.0))
+  ["1970-01-01T01:00:00+01:00" "1970-01-01T00:00:00.001Z"
+   "1970-01-01T00:00:00" "1970-13-01T00:00:00Z" "now"]))`;
+    expect(await runEffectProgram(source, { entry: "times" })).toMatchObject({
+      exit: "success", value: [0, 1, -1, -1, -1],
+    });
+  });
+});
+
+describe("iso-instant", () => {
+  it("formats explicit epoch milliseconds in UTC and rejects invalid times", async () => {
+    const source = `(: times (List String))
+(define times (map (fn [ms] (get-or-else (iso-instant ms) "invalid"))
+  [-1.9 0.0 8640000000000000.0 8640000000000001.0]))`;
+    expect(await runEffectProgram(source, { entry: "times" })).toMatchObject({
+      exit: "success", value: ["1969-12-31T23:59:59.999Z", "1970-01-01T00:00:00.000Z",
+        "+275760-09-13T00:00:00.000Z", "invalid"],
+    });
+    expect(generateEffectProgram('(: bad (Option String)) (define bad (iso-instant "now"))').ok).toBe(false);
+  });
+});
+
 describe("parse-number", () => {
   it("accepts complete finite numbers and keeps absence distinct from zero", async () => {
     const source = `(: results (List Float))

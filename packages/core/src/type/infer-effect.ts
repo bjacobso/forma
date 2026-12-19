@@ -166,6 +166,8 @@ export function effectBuiltinScheme(
         const state = TVar(id);
         return mkScheme([id], [], fnType([tInt, state, fnType([state], tBool), fnType([state], state)], state));
       }
+      case "iso-instant":
+        return mono(fnType([tFloat], TApp(TCon("Option"), [tStr])));
       case "fixed-decimal":
         return mono(fnType([tFloat, tInt], TApp(TCon("Option"), [tStr])));
       case "compare-text":
@@ -176,6 +178,7 @@ export function effectBuiltinScheme(
         const list = TApp(tList, [item]);
         return mkScheme([id], [], fnType([fnType([item, item], tInt), list], list));
       }
+      case "parse-instant":
       case "parse-number":
         return mono(fnType([tStr], TApp(TCon("Option"), [tFloat])));
       case "to-string": {

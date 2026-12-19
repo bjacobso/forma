@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
 import { Option } from "effect";
+import { instantMillis, instantText } from "./expected.js";
 import { nestedEvents, stagePositions, advanceStage, decimalText, updateStage, clearStage, updateNested, orderStages, computedFlag, copyStages, parseInputs, chosen, copyAnonymous, copyStage, events, fromComputed, nestedPlain, noneStage, plainStage, ready, signals, someStage } from "./expected.js";
 
 export default async function check(): Promise<void> {
   const initial = { n: 1, note: "old" };
+  assert.deepEqual(instantMillis("1970-01-01T01:00:00+01:00"), Option.some(0));
+  for (const text of ["", "1970-01-01T00:00:00", "1970-13-01T00:00:00Z"])
+    assert.deepEqual(instantMillis(text), Option.none());
+  for (const ms of [-8640000000000000, -1, 0, 8640000000000000])
+    assert.deepEqual(instantMillis(new Date(ms).toISOString()), Option.some(ms));
+  for (const ms of [-8640000000000000, -1.9, 0, 8640000000000000])
+    assert.deepEqual(instantText(ms), Option.some(new Date(ms).toISOString()));
+  for (const ms of [NaN, Infinity, -Infinity, 8640000000000001])
+    assert.deepEqual(instantText(ms), Option.none());
   assert.deepEqual(nestedEvents(true), [{ _tag: "Placed", id: "order" }]);
   assert.deepEqual(nestedEvents(false), [{ _tag: "Billed", amount: 7 }]);
   assert.deepEqual(stagePositions([initial, initial, initial]), [1, 2]);

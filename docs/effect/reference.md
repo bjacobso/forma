@@ -172,6 +172,15 @@ return `None`.
 `(sort-with comparator items)` returns a sorted copy. Supply a consistent
 two-argument comparator returning a negative Int for earlier, zero for equal
 rank or a positive Int for later. Equal ranks retain input order.
+`(parse-instant text)` returns optional Float epoch milliseconds for a full
+ECMAScript date-time with seconds, optional three-digit milliseconds, and an
+explicit `Z` or `±HH:MM` offset. It uses ECMAScript date normalization. Bare
+dates and local times return `None`.
+
+`(iso-instant ms)` formats explicit Float epoch milliseconds as a UTC ISO string
+in `Some`, truncating fractional milliseconds towards zero. Non-finite inputs
+and magnitudes above 8,640,000,000,000,000 return `None`. It never reads the clock.
+
 `(compare-text a b)` compares strings in UTF-16 code unit order without a
 locale and returns -1, 0 or 1.
 
