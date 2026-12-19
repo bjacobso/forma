@@ -287,3 +287,19 @@ describe("optional record updates", () => {
     expect(generateEffectProgram(source.replace(":value false)", ':value "bad")')).ok).toBe(false);
   });
 });
+
+describe("bounded pure iteration and decimal formatting", () => {
+  it("stops at the guard or the bound and preserves the seed for nonpositive limits", async () => {
+    const program = `
+(: loop-count (-> Int Int))
+(define loop-count [limit] (iterate-while limit 0 (fn [n] (< n 10000)) (fn [n] (+ n 1))))
+(: counts (List Int))
+(define counts (map (fn [n] (loop-count n)) [-1 0 1 10001]))
+(: decimals (List String))
+(define decimals (map (fn [n] (get-or-else (fixed-decimal 0.25 n) "invalid")) [-1 0 1 2 101]))`;
+    expect(await runEffectProgram(program, { entry: "counts" })).toMatchObject({exit:"success", value:[0,0,1,10000]});
+    expect(await runEffectProgram(program, { entry: "decimals" })).toMatchObject({exit:"success", value:["invalid","0","0.3","0.25","invalid"]});
+    for (const bad of ['(fn [n] 0) (fn [n] n)', '(fn [n] true) (fn [n] "x")'])
+      expect(generateEffectProgram(`(define bad (iterate-while 10 0 ${bad}))`).ok).toBe(false);
+  });
+});

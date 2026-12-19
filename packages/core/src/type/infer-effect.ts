@@ -152,6 +152,13 @@ export function effectBuiltinScheme(
         return mono(fnType([tInt], TCon("Schedule")));
       case "jittered":
         return mono(fnType([TCon("Schedule")], TCon("Schedule")));
+      case "iterate-while": {
+        const id = "__iterate_state";
+        const state = TVar(id);
+        return mkScheme([id], [], fnType([tInt, state, fnType([state], tBool), fnType([state], state)], state));
+      }
+      case "fixed-decimal":
+        return mono(fnType([tFloat, tInt], TApp(TCon("Option"), [tStr])));
       case "compare-text":
         return mono(fnType([tStr, tStr], tInt));
       case "sort-with": {

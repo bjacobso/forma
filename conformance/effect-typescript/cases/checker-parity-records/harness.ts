@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { Option } from "effect";
-import { updateStage, clearStage, updateNested, orderStages, computedFlag, copyStages, parseInputs, chosen, copyAnonymous, copyStage, events, fromComputed, nestedPlain, noneStage, plainStage, ready, signals, someStage } from "./expected.js";
+import { advanceStage, decimalText, updateStage, clearStage, updateNested, orderStages, computedFlag, copyStages, parseInputs, chosen, copyAnonymous, copyStage, events, fromComputed, nestedPlain, noneStage, plainStage, ready, signals, someStage } from "./expected.js";
 
 export default async function check(): Promise<void> {
   const initial = { n: 1, note: "old" };
+  assert.deepEqual(advanceStage(2, initial), { n: 3, note: "old" });
+  assert.deepEqual(advanceStage(100, { n: 2 }), { n: 8 });
+  assert.deepEqual(decimalText(0.25, 1), Option.some("0.3"));
+  assert.deepEqual(decimalText(2.5, 101), Option.none());
   assert.deepEqual(updateStage(initial, Option.none()), { n: 1 });
   assert.deepEqual(clearStage(initial), { n: 1 });
   assert.deepEqual(updateStage(initial, Option.some("")), { n: 1, note: "" });

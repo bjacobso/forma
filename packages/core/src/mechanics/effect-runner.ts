@@ -1419,6 +1419,17 @@ class EffectInterpreter {
         return Schedule.recurs(args[0] as number);
       case "jittered":
         return Schedule.jittered(args[0] as Schedule.Schedule<unknown, unknown, unknown>);
+      case "iterate-while": {
+        const [limit, initial, test, step] = args as [number, unknown, (s: unknown) => boolean, (s: unknown) => unknown];
+        let state = initial;
+        for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state);
+        return state;
+      }
+      case "fixed-decimal": {
+        const [n, digits] = args as [number, number];
+        return Number.isFinite(n) && Number.isInteger(digits) && digits >= 0 && digits <= 100
+          ? Option.some(n.toFixed(digits)) : Option.none();
+      }
       case "compare-text": {
         const [a, b] = args as [string, string];
         return a < b ? -1 : a > b ? 1 : 0;

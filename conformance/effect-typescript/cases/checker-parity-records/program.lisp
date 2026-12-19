@@ -49,3 +49,8 @@
 (define clear-stage [stage] (assoc stage :note None))
 (: update-nested (-> {:note (Optional (Option String))} (Option String) {:note (Optional (Option String))}))
 (define update-nested [stage note] (assoc stage :note note))
+(: advance-stage (-> Int Stage Stage))
+(define advance-stage [limit initial]
+  (iterate-while limit initial (fn [s] (< s.n 8)) (fn [s] (assoc s :n (+ s.n 1)))))
+(: decimal-text (-> Float Int (Option String)))
+(define decimal-text [value places] (fixed-decimal value places))

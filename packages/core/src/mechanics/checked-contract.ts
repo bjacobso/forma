@@ -251,6 +251,21 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
       ],
     ],
   ),
+  ["iterate-while", [{
+    params: [tInt, bVar(0), bFn([bVar(0)], tBool), bFn([bVar(0)], bVar(0))], result: bVar(0),
+    emit: ([limit, initial, test, step], context) => {
+      const state = context.resultType();
+      const loop = `(<S,>(limit: number, state: S, test: (s: S) => boolean, step: (s: S) => S) => { for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state); return state; })<${state}>`;
+      return emitCall(loop, limit, initial, test, step);
+    },
+  }]],
+  ["fixed-decimal", [{
+    params: [tNumber, tInt], result: bOption(tString),
+    emit: ([value, digits], context) => {
+      context.use("Option");
+      return emitCall("((n: number, d: number) => Number.isFinite(n) && Number.isInteger(d) && d >= 0 && d <= 100 ? Option.some(n.toFixed(d)) : Option.none<string>())", value, digits);
+    },
+  }]],
   ["compare-text", [{
     params: [tString, tString], result: tInt,
     emit: ([a, b]) => emitCall("((a: string, b: string) => a < b ? -1 : a > b ? 1 : 0)", a, b),

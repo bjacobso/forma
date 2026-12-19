@@ -17,3 +17,5 @@ Add immutable `sort-with` and locale-independent `compare-text` for ordering dat
 Propagate contextual list types through concat and list reductions, including nested maps. The interpreter now follows the emitter when copying optional fields, omitting None and preserving explicitly stored Options.
 
 Optional record fields updated by `assoc` now match constructor behavior. A present Option sets the field, absence removes it and nested Option values are preserved.
+
+Effect programs can run a bounded pure state transition with `iterate-while` and render a finite decimal with `fixed-decimal`.

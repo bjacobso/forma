@@ -139,9 +139,9 @@ Values use ordinary Forma expressions:
 - `str`, `fn`, `if`, `cond`, `let`, `match`, and `Some`/`None`;
 - arithmetic: `+ - * / quot mod max min abs sqrt round floor`;
 - comparisons, `and`/`or`/`not`, and `=`/`!=`;
-- collections: `map filter reduce find any? every? count empty? concat conj reverse rest distinct sort-with first nth sum`;
+- collections: `map filter reduce find any? every? count empty? concat conj reverse rest distinct sort-with iterate-while first nth sum`;
 - maps: `keys vals dissoc has-key?`;
-- strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string parse-number compare-text`;
+- strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string parse-number compare-text fixed-decimal`;
   `(parse-number text)` returns `(Option Float)` using JavaScript Number conversion.
   Blank input, trailing junk and non-finite results yield `None`. Whitespace around a
   number, exponents and hexadecimal integers are accepted.
@@ -155,6 +155,15 @@ with one signature can be passed as a function, as in `(map upcase names)`.
 `concat` combines two lists; use `str` for strings. `conj` appends one element,
 and `reverse` returns a reversed copy without mutating its input. `rest` drops
 the first element, returning an empty list for empty or singleton inputs.
+`(iterate-while limit seed test step)` advances an immutable state while
+`test` holds, up to `limit` steps. The result is the last state. Nonpositive
+limits leave the seed unchanged. Use a positive, safe integer budget and
+check the final state for unfinished work before committing a result.
+
+`(fixed-decimal value digits)` returns an optional string using JavaScript
+`toFixed` rounding. Nonfinite values and precision outside 0 through 100
+return `None`.
+
 `(sort-with comparator items)` returns a sorted copy. Supply a consistent
 two-argument comparator returning a negative Int for earlier, zero for equal
 rank or a positive Int for later. Equal ranks retain input order.

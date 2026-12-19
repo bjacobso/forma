@@ -1,5 +1,10 @@
 import { Option, Schema } from "effect";
 
+const __formaInt = (value: number): number => {
+  if (!Number.isSafeInteger(value)) throw new RangeError("Int outside the safe integer range");
+  return value === 0 ? 0 : value;
+};
+
 export const Ev = Schema.Union([
   Schema.Struct({ _tag: Schema.Literal("Placed"), id: Schema.String }),
   Schema.Struct({ _tag: Schema.Literal("Billed"), amount: Schema.Int }),
@@ -84,6 +89,12 @@ export const updateNested = (
   note: Option.Option<string>,
 ): { readonly note?: Option.Option<string> } =>
   ({ ...stage, note });
+
+export const advanceStage = (limit: number, initial: Stage): Stage =>
+  (<S,>(limit: number, state: S, test: (s: S) => boolean, step: (s: S) => S) => { for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state); return state; })<Stage>(limit, initial, (s) => s.n < 8, (s) => ({ ...s, n: __formaInt(s.n + 1) }));
+
+export const decimalText = (value: number, places: number): Option.Option<string> =>
+  ((n: number, d: number) => Number.isFinite(n) && Number.isInteger(d) && d >= 0 && d <= 100 ? Option.some(n.toFixed(d)) : Option.none<string>())(value, places);
 
 export const someStage: Stage = {
   ...((option) => Option.isSome(option) ? { note: option.value } : {})(Option.some("present")),
