@@ -154,6 +154,15 @@ export const sameBatch = (
 export const differentEnvelope = (left: OptionalEnvelope, right: OptionalEnvelope): boolean =>
   !__formaEqual(left, right);
 
+export const appendStage = (stages: ReadonlyArray<Stage>, next: Stage): ReadonlyArray<Stage> =>
+  [...stages, {
+    n: next.n,
+    ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.fromUndefinedOr(next.note)),
+  }];
+
+export const positions = (stages: ReadonlyArray<Stage>): { readonly ids?: ReadonlyArray<number> } =>
+  ({ ids: stages.map((stage) => stage.n) });
+
 export const someStage: Stage = {
   ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.some("present")),
   n: 3,

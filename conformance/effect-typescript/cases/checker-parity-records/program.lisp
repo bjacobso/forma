@@ -87,3 +87,8 @@
 (define same-batch [left right] (= left right))
 (: different-envelope (-> OptionalEnvelope OptionalEnvelope Bool))
 (define different-envelope [left right] (!= left right))
+
+(: append-stage (-> (List Stage) Stage (List Stage)))
+(define append-stage [stages next] (conj stages {:n next.n :note next.note}))
+(: positions (-> (List Stage) {:ids (Optional (List Int))}))
+(define positions [stages] {:ids (map (fn [stage] stage.n) stages)})

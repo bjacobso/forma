@@ -1208,6 +1208,12 @@ class IrProjector {
     };
     const expectedForArg = (i: number): MType | undefined => {
       const local = localExpectedForArg(i);
+      // The inferred literal has required Option fields. The collection's item
+      // schema tells us which of these are optional keys at runtime.
+      if (name === "conj" && i === 1 && a0?.kind === "array" && isRecord(args[i]) && args[i]["kind"] === "Record") {
+        const target = resolve(a0.item, this.env);
+        if (target.kind === "struct" && target.fields.some(field => field.optional)) return a0.item;
+      }
       const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
       return hmArg ? preserveNamedAliases(hmArg, local, this.env) : local;
     };
@@ -1225,7 +1231,12 @@ class IrProjector {
       if (name === "dissoc") return argTypes[0] ?? tUnknown;
       return expected ?? chosen.result;
     };
-    const resultType = this.mergeHmValue(hmRes, fallbackResult());
+    const fallback = fallbackResult();
+    // An optional field can lift the contextual result to Option even though
+    // the list operation itself always emits an array.
+    const actual = hmRes?.kind === "option" && hmRes.item.kind === "array" && fallback.kind === "array" &&
+      chosen.result.kind === "array" ? hmRes.item : hmRes;
+    const resultType = this.mergeHmValue(actual, fallback);
     this.info.calls.set(node, { kind: "builtin", name, overload: { ...chosen, result: resultType } });
     return resultType;
   }
