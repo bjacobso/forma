@@ -191,10 +191,11 @@ type Mode = "return" | "discard";
 
 class Generator {
   private readonly imports = new Set<Module>();
+  private needsEquality = false;
   private needsIntCheck = false;
   private needsMod = false;
   private needsDistinct = false;
-  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaDistinct"]);
+  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaDistinct", "__formaEqual"]);
   private serviceVars = new Map<string, string>();
   private contextVar: string | undefined;
   private typeVariables = new Map<number,string>();
@@ -276,6 +277,23 @@ class Generator {
     for (const constant of orderConstants(constants, constantDependencies(this.declarations))) sections.push(this.constantLines(constant));
     for (const layer of orderLayers(layers)) sections.push(this.layerLines(layer));
 
+    // Keep value equality aligned with the mechanics runner across serialization.
+    if (this.needsEquality) sections.unshift([
+      "const __formaEqual = <A, B>(left: A, right: B): boolean => {",
+      "  if (Object.is(left, right)) return true;",
+      '  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;',
+      "  if (Array.isArray(left) !== Array.isArray(right)) return false;",
+      "  if (Array.isArray(left) && Array.isArray(right) && left.length !== right.length) return false;",
+      "  const compare = <T extends object>(a: T, b: T): boolean => {",
+      "    if (Object.keys(a).length !== Object.keys(b).length) return false;",
+      "    for (const key in a) {",
+      "      if (Object.hasOwn(a, key) && (!Object.hasOwn(b, key) || !__formaEqual(a[key], b[key]))) return false;",
+      "    }",
+      "    return true;",
+      "  };",
+      "  return compare<typeof left | typeof right>(left, right);",
+      "};",
+    ]);
     // Filter the original values so the first signed zero survives Set normalization.
     if (this.needsDistinct) sections.unshift([
       "const __formaDistinct = <T,>(items: ReadonlyArray<T>): ReadonlyArray<T> => {",
@@ -1628,6 +1646,17 @@ class Generator {
     return type !== undefined && (type.kind === "literal" || (type.kind === "union" && type.members.some((member) => member.kind === "literal")));
   }
 
+  private structuralOperand(node: JsonValue | undefined): boolean {
+    const type = isRecord(node) && this.info.valueTypes.get(node);
+    if (!type) return false;
+    const resolved = resolve(type, this.info.env);
+    if (resolved.kind === "prim") return resolved.name === "Json";
+    if (resolved.kind === "union") {
+      return resolved.members.some(member => member.kind !== "literal" && (member.kind !== "prim" || member.name === "Json"));
+    }
+    return ["array", "map", "struct", "tuple", "option", "result", "var", "intersect"].includes(resolved.kind);
+  }
+
   private application(node: JsonRecord, names: Names, indent: string, contextual: boolean): Expr {
     const call = this.info.calls.get(node);
     const items = arrayItems(node["items"]);
@@ -1690,6 +1719,11 @@ class Generator {
         return result;
       }
       case "equality":
+        if (args.some(arg => this.structuralOperand(arg))) {
+          this.needsEquality = true;
+          const code = `__formaEqual(${operand(0, 0)}, ${operand(1, 0)})`;
+          return call.operator === "=" ? atom(code) : { code: `!${code}`, prec: Prec.Unary };
+        }
         return {
           code: `${operand(0, Prec.Relational)} ${call.operator === "=" ? "===" : "!=="} ${operand(1, Prec.Relational)}`,
           prec: Prec.Equality,

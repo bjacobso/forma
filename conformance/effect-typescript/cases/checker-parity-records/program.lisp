@@ -82,3 +82,8 @@
 (: replace-event (-> OptionalEnvelope Bool OptionalEnvelope))
 (define replace-event [prior billed]
   (assoc prior :event (if billed (Some (Ev.Billed {:amount 5})) (Some (Ev.Placed {:id "q"})))))
+
+(: same-batch (-> (Map String (List OptionalEnvelope)) (Map String (List OptionalEnvelope)) Bool))
+(define same-batch [left right] (= left right))
+(: different-envelope (-> OptionalEnvelope OptionalEnvelope Bool))
+(define different-envelope [left right] (!= left right))

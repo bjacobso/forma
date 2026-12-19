@@ -5,6 +5,21 @@ const __formaInt = (value: number): number => {
   return value === 0 ? 0 : value;
 };
 
+const __formaEqual = <A, B>(left: A, right: B): boolean => {
+  if (Object.is(left, right)) return true;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left) && Array.isArray(right) && left.length !== right.length) return false;
+  const compare = <T extends object>(a: T, b: T): boolean => {
+    if (Object.keys(a).length !== Object.keys(b).length) return false;
+    for (const key in a) {
+      if (Object.hasOwn(a, key) && (!Object.hasOwn(b, key) || !__formaEqual(a[key], b[key]))) return false;
+    }
+    return true;
+  };
+  return compare<typeof left | typeof right>(left, right);
+};
+
 export const Ev = Schema.Union([
   Schema.Struct({ _tag: Schema.Literal("Placed"), id: Schema.String }),
   Schema.Struct({ _tag: Schema.Literal("Billed"), amount: Schema.Int }),
@@ -129,6 +144,15 @@ export const envelope = (enabled: boolean, billed: boolean): OptionalEnvelope =>
 
 export const replaceEvent = (prior: OptionalEnvelope, billed: boolean): OptionalEnvelope =>
   (({ ["event"]: _removed, ...rest }, option) => option._tag === "Some" ? { ...rest, event: option.value } : rest)(prior, billed ? Option.some({ _tag: "Billed", amount: 5 } satisfies Ev) : Option.some({ _tag: "Placed", id: "q" } satisfies Ev));
+
+export const sameBatch = (
+  left: { readonly [key: string]: ReadonlyArray<OptionalEnvelope> },
+  right: { readonly [key: string]: ReadonlyArray<OptionalEnvelope> },
+): boolean =>
+  __formaEqual(left, right);
+
+export const differentEnvelope = (left: OptionalEnvelope, right: OptionalEnvelope): boolean =>
+  !__formaEqual(left, right);
 
 export const someStage: Stage = {
   ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.some("present")),

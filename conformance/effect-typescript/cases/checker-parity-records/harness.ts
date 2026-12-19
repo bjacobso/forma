@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { Option } from "effect";
+import { sameBatch, differentEnvelope } from "./expected.js";
 import { envelope, instantMillis, instantText, replaceEvent } from "./expected.js";
 import { nestedEvents, stagePositions, advanceStage, decimalText, updateStage, clearStage, updateNested, orderStages, computedFlag, copyStages, parseInputs, chosen, copyAnonymous, copyStage, events, fromComputed, nestedPlain, noneStage, plainStage, ready, signals, someStage } from "./expected.js";
 
 export default async function check(): Promise<void> {
+  const placed = { _tag: "Placed", id: "x" } as const;
+  const batch = { alpha: [{ event: placed }, {}], beta: [] };
+  assert.equal(sameBatch(batch, { beta: [], alpha: [{ event: { id: "x", _tag: "Placed" } }, {}] }), true);
+  assert.equal(sameBatch(batch, { alpha: [{}, { event: placed }], beta: [] }), false);
+  assert.equal(sameBatch({ alpha: [] }, { beta: [] }), false);
+  assert.equal(differentEnvelope({ event: placed }, { event: { ...placed } }), false);
+  assert.equal(differentEnvelope({ event: placed }, {}), true);
   assert.deepEqual(envelope(false, true), {});
   assert.deepEqual(envelope(true, true), { event: { _tag: "Billed", amount: 0 } });
   assert.deepEqual(envelope(true, false), { event: { _tag: "Placed", id: "p" } });

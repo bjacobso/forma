@@ -33,3 +33,5 @@ Symbolic model replay now preserves qualified tagged constructors in module cons
 Narrow optional record fields by their Option tag on construction and update. This keeps both payloads when branches return different tagged constructors under exact optional property types.
 
 Fix duplicate TypeScript object literals when a returned record fits on one line only after removing indentation.
+
+Generate structural equality for composite data in Effect programs. Independently decoded records, maps and lists now compare by content, including nested tags and omitted fields.
