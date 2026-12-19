@@ -470,6 +470,37 @@ describe("Effect TypeScript projection", () => {
     expect(interpreted.exit === "success" && interpreted.value).toStrictEqual(exports["example"]);
   });
 
+  test("preserves nested optional records returned through match arms", async () => {
+    const program = `
+(type Row {:page (Optional Int) :active (Optional Bool)})
+(type Envelope {:row (Optional Row)})
+(: copyRow (-> Envelope Envelope))
+(define copyRow [a]
+  {:row (match a.row None None (Some r) (Some {:page r.page :active r.active}))})
+(: updateRow (-> Envelope Envelope))
+(define updateRow [a]
+  (assoc a :row (match a.row None None (Some r) (Some {:page r.page :active r.active}))))
+(: choose (-> Bool Row Envelope))
+(define choose [flag r]
+  {:row (if flag {:page r.page} {:active r.active})})
+(: example (List Envelope))
+(define example [(copyRow {}) (copyRow {:row {}}) (updateRow {:row {:page 0 :active false}})
+                 (choose true {:page 0}) (choose false {:active false})])`;
+    const expected = [{}, { row: {} }, { row: { page: 0, active: false } }, { row: { page: 0 } }, { row: { active: false } }];
+    const interpreted = await Mechanics.runEffectProgram(program, { entry: "example" });
+    expect(interpreted).toMatchObject({ exit: "success", value: expected });
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code ?? "";
+    checkGeneratedTypes(code);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    expect(exports["example"]).toStrictEqual(expected);
+  });
+
   test("lowers lexical fields inside an ascribed optional record", async () => {
     const program = `
 (type Row {:page (Optional Int) :active (Optional Bool)})

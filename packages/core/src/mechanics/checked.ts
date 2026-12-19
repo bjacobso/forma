@@ -946,6 +946,19 @@ class IrProjector {
     return this.hmType(node) ?? tUnknown;
   }
 
+  // An optional field accepts both bare payloads and Option-producing
+  // expressions. A match or conditional can wrap its record inside Some
+  // several levels down, so propagate the payload context through its arms.
+  private fieldContext(field: MField | undefined, value: JsonValue | undefined): MType | undefined {
+    if (!field?.optional) return field?.type;
+    const actual = isRecord(value) && value["kind"] === "List" ? this.hmType(value) : undefined;
+    if (isSomeOrNoneNode(value) || (actual && resolve(actual, this.env).kind === "option" &&
+        resolve(field.type, this.env).kind !== "option")) {
+      return { kind: "option", item: field.type };
+    }
+    return field.type;
+  }
+
   private recordLiteral(node: JsonRecord, scope: ValueScope, expected?: MType): MType {
     const entries = arrayItems(node["entries"]).filter(isRecord);
     const resolvedExpected = expected ? resolve(expected, this.env) : undefined;
@@ -959,7 +972,7 @@ class IrProjector {
         ? targetStruct.fields.find((f) => f.name === key)
         : resolvedExpected?.kind === "map" ? { name: key ?? "", type: resolvedExpected.value, optional: false } : undefined;
       const valNode = entry["value"];
-      const fieldExpected = expectedField?.optional && isSomeOrNoneNode(valNode) ? ({ kind: "option", item: expectedField.type } as MType) : expectedField?.type;
+      const fieldExpected = this.fieldContext(expectedField, valNode);
       const valType = this.value(valNode, scope, fieldExpected);
       if (key !== undefined) fields.push({ name: key, type: valType, optional: false });
     }
@@ -1094,8 +1107,7 @@ class IrProjector {
         const field = fields.find((f) => f.name === key);
         resolveAs({ kind: "assoc", access: resolved.kind === "class" ? "class" : "field" });
         if (field?.optional) this.info.recordTargets.set(node, { kind: "struct", fields });
-        this.value(args[2], scope, field?.optional && isSomeOrNoneNode(args[2])
-          ? { kind: "option", item: field.type } : field?.type);
+        this.value(args[2], scope, this.fieldContext(field, args[2]));
         return target;
       }
     }
