@@ -7,6 +7,8 @@ export function emitLean(obligation: SymbolicObligation): string | undefined {
   if (obligation.kind !== "prove" || !obligation.holds) return undefined;
   const names = new Map<string, string>();
   const binders: string[] = [];
+  const referenced = new Set<string>();
+  let equality = false;
   let next = 0;
   for (const { smtName, sort } of obligation.flattenedVars) {
     if (sort.kind !== "Int" && sort.kind !== "Bool") return undefined;
@@ -25,6 +27,7 @@ export function emitLean(obligation: SymbolicObligation): string | undefined {
       case "Var": {
         const id = env.get(t.name);
         if (!id) throw new Error("Unbound symbolic variable.");
+        referenced.add(id);
         return id;
       }
       case "Let": {
@@ -33,17 +36,23 @@ export function emitLean(obligation: SymbolicObligation): string | undefined {
           const value = emit(b.value, local);
           const id = "v" + next++;
           local.set(b.name, id);
-          return "let " + id + " := " + value + "; ";
+          return { id, value };
         });
-        return "(" + lets.join("") + emit(t.body, local) + ")";
+        const body = emit(t.body, local);
+        // Projection can leave unused arguments. Keep their values checked
+        // without introducing linter warnings in the axiom report.
+        const prefix = lets.map(({ id, value }) =>
+          "let " + (referenced.has(id) ? id : "_") + " := " + value + "; ").join("");
+        return "(" + prefix + body + ")";
       }
       case "If": return "(if " + sub(t.cond) + " then " + sub(t.thenBranch) + " else " + sub(t.elseBranch) + ")";
       case "Not": return "(!" + sub(t.arg) + ")";
       case "Implies": return "((!" + sub(t.premise) + ") || " + sub(t.conclusion) + ")";
       case "And": return t.args.length ? "(" + t.args.map(sub).join(" && ") + ")" : "true";
       case "Or": return t.args.length ? "(" + t.args.map(sub).join(" || ") + ")" : "false";
-      case "Eq": return "(" + sub(t.left) + " == " + sub(t.right) + ")";
-      case "Neq": return "(" + sub(t.left) + " != " + sub(t.right) + ")";
+      case "Eq": case "Neq":
+        equality = true;
+        return "(" + sub(t.left) + (t.kind === "Eq" ? " == " : " != ") + sub(t.right) + ")";
       case "Add": return "(" + t.args.map(sub).join(" + ") + ")";
       case "Neg": return "(-" + sub(t.arg) + ")";
       case "Sub": return "(" + sub(t.left) + " - " + sub(t.right) + ")";
@@ -60,7 +69,8 @@ export function emitLean(obligation: SymbolicObligation): string | undefined {
       "theorem formaLaw " + binders.join(" ") + " :",
       "    " + premise + goal + " := by",
       "  try simp_all",
-      "  all_goals omega",
+      // A Boolean equality between decide and BEq can survive simplification.
+      equality ? "  all_goals first | omega | grind" : "  all_goals omega",
       "#print axioms formaLaw",
       "",
     ].join("\n");

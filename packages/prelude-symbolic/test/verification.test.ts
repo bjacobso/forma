@@ -61,10 +61,24 @@ test("Lean uses fresh names and rejects solve queries and unsupported arithmetic
   expect(emitLean(nonlinear!)).toBeUndefined();
 });
 
+test("Lean preserves referenced bindings and handles a projected decision", () => {
+  const source = `
+    (type Choice {:resume Bool :next Int})
+    (: choose (-> Int Int Choice))
+    (define choose [n next] {:resume (<= n 1) :next (+ next 1)})
+    (prove last :vars {:n Int :next Int} :when (> n 0)
+      :holds (= (get (choose n next) :resume) (= n 1)))`;
+  const [law] = elaborateSymbolicProgram(source).obligations;
+  const lean = emitLean(law!);
+  expect(lean).toContain("let v2 := v0; let _ := v1;");
+  expect(lean).toContain("first | omega | grind");
+  expect(lean).toContain("#print axioms formaLaw");
+});
+
 test("generated let names cannot capture an input in either translation", async () => {
   const src = "(prove independent :vars {:x__1 Bool} :holds (let [x true] x__1))";
   const [law] = elaborateSymbolicProgram(src).obligations;
-  expect(emitLean(law!)).toContain("let v1 := true; v0");
+  expect(emitLean(law!)).toContain("let _ := true; v0");
   const report = await verifyWithBackends(src, [finite]);
   expect(report.evidence[0]?.answer).toMatchObject({
     status: "counterexample", model: { x__1: false }, revalidated: true,
