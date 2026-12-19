@@ -37,3 +37,5 @@ Fix duplicate TypeScript object literals when a returned record fits on one line
 Generate structural equality for composite data in Effect programs. Independently decoded records, maps and lists now compare by content, including nested tags and omitted fields.
 
 Honor optional record keys on list insertion and keep array results such as map in plain optional fields. This avoids leaking Option wrappers into list items or silently omitting computed lists.
+
+Preserve declared Option results when a nested record update supplies a plain contextual type. Optional keys now receive the payload or are removed.

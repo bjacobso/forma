@@ -92,3 +92,17 @@
 (define append-stage [stages next] (conj stages {:n next.n :note next.note}))
 (: positions (-> (List Stage) {:ids (Optional (List Int))}))
 (define positions [stages] {:ids (map (fn [stage] stage.n) stages)})
+
+(type RunRow {:current (Optional Stage) :prior (Optional Stage)})
+(: reload-stage (-> (Option Stage) (Option Stage) (Option Stage)))
+(define reload-stage [prior current] (if (is-some prior) current None))
+(: keep-row (-> RunRow RunRow))
+(define keep-row [row] row)
+(: resume-row (-> (List RunRow) RunRow (Option RunRow)))
+(define resume-row [rows next]
+  (match (find (fn [r] (is-some r.current)) rows)
+    None None
+    (Some row)
+      (let [updated (keep-row (assoc (assoc row :prior row.current)
+                                :current (reload-stage row.current next.current)))]
+        (Some updated))))

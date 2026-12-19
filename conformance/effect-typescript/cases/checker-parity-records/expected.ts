@@ -63,6 +63,12 @@ export const OptionalEnvelope = Schema.Struct({
 });
 export type OptionalEnvelope = typeof OptionalEnvelope.Type;
 
+export const RunRow = Schema.Struct({
+  current: Schema.optionalKey(Stage),
+  prior: Schema.optionalKey(Stage),
+});
+export type RunRow = typeof RunRow.Type;
+
 export const events = (id: string, acked: boolean): ReadonlyArray<Ev> => {
   const placed = { _tag: "Placed", id } satisfies Ev;
   return [...([placed, { _tag: "Billed", amount: 37 }] as const), ...(acked ? [{ _tag: "Acked", to: "buyer" }] as const : [])];
@@ -162,6 +168,22 @@ export const appendStage = (stages: ReadonlyArray<Stage>, next: Stage): Readonly
 
 export const positions = (stages: ReadonlyArray<Stage>): { readonly ids?: ReadonlyArray<number> } =>
   ({ ids: stages.map((stage) => stage.n) });
+
+export const reloadStage = (
+  prior: Option.Option<Stage>,
+  current: Option.Option<Stage>,
+): Option.Option<Stage> =>
+  Option.isSome(prior) ? current : Option.none();
+
+export const keepRow = (row: RunRow): RunRow => row;
+
+export const resumeRow = (rows: ReadonlyArray<RunRow>, next: RunRow): Option.Option<RunRow> =>
+  Option.match(Option.fromUndefinedOr(rows.find((r) => Option.isSome(Option.fromUndefinedOr(r.current)))), {
+    onNone: () => Option.none(),
+    onSome: (row) => (() => { const updated = keepRow(
+      (({ ["current"]: _removed, ...rest }, option) => option._tag === "Some" ? { ...rest, current: option.value } : rest)((({ ["prior"]: _removed, ...rest }, option) => option._tag === "Some" ? { ...rest, prior: option.value } : rest)(row, Option.fromUndefinedOr(row.current)), reloadStage(Option.fromUndefinedOr(row.current), Option.fromUndefinedOr(next.current))),
+    ); return Option.some(updated); })(),
+  });
 
 export const someStage: Stage = {
   ...((option) => option._tag === "Some" ? { note: option.value } : {})(Option.some("present")),

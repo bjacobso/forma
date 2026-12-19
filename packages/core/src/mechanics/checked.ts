@@ -1170,6 +1170,10 @@ class IrProjector {
       const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
       this.value(args[i], scope, hmArg ? preserveNamedAliases(hmArg, params[i], this.env) : params[i]);
     }
+    // A contextual field type can also erase a callable's Option wrapper.
+    // Preserve the concrete return shape so optional-key writes unwrap once.
+    if (result.kind === "option" && !hasTypeVar(result) && hmOrExpected &&
+      resolve(hmOrExpected, this.env).kind !== "option") return result;
     // Optional field checking may wrap a plain call's inferred result in
     // Option. Only a callable that actually returns Option needs unwrapping.
     if (hmOrExpected?.kind === "option" && result.kind !== "unknown" && !hasTypeVar(result)

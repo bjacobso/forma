@@ -56,6 +56,19 @@ describe("Effect TypeScript projection", () => {
     checkGeneratedTypes(Mechanics.generateMechanicsEffectTypeScriptModule(result.declarations, { check: checked.check }).code);
   }, 20_000);
 
+  test("detached updates keep a function's Option result under a plain optional key", () => {
+    const forms = Effect.runSync(Reader.parseManyToSExpr(`
+      (type Row {:note (Optional String)})
+      (: reload (-> (Option String) (Option String)))
+      (define reload [value] value)
+      (: resume (-> Row Row Row))
+      (define resume [row next] (assoc row :note (reload next.note)))
+    `));
+    const result = Mechanics.mechanicsPackageableDeclarations(forms, "resume.lisp");
+    if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
+    checkGeneratedTypes(Mechanics.generateMechanicsEffectTypeScriptModule(result.declarations).code);
+  }, 20_000);
+
   test("compiles and runs the shared operational effect fixture", async () => {
     const code = generatedCode();
     checkGeneratedTypes(code);

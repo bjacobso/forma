@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Option } from "effect";
-import { appendStage, positions } from "./expected.js";
+import { appendStage, positions, resumeRow } from "./expected.js";
 import { sameBatch, differentEnvelope } from "./expected.js";
 import { envelope, instantMillis, instantText, replaceEvent } from "./expected.js";
 import { nestedEvents, stagePositions, advanceStage, decimalText, updateStage, clearStage, updateNested, orderStages, computedFlag, copyStages, parseInputs, chosen, copyAnonymous, copyStage, events, fromComputed, nestedPlain, noneStage, plainStage, ready, signals, someStage } from "./expected.js";
@@ -10,6 +10,9 @@ export default async function check(): Promise<void> {
   assert.deepEqual(appendStage([{ n: 1 }], { n: 2, note: "" }), [{ n: 1 }, { n: 2, note: "" }]);
   assert.deepEqual(positions([{ n: 0 }, { n: 4 }]), { ids: [0, 4] });
   assert.deepEqual(positions([]), { ids: [] });
+  const rows = [{ current: { n: 4 } }];
+  assert.deepEqual(resumeRow(rows, {}), Option.some({ prior: { n: 4 } }));
+  assert.deepEqual(resumeRow(rows, { current: { n: 0 } }), Option.some({ prior: { n: 4 }, current: { n: 0 } }));
   const placed = { _tag: "Placed", id: "x" } as const;
   const batch = { alpha: [{ event: placed }, {}], beta: [] };
   assert.equal(sameBatch(batch, { beta: [], alpha: [{ event: { id: "x", _tag: "Placed" } }, {}] }), true);
