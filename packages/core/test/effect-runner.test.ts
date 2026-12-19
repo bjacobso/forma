@@ -294,6 +294,29 @@ describe("sort-with and compare-text", () => {
 });
 
 describe("optional record updates", () => {
+  it("updates map keys in order and preserves lexical references", async () => {
+    const source = `
+(: sample (Map String Int))
+(define sample
+  (let [key "a" table (: {"a" 1} (Map String Int))]
+    (assoc table key 2 "b" (get-or-else (get table key) 0) key 3)))`;
+    expect(await runEffectProgram(source, {entry:"sample"})).toMatchObject({
+      exit:"success", value:{a:3,b:1},
+    });
+  });
+  it("reports dangling keys at the authored location and checks every field", () => {
+    const setup = "(type Pair {:x Int :y Int})\n(: change (-> Pair Pair))\n";
+    const program = (body: string) => setup + "(define change [r] " + body + ")";
+    const partial = program("(assoc r :x 1 :y)");
+    const failed = generateEffectProgram(partial, {sourceId:"update.lisp"});
+    expect(failed.diagnostics[0]).toMatchObject({
+      code:"surface/assoc-pairs", span:{sourceId:"update.lisp", startOffset:partial.lastIndexOf(":y")},
+    });
+    for (const invalid of ["(assoc r :x false :x 1)", "(assoc r :x 1 :y false)", "(assoc r :x 1 :missing 2)"]) {
+      expect(generateEffectProgram(program(invalid)).ok).toBe(false);
+    }
+  });
+
   it("removes absent keys, preserves false and keeps nested Options as data", async () => {
     const source = `
 (type Row {:id Int :value (Optional Bool)})

@@ -106,6 +106,13 @@ In a record checked against an expected type, an omitted optional field becomes
 `None`, and a plain supplied value becomes `Some`. An existing `Option` stays an
 `Option`. Schema and artifact encodings omit absent optional fields.
 
+Use `assoc` to update several fields in one expression. For example,
+`(assoc example :status :paid :total-cents 1000 :coupon None)` returns a
+new order with the same ID and no coupon. Each key needs a value. Forma
+evaluates the base once and applies the pairs from left to right. A repeated
+key takes its last value, and each value must typecheck. Expressions that
+refer to `example` still read the original order. Map keys can be computed.
+
 ### Migrating field contracts from 0.18
 
 For each raw Forma source, import `migrateOptionalFields` from

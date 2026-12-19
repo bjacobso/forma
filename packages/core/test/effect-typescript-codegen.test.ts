@@ -38,6 +38,40 @@ function checkGeneratedTypes(code: string): void {
 }
 
 describe("Effect TypeScript projection", () => {
+  test("multi-field assoc checks each update and evaluates the base once", async () => {
+    const program = `
+(: sumFive (-> Int Int Int Int Int Int))
+(define sumFive [a b c d e] (+ a b c d e))
+(: shadowed Int)
+(define shadowed (let [assoc sumFive] (assoc 1 2 3 4 5)))
+(type Row {:id Int :keep String :flag (Optional Bool)})
+(: base (-> Row Row))
+(define base [row] row)
+(: revise (-> Row Row))
+(define revise [row] (: (assoc (base row) :id 2 :flag (Some false) :id 0) Row))
+(: changed Row)
+(define changed (revise {:id 1 :keep "same"}))
+(: cleared Row)
+(define cleared (assoc changed :flag None :keep "new"))`;
+    const result = Mechanics.generateEffectProgram(program);
+    expect(result.diagnostics).toEqual([]);
+    const code = result.code!;
+    checkGeneratedTypes(code);
+    expect(code.match(/\bbase\(/g)).toHaveLength(1);
+    const js = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports: Record<string, unknown> = {};
+    new Function("require", "exports", js)(createRequire(import.meta.url), exports);
+    for (const [entry, value] of Object.entries({
+      shadowed: 15,
+      changed: {id: 0, keep: "same", flag: false}, cleared: {id: 0, keep: "new"},
+    })) {
+      expect(exports[entry]).toStrictEqual(value);
+      expect(await Mechanics.runEffectProgram(program, {entry})).toMatchObject({exit:"success", value});
+    }
+  }, 20_000);
+
   test("checks the domain-modeling guide's constructor joins and optional field copy", () => {
     const guide = readFileSync(resolve(packageDir, "../../docs/domain-modeling.md"), "utf8").split("## 7 Evolving the model")[0]!;
     const blocks = [...guide.matchAll(/```lisp\n([\s\S]*?)```/g)].map(match => match[1]!);

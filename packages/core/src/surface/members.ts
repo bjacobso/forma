@@ -1,6 +1,20 @@
 import { copySourceTrace } from "../evaluator/source-trace.js";
 import type { SExpr } from "../reader/types.js";
 import { head, name, list, sym } from "./effect.js";
+import { surfaceError } from "./errors.js";
+
+// Share the single-key checker, interpreter and emitter. Each operand occurs
+// once, with its own source location. Later writes replace earlier ones.
+export function lowerAssocPairs(e: SExpr, items: readonly SExpr[]): SExpr {
+  if (items.length % 2 !== 0) {
+    throw surfaceError("assoc needs a value after every key", items.at(-1)!, "surface/assoc-pairs");
+  }
+  let updated = items[1]!;
+  for (let i = 2; i < items.length; i += 2) {
+    updated = list(e, [items[0]!, updated, items[i]!, items[i + 1]!]);
+  }
+  return updated;
+}
 
 export function patternBindings(e: SExpr | undefined): readonly string[] {
   if (!e) return [];
@@ -64,6 +78,7 @@ function lowerMembersInner(e: SExpr, bound: ReadonlySet<string>): SExpr {
     const scope=new Set([...bound,...patternBindings(e.items[2])]);
     items=[...e.items.slice(0,3),...e.items.slice(3).map(v=>lowerValue(v,scope))];
   } else items=e.items.map(v=>lowerValue(v,bound));
+  if (head(e) === "assoc" && !bound.has("assoc") && items.length > 4) return lowerAssocPairs(e, items);
   return items.every((v,i)=>v===e.items[i]) ? e : {...e,items};
 }
 export function moduleBindings(exprs: readonly SExpr[]): ReadonlySet<string> {

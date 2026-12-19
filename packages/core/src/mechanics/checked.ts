@@ -1061,6 +1061,9 @@ class IrProjector {
         return field?.type ?? hmRes ?? tUnknown;
       }
       case "assoc": {
+        // A shadowing function keeps its own arity. Surface lowering leaves
+        // those calls intact, so resolve them through the ordinary call path.
+        if (scope.has(name) || this.functions.has(name) || this.constants.has(name) || this.operations.has(name)) break;
         const target = this.value(args[0], scope), resolved = resolve(target, this.env);
         if (resolved.kind === "map") { resolveAs({ kind: "assoc", access: "map" }); this.value(args[1], scope, resolved.key ?? tString); this.value(args[2], scope, resolved.value); return target; }
         const key = recordKey(args[1]);

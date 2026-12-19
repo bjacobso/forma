@@ -1,6 +1,6 @@
 import { head, name, sym, list, vector } from "@forma-language/surface-syntax";
 export { head, name, sym, list, vector };
-import { lowerMembers, moduleBindings, patternBindings } from "./members.js";
+import { lowerMembers, lowerAssocPairs, moduleBindings, patternBindings } from "./members.js";
 /** The unified authoring surface lowers to the portable mechanics IR grammar.
  * Child nodes retain their author locations; quoted data is never rewritten.
  */
@@ -533,6 +533,9 @@ function lowerMembersWithHandle(e: SExpr, bound: ReadonlySet<string>): SExpr {
     const items = e.items.map(v => lowerMembersWithHandle(v, bound));
     return items.every((v, i) => v === e.items[i]) ? e : { ...e, items };
   }
+  if (e._tag === "List" && head(e) === ":" && e.items.length === 3) {
+    return list(e, [e.items[0]!, lowerMembersWithHandle(e.items[1]!, bound), e.items[2]!]);
+  }
   if (e._tag !== "List" || ["quote", "quasiquote", "type", "__sum-type", "__schema", ":"].includes(head(e) ?? "")) {
     return lowerMembers(e, bound);
   }
@@ -597,6 +600,7 @@ function lowerMembersWithHandle(e: SExpr, bound: ReadonlySet<string>): SExpr {
     return list(e, e.items.map((v, i) => i < 2 ? lowerMembersWithHandle(v, bound) : i % 2 === 0 ? v : lowerMembersWithHandle(v, new Set([...bound, ...patternBindings(e.items[i - 1])]))));
   }
   const items = e.items.map(v => lowerMembersWithHandle(v, bound));
+  if (head(e) === "assoc" && !bound.has("assoc") && items.length > 4) return lowerAssocPairs(e, items);
   return items.every((v, i) => v === e.items[i]) ? e : list(e, items);
 }
 
