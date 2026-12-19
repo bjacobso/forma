@@ -1061,9 +1061,13 @@ class IrProjector {
         const target = this.value(args[0], scope), resolved = resolve(target, this.env);
         if (resolved.kind === "map") { resolveAs({ kind: "assoc", access: "map" }); this.value(args[1], scope, resolved.key ?? tString); this.value(args[2], scope, resolved.value); return target; }
         const key = recordKey(args[1]);
-        if (resolved.kind === "class") { resolveAs({ kind: "assoc", access: "class" }); this.value(args[2], scope, (this.classes.get(resolved.name) ?? []).find((f) => f.name === key)?.type); return target; }
-        resolveAs({ kind: "assoc", access: "field" });
-        this.value(args[2], scope, resolved.kind === "struct" ? resolved.fields.find((f) => f.name === key)?.type : undefined);
+        const fields = resolved.kind === "class" ? this.classes.get(resolved.name) ?? [] :
+          resolved.kind === "struct" ? resolved.fields : [];
+        const field = fields.find((f) => f.name === key);
+        resolveAs({ kind: "assoc", access: resolved.kind === "class" ? "class" : "field" });
+        if (field?.optional) this.info.recordTargets.set(node, { kind: "struct", fields });
+        this.value(args[2], scope, field?.optional && isSomeOrNoneNode(args[2])
+          ? { kind: "option", item: field.type } : field?.type);
         return target;
       }
     }

@@ -70,6 +70,21 @@ export const copyStages = (groups: ReadonlyArray<ReadonlyArray<Stage>>): Readonl
 export const parseInputs = (inputs: ReadonlyArray<string>): ReadonlyArray<number> =>
   inputs.map((v) => Option.getOrElse(((text: string) => { const n = Number(text); return text.trim() !== "" && Number.isFinite(n) ? Option.some(n) : Option.none<number>(); })(v), (): number => -99));
 
+export const orderStages = (stages: ReadonlyArray<Stage>): ReadonlyArray<Stage> =>
+  [...stages].sort((a, b) => ((a: string, b: string) => a < b ? -1 : a > b ? 1 : 0)(Option.getOrElse(Option.fromUndefinedOr(a.note), (): string => ""), Option.getOrElse(Option.fromUndefinedOr(b.note), (): string => "")));
+
+export const updateStage = (stage: Stage, note: Option.Option<string>): Stage =>
+  (({ ["note"]: _removed, ...rest }, option) => Option.isSome(option) ? { ...rest, note: option.value } : rest)(stage, note);
+
+export const clearStage = (stage: Stage): Stage =>
+  (({ ["note"]: _removed, ...rest }, option) => Option.isSome(option) ? { ...rest, note: option.value } : rest)(stage, Option.none());
+
+export const updateNested = (
+  stage: { readonly note?: Option.Option<string> },
+  note: Option.Option<string>,
+): { readonly note?: Option.Option<string> } =>
+  ({ ...stage, note });
+
 export const someStage: Stage = {
   ...((option) => Option.isSome(option) ? { note: option.value } : {})(Option.some("present")),
   n: 3,

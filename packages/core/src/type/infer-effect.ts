@@ -152,6 +152,14 @@ export function effectBuiltinScheme(
         return mono(fnType([tInt], TCon("Schedule")));
       case "jittered":
         return mono(fnType([TCon("Schedule")], TCon("Schedule")));
+      case "compare-text":
+        return mono(fnType([tStr, tStr], tInt));
+      case "sort-with": {
+        const id = "__sort_item";
+        const item = TVar(id);
+        const list = TApp(tList, [item]);
+        return mkScheme([id], [], fnType([fnType([item, item], tInt), list], list));
+      }
       case "parse-number":
         return mono(fnType([tStr], TApp(TCon("Option"), [tFloat])));
       case "to-string": {

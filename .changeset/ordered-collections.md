@@ -12,4 +12,8 @@ Check recursive record children against the declared structure when passing them
 
 Add `parse-number` to Effect programs for finite numeric conversion of nonblank strings with an explicit Option result.
 
+Add immutable `sort-with` and locale-independent `compare-text` for ordering data in Effect programs. Symbolic verification also resolves finite string unions declared on inlined functions and constants.
+
 Propagate contextual list types through concat and list reductions, including nested maps. The interpreter now follows the emitter when copying optional fields, omitting None and preserving explicitly stored Options.
+
+Optional record fields updated by `assoc` now match constructor behavior. A present Option sets the field, absence removes it and nested Option values are preserved.

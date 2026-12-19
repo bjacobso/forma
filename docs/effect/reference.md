@@ -133,12 +133,15 @@ Values use ordinary Forma expressions:
 
 - records `{:id id}` and vectors;
 - `get` and `assoc` for fields, `Map` keys, and classes;
+  For an optional field, `(assoc row :note (Some "ok"))` stores the string and
+  `(assoc row :note None)` removes the key. A field whose own value type is
+  `(Option String)` keeps that Option as data.
 - `str`, `fn`, `if`, `cond`, `let`, `match`, and `Some`/`None`;
 - arithmetic: `+ - * / quot mod max min abs sqrt round floor`;
 - comparisons, `and`/`or`/`not`, and `=`/`!=`;
-- collections: `map filter reduce find any? every? count empty? concat conj reverse rest distinct first nth sum`;
+- collections: `map filter reduce find any? every? count empty? concat conj reverse rest distinct sort-with first nth sum`;
 - maps: `keys vals dissoc has-key?`;
-- strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string parse-number`;
+- strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string parse-number compare-text`;
   `(parse-number text)` returns `(Option Float)` using JavaScript Number conversion.
   Blank input, trailing junk and non-finite results yield `None`. Whitespace around a
   number, exponents and hexadecimal integers are accepted.
@@ -152,6 +155,12 @@ with one signature can be passed as a function, as in `(map upcase names)`.
 `concat` combines two lists; use `str` for strings. `conj` appends one element,
 and `reverse` returns a reversed copy without mutating its input. `rest` drops
 the first element, returning an empty list for empty or singleton inputs.
+`(sort-with comparator items)` returns a sorted copy. Supply a consistent
+two-argument comparator returning a negative Int for earlier, zero for equal
+rank or a positive Int for later. Equal ranks retain input order.
+`(compare-text a b)` compares strings in UTF-16 code unit order without a
+locale and returns -1, 0 or 1.
+
 `distinct` keeps the first occurrence of each value in input order. For example,
 `(distinct ["b" "a" "b"])` returns `["b" "a"]`. It compares objects by identity,
 so project records to stable keys before deduplicating by value. Both operations

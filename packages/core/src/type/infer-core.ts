@@ -2,7 +2,7 @@ import { typeMismatch } from "./diagnostic-types.js";
 import { collectionOperations, inferCollectionOperation } from "./infer-collections.js";
 import { closestName, nearestNames } from "../diagnostic/closest-name.js";
 import { authorNames } from "../diagnostic/diagnostic.js";
-import { checkExpr } from "./check-expr.js";
+import { checkExpr, checkFieldValue } from "./check-expr.js";
 import { resolveVariantTypeExpr, inferVariantExpr } from "./variant.js";
 /**
  * Core inference dispatch: inferExpr, inferExprInner (the switch), inferLit, inferVar,
@@ -1015,7 +1015,7 @@ export const inferApp = (
         const fields = flattenRow(rowTarget.row).fields;
         const fieldT = fields.get(keyArg.lit.value);
         if (fieldT) {
-          yield* checkExpr(applyEnv(yield* Ref.get(ctx.subst), env), valArg, fieldT);
+          yield* checkFieldValue(applyEnv(yield* Ref.get(ctx.subst), env), valArg, fieldT);
           return targetT;
         }
       }

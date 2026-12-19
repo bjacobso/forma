@@ -274,27 +274,7 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
     for (const f of expr.fields) {
       present.add(f.label);
       const t=fields.fields.get(f.label);
-      let actual: Type;
-      if (t && t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Optional" && t.args.length === 1) {
-        const snapshot = yield* Ref.get(ctx.subst);
-        const asOption = yield* checkExpr(env, f.value, TApp(TCon("Option"), t.args)).pipe(Effect.result);
-        if (asOption._tag === "Success") {
-          actual = t;
-        } else if (asOption.failure.details["code"] === "typecheck/refinement") {
-          return yield* Effect.fail(asOption.failure);
-        } else {
-          yield* Ref.set(ctx.subst, snapshot);
-          const asPlain = yield* checkExpr(env, f.value, t.args[0]!).pipe(Effect.result);
-          if (asPlain._tag === "Success") {
-            actual = t;
-          } else {
-            yield* Ref.set(ctx.subst, snapshot);
-            return yield* Effect.fail(asOption.failure);
-          }
-        }
-      } else {
-        actual=t ? yield* checkExpr(env,f.value,t) : yield* inferExpr(env,f.value);
-      }
+      const actual = t ? yield* checkFieldValue(env, f.value, t) : yield* inferExpr(env, f.value);
       row=RExtend(f.label,actual,row);
     }
     for (const [label, t] of fields.fields) {
@@ -380,3 +360,20 @@ function attachLiteralMismatchRepair(error: InferenceError, expr: CoreExpr, targ
   }
   return error;
 }
+
+/** Constructors and immutable field updates accept the same optional inputs. */
+export const checkFieldValue = (env: TypeEnv, expr: CoreExpr, field: Type): Effect.Effect<Type, InferenceError, InferContext> =>
+  Effect.gen(function* () {
+    if (field._tag !== "TApp" || field.con._tag !== "TCon" || field.con.name !== "Optional" || field.args.length !== 1)
+      return yield* checkExpr(env, expr, field);
+    const ctx = yield* InferContext;
+    const snapshot = yield* Ref.get(ctx.subst);
+    const option = yield* checkExpr(env, expr, TApp(TCon("Option"), field.args)).pipe(Effect.result);
+    if (option._tag === "Success") return field;
+    if (option.failure.details["code"] === "typecheck/refinement") return yield* Effect.fail(option.failure);
+    yield* Ref.set(ctx.subst, snapshot);
+    const plain = yield* checkExpr(env, expr, field.args[0]!).pipe(Effect.result);
+    if (plain._tag === "Success") return field;
+    yield* Ref.set(ctx.subst, snapshot);
+    return yield* Effect.fail(option.failure);
+  });

@@ -246,3 +246,44 @@ describe("parse-number", () => {
     expect(generateEffectProgram("(: bad (Option Float)) (define bad (parse-number 3))").ok).toBe(false);
   });
 });
+
+describe("sort-with and compare-text", () => {
+  it("keeps ties stable and leaves the original list intact", async () => {
+    const source = `
+(type Row {:id Int :name String})
+(: rows (List Row))
+(define rows [{:id 1 :name "ä"} {:id 2 :name "Z"} {:id 3 :name "Z"}])
+(: sortedIds (List Int))
+(define sortedIds
+  (let [sorted (sort-with (fn [a b] (compare-text a.name b.name)) rows)]
+    (map (fn [r] r.id) (concat sorted rows))))
+`;
+    expect(await runEffectProgram(source, { entry: "sortedIds" })).toMatchObject({
+      exit: "success", value: [2, 3, 1, 1, 2, 3],
+    });
+    expect(generateEffectProgram(source).code).toContain(".sort(");
+    for (const invalid of ['(compare-text "a" 3)', '(sort-with (fn [a b] (< a b)) [1 2])']) {
+      expect(generateEffectProgram(`(define bad ${invalid})`).ok).toBe(false);
+    }
+  });
+});
+
+describe("optional record updates", () => {
+  it("removes absent keys, preserves false and keeps nested Options as data", async () => {
+    const source = `
+(type Row {:id Int :value (Optional Bool)})
+(: set-value (-> Row (Option Bool) Row))
+(define set-value [row choice] (assoc row :value choice))
+(: initial Row)
+(define initial {:id 1 :value true})
+(: changed (List Row))
+(define changed [(set-value initial None) (set-value initial (Some false))
+                 (assoc initial :value false) (assoc initial :value None) initial])`;
+    expect(await runEffectProgram(source, {entry:"changed"})).toMatchObject({
+      exit:"success", value:[{id:1}, {id:1,value:false}, {id:1,value:false}, {id:1}, {id:1,value:true}],
+    });
+    const result = await runEffectProgram(source, {entry:"changed"});
+    if (result.exit === "success") expect(Object.keys((result.value as object[])[0]!)).toEqual(["id"]);
+    expect(generateEffectProgram(source.replace(":value false)", ':value "bad")')).ok).toBe(false);
+  });
+});

@@ -40,3 +40,12 @@
   (reduce (fn [all rows] (concat all (map (fn [s] {:n s.n :note s.note}) rows))) [] groups))
 (: parse-inputs (-> (List String) (List Float)))
 (define parse-inputs [inputs] (map (fn [v] (get-or-else (parse-number v) -99.0)) inputs))
+(: order-stages (-> (List Stage) (List Stage)))
+(define order-stages [stages]
+  (sort-with (fn [a b] (compare-text (get-or-else a.note "") (get-or-else b.note ""))) stages))
+(: update-stage (-> Stage (Option String) Stage))
+(define update-stage [stage note] (assoc stage :note note))
+(: clear-stage (-> Stage Stage))
+(define clear-stage [stage] (assoc stage :note None))
+(: update-nested (-> {:note (Optional (Option String))} (Option String) {:note (Optional (Option String))}))
+(define update-nested [stage note] (assoc stage :note note))

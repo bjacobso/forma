@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import { Option } from "effect";
-import { computedFlag, copyStages, parseInputs, chosen, copyAnonymous, copyStage, events, fromComputed, nestedPlain, noneStage, plainStage, ready, signals, someStage } from "./expected.js";
+import { updateStage, clearStage, updateNested, orderStages, computedFlag, copyStages, parseInputs, chosen, copyAnonymous, copyStage, events, fromComputed, nestedPlain, noneStage, plainStage, ready, signals, someStage } from "./expected.js";
 
 export default async function check(): Promise<void> {
+  const initial = { n: 1, note: "old" };
+  assert.deepEqual(updateStage(initial, Option.none()), { n: 1 });
+  assert.deepEqual(clearStage(initial), { n: 1 });
+  assert.deepEqual(updateStage(initial, Option.some("")), { n: 1, note: "" });
+  assert.deepEqual(updateNested({}, Option.none()), { note: Option.none() });
+  assert.equal(initial.note, "old");
+  const stages = [{ n: 1, note: "ä" }, { n: 2 }, { n: 3, note: "" }, { n: 4, note: "Z" }];
+  assert.deepEqual(orderStages(stages).map(s => s.n), [2, 3, 4, 1]);
+  assert.deepEqual(stages.map(s => s.n), [1, 2, 3, 4]);
   assert.deepEqual(computedFlag(0), { ok: false });
   assert.deepEqual(copyStages([[{ n: 1 }], [{ n: 2, note: "" }]]), [{ n: 1 }, { n: 2, note: "" }]);
   assert.deepEqual(parseInputs(["0", " 2.5 ", "1e3", "0x10", "001", "", " ", "4px", "NaN", "Infinity", "1e999"]), [0, 2.5, 1000, 16, 1, -99, -99, -99, -99, -99, -99]);

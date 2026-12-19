@@ -1704,13 +1704,23 @@ class Generator {
         return atom(propertyAccess(target, key));
       }
       case "assoc": {
+        const key = recordKey(args[1]) ?? "";
+        const type = this.info.valueTypes.get(node);
+        if (unwrapOptionalField(this.info, node, key, args[2])) {
+          this.use("Option");
+          const source = this.value(args[0], names, indent).code;
+          const value = this.contextualValue(args[2], names, indent).code;
+          const removed = `[${JSON.stringify(key)}]: _removed`;
+          const entry = objectEntry(key, "option.value");
+          const result = `(({ ${removed}, ...rest }, option) => Option.isSome(option) ? { ...rest, ${entry} } : rest)(${source}, ${value})`;
+          return atom(call.access === "class" && type?.kind === "class" ? `new ${typeName(type.name)}(${result})` : result);
+        }
         const spread: Render = (inner) => `...${this.value(args[0], names, inner).code}`;
         const replacement: Render =
           call.access === "map"
             ? (inner) => `[${this.value(args[1], names, inner).code}]: ${this.value(args[2], names, inner).code}`
             : (inner) => objectEntry(recordKey(args[1]) ?? "", this.contextualValue(args[2], names, inner).code);
         const updated = objectLiteral([spread, replacement], call.access === "class" ? `${indent}  ` : indent);
-        const type = this.info.valueTypes.get(node);
         if (call.access === "class") return atom(`new ${type?.kind === "class" ? typeName(type.name) : "Object"}(${updated})`);
         return this.typedLiteral(node, type, contextual, updated);
       }

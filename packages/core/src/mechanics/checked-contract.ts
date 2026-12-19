@@ -251,6 +251,14 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
       ],
     ],
   ),
+  ["compare-text", [{
+    params: [tString, tString], result: tInt,
+    emit: ([a, b]) => emitCall("((a: string, b: string) => a < b ? -1 : a > b ? 1 : 0)", a, b),
+  }]],
+  ["sort-with", [{
+    params: [bFn([bVar(0), bVar(0)], tInt), bArray(bVar(0))], result: bArray(bVar(0)),
+    emit: ([compare, xs]) => emitCall(`[...${emitReceiver(xs)}].sort`, compare),
+  }]],
   ["parse-number", [{
     params: [tString], result: bOption(tNumber),
     emit: ([s], context) => {

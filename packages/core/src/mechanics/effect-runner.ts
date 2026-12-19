@@ -1132,6 +1132,12 @@ class EffectInterpreter {
             ? String(this.evalValue(args[1], env))
             : (recordKey(args[1]) ?? String(this.evalValue(args[1], env)));
         const val = this.evalValue(args[2], env);
+        if (unwrapOptionalField(this.info, node, key, args[2]) && Option.isOption(val)) {
+          const copy = { ...(target as Record<string, unknown>) };
+          if (Option.isSome(val)) copy[key] = val.value;
+          else delete copy[key];
+          return copy;
+        }
         return { ...(target as Record<string, unknown>), [key]: val };
       }
       case "error": {
@@ -1413,6 +1419,12 @@ class EffectInterpreter {
         return Schedule.recurs(args[0] as number);
       case "jittered":
         return Schedule.jittered(args[0] as Schedule.Schedule<unknown, unknown, unknown>);
+      case "compare-text": {
+        const [a, b] = args as [string, string];
+        return a < b ? -1 : a > b ? 1 : 0;
+      }
+      case "sort-with":
+        return [...(args[1] as readonly unknown[])].sort(args[0] as (a: unknown, b: unknown) => number);
       case "parse-number": {
         const text = String(args[0]);
         const value = Number(text);
