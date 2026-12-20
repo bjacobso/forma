@@ -705,6 +705,15 @@ the original edge, including any source span you attached, and the sorted
 members of its strongly connected component. The caller decides which edges
 to collect and how to evaluate recursive rules.
 
+### Check rule bindings
+
+Call `checkRuleBindings(["x"], [{ variable: "y", inputs: ["x"] }], [{ variable: "y" }])`
+from the analysis entry point. Positive variables and constant definitions seed
+the check. Computed outputs bind once all inputs bind, regardless of clause order.
+A cycle without a seed stays unresolved. Inspect both `unresolved` definitions
+and `unbound` uses, which retain the supplied records for diagnostics. Run this
+per scope and omit existential variables local to a negative clause.
+
 ### Compare forms with raw syntax
 
 Some forms interpret `?x` as a variable and `"?x"` as a literal. Both can
