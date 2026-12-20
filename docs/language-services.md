@@ -734,6 +734,25 @@ the labels by variable and the rejected label and destination pairs. The host
 must supply all explicit flows. This helper does not infer implicit control
 flow or authorize disclosure.
 
+### Find a distinguishing input
+
+For policies evaluated by your own interpreter, supply two pure synchronous
+evaluators over the same finite input domains. For example, compare two limits.
+
+```ts
+import { findInputDifference } from "@forma-language/forma/analysis"
+const result = findInputDifference({ hours: [30, 35, 40] }, {
+  limit: 3, before: x => x.hours >= 40, after: x => x.hours >= 35, equal: Object.is,
+})
+if (result.status === "different") console.log(result.input) // { hours: 35 }
+```
+
+Field names are sorted and the last varies fastest. Candidate arrays keep
+their order. An empty array yields zero cases and an empty record yields one.
+The search stops at the first difference. `limit` means cases remain, while
+`exhausted` covers only the supplied domains. Evaluator errors propagate.
+Use synthetic data because a witness includes inputs and both results.
+
 ### Compare forms with raw syntax
 
 Some forms interpret `?x` as a variable and `"?x"` as a literal. Both can

@@ -518,3 +518,19 @@ test("relational aliases preserve all labels through joins, cycles and reversed 
   assert.deepEqual(result.labels.get("a"), new Set(["sealed"]));
   assert.deepEqual(traceRelationFlow([], edges, [sink], () => false).violations, []);
 });
+
+import { findInputDifference } from "@forma-language/forma/analysis";
+
+test("finite witness search reports differences, exhaustion and incomplete budgets separately", () => {
+  const opts = { before: x => x.a === 2, after: x => x.a === 2 && x.b === 1, equal: Object.is, limit: 4 };
+  const domains = { b: [2, 1], a: [1, 2] };
+  assert.deepEqual(findInputDifference(domains, opts), {
+    status: "different", input: { a: 2, b: 2 }, before: true, after: false, checked: 3,
+  });
+  assert.deepEqual(findInputDifference(domains, { ...opts, limit: 2 }), { status: "limit", checked: 2 });
+  assert.deepEqual(findInputDifference(domains, { ...opts, after: opts.before }), { status: "exhausted", checked: 4 });
+  assert.deepEqual(findInputDifference({}, opts), { status: "exhausted", checked: 1 });
+  assert.deepEqual(findInputDifference({ a: [] }, opts), { status: "exhausted", checked: 0 });
+  assert.throws(() => findInputDifference({}, { ...opts, limit: -1 }), RangeError);
+  assert.throws(() => findInputDifference({}, { ...opts, before: () => { throw Error("invalid"); } }), /invalid/);
+});
