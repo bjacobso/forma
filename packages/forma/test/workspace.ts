@@ -60,3 +60,12 @@ import { traceRelationFlow } from "@forma-language/forma/analysis";
 const flow = traceRelationFlow([["a", { field: "name" }]], [], [{ variable: "a", line: 2 }], () => false);
 const sinkLine: number | undefined = flow.violations[0]?.sink.line;
 const origin: string | undefined = flow.violations[0]?.label.field;
+
+import { findInputDifference } from "@forma-language/forma/analysis";
+const witness = findInputDifference({ hours: [30, 40] }, {
+  limit: 2, before: x => x.hours > 30, after: x => x.hours > 40, equal: Object.is,
+});
+if (witness.status === "different") {
+  const hours: 30 | 40 = witness.input.hours;
+  const decision: boolean = witness.before;
+}
