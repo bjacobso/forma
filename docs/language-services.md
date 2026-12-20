@@ -655,6 +655,27 @@ The expression reflects expansion. Use `provenance` for the authored location.
 Syntax is optional because some emitters supply only payloads. By default
 workspaces omit the trees to keep snapshots small.
 
+### Compare forms with raw syntax
+
+Some forms interpret `?x` as a variable and `"?x"` as a literal. Both can
+produce the same JSON payload. Keep syntax in the workspace and opt into
+the same projection on each side of a comparison.
+
+```ts
+import { payloadWithSyntax, semanticSnapshot } from "@forma-language/forma/analysis"
+const revision = semanticSnapshot(await workspace.check(), {
+  languageRevision: "rules/syntax-v1",
+  canonicalize: payloadWithSyntax,
+})
+```
+
+`payloadWithSyntax` combines the original payload with a `forma.syntax/v1`
+tree of tagged expressions. It preserves numeric kinds, collection kinds,
+order and duplicates. It omits reader locations and comments. Payload fields
+still participate even when the syntax stays the same. Missing syntax raises
+an error. Use a distinct language revision when changing projections. This
+compares structure and makes no claim about equivalent behavior.
+
 ### Compare payloads
 
 ```ts

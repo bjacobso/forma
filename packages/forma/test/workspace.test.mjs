@@ -356,3 +356,31 @@ test("opt-in workspace syntax retains repeated holes and original Markdown offse
   assert.equal(Object.hasOwn(declaration, "syntax"), false);
   assert.deepEqual(declaration.payload, result.declarations[0].payload);
 });
+
+import { payloadWithSyntax } from "@forma-language/forma/analysis";
+
+test("syntax-aware revisions preserve reader distinctions without positions or trivia", async t => {
+  const ws = await clauseWorkspace(t);
+  const profile = { languageRevision: "clause/v1", canonicalize: payloadWithSyntax };
+  async function check(body, prefix = "") {
+    ws.update({ path: "a.lisp", source: prefix + "(clause test :when " + body + ")" });
+    const result = await ws.check();
+    assert.ok(result.ok, JSON.stringify(result.diagnostics));
+    return result;
+  }
+  const revision = s => semanticSnapshot(s, profile).semanticRevision;
+  const before = await check("(check ?x)");
+  const quoted = await check('(check "?x")');
+  assert.deepEqual(before.declarations[0].payload, quoted.declarations[0].payload);
+  assert.deepEqual(compareSnapshots(before, quoted).modified, []);
+  assert.equal(compareSnapshots(before, quoted, profile).modified.length, 1);
+  assert.notEqual(revision(before), revision(quoted));
+  assert.equal(revision(before), revision(await check("(check    ?x)", "; review\n")));
+  for (const [a, b] of [["(a b)", "[a b]"], ["(a) (b)", "(b) (a)"],
+    ["(a)", "(a) (a)"], ["(a 1)", "(a 1.0)"], ['(a {:k ?x})', '(a {:k "?x"})']]) {
+    assert.notEqual(revision(await check(a)), revision(await check(b)), a);
+  }
+  const [d] = before.declarations;
+  assert.notDeepEqual(payloadWithSyntax(d), payloadWithSyntax({ ...d, payload: null }));
+  assert.throws(() => payloadWithSyntax({ ...d, syntax: undefined }), /includeSyntax/);
+});

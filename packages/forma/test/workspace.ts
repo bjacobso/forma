@@ -7,6 +7,8 @@ const snapshot: WorkspaceSnapshot = await workspace.check();
 const withSyntax = await createWorkspace(language, { includeSyntax: true });
 const syntax = (await withSyntax.check()).declarations[0]?.syntax;
 const location: number | undefined = syntax?.holes.title?.[0]?.span.startOffset;
+import { payloadWithSyntax } from "@forma-language/forma/analysis";
+semanticSnapshot(await withSyntax.check(), { languageRevision: "syntax/v1", canonicalize: payloadWithSyntax });
 // @ts-expect-error snapshots are read-only
 snapshot.sources.push({ path: "b", source: "" });
 await language.close();
