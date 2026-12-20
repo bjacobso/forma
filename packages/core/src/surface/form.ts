@@ -283,14 +283,17 @@ function parseUnifiedFormInner(e: SExpr, types: ReadonlyMap<string, SExpr>, help
     });
     const u = unwrapOptional(t);
     const h = head(u);
+    if (many && !positional && h !== "List") {
+      throw surfaceError(`form ${formName}: repeated option :${n} must have a (List ...) type`, at, "elaborate/form-definition");
+    }
     if (positional && (h === "Declares" || h === "Refers" || name(u) === "Symbol")) {
       identifiers.push({ name: n, kind: h === "Declares" && u._tag === "List" && name(u.items[2]) === "String" ? "String" : "Symbol", ...(h === "Declares" ? { declaration: true } : {}) });
       if (h === "Declares") declares = name(arg(u));
-    } else slots.push({ name: n, mode: h === "Expr" ? "expr" : many ? "form" : "value", required: head(t) !== "Optional" && !many, ...(many ? { many: true } : {}), ...(h === "Expr" && name(arg(u)) ? { type: name(arg(u))! } : {}) });
+    } else slots.push({ name: n, mode: h === "Expr" ? "expr" : many ? "form" : "value", required: head(t) !== "Optional" && !(positional && many), ...(many ? { many: true } : {}), ...(h === "Expr" && name(arg(u)) ? { type: name(arg(u))! } : {}) });
   };
   const patterns = pattern.items.slice(1);
-  for (const {at, kind} of patternEntries(patterns)) {
-    addHole(name(at)!, at, kind !== "option", kind === "repeated");
+  for (const {at, kind, repeated} of patternEntries(patterns)) {
+    addHole(name(at)!, at, kind !== "option", repeated);
   }
   for (const n of holes.keys()) if (!variables.has(n)) throw surfaceError(`form ${formName}: type for unknown hole ${n}`, e, "elaborate/form-definition");
   const resultType = options.get(":type");
@@ -335,13 +338,17 @@ function* patternEntries(patterns: readonly SExpr[]) {
     const p = patterns[j]!;
     if (p._tag === "Map") {
       if (p.pairs.length !== 1 || name(p.pairs[0]![0]) !== ":keys" || p.pairs[0]![1]._tag !== "Vector") throw surfaceError("Form options pattern must be {:keys [names ...]}", p, "elaborate/form-definition");
-      for (const key of p.pairs[0]![1].items) {
-        if (!name(key)) throw surfaceError("Form option names must be symbols", key, "elaborate/form-definition");
-        yield { at: key, kind: "option" as const };
+      const keys = p.pairs[0]![1].items;
+      for (let k = 0; k < keys.length; k++) {
+        const key = keys[k]!;
+        if (!name(key) || name(key) === "...") throw surfaceError("Form option names must be symbols", key, "elaborate/form-definition");
+        const many = name(keys[k + 1]) === "...";
+        yield { at: key, kind: "option" as const, repeated: many };
+        if (many) k++;
       }
     } else if (name(p) && name(p) !== "...") {
       const many = name(patterns[j + 1]) === "...";
-      yield { at: p, kind: many ? "repeated" as const : "positional" as const };
+      yield { at: p, kind: many ? "repeated" as const : "positional" as const, repeated: many };
       if (many) {
         if (j !== patterns.length - 2) throw surfaceError("A repeated form hole must be final", p, "elaborate/form-definition");
         j++;
@@ -352,18 +359,18 @@ function* patternEntries(patterns: readonly SExpr[]) {
 
 /** Typed holes in authored order, independent of the order of the :types map. */
 export function formPatternSlots(spec: Pick<UnifiedForm, "pattern" | "holes">) {
-  return Array.from(patternEntries(spec.pattern), ({at, kind}) => {
+  return Array.from(patternEntries(spec.pattern), ({at, kind, repeated}) => {
     const hole = name(at)!;
     const type = spec.holes.get(hole)!;
-    return { hole, kind, type, optional: head(type) === "Optional" };
+    return { hole, kind, repeated, type, optional: head(type) === "Optional" };
   });
 }
 
 /** The canonical authoring shape brackets optional parts. */
 export function formShape(formName: string, spec: Pick<UnifiedForm, "pattern" | "holes">): string {
-  const parts = formPatternSlots(spec).map(({hole, kind, optional}) => {
+  const parts = formPatternSlots(spec).map(({hole, kind, repeated, optional}) => {
     if (kind === "repeated") return hole + "...";
-    const text = kind === "option" ? ":" + hole + " " + hole : hole;
+    const text = kind === "option" ? ":" + hole + " " + (repeated ? hole + "..." : hole) : hole;
     return optional ? "[" + text + "]" : text;
   });
   return "(" + [formName, ...parts].join(" ") + ")";
@@ -382,7 +389,11 @@ function matchFormSyntaxInner(spec: UnifiedForm, expr: SExpr): ReadonlyMap<strin
     const maps = expr.items.slice(1).filter(optionMap);
     let fix: DiagnosticTextEdit[] | undefined;
     if (maps.length) {
-      const items = [...expr.items.filter(e => !maps.includes(e)), ...maps.flatMap(m => m._tag === "Map" ? m.pairs.flatMap(([k, v]) => [sym(k, `:${fieldName(k)}`), v]) : [])];
+      const repeated = repeatedOptions(spec);
+      const items = [...expr.items.filter(e => !maps.includes(e)), ...maps.flatMap(m => m._tag === "Map" ? m.pairs.flatMap(([k, v]) => {
+        const optionName = fieldName(k)!;
+        return [sym(k, `:${optionName}`), ...(repeated.has(optionName) && v._tag === "Vector" ? v.items : [v])];
+      }) : [])];
       const repaired = { _tag: "List" as const, items, loc: expr.loc };
       try { matchFormItems(spec, repaired); fix = [replaceSyntax(expr, formatSExpr(repaired))]; } catch { /* no single clear repair */ }
     }
@@ -397,9 +408,14 @@ function acceptedOptions(spec: UnifiedForm): Set<string> {
   return new Set(formPatternSlots(spec).filter(s => s.kind === "option").map(s => s.hole));
 }
 
+function repeatedOptions(spec: UnifiedForm): Set<string> {
+  return new Set(formPatternSlots(spec).filter(s => s.kind === "option" && s.repeated).map(s => s.hole));
+}
+
 function matchFormItems(spec: UnifiedForm, expr: SExpr & { _tag: "List" }): ReadonlyMap<string, SExpr> {
   const result = new Map<string, SExpr>();
   const accepted = acceptedOptions(spec);
+  const repeated = repeatedOptions(spec);
   let at = 1;
   for (let i = 0; i < spec.pattern.length; i++) {
     const p = spec.pattern[i]!;
@@ -408,9 +424,19 @@ function matchFormItems(spec: UnifiedForm, expr: SExpr & { _tag: "List" }): Read
         const key = fieldName(expr.items[at++]!)!;
         if (!accepted.has(key)) throw surfaceError(`Unknown option :${key}`, expr, "elaborate/malformed-form");
         if (result.has(key)) throw surfaceError(`Duplicate option :${key}`, expr, "elaborate/malformed-form");
-        const value = expr.items[at++];
-        if (!value) throw surfaceError(`Option :${key} needs a value`, expr, "elaborate/malformed-form");
-        result.set(key, value);
+        if (repeated.has(key)) {
+          const section: SExpr[] = [];
+          while (at < expr.items.length && !name(expr.items[at])?.startsWith(":")) {
+            section.push(expr.items[at++]!);
+          }
+          if (section.length === 0) throw surfaceError(`Option :${key} needs a value`, expr, "elaborate/malformed-form");
+          const first = section[0]!, last = section[section.length - 1]!;
+          result.set(key, { _tag: "Vector", items: section, loc: { ...first.loc, end: last.loc.end } });
+        } else {
+          const value = expr.items[at++];
+          if (!value) throw surfaceError(`Option :${key} needs a value`, expr, "elaborate/malformed-form");
+          result.set(key, value);
+        }
       }
       for (const n of accepted) if (!result.has(n) && head(spec.holes.get(n)) !== "Optional") throw surfaceError(`Missing required option :${n}`, expr, "elaborate/malformed-form");
     } else {
@@ -620,6 +646,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
     let env = (linked?.environment() ?? Env.empty()).extend({});
     const converted = new Map<string,KValue>();
     const childDiagnostics: Diagnostic[] = [];
+    const validatedChildHoles = new Set<string>();
     const fileDiagnostics = new Map<string, readonly Diagnostic[]>();
     for (const [n,t] of spec.holes) {
       const e = values.get(n);
@@ -793,6 +820,7 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
         const projected = repeatedChildren ? childValues : childValues[0]!;
         converted.set(`:${n}`,projected);
         env = env.bind(n,projected);
+        validatedChildHoles.add(n);
       }
     }
     if (kind === "result-type") return {kind: "result-type" as const, type: yield* resolveType(yield* invoke(spec.options.get(":type")!), input.rawExpr, spec.types, input.semanticEnv)};
@@ -804,7 +832,8 @@ export function unifiedFormHooks(descriptor: FormDescriptor, registry?: FormDesc
         const syntaxHole = ["Declares","Refers","Expr"].includes(head(u) ?? "") || ["Symbol","Type","Syntax","RuntimeExpr"].includes(name(u) ?? "") || isFileHole(u);
         const childHole = name(u) !== undefined && /^[a-z]/.test(name(u)!) && !spec.types.has(name(u)!);
         const literal = !syntaxHole && !childHole && (e._tag === "Str" || e._tag === "Num" || e._tag === "Bool");
-        const problems = linked && !syntaxHole ? contractErrors(converted.get(`:${n}`)!,holeValueContract(t,spec.types),spec.types,n)
+        const problems = validatedChildHoles.has(n) ? []
+          : linked && !syntaxHole ? contractErrors(converted.get(`:${n}`)!,holeValueContract(t,spec.types),spec.types,n)
           : !validLiteral(e,t,spec.types) ? [enumMembers(u,spec.types) ? `${n} must be one of ${enumMembers(u,spec.types)!.join(", ")}` : `${n} does not match its declared hole type: expected ${formatSExprMany([t]).trim()}, got ${syntaxKind(e)}`]
           : literal ? contractErrors(datum(e),t,spec.types,n) : [];
         const holeDetails = { form: descriptor.name, hole: n, expected: formatSExprMany([t]).trim(), actual: formatSExprMany([e]).trim(), ...(name(e) ? { name: name(e)! } : {}), ...(enumMembers(u,spec.types) ? { candidates: enumMembers(u,spec.types)! } : {}) };

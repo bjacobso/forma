@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createLeanBackend } from "@forma-language/forma/node";
-import { analyzeCoverage, emitLean, emitSmtLib2, synthesizeDecision, verifyWithBackends } from "@forma-language/forma/verification";
+import { analyzeCoverage, defaultVerificationTrustAccount, emitLean, emitSmtLib2, synthesizeDecision, verifyWithBackends, verifyWorkflowSource } from "@forma-language/forma/verification";
 import { checkEffectProgram } from "@forma-language/forma/type";
 import { analyzeEffects, allowEffects } from "@forma-language/forma/effect-system";
 
@@ -82,4 +82,22 @@ test("the expense laws miss the $100 change until the reviewed law is added", as
   assert.equal(find(reviewed).status, "detected");
   assert.deepEqual(find(reviewed).laws[2].violation, { cents: 7501 });
   assert.ok(reviewed.mutations.some(m => m.status === "survived"));
+});
+
+test("bounded workflow safety laws verify through the browser-safe verification entry", async () => {
+  const report = await verifyWorkflowSource(`
+(workflow-model DutyLifecycle
+  :assumptions ["Single duty token; single-use consumption enforces at most one terminal transition."]
+  (initial {:active true :discharged false :breached false})
+  (transition discharge :guard state.active :update (assoc state :active false :discharged true))
+  (transition breach :guard state.active :update (assoc state :active false :breached true))
+  (law never-both-discharged-and-breached
+    :holds (not (and state.discharged state.breached))))
+  `, { sourceId: "duty-laws.lisp" });
+  assert.equal(report.verdict, "holds-in-model");
+  const { producer } = defaultVerificationTrustAccount(report);
+  assert.equal(producer, "@forma-language/forma/verification#exploreWorkflowModel");
+  assert.ok(report.trustedComponents.some(component => component.startsWith(producer)));
+  assert.equal(report.fixedPointReached, true);
+  assert.deepEqual(report.vacuousLaws, []);
 });

@@ -40,9 +40,9 @@ export const SOURCE_HASH_VERSION = "workflow-source:v1" as const;
  * independent RFC 0022 trusted core checker exists.
  */
 export const DEFAULT_TRUSTED_COMPONENTS: readonly string[] = [
-  "@forma-language/core/reader",
-  "@forma-language/core/descriptor-elaborator",
-  `@forma-language/core/verification/bounded-explorer (${TRANSITION_SEMANTICS_VERSION})`,
+  "@forma-language/forma/reader",
+  "@forma-language/forma/descriptor#elaborator",
+  `@forma-language/forma/verification#exploreWorkflowModel (${TRANSITION_SEMANTICS_VERSION})`,
 ];
 
 /**
@@ -1789,7 +1789,7 @@ export function defaultVerificationTrustAccount(
   report?: BoundedVerificationReport,
 ): EvidenceTrustAccount {
   return {
-    producer: "@forma-language/core/verification/bounded-explorer",
+    producer: "@forma-language/forma/verification#exploreWorkflowModel",
     version: TRANSITION_SEMANTICS_VERSION,
     profile: "finite-workflow-laws-v1",
     deterministic: report?.bounds.maxTimeMs === undefined,

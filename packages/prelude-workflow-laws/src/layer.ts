@@ -52,7 +52,7 @@ export interface WorkflowLawsPreludeServiceShape {
 export class WorkflowLawsPreludeService extends Context.Service<
   WorkflowLawsPreludeService,
   WorkflowLawsPreludeServiceShape
->()("@forma-language/prelude-workflow-laws/WorkflowLawsPreludeService") {}
+>()("@forma-language/forma/verification#WorkflowLawsPreludeService") {}
 
 /**
  * Default Effect 4 Layer providing `WorkflowLawsPreludeService`.

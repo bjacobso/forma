@@ -759,18 +759,38 @@ function autoInvertForm(
     if (p._tag === "Map") {
       const keysVec = p.pairs[0]?.[1];
       if (keysVec?._tag !== "Vector") continue;
-      for (const keySym of keysVec.items) {
+      for (let k = 0; k < keysVec.items.length; k++) {
+        const keySym = keysVec.items[k]!;
         const holeName = name(keySym)!;
+        const isRepeated = name(keysVec.items[k + 1]) === "...";
+        if (isRepeated) k++;
         const holeType = spec.holes.get(holeName)!;
         const optional = head(holeType) === "Optional";
         const val = bindings.get(holeName);
         if (optional && (val === undefined || val === null)) {
           continue;
         }
-        items.push(T.Sym(`:${holeName}`, synLoc));
-        items.push(
-          holeJsonToSExpr(val ?? null, holeType, spec.types, context),
-        );
+        if (isRepeated) {
+          if (!Array.isArray(val) || val.length === 0) {
+            if (optional) continue;
+            throw new Error(
+              `Form ${descriptor.name}: expected non-empty array for repeated option "${holeName}"`,
+            );
+          }
+          items.push(T.Sym(`:${holeName}`, synLoc));
+          const unwrapped = unwrapOptional(holeType);
+          const elemType = head(unwrapped) === "List" ? typeArg(unwrapped) : undefined;
+          for (const item of val) {
+            items.push(
+              holeJsonToSExpr(item, elemType, spec.types, context),
+            );
+          }
+        } else {
+          items.push(T.Sym(`:${holeName}`, synLoc));
+          items.push(
+            holeJsonToSExpr(val ?? null, holeType, spec.types, context),
+          );
+        }
       }
     } else {
       const holeName = name(p)!;
