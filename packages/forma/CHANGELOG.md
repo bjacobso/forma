@@ -1,5 +1,23 @@
 # @forma-language/forma
 
+## 0.21.0
+
+### Minor Changes
+
+- f7518a1: Allow `semanticSnapshot` to group anonymous declarations by a caller-supplied key. Three-way comparisons track each ordered group as one change.
+- 9b9fcce: Project checked forms and nested syntax into typed required, optional and repeated holes with `projectForms` and `projectHoles` from the analysis entry point.
+- 2a2be67: Find the first differing input between two consumer evaluators over a bounded product of finite domains with `findInputDifference`.
+- 6a4594e: Trace field classifications through relational aliases and report disallowed flows with their original source and destination.
+- 4d40c90: Use `stratifyDependencies` from the analysis entry point to order recursive rule groups and identify negative or aggregate dependencies inside cycles.
+- 2c5ca17: Allow a keyword section such as `:when` to take several values with a repeated list hole. Preserve the section when printing and validate nested child forms in linked modules. Expose the bounded workflow verifier through `@forma-language/forma/verification` for browser and server consumers.
+- caa92c2: Check positive bindings, computed variables and required uses with `checkRuleBindings`.
+- 7c76044: Add portable semantic snapshots, three-way declaration and asset comparison,
+  explicit move hints, projected resource identities and references, and payload
+  changes with source locations to the analysis entry point.
+- 9db0827: Read `\uXXXX` escapes in strings, so `"\u00e9"` is `é`. Any other unknown or malformed escape is now a parse error at the escape; the reader used to drop its backslash, so `"\u00e9"` read as `u00e9`.
+- 0fb6839: Add `payloadWithSyntax` for workspace comparisons that distinguish symbols from strings and preserve collection and number kinds.
+- 9549bed: Expose typed syntax on batch declarations and let checked workspaces retain expanded expressions, named holes and spans with `includeSyntax`.
+
 ## 0.20.0
 
 ### Minor Changes
