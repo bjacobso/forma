@@ -407,6 +407,8 @@ export function ReaderRoot({ files: initialFiles, focus, focusAs = "selection", 
       lispSupport(),
       history(), bracketMatching(), closeBrackets(),
       ...(fit === "fill" ? [lineNumbers(), foldGutter({ openText: "⌄", closedText: "›" })] : []),
+      // An inline snippet on a phone wraps long lines, as the docs' static code does below 640px.
+      ...(fit === "content" && window.matchMedia("(max-width: 640px)").matches ? [EditorView.lineWrapping] : []),
       structure(),
       semantics(client, { files: () => filesRef.current, file: () => activeRef.current, open: location => open(location) }),
       keymap.of([
