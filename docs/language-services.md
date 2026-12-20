@@ -655,6 +655,31 @@ The expression reflects expansion. Use `provenance` for the authored location.
 Syntax is optional because some emitters supply only payloads. By default
 workspaces omit the trees to keep snapshots small.
 
+### Lower selected forms
+
+For a workspace created with `includeSyntax: true`, describe the holes your
+consumer needs. The result keeps workspace order and narrows by form name.
+
+```ts
+import { projectForms } from "@forma-language/forma/analysis"
+const forms = projectForms(await workspace.check(), {
+  rule: { head: "one", when: "many", effective: "optional" },
+  role: { name: "one" },
+})
+for (const form of forms) {
+  if (form.formName === "rule") {
+    console.log(form.holes.head.expression, form.holes.when.map(node => node.span))
+  }
+}
+```
+
+Unlisted forms are skipped. Each selected node retains its span, expression
+and nested holes. Use `projectHoles(node, shape)` for a child. A missing
+optional hole yields `undefined`, and a missing repeated hole yields an empty
+array. Scalar projections reject multiple values. A required hole must be
+present. The schema describes cardinality only. Check expression tags when
+lowering values. Failed checks and missing syntax raise errors.
+
 ### Compare forms with raw syntax
 
 Some forms interpret `?x` as a variable and `"?x"` as a literal. Both can

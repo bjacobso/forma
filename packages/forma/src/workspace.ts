@@ -9,7 +9,7 @@ export interface WorkspaceOptions {
   readonly resolve?: (path: string) => string | Promise<string>;
 }
 
-export type WorkspaceDeclaration = Pick<LanguageBatchEmitDeclaration, "summary" | "payload" | "payloadContractId" | "syntax"> & {
+export type WorkspaceDeclaration = Pick<LanguageBatchEmitDeclaration, "summary" | "payload" | "payloadContractId" | "syntax" | "formName"> & {
   readonly identity?: string;
   readonly provenance: Pick<LanguageBatchEmitDeclaration, "path" | "span" | "sourceMap" | "origin" | "resolvedBindings"> & {
     readonly fence?: Pick<ExtractedMarkdownBlock, "language" | "blockIndex" | "fenceStartOffset" | "fenceEndOffset">;
@@ -93,7 +93,7 @@ export async function createWorkspace(language: Language, options: WorkspaceOpti
       const { ok, diagnostics, declarations, assets } = inputs.length
         ? await language.emitMany(inputs, { sharedScope: true })
         : { ok: true, diagnostics: [], declarations: [], assets: [] };
-      const results = declarations.map(({ path, span, summary, payload, payloadContractId, syntax, sourceMap, origin, resolvedBindings }) => {
+      const results = declarations.map(({ path, span, summary, payload, payloadContractId, syntax, formName, sourceMap, origin, resolvedBindings }) => {
         const block = span && prepared.get(path)?.blocks.find(b =>
           span.sourceId === path && span.startOffset >= b.contentStartOffset && span.endOffset <= b.contentEndOffset);
         const fence = block && {
@@ -103,6 +103,7 @@ export async function createWorkspace(language: Language, options: WorkspaceOpti
         return {
           summary, payload, payloadContractId,
           ...(options.includeSyntax && syntax && { syntax }),
+          ...(options.includeSyntax && formName && { formName }),
           ...(summary.name === undefined ? {} : { identity: JSON.stringify([summary.resultType, summary.name]) }),
           provenance: { path, span, origin, sourceMap, resolvedBindings, ...(fence && { fence }) },
         };

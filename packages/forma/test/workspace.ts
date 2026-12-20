@@ -27,3 +27,19 @@ const conflicts: string[] = compareThreeWay({ base, desired: base, current: base
 import { proveBoolean } from "@forma-language/forma/verification";
 const proof = await proveBoolean({ variables: ["ok"] }, "ok");
 if (proof.status === "counterexample") console.log(proof.witness.assignments);
+
+import { projectForms, projectHoles } from "@forma-language/forma/analysis";
+for (const form of projectForms(snapshot, {
+  clause: { name: "one", when: "many" }, note: { title: "optional" },
+})) {
+  if (form.formName === "clause") {
+    const start: number = form.holes.name.span.startOffset;
+    form.holes.when.map(node => projectHoles(node, { field: "one" }).field.expression);
+    // @ts-expect-error only note has a title
+    form.holes.title;
+  } else {
+    const start: number | undefined = form.holes.title?.span.startOffset;
+    // @ts-expect-error title can be absent
+    form.holes.title.span;
+  }
+}
