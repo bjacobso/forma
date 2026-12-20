@@ -34,3 +34,4 @@ export {
   type SourceText,
 } from "./analysis/scope.js";
 export type { Diagnostic, Span } from "./diagnostic/diagnostic.js";
+export { stratifyDependencies, type RelationDependency, type Stratification } from "./analysis/stratify.js";

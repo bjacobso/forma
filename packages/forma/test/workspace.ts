@@ -29,6 +29,15 @@ const proof = await proveBoolean({ variables: ["ok"] }, "ok");
 if (proof.status === "counterexample") console.log(proof.witness.assignments);
 
 import { projectForms, projectHoles } from "@forma-language/forma/analysis";
+import { stratifyDependencies } from "@forma-language/forma/analysis";
+const plan = stratifyDependencies([], [{ from: "a", to: "a", kind: "negative", rule: 1 }]);
+if (plan.ok) {
+  const level: number | undefined = plan.strata.get("a");
+} else {
+  const rule: number = plan.conflicts[0].edge.rule;
+  // @ts-expect-error invalid graphs cannot be evaluated
+  plan.components;
+}
 for (const form of projectForms(snapshot, {
   clause: { name: "one", when: "many" }, note: { title: "optional" },
 })) {
