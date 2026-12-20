@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createLeanBackend } from "@forma-language/forma/node";
-import { analyzeCoverage, emitLean, emitSmtLib2, synthesizeDecision, verifyWithBackends, verifyWorkflowSource } from "@forma-language/forma/verification";
+import { analyzeCoverage, defaultVerificationTrustAccount, emitLean, emitSmtLib2, synthesizeDecision, verifyWithBackends, verifyWorkflowSource } from "@forma-language/forma/verification";
 import { checkEffectProgram } from "@forma-language/forma/type";
 import { analyzeEffects, allowEffects } from "@forma-language/forma/effect-system";
 
@@ -95,6 +95,9 @@ test("bounded workflow safety laws verify through the browser-safe verification 
     :holds (not (and state.discharged state.breached))))
   `, { sourceId: "duty-laws.lisp" });
   assert.equal(report.verdict, "holds-in-model");
+  const { producer } = defaultVerificationTrustAccount(report);
+  assert.equal(producer, "@forma-language/forma/verification#exploreWorkflowModel");
+  assert.ok(report.trustedComponents.some(component => component.startsWith(producer)));
   assert.equal(report.fixedPointReached, true);
   assert.deepEqual(report.vacuousLaws, []);
 });
