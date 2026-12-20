@@ -676,6 +676,30 @@ still participate even when the syntax stays the same. Missing syntax raises
 an error. Use a distinct language revision when changing projections. This
 compares structure and makes no claim about equivalent behavior.
 
+### Review anonymous clauses together
+
+For a language with several anonymous clauses defining one output, assign
+that output a group key in `semanticSnapshot`. For example, given a payload
+with a string field called `output`, use the following option.
+
+```ts
+groupAnonymous: d => {
+  const output = (d.payload as { output?: string }).output
+  if (!output) throw new Error("Missing output")
+  return "clauses/" + output
+}
+```
+
+Grouping applies only when the identity callback or default identity returns
+`undefined`. A group key must be nonempty and distinct from every named
+identity. Each group's digest includes every member's projected payload and
+contract in workspace order, including duplicates. Order across groups is
+ignored. Use this only when groups are independent of that order. Supply
+`references` for anonymous members to include the union of their dependencies.
+Use the same group keys as reference targets. Two divergent edits to the same
+group conflict in `compareThreeWay`, even when they edit different clauses.
+Ordinary `compareSnapshots` still counts anonymous declarations individually.
+
 ### Compare payloads
 
 ```ts

@@ -9,6 +9,7 @@ const syntax = (await withSyntax.check()).declarations[0]?.syntax;
 const location: number | undefined = syntax?.holes.title?.[0]?.span.startOffset;
 import { payloadWithSyntax } from "@forma-language/forma/analysis";
 semanticSnapshot(await withSyntax.check(), { languageRevision: "syntax/v1", canonicalize: payloadWithSyntax });
+semanticSnapshot(snapshot, { languageRevision: "groups/v1", groupAnonymous: d => d.summary.kind });
 // @ts-expect-error snapshots are read-only
 snapshot.sources.push({ path: "b", source: "" });
 await language.close();
