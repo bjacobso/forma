@@ -48,7 +48,7 @@ test("/elm routes redirect permanently to /effect-ui", async ({ request }) => {
   }
 });
 
-test("the homepage is a plain Markdown story that climbs Forma's own tools", async ({ page }) => {
+test("the homepage is a plain Markdown page that climbs Forma's own tools", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/");
@@ -58,7 +58,7 @@ test("the homepage is a plain Markdown story that climbs Forma's own tools", asy
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   await page.setViewportSize({ width: 1440, height: 950 });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("The rules we live by should be readable by anyone and checkable by a machine");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Write the language your domain speaks. Forma checks it.");
 
   // 1. Read it: highlighted text, with no reader attached.
   const read = page.locator("div[class*='language-']").filter({ hasText: "requirement tax-withholding" }).first();
@@ -67,7 +67,7 @@ test("the homepage is a plain Markdown story that climbs Forma's own tools", asy
 
   // 2. See the source: this page's own Markdown, including the import above it.
   const raw = page.locator("div.language-md");
-  await expect(raw).toContainText("## Chapter 1. Someone writes the rule down");
+  await expect(raw).toContainText("## 1. A program in a domain language");
   await expect(raw).toContainText("<<< @/snippets/home/account.lisp{lisp fragment}");
 
   // 3. Hover it: the bare reader checks the block.
