@@ -4,21 +4,21 @@
  * workbench serves the payroll program as its `payroll` example.
  */
 
-/** A small compliance library: the forms it publishes and the keyword accounts use. */
-export const librarySource = `;; The forms this library publishes, and the one keyword accounts use
-(type FormKey (Union "irs.w-4-2026" "client.site-safety"))
-(type RequirementIR {:kind "Requirement" :name Symbol :form FormKey :assignee String})
+/** A small compliance library: the documents it knows and the keyword accounts use. */
+export const librarySource = `;; The documents this library knows, and the one keyword accounts use
+(type DocumentKey (Union "irs.w-4-2026" "client.site-safety"))
+(type RequirementIR {:kind "Requirement" :name Symbol :document DocumentKey :assignee String})
 
-(form (requirement name {:keys [form assignee]})
-  "Declare one form a placement owes, and who completes it."
-  :examples [[(requirement tax :form "irs.w-4-2026" :assignee "employee")]]
+(form (requirement name {:keys [document assignee]})
+  "Declare one document a placement owes, and who completes it."
+  :examples [[(requirement tax :document "irs.w-4-2026" :assignee "employee")]]
   :rejects [
-    ["(requirement bad :form \\"irs.w-4-2026\\" :assignee \\"\\")"
+    ["(requirement bad :document \\"irs.w-4-2026\\" :assignee \\"\\")"
      :onboarding/empty-assignee
      :repair "Set assignee to \\"employee\\""
-     :becomes "(requirement bad :form \\"irs.w-4-2026\\" :assignee \\"employee\\")"]
+     :becomes "(requirement bad :document \\"irs.w-4-2026\\" :assignee \\"employee\\")"]
   ]
-  :types {:name (Declares Requirement) :form FormKey :assignee String}
+  :types {:name (Declares Requirement) :document DocumentKey :assignee String}
   :ir RequirementIR
   :check (fn [{:keys [assignee]}]
     (if (= assignee "")
@@ -29,12 +29,12 @@ export const librarySource = `;; The forms this library publishes, and the one k
                   :confidence :safe
                   :edits [{:at :assignee :new-text "\\"employee\\""}]})]
       []))
-  {:kind "Requirement" :name name :form form :assignee assignee})`;
+  {:kind "Requirement" :name name :document document :assignee assignee})`;
 
 /** An account written in that library's vocabulary. */
-export const accountSource = `;; Two forms every placement at this client owes
-(requirement tax-withholding :form "irs.w-4-2026" :assignee "employee")
-(requirement site-safety :form "client.site-safety" :assignee "employee")`;
+export const accountSource = `;; Two documents every placement at this client owes
+(requirement tax-withholding :document "irs.w-4-2026" :assignee "employee")
+(requirement site-safety :document "client.site-safety" :assignee "employee")`;
 
 /** Releasing a cleared worker to payroll, with its failures and capabilities in the type. */
 export const payrollSource = `(type WorkerId (String :pattern "^w-[0-9]+$" :min-length 3))

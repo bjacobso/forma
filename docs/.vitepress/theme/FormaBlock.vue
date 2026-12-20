@@ -77,7 +77,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="forma-block" :class="{ live }" :data-code="props.code" :data-file="props.file || undefined" :data-continued="props.continued ? '' : undefined">
+  <div ref="root" class="forma-block" :class="{ live, inspect: props.inspect }" :data-code="props.code" :data-file="props.file || undefined" :data-continued="props.continued ? '' : undefined">
     <div v-show="!live" class="forma-block__static">
       <slot />
       <div v-if="loading" class="forma-block__typeline">Loading the checker…</div>
@@ -88,6 +88,11 @@ onBeforeUnmount(() => {
 
 <style>
 .forma-block { position: relative; }
+/* A live reader scrolls and wraps itself, and its hover cards may leave the block. */
+.vp-doc div[class*="language-"]:has(> .forma-block.live) { overflow: visible; }
+/* An inspected block draws the reader's own card, so the code block's frame and copy button step aside. */
+.vp-doc div[class*="language-"]:has(> .forma-block.inspect.live) { margin: 16px 0; border: 0; border-radius: 0; background: transparent; }
+.vp-doc div[class*="language-"]:has(> .forma-block.inspect.live) > :is(button.copy, span.lang) { display: none; }
 /* The reader lays out out of sight until it replaces the static code. */
 .forma-block:not(.live) .forma-block__live { position: absolute; inset: 0 0 auto; visibility: hidden; pointer-events: none; }
 /* Matches the reader's type line (.rd-typeline), which takes its place. */

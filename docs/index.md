@@ -1,7 +1,7 @@
 ---
 title: Forma
 titleTemplate: false
-description: Forma is an experimental typed Lisp for configuration you have to get right. This page explains it with Forma's own tools, from plain code to the compiler workbench, using staffing onboarding as the example.
+description: Forma is a typed Lisp where a library defines new forms, with their types, the mistakes they reject, and the fixes they offer. Programs in that vocabulary are checked at the line their author wrote and compiled to plain data and Effect TypeScript.
 sidebar: false
 aside: false
 pageClass: forma-plain
@@ -11,43 +11,44 @@ pageClass: forma-plain
 import experiment from "./snippets/home/library-experiment.json";
 </script>
 
-# Onboarding rules are programs. Check them before they run.
+# Write the language your domain speaks. Forma checks it.
 
-Forma is a pre-alpha typed Lisp for configuration you have to get right. The vocabulary of a domain is a library you write, and the checker rejects a bad rule at the line its author wrote, whether the author was you or your agent.
-
-This page is one plain Markdown file. It explains Forma with Forma's own tools, and each section uses a heavier one than the last:
-
-1. [Read it](#read-it): code on a page.
-2. [See the source](#see-the-source): the Markdown this page is written in.
-3. [Hover it](#hover-it): the reader, with types and live checking.
-4. [Inspect it](#inspect-it): the reader's inspector.
-5. [Change the language](#change-the-language): the two-file playground.
-6. [Watch the checker](#watch-the-checker): the workbench, with an outline of every type and effect.
-7. [Take it home](#take-it-home): the CLI, the language server, and MCP.
-
-Stop at whichever level answers your question. Staffing is the example throughout; nothing in the compiler knows about it.
+Forma is a typed Lisp in which a library defines new forms, with their types, the mistakes they reject, and the fixes they offer. Programs in that vocabulary are checked at the line their author wrote, whether that author is a person or an agent, and compile to plain data and typed Effect TypeScript. Below, Priya, who runs onboarding at a staffing company, writes down the documents a new hire like Ana owes before her first paycheck, and every code block is real and checked.
 
 <!-- #region read -->
-## 1. Read it {#read-it}
+## 1. A program in a domain language {#read-it}
 
-A staffing account is configuration: which forms a placement owes, and who completes each one. Written in Forma, two of those requirements look like this.
+Here is Priya's account. It says which documents every placement at one client owes, and who completes each one.
 
 <<< @/snippets/home/account.lisp{lisp fragment}
 
-That is all a reviewer has to read. Each line names a requirement, the form it needs, and who owes it. There is no tool in this section: the block above is highlighted text.
+You can read it without knowing Forma. Each line names a requirement, the document it needs, and who owes it. `requirement` is not a Forma keyword.
 <!-- #endregion read -->
 
-## 2. See the source {#see-the-source}
+## 2. The library that defines it {#the-library}
 
-Here is the Markdown for the section you just read, imported from this page's own file.
+`requirement` comes from a 25-line library, which Forma calls a **prelude** because it comes before the programs that use it. Here is all of it.
 
-<<< @/index.md#read{md}
+<<< @/snippets/home/library.lisp{lisp fragment}
 
-A Forma document is Markdown with `forma` fences. Prose explains the rules, and the fences are the rules. `forma check` reads the file directly and reports errors at the Markdown line and column, so a policy and its explanation are reviewed as one diff. [Literate Markdown](/literate-markdown) covers the details.
+The `form` declaration is the whole language. It gives the form's shape, the type of each slot, the name it declares, and the data it produces (`:ir`). Its `:check` rejects an empty assignee with an error in the domain's own words, `onboarding/empty-assignee`, plus a repair a tool can apply. `:examples` and `:rejects` are the library's own tests: `forma prelude check` confirms the example passes, the rejected program fails with exactly that error, and the repair turns it into the `:becomes` program.
 
-## 3. Hover it {#hover-it}
+## 3. Change the library, and its programs are rechecked {#change-the-language}
 
-The same kind of block, now with the reader attached. This one sets how many times an open onboarding task may nudge a worker, then describes a worker's task.
+Here are the library and the account side by side in the playground.
+
+<WorkbenchEmbed :src="experiment.embedHref" :href="experiment.href" title="A compliance library and an account in the playground" />
+
+Try two edits:
+
+- **Change the language.** In `prelude.lisp`, change every `irs.w-4-2026` to `irs.w-4-2027`, as the W-4 tax document changes every year. Switch to `example.lisp`. The account now fails at its own line, although no character of it changed.
+- **Break a program.** In `example.lisp`, set an assignee to `""`. The library's own error appears at that slot, with its repair.
+
+The **Result** tab shows what reaches your runtime: plain records typed by the library's IR, `RequirementIR`. No Forma code runs in production. Your engine reads those records and acts on them.
+
+## 4. Every program is typed, without annotations {#hover-it}
+
+The checker underneath the forms is Hindley–Milner inference, so ordinary code is typed too. This block decides when a worker may get another reminder about an open task.
 
 ```forma
 (type WorkerId (String :pattern "^w-[0-9]+$" :min-length 3))
@@ -65,38 +66,27 @@ The same kind of block, now with the reader attached. This one sets how many tim
 (define sample-status (task-status "w-1042" 1))
 ```
 
-Hover `task-status` to see a type nobody wrote. Then edit the last line to pass `"one"` instead of `1`: the checker underlines it as you type. The block was checked once already, when this site was built.
+Hover over `task-status` to see the type Forma worked out. Then change the `1` on the last line to `"one"`, and the block marks the mistake as you type. The site's build checked this block, and your browser checks it again now.
 
-## 4. Inspect it {#inspect-it}
+## 5. Types also say what a step may do {#inspect-it}
 
-Some rules deserve a closer look. Releasing a worker to payroll is the step you least want an agent to improvise, so its type says what it returns, how it can fail, and what it may touch.
+Releasing a cleared worker to payroll is a step you never want improvised. Its type lists how the step can fail and which outside systems it may touch.
 
 <<< @/snippets/home/payroll.lisp{lisp inspect=payroll.lisp}
 
-`(Effect WorkerId [NotCleared PayrollUnavailable] [Payroll.enroll])` reads as: returns a `WorkerId`, can fail in exactly two ways, and uses one capability. Open the details under the code for the inspector, or delete `Payroll.enroll` from the signature and read the diagnostic.
+`(Effect WorkerId [NotCleared PayrollUnavailable] [Payroll.enroll])` reads: it returns a `WorkerId`, it fails in exactly two named ways, and it uses one capability, `Payroll.enroll`. Open the inspector under the code to see each form's type and effect. Or delete `Payroll.enroll` from the signature, and the checker rejects the call that needs it.
 
-## 5. Change the language {#change-the-language}
+## 6. An agent gets the same answer you do {#watch-the-checker}
 
-`requirement` in section 1 is not a compiler keyword. A library defines it: its slots, the form keys it accepts, a domain check, and the repair that check offers. That takes two files, so it takes a bigger tool.
-
-<WorkbenchEmbed :src="experiment.embedHref" :href="experiment.href" title="A compliance library and an account in the playground" />
-
-Two things to try:
-
-- In `prelude.lisp`, change every `irs.w-4-2026` to `irs.w-4-2027`. The W-4 changes every year. The account in `example.lisp` now fails at its own line, without one character of the account changing.
-- In `example.lisp`, set an assignee to `""`. The error is the library's own `onboarding/empty-assignee`, and it carries a repair a tool can apply.
-
-The **Result** tab is plain data. No Forma closure reaches your runtime: your engine interprets those records. Forma has checked the account. It has not assigned a task or contacted a worker.
-
-## 6. Watch the checker {#watch-the-checker}
-
-The payroll program from section 4 again, in the workbench. This is the tool for the person who maintains the rules: a structural editor, an outline of every form with its type and effect, and a scripted mistake. Press **Introduce error** to drop the payroll capability and watch where the checker points.
+Agents write a growing share of code like this, and they are confidently wrong just often enough to matter. Here is the payroll program in the workbench, which outlines every form with its type and effect. Press **Introduce error** to play an agent that removes a permission it thinks is unused.
 
 <WorkbenchEmbed example="payroll" file="payroll.lisp" title="The payroll release in the workbench" />
 
-## 7. Take it home {#take-it-home}
+The checker points at the line, names what is missing, and refuses the program. An agent receives the same located diagnostic over MCP, with typed holes that report the type they expect and repairs it can apply, so it can fix its own mistake. Whether that makes agents measurably more accurate than they are in TypeScript has not been tested yet; the notes at the end say how it could be.
 
-Everything above ran in your browser on one TypeScript engine. The same engine is a CLI, a language server, and an MCP server for agents.
+## 7. What you get {#take-it-home}
+
+The same engine runs in this page, on the command line, in an editor, and in an agent's tools.
 
 ```sh
 npm install @forma-language/forma effect
@@ -104,26 +94,33 @@ npx forma check account.forma.md
 npx forma mcp
 ```
 
-`forma check` returns located diagnostics. A typed hole such as `?assignee` reports the type it expects. `forma mcp` serves check, run, format, and node-addressed edits to an agent. Start with [Authoring](/authoring), [the MCP server](/mcp), or [writing your first form](/writing-a-form).
+`forma check` reports each mistake at its line. `forma lsp` gives an editor the hover and live checking you used above. `forma mcp` gives an agent the checks plus structural edits. Programs elaborate to JSON typed by the library's IR, and effectful code compiles to [Effect](/effect) 4 TypeScript and Schema.
 
-## Why a language for this
+This page is itself a Forma document. Here is the Markdown behind section 1:
 
-A person takes a job with an employer, for a client, in a jurisdiction. Those facts create requirements: a tax form, a work-eligibility check, this client's site-safety acknowledgement. Each one has conditions, someone who owes it, and evidence that satisfies it.
+<<< @/index.md#read{md}
 
-In most systems the meaning of one requirement is spread across schemas, screens, policy logic, automations, and integrations. Each layer holds a partial reading of the rule. A regulatory change touches several of them, and a customer variation adds another branch. Agents can write that code faster, which mostly gives you more of it.
+`forma check` reads a file like this directly and reports errors at their Markdown line, so a rule and its explanation are reviewed as one change. See [Literate Markdown](/literate-markdown). To go further, start with [writing your first form](/writing-a-form), [Authoring](/authoring), or [the MCP server](/mcp).
 
-The alternative is to declare the domain once and treat the declaration as software: validated, versioned, tested against representative workers, and reviewed before it is published. Forma is one way to write that declaration. It checks structure, types, references, and effects. It does not check that a rule is legally sufficient. A person still owns that.
+## Other domains, same mechanism {#beyond-onboarding}
 
-If your job is to direct agents and answer for what ships, the scarce thing is a check you trust. Forma gives you four today:
+Nothing in the compiler knows about staffing. The [prelude catalog](/preludes/) has larger vocabularies built the same way: [email rules](/preludes/email), [HTTP APIs](/preludes/http-api), [Effect UI](/preludes/elm), [ontologies](/preludes/ontology), and [the kernel](/preludes/kernel). [WorldVM's language for game worlds is a Forma prelude](https://worldvm.com).
 
-- **The vocabulary is yours.** `requirement` is a form in a library, and so would `policy` or `requires` be. Each declares its slots, the names it binds, and the data it produces.
-- **The checks travel with the form.** A form carries its own `:check`, the inputs it must reject in `:rejects`, and the `:repair` it offers.
-- **An agent can close the loop.** Diagnostics have source spans, typed holes report expected types, and the language services are available over MCP.
-- **It lands in your stack.** An account elaborates to plain JSON typed by your IR. Effectful operations compile to Effect 4 TypeScript and Schema.
+Forma checks structure, types, references, and effects. It cannot tell you whether a rule is fair or legally sufficient, and a person still owns that call.
 
-## You already have TypeScript
+The name is the [Latin word](https://logeion.uchicago.edu/forma) for form, shape, or figure. In [his 1960 paper on Lisp](https://www-formal.stanford.edu/jmc/recursive.pdf), John McCarthy showed that the machinery that computes can itself be written down and examined. Forma asks the same of the machinery that checks.
 
-A disciplined TypeScript builder that emits the same data gets you much of this, with tooling your team already knows. Forma is a second compiler to pin and maintain, so it has to earn its place. Here is where the two differ and where they do not.
+## What you can rely on today {#today}
+
+- **It is pre-alpha research.** Packages are 0.x and change without notice. There are no stable APIs, wire formats, or host interfaces yet. [Publishing](/publishing) records what each release promises.
+- **One language, one target.** Forma has one Lisp surface, and it generates Effect TypeScript and Effect Schema. Other targets are [proposals](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0021-languages-as-libraries.md), not built.
+- **Not a fit yet** for general application programming, numeric or throughput-critical code, or teams that need stable APIs today.
+
+## Notes for engineers {#for-engineers}
+
+::: details You already have TypeScript. Why a second language?
+
+A disciplined TypeScript builder that emits the same data gets you much of this, with tooling your team already knows. Forma is a second compiler to pin and maintain, so it has to earn its place.
 
 | | A TypeScript builder | Forma |
 | --- | --- | --- |
@@ -136,16 +133,16 @@ A disciplined TypeScript builder that emits the same data gets you much of this,
 
 What would settle it:
 
-- **Same data, or it does not count.** Equivalent sources in both languages should produce identical validated output, compared by digest. Formatting success and fewer tokens are not the result that matters.
+- **Same data, or it does not count.** Equivalent sources in both languages should produce identical validated output, compared by digest.
 - **Review by someone unfamiliar.** Give reviewers the same edits in both languages: change a condition, bump a shared library, introduce a wrong reference. Count who finds the affected behavior.
 - **Agents under the same budget.** Run the same edits through both languages and through raw data as a control. Count semantic successes, repair rounds, and unintended changes.
 - **A bounded win is still a win.** If Forma only pays for a shared library of forms, keep it there and consume its compiled data from TypeScript.
 
-A staffing-domain consumer outside this repository compiles one example account from Forma and from its TypeScript DSL, and its tests require the two packages to match resource for resource. That is a parity test on an example account, not a production deployment.
+A staffing-domain consumer outside this repository compiles one example account from Forma and from its TypeScript DSL, and its tests require the two to match resource for resource. That is a parity test on an example account, not a production deployment.
 
-## Where Forma fits
+:::
 
-Staffing is only the example. Underneath it, Forma asks a narrower question: how much of a language can be described inside a library? A library called a **prelude** can introduce a new form, say which names it binds, constrain its arguments, and describe the data it produces. The compiler supplies the machinery that enforces those declarations.
+::: details How does Forma compare with other typed Lisps and configuration languages?
 
 | | Who writes the typing rules | Checking | Output | Trade-off |
 | --- | --- | --- | --- | --- |
@@ -156,14 +153,4 @@ Staffing is only the example. Underneath it, Forma asks a narrower question: how
 | **Config languages** (CUE, Pkl, Dhall, Nickel) | The language's authors | Strong, for data | JSON, YAML, and other data | No new forms, no effect or capability tracking |
 | **Forma** | Prelude authors, as typed forms | Hindley–Milner inference, form checks, effect sets | Typed IR (`application/vnd.forma.ir+json`), Effect TypeScript | Pre-alpha, one Lisp surface and one generated target so far |
 
-The compliance library on this page is a toy. Larger vocabularies written the same way are in the [prelude catalog](/preludes/), each with a reference page generated from its source: [email rules](/preludes/email), [HTTP APIs](/preludes/http-api), [Effect UI](/preludes/elm), [ontology](/preludes/ontology), and [the kernel](/preludes/kernel). [WorldVM's world language is a Forma prelude.](https://worldvm.com)
-
-## What you can rely on today
-
-- **It is pre-alpha research.** Packages are 0.x and change without notice. There are no stable APIs, wire formats, or host ABI yet.
-- **Releases lag `main`.** npm has the last released version. [Publishing](/publishing) records the distribution contract and release gates.
-- **One generated target.** Effect TypeScript and Effect Schema are generated today. Other emitters and hosts are proposals in [RFC 0021](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0021-languages-as-libraries.md), not built.
-- **One Lisp surface.** Forma's own syntax is the only surface; Clojure spellings are macros over it.
-- **Not a fit yet** for general application programming, numeric or throughput-critical code, or teams that need stable APIs today.
-
-The name is the [Latin word](https://logeion.uchicago.edu/forma) for form, shape, or figure. In [his 1960 paper on Lisp](https://www-formal.stanford.edu/jmc/recursive.pdf), John McCarthy showed that the apparatus that computes can itself be written down and examined. Forma asks the same of the apparatus that checks.
+:::

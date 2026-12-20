@@ -227,7 +227,8 @@ button.rd-slot-value:hover { color: var(--rd-accent); text-decoration: underline
   .rd-workspace, .rd-workspace.with-sidebar { grid-template-columns: 1fr; }
   .rd-workspace.with-sidebar .rd-inspector { display: flex; }
   .rd-sidebar { max-height: 260px; }
-  .rd-editor { height: 60vh; flex: none; }
+  /* The full reader's editor; an inline snippet grows with its code instead. */
+  .rd-editor:not(.rd-editor-content) { height: 60vh; flex: none; }
   .rd-inspector { max-height: none; }
 }
 
@@ -379,7 +380,7 @@ button.rd-slot-value:hover { color: var(--rd-accent); text-decoration: underline
 .rd-snippet-open { margin-left: auto; font-size: 12px; }
 .rd-editor-content .cm-content { padding-left: 6px; }
 .rd-typeline { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; overflow: hidden; border-top: 1px solid var(--rd-line); white-space: nowrap; font-size: 12px; }
-.rd-typeline .rd-type-inline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-typeline .rd-type-inline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-typeline .rd-chip { flex: none; margin: 0; }
 .rd-typeline-kind { flex: none; color: var(--rd-accent); font-size: 10.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
 .rd-typeline-source { flex: none; margin-left: auto; color: var(--rd-faint); font-size: 11px; }
@@ -413,6 +414,17 @@ button.rd-slot-value:hover { color: var(--rd-accent); text-decoration: underline
 /* Until someone reads a bare snippet, it shows no caret marks, like the static code it replaced. */
 .rd-bare .cm-editor:not(.cm-focused) :is(.cm-matchingBracket, .cm-nonmatchingBracket) { background: none; outline: none; }
 .rd-bare .rd-snippet-inspector { max-height: 480px; overflow-y: auto; }
+/*
+ * WebKit places a snippet's hover cards inside the editor rather than fixed to the
+ * viewport, so nothing around an inline editor may clip them.
+ */
+.rd-editor-content { overflow: visible; }
+.rd-snippet-head .rd-check, .rd-snippet-open { white-space: nowrap; }
+@media (max-width: 640px) {
+  .rd-typeline-source, .rd-typeline .rd-check .rd-muted, .rd-snippet-head .rd-check .rd-muted { display: none; }
+  .rd-snippet-head { gap: 10px; }
+  .rd-snippet-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 
 /* The snippets article */
 .rd-article { max-width: 760px; margin: 0 auto; padding: 40px 22px 80px; background: var(--rd-bg); line-height: 1.6; }

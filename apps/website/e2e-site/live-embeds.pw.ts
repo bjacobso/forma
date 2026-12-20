@@ -58,7 +58,7 @@ test("the homepage is a plain Markdown page that climbs Forma's own tools", asyn
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   await page.setViewportSize({ width: 1440, height: 950 });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Onboarding rules are programs. Check them before they run.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Write the language your domain speaks. Forma checks it.");
 
   // 1. Read it: highlighted text, with no reader attached.
   const read = page.locator("div[class*='language-']").filter({ hasText: "requirement tax-withholding" }).first();
@@ -67,7 +67,7 @@ test("the homepage is a plain Markdown page that climbs Forma's own tools", asyn
 
   // 2. See the source: this page's own Markdown, including the import above it.
   const raw = page.locator("div.language-md");
-  await expect(raw).toContainText("## 1. Read it");
+  await expect(raw).toContainText("## 1. A program in a domain language");
   await expect(raw).toContainText("<<< @/snippets/home/account.lisp{lisp fragment}");
 
   // 3. Hover it: the bare reader checks the block.
