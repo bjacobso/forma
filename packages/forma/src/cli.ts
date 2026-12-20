@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-if (process.argv[2] === "lsp") {
+if (process.argv[2] === "build") {
+  const { buildCommand } = await import("./build.js");
+  buildCommand(process.argv.slice(3));
+} else if (process.argv[2] === "lsp") {
   // `forma lsp` is the language server; editors pass a transport, and stdio is the default.
   process.argv.splice(2, 1);
   if (!process.argv.slice(2).some((arg) => /^--(stdio|node-ipc|socket|pipe)\b/.test(arg))) process.argv.push("--stdio");

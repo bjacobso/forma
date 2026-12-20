@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --runExternalCode && node emit.mjs",
+    "build": "forma build --runExternalCode",
     "start": "node dist/app.js"
   }
 }

@@ -28,7 +28,10 @@ Try these edits one at a time and run `npm run build` after each.
 - Rename `guide` to `manual` in the catalog. TypeScript should reject the
   stale selection in `app.ts`.
 
-TypeScript emits the declarations and rewrites the relative imports.
-`emit.mjs` uses the same projection to build JavaScript for the two Markdown
-inputs. Its flat directory layout and Node's experimental type stripping
-are specific to this example. Keep each output basename unique.
+`npm run build` runs `forma build --runExternalCode`. TypeScript checks the
+project, emits the declarations and rewrites the relative imports. Forma
+uses the same compiler to emit the runtime projection of each checked
+Markdown or Lisp module. Both sets of outputs land in `dist/`. Nested
+directories are preserved. Keep output names unique within each directory.
+
+For a check without writing output, use `npx tsc --runExternalCode --noEmit`.
