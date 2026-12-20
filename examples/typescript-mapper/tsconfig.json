@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "target": "ES2022",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "skipLibCheck": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true,
+    "noEmitOnError": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"],
+  "contentMappers": [{
+    "package": "@forma-language/forma",
+    "options": {
+      "contracts": [{
+        "file": "src/review.forma.md",
+        "name": "needs-review",
+        "from": "./host.js",
+        "type": "Decision"
+      }],
+      "resources": {
+        "suffix": ".catalog.forma.md",
+        "preludes": ["documents.lisp"]
+      }
+    }
+  }]
+}

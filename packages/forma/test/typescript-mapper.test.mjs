@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import test from "node:test";
+import { pathToFileURL } from "node:url";
+import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from "vscode-jsonrpc/node";
+import { createTypeScriptMapper } from "@forma-language/forma/node";
+
+const root = resolve(import.meta.dirname, "..");
+const fixture = resolve(root, "../../examples/typescript-mapper");
+const tsc = join(root, "node_modules/typescript-7/bin/tsc");
+const read = file => readFileSync(file, "utf8");
+
+function example(t) {
+  const dir = mkdtempSync(join(tmpdir(), "forma-mapper-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const file of ["package.json", "tsconfig.json", "src", "documents.lisp", "emit.mjs"]) {
+    cpSync(join(fixture, file), join(dir, file), { recursive: true });
+  }
+  return dir;
+}
+
+function installedExample(t) {
+  const dir = example(t);
+  const pkg = join(dir, "node_modules/@forma-language/forma");
+  mkdirSync(pkg, { recursive: true });
+  cpSync(join(root, "package.json"), join(pkg, "package.json"));
+  cpSync(join(root, "dist"), join(pkg, "dist"), { recursive: true });
+  symlinkSync(realpathSync(join(root, "node_modules/effect")), join(dir, "node_modules/effect"), "junction");
+  return dir;
+}
+
+test("TypeScript 7.1 loads only the distributed package and checks both sides of the contract", t => {
+  const dir = installedExample(t);
+  const compile = (expected, args = ["--runExternalCode"]) => {
+    const result = spawnSync(process.execPath, [tsc, "--pretty", "false", ...args], { cwd: dir, encoding: "utf8" });
+    const log = result.stdout + result.stderr;
+    if (!expected) return assert.equal(result.status, 0, log);
+    assert.notEqual(result.status, 0, log);
+    assert.match(log, expected);
+  };
+  const edit = (file, replace, expected) => {
+    const path = join(dir, file);
+    const before = read(path);
+    try {
+      writeFileSync(path, replace(before));
+      compile(expected);
+    } finally { writeFileSync(path, before); }
+  };
+  writeFileSync(join(dir, "src/limit.lisp"), "(: limit Int) (define limit 10000)");
+  writeFileSync(join(dir, "src/use.ts"), 'import {limit} from "./limit.lisp"; export const value: number = limit');
+  compile(/TS18068/, []);
+  compile();
+  const dist = file => join(dir, "dist", file);
+  assert.match(read(dist("review.d.ts")), /needsReview: \(amount: number\) => boolean/);
+  assert.match(read(dist("library.catalog.d.ts")), /readonly \["guide", "receipt"\]/);
+  assert.match(read(dist("use.js")), /"\.\/limit\.js"/);
+  assert.match(read(dist("app.js")), /"\.\/review\.js"/);
+  assert.equal(existsSync(dist("review.js")), false);
+  execFileSync(process.execPath, ["emit.mjs"], { cwd: dir });
+  assert.doesNotMatch(read(dist("review.js")), /host\.js|_value|@forma-language/);
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath, [dist("app.js")], { encoding: "utf8" })),
+    { selected: "guide", documents: ["guide", "receipt"], decisions: [false, true] });
+  edit("src/app.ts", s => s.replace("9999", '"high"'), /app\.ts.*TS2345/);
+  edit("src/host.ts", s => s.replace("number", "string"), /review\.forma\.md\(7,9\).*TS2345/);
+  edit("src/host.ts", s => s.replace("Decision", "Other"), /review\.forma\.md\(7,9\).*Decision/);
+  edit("src/review.forma.md", s => s.replace("10000", '"bad"').replace(/\r?\n/g, "\r\n"),
+    /review\.forma\.md\(7,42\).*forma1001.*type-mismatch/);
+  edit("src/review.forma.md", s => s.replaceAll("needs-review", "review"), /mapper\/contract/);
+  edit("src/library.catalog.forma.md", s => s.replace("guide ", "manual "), /app\.ts.*TS2322/);
+  edit("src/library.catalog.forma.md", s => s.replace("receipt ", "guide "), /elaborate\/duplicate-declaration/);
+  edit("tsconfig.json", s => s.replace("documents.lisp", "missing.lisp"), /forma1002.*missing\.lisp/);
+});
+
+test("TypeScript language server resolves a caller to the authored Markdown name", { timeout: 60_000 }, async t => {
+  const cwd = installedExample(t);
+  const child = spawn(process.execPath, [tsc, "--lsp", "--stdio"], { cwd, stdio: ["pipe", "pipe", "inherit"] });
+  const rpc = createMessageConnection(new StreamMessageReader(child.stdout), new StreamMessageWriter(child.stdin));
+  const rootUri = pathToFileURL(cwd).href;
+  const uri = rootUri + "/src/app.ts";
+  const text = read(join(cwd, "src/app.ts"));
+  rpc.onRequest("workspace/configuration", ({ items }) => items.map(() => ({})));
+  rpc.onRequest("client/registerCapability", () => null);
+  rpc.onNotification(() => {});
+  rpc.listen();
+  try {
+    await rpc.sendRequest("initialize", {
+      processId: process.pid, rootUri, capabilities: { workspace: { configuration: true } },
+      workspaceFolders: [{ uri: rootUri, name: "mapper" }], initializationOptions: { runExternalCode: true },
+    });
+    await rpc.sendNotification("initialized", {});
+    await rpc.sendNotification("textDocument/didOpen", {
+      textDocument: { uri, languageId: "typescript", version: 1, text },
+    });
+    const position = { line: 4, character: text.split("\n")[4].indexOf("needsReview") + 1 };
+    const at = { textDocument: { uri }, position };
+    const [target] = await rpc.sendRequest("textDocument/definition", at);
+    assert.match(target.uri, /\/src\/review\.forma\.md$/);
+    assert.deepEqual(target.range, { start: { line: 6, character: 8 }, end: { line: 6, character: 20 } });
+    const hover = await rpc.sendRequest("textDocument/hover", at);
+    assert.match(hover.contents.value, /needsReview: \(amount: number\) => boolean/);
+    await rpc.sendRequest("shutdown");
+    await rpc.sendNotification("exit");
+  } finally {
+    rpc.dispose();
+    child.stdin.end();
+  }
+});
+
+test("only authored defines get name mappings, with UTF-16 offsets after layout and renaming", async t => {
+  const mapper = await createTypeScriptMapper();
+  t.after(() => mapper.close());
+  const doc = [
+    "📄 inc-by-one", "~~~ts", "inc-by-one", "~~~", "~~~forma",
+    "(type Counter {:n Int})", "(: inc-by-one (-> Int Int))", "(define inc-by-one [n] (+ n 1))", "~~~",
+    "~~~forma", "(: total Int)", "(define total 42)", "~~~",
+  ].join("\r\n");
+  const result = await mapper.project("in-memory.forma.md", doc);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(result.text, result.code);
+  assert.deepEqual(result.mappings.map(([a, b, c, d, kind, features]) => {
+    assert.equal(features & 256, 0);
+    assert.equal(c, doc.lastIndexOf(doc.slice(c, c + d)));
+    return [result.text.slice(a, a + b), doc.slice(c, c + d), kind];
+  }), [["incByOne", "inc-by-one", 1], ["total", "total", 0]]);
+  const broken = await mapper.project("in-memory.forma.md", doc.replace("42", '"oops"'));
+  assert.equal(broken.code, undefined);
+  assert.ok(broken.diagnostics.length);
+  const conflict = await mapper.project("two.lisp",
+    "(: foo-bar Int) (define foo-bar 1) (: fooBar Int) (define fooBar 2)");
+  assert.equal(conflict.code, undefined);
+  assert.match(conflict.diagnostics[0].messageText, /mapper\/name-collision.*fooBar/);
+});
+
+test("project prelude identity changes independently of unsaved edits", async t => {
+  const root = example(t);
+  const options = JSON.parse(read(join(root, "tsconfig.json"))).contentMappers[0].options;
+  const prelude = join(root, "documents.lisp");
+  const first = await createTypeScriptMapper(options, root);
+  t.after(() => first.close());
+  assert.deepEqual(first.watchedFiles, [prelude]);
+  writeFileSync(prelude, read(prelude).replace("Declares Document", "Declares Manual"));
+  const second = await createTypeScriptMapper(options, root);
+  t.after(() => second.close());
+  assert.notEqual(first.configIdentity, second.configIdentity);
+  const file = "src/library.catalog.forma.md";
+  const edit = read(join(root, file)).replace("guide ", "manual ");
+  assert.match((await first.project(file, edit)).code, /"Document".*"manual"/);
+  assert.match((await second.project(file, edit)).code, /"Manual".*"manual"/);
+  await assert.rejects(createTypeScriptMapper({ contracts: [{ file, name: "f", from: "x", type: "Bad()" }] }), /identifier/);
+});

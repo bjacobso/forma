@@ -3,6 +3,15 @@
   "version": "0.21.0",
   "description": "Forma: a pre-alpha typed Lisp, language host, editor adapters and language server.",
   "type": "module",
+  "typescript": {
+    "contentMapper": {
+      "exec": ["node", "dist/content-mapper.mjs"],
+      "extensions": [".forma.md", ".lisp"],
+      "outputExtensions": { ".forma.md": ".js", ".lisp": ".js" },
+      "compilerOptions": [],
+      "dynamicConfig": true
+    }
+  },
   "license": "MIT",
   "engines": {
     "node": ">=22.19"
@@ -157,7 +166,7 @@
   ],
   "scripts": {
     "build": "tsdown && node scripts/executable.mjs",
-    "test": "tsc --ignoreConfig --strict --skipLibCheck --noEmit --target ES2022 --module NodeNext test/workspace.ts && node --test ../../scripts/optional-dependencies.test.mjs test/workspace.test.mjs test/effect-sdk-parity.test.mjs test/verification.test.mjs test/semantic.test.mjs test/verified-comparison.test.mjs && node ../../scripts/check-distribution.mjs",
+    "test": "node ../../node_modules/typescript/bin/tsc --ignoreConfig --strict --skipLibCheck --noEmit --target ES2022 --module NodeNext test/workspace.ts && node --test ../../scripts/optional-dependencies.test.mjs test/workspace.test.mjs test/effect-sdk-parity.test.mjs test/verification.test.mjs test/semantic.test.mjs test/verified-comparison.test.mjs test/typescript-mapper.test.mjs && node ../../scripts/check-distribution.mjs",
     "typecheck": "node ../../scripts/check-distribution.mjs"
   },
   "peerDependencies": {
@@ -222,6 +231,8 @@
     }
   },
   "devDependencies": {
+    "typescript-7": "npm:typescript@7.1.2",
+    "vscode-jsonrpc": "10.0.0",
     "@codemirror/autocomplete": "^6.18.6",
     "@codemirror/commands": "^6.8.1",
     "@codemirror/lang-markdown": "^6.5.0",

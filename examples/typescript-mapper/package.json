@@ -1,0 +1,9 @@
+{
+  "name": "forma-typescript-mapper-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --runExternalCode && node emit.mjs",
+    "start": "node dist/app.js"
+  }
+}

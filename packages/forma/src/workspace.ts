@@ -33,7 +33,7 @@ export interface Workspace {
 
 // Preserve every UTF-16 code unit, including both halves of surrogate pairs.
 // Compiler diagnostics, fixes and expansion maps then share the editor's offsets.
-function prepare({ path, source, format }: LanguageBatchSource) {
+export function prepareDocumentSource({ path, source, format }: LanguageBatchSource) {
   const markdown = format === "markdown" || (format !== "lisp" && isMarkdownPath(path));
   const blocks = markdown ? extractMarkdownBlocks(source, path) : [];
   let cursor = 0;
@@ -58,11 +58,11 @@ export async function createWorkspace(language: Language, options: WorkspaceOpti
   const indexResources = resourceIndexer(language.formDescriptors?.() ?? []);
   const documents = new Map<string, LanguageBatchSource>();
   // Updates replace the document object. Removed revisions can be collected.
-  const cache = new WeakMap<LanguageBatchSource, ReturnType<typeof prepare> & ReturnType<typeof indexResources>>();
+  const cache = new WeakMap<LanguageBatchSource, ReturnType<typeof prepareDocumentSource> & ReturnType<typeof indexResources>>();
   function prepareDocument(doc: LanguageBatchSource) {
     let cached = cache.get(doc);
     if (!cached) {
-      const result = prepare(doc);
+      const result = prepareDocumentSource(doc);
       cached = { ...result, ...indexResources(result.input) };
       cache.set(doc, cached);
     }
@@ -105,7 +105,7 @@ export async function createWorkspace(language: Language, options: WorkspaceOpti
           ...(options.includeSyntax && syntax && { syntax }),
           ...(options.includeSyntax && formName && { formName }),
           ...(summary.name === undefined ? {} : { identity: JSON.stringify([summary.resultType, summary.name]) }),
-          provenance: { path, span, origin, sourceMap, resolvedBindings, ...(fence && { fence }) },
+          provenance: { path, span, origin, sourceMap, ...(resolvedBindings && { resolvedBindings }), ...(fence && { fence }) },
         };
       });
       return freeze(structuredClone({ revision, sources, ok, diagnostics, declarations: results, symbols, hasModules, assets }));

@@ -15,3 +15,5 @@ for (const file of readdirSync("dist", { recursive: true })) {
 // Ordinary Forma libraries ship as source for explicit file-module imports.
 mkdirSync("dist/preludes", { recursive: true });
 copyFileSync("../../preludes/modules/test.lisp", "dist/preludes/test.lisp");
+// The mapper executable bundles the JSON-RPC transport.
+copyFileSync("node_modules/vscode-jsonrpc/License.txt", "dist/vscode-jsonrpc-LICENSE.txt");

@@ -1,4 +1,5 @@
 export * from "@forma-language/core/node";
+export { createTypeScriptMapper, type TypeScriptMapperOptions, type TypeScriptProjection } from "./typescript-mapper.js";
 export {
   createLanguageFromPackage,
   type CreateLanguageFromPackageOptions,
