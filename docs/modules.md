@@ -49,6 +49,12 @@ Exporting a tagged type makes its constructors available through that type:
 ;; Ready is not a bare imported name.
 ```
 
+Match patterns can use the expected type to identify a constructor. For
+example, when `value` has type `(Option Status)`, the pattern
+`(Some (Ready row))` resolves `Ready` through `Status`. This also works with
+the explicit spelling `(Some (Status.Ready row))`. Constructing a value in
+an expression still requires the imported type name.
+
 Classes and errors retain nominal identity; brands and tagged types from two
 files remain distinct even when their names and representations match. All
 stage-1 type exports are transparent. Public signatures must export the owning
@@ -509,6 +515,60 @@ is emitted in its owning file. Generated filenames and identifiers encode the
 host's module ID; use the returned interfaces and `generatedBindingName` to locate
 an authored export. The integration fixture compiles this output with `tsc` and
 runs it with Effect, asserting zero calls at import and one call on execution.
+
+Use `checkModuleGraph(graph, { effectMode: true })` to check the same builtin
+contracts as the Effect linker. For example, `first` and `nth` return an
+Option that you can unwrap with `get-or-else`. Ordinary module checks keep
+the kernel contracts.
+
+Linked recursive tagged unions carry their owning module's brand on decoded
+values. Use the owning constructors for new values or decode plain data with
+`Schema.decodeUnknownSync`. The codec's `Encoded` type describes the wire
+data without brands, including nested children. Two modules can declare
+identically shaped trees and still reject each other's decoded children.
+
+The linker emits type-only imports when an inferred TypeScript annotation
+mentions a type from another module. For example, collecting `row.item`
+from a list of `Row` values can introduce `Item` in the generated accumulator
+type. The Forma file can import just `Row` if it never names `Item` or its
+constructors. Macro re-exports stay at compile time. An imported threading
+macro can supply the record in `(-> state (assoc-in [:count] 2))`.
+
+### Rebuilding an in-memory project
+
+Keep one experimental compiler per project when an editor or watcher supplies
+the complete source list on every build.
+
+```ts
+import { createEffectModuleCompiler } from "@forma-language/forma/modules"
+
+const compiler = createEffectModuleCompiler()
+const entry = { id: "main.lisp", source: '(import "./data.lisp" [n]) (export n)' }
+const data = { id: "data.lisp", source: "(export n) (define n 1)" }
+const initial = compiler.build(entry, [data])
+const unchanged = compiler.build(entry, [data])
+const edited = compiler.build(entry, [{ ...data, source: "(export n) (define n 2)" }])
+```
+
+Each successful build returns the complete `modules` array plus module IDs
+in `emitted`, `reused` and `removed`. Identical ordered inputs reuse the last
+diagnostic-free result. Changed inputs always run resolution and type checking.
+The linker reuses previously emitted files only when the module, its projected
+declarations, its private helper exports and all its dependencies still match.
+Bundled Effect library adapters rebuild their whole output on edits.
+
+Resolution errors throw `ModuleError`. A failed check returns diagnostics and
+an empty file list. Both leave the previous good build intact. This API uses
+the default paths and in-memory resolver. Use the one-shot linker for custom
+hosts, declaration inputs or output paths.
+
+For debugging, call `moduleDefinitionLocations(graph)` on the resolved graph
+used to link the build. Save the returned array beside the build if needed.
+Each value definition includes its original name, generated binding name,
+source span and macro expansion sites. Match an unminified stack frame by
+module and generated name to locate its definition. This identifies the
+enclosing definition, not the exact JavaScript instruction. The generated
+runtime has no dependency on the compiler or this metadata.
 
 File modules can select bundled RPC, HTTP API, and Cluster descriptors with
 `forma:effect/rpc`, `forma:effect/http-api`, and `forma:effect/cluster` imports.

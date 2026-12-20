@@ -234,3 +234,177 @@ describe("in-process Effect runner (runEffectProgram)", () => {
     expect(codeOnly).not.toMatch(/\bnew\s+Function\b/);
   });
 });
+
+describe("parse-instant", () => {
+  it("requires an explicit timezone and rejects invalid readings", async () => {
+    const source = `(: times (List Float))
+(define times (map (fn [s] (get-or-else (parse-instant s) -1.0))
+  ["1970-01-01T01:00:00+01:00" "1970-01-01T00:00:00.001Z"
+   "1970-01-01T00:00:00" "1970-13-01T00:00:00Z" "now"]))`;
+    expect(await runEffectProgram(source, { entry: "times" })).toMatchObject({
+      exit: "success", value: [0, 1, -1, -1, -1],
+    });
+  });
+});
+
+describe("iso-instant", () => {
+  it("formats explicit epoch milliseconds in UTC and rejects invalid times", async () => {
+    const source = `(: times (List String))
+(define times (map (fn [ms] (get-or-else (iso-instant ms) "invalid"))
+  [-1.9 0.0 8640000000000000.0 8640000000000001.0]))`;
+    expect(await runEffectProgram(source, { entry: "times" })).toMatchObject({
+      exit: "success", value: ["1969-12-31T23:59:59.999Z", "1970-01-01T00:00:00.000Z",
+        "+275760-09-13T00:00:00.000Z", "invalid"],
+    });
+    expect(generateEffectProgram('(: bad (Option String)) (define bad (iso-instant "now"))').ok).toBe(false);
+  });
+});
+
+describe("parse-number", () => {
+  it("accepts complete finite numbers and keeps absence distinct from zero", async () => {
+    const source = `(: results (List Float))
+(define results (map (fn [s] (get-or-else (parse-number s) -99.0))
+  ["0" " 2.5 " "1e3" "0x10" "001" "" " " "4px" "NaN" "Infinity" "1e999"]))`;
+    const result = await runEffectProgram(source, {entry:"results"});
+    expect(result).toMatchObject({exit:"success", value:[0,2.5,1000,16,1,-99,-99,-99,-99,-99,-99]});
+    expect(generateEffectProgram(source).code).toContain("Number.isFinite");
+    expect(generateEffectProgram("(: bad (Option Float)) (define bad (parse-number 3))").ok).toBe(false);
+  });
+});
+
+describe("sort-with and compare-text", () => {
+  it("keeps ties stable and leaves the original list intact", async () => {
+    const source = `
+(type Row {:id Int :name String})
+(: rows (List Row))
+(define rows [{:id 1 :name "ä"} {:id 2 :name "Z"} {:id 3 :name "Z"}])
+(: sortedIds (List Int))
+(define sortedIds
+  (let [sorted (sort-with (fn [a b] (compare-text a.name b.name)) rows)]
+    (map (fn [r] r.id) (concat sorted rows))))
+`;
+    expect(await runEffectProgram(source, { entry: "sortedIds" })).toMatchObject({
+      exit: "success", value: [2, 3, 1, 1, 2, 3],
+    });
+    expect(generateEffectProgram(source).code).toContain(".sort(");
+    for (const invalid of ['(compare-text "a" 3)', '(sort-with (fn [a b] (< a b)) [1 2])']) {
+      expect(generateEffectProgram(`(define bad ${invalid})`).ok).toBe(false);
+    }
+  });
+});
+
+describe("Effect if-let", () => {
+  it.each(["[]", "[n]", "[n (Some 1) m]", "n", "[7 (Some 1)]", "[n 1]", "[n (Some 1) m absent]"])(
+    "rejects invalid bindings %s at the author's source",
+    bindings => {
+      const source = `(: result Int)\n(define result (if-let ${bindings} 1 0))`;
+      const result = generateEffectProgram(source, {sourceId:"bind.lisp"});
+      expect(result.ok).toBe(false);
+      expect(result.diagnostics[0]?.span).toMatchObject({sourceId:"bind.lisp",startLine:2});
+    },
+  );
+});
+
+describe("Effect threading", () => {
+  it("locates unsupported threading steps in the author's source", () => {
+    for (const step of ["()", "42", "(missing 2)", "(+ false)"]) {
+      const source = `(: result Int)\n(define result (->> 4 (- 1) ${step}))`;
+      const result = generateEffectProgram(source, {sourceId:"thread.lisp"});
+      expect(result.ok).toBe(false);
+      const span = result.diagnostics[0]?.span;
+      expect(span?.sourceId).toBe("thread.lisp");
+      expect(source.slice(span!.startOffset, span!.endOffset)).toBe(step);
+    }
+  });
+
+  it("threads into an Effect and preserves nested argument order", async () => {
+    const program = "(: result (Effect Int)) (define result (-> 5 (->> (- 7)) succeed))";
+    expect(await runEffectProgram(program, {entry:"result"})).toMatchObject({exit:"success", value:2});
+  });
+});
+
+describe("optional record updates", () => {
+  it("requires a present record at each intermediate assoc-in segment", () => {
+    const setup = "(type Data {:n Int}) (type Row {:data Data :maybe (Optional Data) :table (Map String Data)})\n" +
+      "(: put (-> Row Row)) (define put [r] ";
+    for (const body of ["(assoc-in r [] 2)", "(assoc-in r :data 2)", "(assoc-in r [:data :n])",
+      '(assoc-in r [:table "key" :n] 2)', "(assoc-in r [:maybe :n] 2)", "(assoc-in r [:missing :n] 2)",
+      "(assoc-in r [:data :n] false)", "(assoc-in r [:data :missing] 2)"]) {
+      const result = generateEffectProgram(setup + body + ")", {sourceId:"nested.lisp"});
+      expect(result.ok, body).toBe(false);
+      expect(result.diagnostics[0]?.span?.sourceId, body).toBe("nested.lisp");
+    }
+  });
+
+  it("updates map keys in order and preserves lexical references", async () => {
+    const source = `
+(: sample (Map String Int))
+(define sample
+  (let [key "a" table (: {"a" 1} (Map String Int))]
+    (assoc table key 2 "b" (get-or-else (get table key) 0) key 3)))`;
+    expect(await runEffectProgram(source, {entry:"sample"})).toMatchObject({
+      exit:"success", value:{a:3,b:1},
+    });
+  });
+  it("reports dangling keys at the authored location and checks every field", () => {
+    const setup = "(type Pair {:x Int :y Int})\n(: change (-> Pair Pair))\n";
+    const program = (body: string) => setup + "(define change [r] " + body + ")";
+    const partial = program("(assoc r :x 1 :y)");
+    const failed = generateEffectProgram(partial, {sourceId:"update.lisp"});
+    expect(failed.diagnostics[0]).toMatchObject({
+      code:"surface/assoc-pairs", span:{sourceId:"update.lisp", startOffset:partial.lastIndexOf(":y")},
+    });
+    for (const invalid of ["(assoc r :x false :x 1)", "(assoc r :x 1 :y false)", "(assoc r :x 1 :missing 2)"]) {
+      expect(generateEffectProgram(program(invalid)).ok).toBe(false);
+    }
+  });
+
+  it("removes absent keys, preserves false and keeps nested Options as data", async () => {
+    const source = `
+(type Row {:id Int :value (Optional Bool)})
+(: set-value (-> Row (Option Bool) Row))
+(define set-value [row choice] (assoc row :value choice))
+(: initial Row)
+(define initial {:id 1 :value true})
+(: changed (List Row))
+(define changed [(set-value initial None) (set-value initial (Some false))
+                 (assoc initial :value false) (assoc initial :value None) initial])`;
+    expect(await runEffectProgram(source, {entry:"changed"})).toMatchObject({
+      exit:"success", value:[{id:1}, {id:1,value:false}, {id:1,value:false}, {id:1}, {id:1,value:true}],
+    });
+    const result = await runEffectProgram(source, {entry:"changed"});
+    if (result.exit === "success") expect(Object.keys((result.value as object[])[0]!)).toEqual(["id"]);
+    expect(generateEffectProgram(source.replace(":value false)", ':value "bad")')).ok).toBe(false);
+  });
+});
+
+describe("bounded pure iteration and decimal formatting", () => {
+  it("stops at the guard or the bound and preserves the seed for nonpositive limits", async () => {
+    const program = `
+(: loop-count (-> Int Int))
+(define loop-count [limit] (iterate-while limit 0 (fn [n] (< n 10000)) (fn [n] (+ n 1))))
+(: counts (List Int))
+(define counts (map (fn [n] (loop-count n)) [-1 0 1 10001]))
+(: decimals (List String))
+(define decimals (map (fn [n] (get-or-else (fixed-decimal 0.25 n) "invalid")) [-1 0 1 2 101]))`;
+    expect(await runEffectProgram(program, { entry: "counts" })).toMatchObject({exit:"success", value:[0,0,1,10000]});
+    expect(await runEffectProgram(program, { entry: "decimals" })).toMatchObject({exit:"success", value:["invalid","0","0.3","0.25","invalid"]});
+    for (const bad of ['(fn [n] 0) (fn [n] n)', '(fn [n] true) (fn [n] "x")'])
+      expect(generateEffectProgram(`(define bad (iterate-while 10 0 ${bad}))`).ok).toBe(false);
+  });
+});
+
+describe("indexed collection callbacks", () => {
+  it("supplies the original position after the value, including duplicates", async () => {
+    const program = `
+(: selected (List String))
+(define selected (filter-indexed (fn [x i] (not (= i 1))) ["a" "a" "b"]))
+(: labels (List String))
+(define labels (map-indexed (fn [x i] (str x i)) selected))`;
+    expect(await runEffectProgram(program, { entry: "labels" })).toMatchObject({
+      exit: "success", value: ["a0", "b1"],
+    });
+    for (const bad of ["map-indexed (fn [x] x)", "filter-indexed (fn [x i] i)", "map-indexed (fn [x i] (trim i))"])
+      expect(generateEffectProgram(`(define bad (${bad} ["x"]))`).ok).toBe(false);
+  });
+});

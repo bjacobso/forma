@@ -13,7 +13,7 @@ import { domainLowering } from "../surface/lowering.js";
 import type { Row, Type } from "./types.js";
 import { REmpty, RExtend, showType, TCon, TRow, tBool, tFloat, tInt, tNil, tStr } from "./types.js";
 import type { TypeEnv } from "./substitution.js";
-import { applyType } from "./substitution.js";
+import { applyType, effectSubst } from "./substitution.js";
 import type { CoreExpr, Span } from "./core-expr.js";
 import { exprChildren, resetNodeIds } from "./core-expr.js";
 import { InferenceError } from "./errors.js";
@@ -267,6 +267,7 @@ export function checkEffectForms(
         ...(options.sourceId ? { sourceId: options.sourceId } : {}),
         builtinScheme: effectBuiltinScheme(options.builtinScheme),
       });
+      yield* Ref.set(ctxService.subst, effectSubst);
       const layer = Layer.succeed(InferContext, ctxService);
       let capturedEnv: TypeEnv = new Map();
       const formErrors: InferenceError[] = [];

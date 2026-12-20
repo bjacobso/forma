@@ -5,7 +5,7 @@ import { InferContext, makeInferContext, makeOwnedInferContext } from "../src/ty
 import { inferExpr } from "../src/type/infer.js";
 import { inferSource, inferSourceAll } from "../src/type/index.js";
 import { analyzeLsp } from "../src/lsp/hm-lsp.js";
-import { applyEnv, applyScheme, applyType, freeVarsEnv, type Subst } from "../src/type/substitution.js";
+import { applyEnv, applyScheme, applyType, bindVariable, effectSubst, freeVarsEnv, type Subst } from "../src/type/substitution.js";
 import { unify, unifyRows, unifyERows } from "../src/type/unify.js";
 import {
   Constraint, EEmpty, EExtend, EVar, REmpty, RExtend, RVar, Scheme,
@@ -15,6 +15,32 @@ import {
 import { CApp, CIf, CLit, CVar, LBool, LInt } from "../src/type/core-expr.js";
 
 describe("scheme substitution ownership and quantifiers", () => {
+  test("Effect substitutions preserve order, overwritten keys and earlier versions", () => {
+    let bindings = effectSubst.tvars;
+    const expected = new Map<string, Type>();
+    for (let i = 0; i < 1024; i++) {
+      const key = "t" + ((i * 31) % 1024);
+      bindings = bindVariable(bindings, key, tBool);
+      expected.set(key, tBool);
+    }
+    const before = bindings;
+    bindings = bindVariable(bindings, "t31", tStr);
+    expected.set("t31", tStr);
+    expect(before.get("t31")).toBe(tBool);
+    expect(bindings.size).toBe(expected.size);
+    expect([...bindings]).toEqual([...expected]);
+    expect([...bindings.keys()]).toEqual([...expected.keys()]);
+    expect([...bindings.values()]).toEqual([...expected.values()]);
+    const copied = new Map<string, Type>();
+    bindings.forEach((value, key, source) => {
+      expect(source).toBe(bindings);
+      copied.set(key, value);
+    });
+    expect(copied).toEqual(expected);
+    const scheme = Scheme(["t31"], [], TFun(TVar("t31"), TVar("t0")));
+    expect(applyScheme({ ...effectSubst, tvars: bindings }, scheme).type).toEqual(TFun(TVar("t31"), tBool));
+  });
+
   test("shares schemes outside the substitution domain, with independently owned environments", () => {
     const closed = Scheme(["a"], [], TFun(TVar("a"), TVar("a")));
     const open = mono(TVar("free"));
@@ -151,9 +177,10 @@ describe("scheme substitution ownership and quantifiers", () => {
 });
 
 describe("inference annotations", () => {
-  test("owned annotations do not change substitution snapshot or rollback behavior", () => {
+  test.each(["ordinary", "effect"])("owned annotations preserve %s substitution rollback", mode => {
     Effect.runSync(Effect.gen(function* () {
       const ctx = yield* makeOwnedInferContext();
+      if (mode === "effect") yield* Ref.set(ctx.subst, effectSubst);
       const before = yield* Ref.get(ctx.subst);
       const origin = { nodeId: "binding", kind: "test", span: { start: 0, end: 1 } };
       const bind = Effect.gen(function* () {
@@ -166,7 +193,9 @@ describe("inference annotations", () => {
       expect([before.tvars.size, before.rvars.size, before.evars.size]).toEqual([0, 0, 0]);
       yield* Ref.set(ctx.subst, before);
       yield* ctx.recordType("after-rollback", TVar("a"));
+      yield* ctx.recordType("rows-after-rollback", TFun(TVar("a"), TRow(RVar("r")), EVar("e")));
       const annotations = yield* Ref.get(ctx.nodeTypes);
+      expect(annotations.get("rows-after-rollback")).toEqual(TFun(TVar("a"), TRow(RVar("r")), EVar("e")));
       expect(annotations.get("before-rollback")).toEqual(TFun(tBool, TRow(RExtend("value", tStr, REmpty)), EExtend("IO", EEmpty)));
       expect(annotations.get("after-rollback")).toEqual(TVar("a"));
     }));

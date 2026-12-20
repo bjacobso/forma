@@ -57,9 +57,23 @@ export function effectBuiltinScheme(
   fallback: BuiltinSchemeProvider = builtinScheme,
 ): BuiltinSchemeProvider {
   return (name) => {
+    // Effect translates partial list reads to Option, while the kernel returns
+    // nil on a miss. Check the emitted contract before consulting core schemes.
+    if (name === "first" || name === "nth") {
+      const id = "__list_read_a";
+      const item = TVar(id);
+      const list = TApp(tList, [item]);
+      return mkScheme([id], [], fnType(name === "first" ? [list] : [list, tInt], TApp(TCon("Option"), [item])));
+    }
     const core = fallback(name);
     if (core) return core;
     switch (name) {
+      // Partial service mocks need an unconstrained result for unused methods.
+      // This synthetic call exists only in the inference tree.
+      case "__unusedServiceMethod": {
+        const id = "__unused_result";
+        return mkScheme([id], [], fnType([], TVar(id)));
+      }
       case "not":
         return mono(fnType([tBool], tBool));
       case "empty?": {
@@ -138,6 +152,59 @@ export function effectBuiltinScheme(
         return mono(fnType([tInt], TCon("Schedule")));
       case "jittered":
         return mono(fnType([TCon("Schedule")], TCon("Schedule")));
+      case "map-indexed":
+      case "filter-indexed": {
+        const a = "__indexed_input", b = "__indexed_output";
+        const input = TVar(a);
+        const list = TApp(tList, [input]);
+        if (name === "filter-indexed")
+          return mkScheme([a], [], fnType([fnType([input, tInt], tBool), list], list));
+        return mkScheme([a, b], [], fnType([fnType([input, tInt], TVar(b)), list], TApp(tList, [TVar(b)])));
+      }
+      case "iterate-while": {
+        const id = "__iterate_state";
+        const state = TVar(id);
+        return mkScheme([id], [], fnType([tInt, state, fnType([state], tBool), fnType([state], state)], state));
+      }
+      case "iso-instant":
+        return mono(fnType([tFloat], TApp(TCon("Option"), [tStr])));
+      case "fixed-decimal":
+        return mono(fnType([tFloat, tInt], TApp(TCon("Option"), [tStr])));
+      case "compare-text":
+        return mono(fnType([tStr, tStr], tInt));
+      case "sort-with": {
+        const id = "__sort_item";
+        const item = TVar(id);
+        const list = TApp(tList, [item]);
+        return mkScheme([id], [], fnType([fnType([item, item], tInt), list], list));
+      }
+      case "canonical-json": {
+        const id = "__json_input";
+        return mkScheme([id], [], fnType([TVar(id)], TApp(TCon("Option"), [tStr])));
+      }
+      case "fold-json": {
+        const id = "__json_value";
+        const a = TVar(id);
+        return mkScheme([id], [], fnType([
+          tStr, a, fnType([tStr], a), fnType([tFloat], a), fnType([tBool], a),
+          fnType([TApp(tList, [a])], a), fnType([TApp(TCon("Map"), [tStr, a])], a),
+        ], TApp(TCon("Option"), [a])));
+      }
+      case "finite-power": return mono(fnType([tFloat, tFloat], TApp(TCon("Option"), [tFloat])));
+      case "finite-log10": return mono(fnType([tFloat], TApp(TCon("Option"), [tFloat])));
+      case "sha256-hex":
+      case "json-quote": return mono(fnType([tStr], tStr));
+      case "regex-scan": return mono(fnType([tStr, tStr, tStr], TApp(TCon("Option"), [TApp(tList, [tStr])])));
+      case "regex-test": return mono(fnType([tStr, tStr, tStr], TApp(TCon("Option"), [tBool])));
+      case "slice-text": return mono(fnType([tStr, tInt, tInt], tStr));
+      case "replace-first": return mono(fnType([tStr, tStr, tStr], tStr));
+      case "locale-language":
+      case "locale-region":
+      case "encode-uri-component":
+        return mono(fnType([tStr], TApp(TCon("Option"), [tStr])));
+      case "parse-instant":
+      case "parse-number":
+        return mono(fnType([tStr], TApp(TCon("Option"), [tFloat])));
       case "to-string": {
         const aId = "__tostr_a";
         return mkScheme([aId], [], fnType([TVar(aId)], tStr));

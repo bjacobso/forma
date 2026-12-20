@@ -106,6 +106,79 @@ In a record checked against an expected type, an omitted optional field becomes
 `None`, and a plain supplied value becomes `Some`. An existing `Option` stays an
 `Option`. Schema and artifact encodings omit absent optional fields.
 
+Use `assoc` to update several fields in one expression. For example,
+`(assoc example :status :paid :total-cents 1000 :coupon None)` returns a
+new order with the same ID and no coupon. Each key needs a value. Forma
+evaluates the base once and applies the pairs from left to right. A repeated
+key takes its last value, and each value must typecheck. Expressions that
+refer to `example` still read the original order. Map keys can be computed.
+
+Use `assoc-in` for a nested update. Each path is a nonempty vector. All
+intermediate keys must name required record fields. The final key can also
+be a computed map key. This function applies path/value pairs in order and
+evaluates the base once. Resolve missing map entries and optional parents
+with `match` or a default before updating them. The expansion uses the
+built-in `get` and `assoc`, so keep both names available in scope.
+
+```lisp
+(type CartOrder {:coupon (Optional String)})
+(type Cart {:order CartOrder :counts (Map String Int)})
+(: clear-item (-> Cart String Cart))
+(define clear-item [cart sku]
+  (assoc-in cart [:order :coupon] None [:counts sku] 0))
+```
+
+In Effect programs, `None` removes an optional field. For an
+`(Optional (Nullable String))` field, `(Some nil)` writes a present JSON null.
+
+### Threading in Effect programs
+
+In an expression, `->` inserts the previous result as the first argument
+of each call. The expression `(-> n (- 2) (* 3))` means `(* (- n 2) 3)`.
+Use `->>` when the collection comes last. A bare function name takes the
+previous result as its only argument. With no steps, both forms return the
+initial expression. In a type signature, `->` still declares a function type.
+
+```lisp
+(: positiveScores (-> (List Int) (List Int)))
+(define positiveScores [scores]
+  (->> scores
+       (filter (fn [score] (> score 0)))
+       (map (fn [score] (-> score (- 1) (* 3))))))
+```
+
+### Record bindings in Effect programs
+
+Bind fields with `{:keys [x y]}` or rename them with `{:x left :y right}`.
+In a destructuring `let`, `:as` names the original record. The source
+expression runs once. In a tagged record pattern, bind names or use `_`.
+To test a field against a literal, bind it first and compare it in the body.
+
+```lisp
+(type Receipt (Tagged (Reply {:code Int}) (Failed {:message String})))
+(: replyCode (-> (Option Receipt) Int))
+(define replyCode [receipt]
+  (match receipt
+    (Some (Reply {:keys [code]})) code
+    _ 0))
+```
+
+The wildcard handles both `None` and a different receipt tag. For more
+than one nested arm, match the option first and then match its payload.
+
+### Dependent Option lookups
+
+In a single-source Effect program you can write
+`(if-let [task (findTask id) owner (lookupOwner task.placement)] owner.name "Unknown")`.
+In file modules import `if-let` from `forma:clojure`. Each name binds the value
+inside a `Some`. Bindings run once from left to right, so `lookupOwner` runs
+only if the task exists. The first `None` selects the fallback in the original
+scope. The success branch sees all the names. Both branches return the same type.
+
+Presence is independent of the payload. `(Some false)`, `(Some 0)` and a
+nullable `(Some nil)` all select the success branch. Use separate matches
+when each missing input needs a different error.
+
 ### Migrating field contracts from 0.18
 
 For each raw Forma source, import `migrateOptionalFields` from
@@ -206,8 +279,12 @@ binding patterns.
     Point                    0))
 ```
 
-Constructors belong to their type: `Shape.Circle` is always explicit. Bare
-constructors resolve from the expected type when needed. The discriminator is
+Constructors belong to their type. `Shape.Circle` is always explicit. Bare
+constructors resolve from the expected type when needed. In a match on
+`row.pair.left`, the declared type of the field can identify the constructor
+even when another type has a case with the same name. This also works with
+`(get pair :left)` on a record. A map lookup still returns an Option.
+The discriminator is
 `:_tag` by default; `(Tagged :tag kind ...)` selects another field. Record payloads
 merge into the tagged record; scalar payloads occupy `:value`.
 Inline record payloads must be closed and must not declare the discriminator

@@ -16,6 +16,7 @@ import { InferenceError } from "./errors.js";
 import type { CoreExpr } from "./core-expr.js";
 import { TESym } from "./core-expr.js";
 import { originOf, detectTypeNarrowing, typeExprToType, formatTypeSuggestion } from "./infer-core.js";
+import { spanOf } from "./lower-core.js";
 import { instantiate } from "./scheme-ops.js";
 import type { InferFn } from "./infer-binding.js";
 import {
@@ -323,7 +324,7 @@ function inferDataPattern(env: TypeEnv, syntax: import("../reader/types.js").SEx
     const bindings = new Map<string, Scheme>(env);
     const bound = new Map<string, Type>();
     const visit = (p: import("../reader/types.js").SExpr, t: Type): Effect.Effect<void, InferenceError, InferContext> => Effect.gen(function* () {
-      const origin = originOf(expr, "match-pattern");
+      const origin = { ...originOf(expr, "match-pattern"), span: spanOf(p) };
       if (p._tag === "Sym" && p.name === "_") return;
       if (p._tag === "Sym" && /^[a-z_$]/.test(p.name) && p.name !== "nil") {
         const previous = bound.get(p.name);
@@ -373,16 +374,27 @@ function inferDataPattern(env: TypeEnv, syntax: import("../reader/types.js").SEx
       }
       const ctor = p._tag === "Sym" && /^[A-Z]/.test(p.name) ? p.name : p._tag === "List" && p.items[0]?._tag === "Sym" && /^[A-Z]/.test(p.items[0].name) ? p.items[0].name : undefined;
       if (ctor) {
-        const scheme = bindings.get(ctor) ?? ctx.builtinScheme(ctor);
+        const target = applyType(yield* Ref.get(ctx.subst), t);
+        const owner = target._tag === "TCon" ? target.name
+          : target._tag === "TApp" && target.con._tag === "TCon" ? target.con.name : undefined;
+        const qualified = owner && !ctor.includes(".") ? `${owner}.${ctor}` : undefined;
+        const scheme = (qualified ? bindings.get(qualified) ?? ctx.builtinScheme(qualified) : undefined)
+          ?? bindings.get(ctor) ?? ctx.builtinScheme(ctor);
         if (!scheme) return yield* ctx.fail(origin,{message: `Unknown constructor: ${ctor}`, code:"typecheck/pattern-constructor"});
         let ct = yield* instantiate(scheme);
         const args = p._tag === "List" ? p.items.slice(1) : [];
-        for (const a of args) {
+        const fields: Type[] = [];
+        while (fields.length < args.length) {
           if (ct._tag !== "TFun") return yield* ctx.fail(origin,{code: "typecheck/pattern-arity", message: `Too many pattern arguments for ${ctor}`});
-          yield* visit(a,ct.arg); ct = ct.res;
+          fields.push(ct.arg);
+          ct = ct.res;
         }
         if (ct._tag === "TFun") return yield* ctx.fail(origin,{code: "typecheck/pattern-arity", message: `Missing pattern arguments for ${ctor}`});
-        yield* unify(t,ct,origin); return;
+        // Propagate the scrutinee through Some/Left/etc. before resolving
+        // constructors owned by the payload type in another module.
+        yield* unify(t,ct,origin);
+        for (const [i, arg] of args.entries()) yield* visit(arg, fields[i]!);
+        return;
       }
       const literal = p._tag === "Num" || p._tag === "Str" || p._tag === "Bool" ? TCon(p._tag === "Num" && isFloatLiteral(p) && Number.isInteger(p.value) ? `${p.value}.0` : JSON.stringify(p.value)) : p._tag === "Sym" && p.name.startsWith(":") ? TCon(p.name) : p._tag === "Sym" && p.name === "nil" ? tNil : undefined;
       if (!literal) return yield* ctx.fail(origin,{code: "typecheck/pattern", message: "Invalid match pattern"});

@@ -1,5 +1,6 @@
 /** Canonical domain boundary schemas, mirroring canonical_*_decl.ml. */
-import { Result, Schema, SchemaIssue } from "effect";
+import * as Schema from "effect/Schema";
+import { Result, SchemaIssue } from "effect";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import type { ArtifactValidatorRegistry, ValidatorInput } from "./validator-registry.js";
 import { validatorDiagnostic } from "./validator-registry.js";

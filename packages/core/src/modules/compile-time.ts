@@ -255,7 +255,7 @@ export function discoverFormDeclarations(
   });
 }
 
-function collectSymbols(expression: SExpr): readonly string[] {
+export function collectSymbols(expression: SExpr): readonly string[] {
   if (expression._tag === "Sym") return [expression.name];
   if (expression._tag === "Map") return expression.pairs.flatMap(([key, value]) => [...collectSymbols(key), ...collectSymbols(value)]);
   return expression._tag === "List" || expression._tag === "Vector" || expression._tag === "Set"

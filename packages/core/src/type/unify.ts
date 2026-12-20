@@ -14,6 +14,7 @@ import { piLiteralMatches, renamePiParam } from "./pi.js";
 import type { Subst } from "./substitution.js";
 import {
   applyType,
+  bindVariable,
   applyRow,
   applyERow,
   occursInType,
@@ -54,8 +55,7 @@ const bindTVar = (id: string, t: Type, origin: Origin) =>
     }
 
     yield* Ref.update(ctx.subst, (cur: Subst): Subst => {
-      const next = new Map(cur.tvars);
-      next.set(id, tApplied);
+      const next = bindVariable(cur.tvars, id, tApplied);
       return { tvars: next, rvars: cur.rvars, evars: cur.evars };
     });
   });
@@ -76,8 +76,7 @@ const bindRVar = (id: string, r: Row, origin: Origin) =>
     }
 
     yield* Ref.update(ctx.subst, (cur: Subst): Subst => {
-      const next = new Map(cur.rvars);
-      next.set(id, rApplied);
+      const next = bindVariable(cur.rvars, id, rApplied);
       return { tvars: cur.tvars, rvars: next, evars: cur.evars };
     });
   });
@@ -98,8 +97,7 @@ const bindEVar = (id: string, e: ERow, origin: Origin) =>
     }
 
     yield* Ref.update(ctx.subst, (cur: Subst): Subst => {
-      const next = new Map(cur.evars);
-      next.set(id, eApplied);
+      const next = bindVariable(cur.evars, id, eApplied);
       return { tvars: cur.tvars, rvars: cur.rvars, evars: next };
     });
   });

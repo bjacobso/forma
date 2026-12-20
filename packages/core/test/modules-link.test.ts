@@ -1,14 +1,32 @@
 import { expect, test } from "vitest";
+import { moduleMechanicsDeclarations } from "../src/modules/link.js";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  checkModuleGraph,
   resolveModuleGraph,
   sourceModuleResolver,
   linkEffectModules,
   generatedBindingName,
+  moduleDefinitionLocations,
   moduleOutputName,
 } from "../src/Modules.js";
+test("nested Option patterns resolve the imported payload's constructor", () => {
+  const data = { id: "data.lisp", source: "(export Datum) (type Datum (Tagged (Items {:x Int}) (Other {})))" };
+  const entry = {
+    id: "main.lisp",
+    source: '(import "./data.lisp" [Datum]) (export read) (: read (-> (Option Datum) Int)) (define read [d] (match d (Some (Items xs)) xs.x _ 0))',
+  };
+  const link = (pattern: string) => linkEffectModules(resolveModuleGraph(
+    { ...entry, source: entry.source.replace("Items xs", pattern) }, sourceModuleResolver([data]),
+  ));
+  const bare = link("Items xs");
+  expect(bare.diagnostics.map(d => d.message)).toEqual([]);
+  expect(bare.modules).toEqual(link("Datum.Items xs").modules);
+  expect(link("Missing xs").diagnostics[0]?.code).toBe("typecheck/pattern-constructor");
+});
+
 const files = [
   {
     id: "ids.lisp",
@@ -167,6 +185,148 @@ test("linked Effect modules compile and execute; importing prepares effects with
     rmSync(dir, { recursive: true, force: true });
   }
 }, 20000);
+
+test("threaded updates and references inside value ascriptions survive module expansion", () => {
+  const helpers = {id:"helpers.lisp", source:`(export increment)
+    (: increment (-> Int Int))
+    (define increment [n] (+ n 1))`};
+  const entry = {id:"main.lisp", source:`
+    (import "forma:kernel" [->])
+    (import "./helpers.lisp" [increment])
+    (export State step)
+    (type State {:count Int :active Bool})
+    (: step (-> State State))
+    (define step [state]
+      (let [initial (: {:count (increment state.count) :active false} State)]
+        (-> initial (assoc-in [:active] true) (assoc :count 2 :active true))))`};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([helpers]));
+  expect(linkEffectModules(graph).diagnostics).toEqual([]);
+  const invalid = {...entry, source:entry.source.replace("(assoc-in [:active] true)", "(assoc-in [:active])")};
+  expect(() => resolveModuleGraph(invalid, sourceModuleResolver([helpers]))).toThrow(/assoc-in/);
+});
+
+test("definition locations preserve private bindings, ownership and authored macro calls", () => {
+  const library = {id:"helper.lisp", source:`(import "forma:kernel" [and])
+(export positive)
+; A comment with a multibyte character λ
+(define check [n] (and (> n 0) (< n 10)))
+(define positive [n] (check n))`};
+  const entry = {id:"main.lisp",source:'(import "./helper.lisp" [positive]) (export positive)'};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([library]));
+  const locations = moduleDefinitionLocations(graph);
+  const row = locations.find(r => r.name === "check")!;
+  expect(row.generatedName).toBe(generatedBindingName(graph.modules.find(m => m.id === library.id)!.bindings.get("check")!));
+  expect(row.definition).toMatchObject({sourceId: library.id, startLine: 4, startColumn: 1});
+  expect(library.source.slice(row.definition.startOffset,row.definition.endOffset)).toBe("(define check [n] (and (> n 0) (< n 10)))");
+  const expansion = row.expansions.find(e => e.name === "and")!;
+  expect(library.source.slice(expansion.call.startOffset,expansion.call.endOffset)).toBe("(and (> n 0) (< n 10))");
+  expect(locations.filter(r => r.name === "positive")).toHaveLength(1);
+});
+
+test("inferred annotations import transitive types without macro runtime exports", () => {
+  const item = {id:"item.lisp", source:`(export Item)
+    (type Item (Tagged (Leaf {:name String}) (Empty {})))`};
+  const row = {id:"row.lisp", source:`(import "./item.lisp" [Item])
+    (export Row) (type Row {:item Item})`};
+  const entry = {id:"main.lisp", source:`
+    (import "forma:clojure" [if-let])
+    (import "./row.lisp" [Row])
+    (export present)
+    (: present (-> (List Row) Bool))
+    (define present [rows]
+      (let [items (reduce (fn [out row] (conj out row.item)) [] rows)]
+        (if-let [item (first items)] true false)))`};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([item, row]));
+  const linked = linkEffectModules(graph);
+  expect(linked.diagnostics).toEqual([]);
+  const symbol = generatedBindingName(graph.modules.find(m => m.id === item.id)!.interface.exports[0]!);
+  const code = linked.modules.find(m => m.moduleId === entry.id)!.code;
+  expect(code).toContain(`import type { ${symbol} } from "./${moduleOutputName(item.id).replace(/\.ts$/, ".js")}"`);
+  expect(code).toContain(`reduce<ReadonlyArray<${symbol}>>`);
+  expect(linked.modules.find(m => m.moduleId === "forma:clojure")!.code).not.toMatch(/(?:import|export) \{.*__forma_/);
+});
+
+test("linked code erases checked numeric and dictionary coercions", () => {
+  const entry = {id:"metrics.lisp", source:`
+    (export score counters)
+    (: score (-> Bool Int Float))
+    (define score [flag n] (if flag 0.5 n))
+    (: counters (-> String (Map String Int)))
+    (define counters [key] (assoc (: {} (Map String Int)) key 1))`};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([]));
+  const linked = linkEffectModules(graph);
+  expect(linked.diagnostics).toEqual([]);
+  expect(linked.modules[0]!.code).not.toMatch(/__float|__dictionary/);
+});
+
+test("ordinary module projection keeps kernel first while the Effect linker requires Option handling", () => {
+  const entry = {id:"planner.lisp", source:`(export label)
+    (: label (-> (List String) String))
+    (define label [xs] (if (empty? xs) "" (first xs)))`};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([]));
+  expect(moduleMechanicsDeclarations(graph).diagnostics).toEqual([]);
+  expect(linkEffectModules(graph).diagnostics.some(d => d.code === "typecheck/type-mismatch")).toBe(true);
+});
+
+test("linked recursive tags preserve ownership and encode plain data across modules", () => {
+  const tree = `(export Tree)
+    (type Tree (Tagged (Leaf {:label String}) (Branch {:children (List Tree) :extra (Optional (Map String Tree))}) (Empty {})))`;
+  const library = {id:"tree.lisp", source:tree.replace("(export Tree)", "(export Tree Receipt)") +
+    " (type Receipt (Tagged (Created {:found (Optional Bool) :size (Optional Int) :first (Optional String)}) (Failed {})))"};
+  const other = {id:"other.lisp", source:tree};
+  const entry = {id:"main.lisp", source:`
+    (import "./tree.lisp" [Tree Receipt])
+    (import "./other.lisp" :as other)
+    (export head Envelope inspect)
+    (: inspect (-> String (List String) Receipt))
+    (define inspect [key xs] (Receipt.Created {:found (any? (fn [x] (= x key)) xs)
+      :size (count xs) :first (first xs)}))
+    (type Envelope {:tree (Optional Tree)})
+    (: head (-> (List Tree) Tree))
+    (define head [items] (get-or-else (first items) (Tree.Empty {})))`};
+  const graph = resolveModuleGraph(entry, sourceModuleResolver([library, other]));
+  expect(checkModuleGraph(graph, {effectMode:true}).diagnostics).toEqual([]);
+  const linked = linkEffectModules(graph);
+  expect(linked.diagnostics).toEqual([]);
+  expect(linkEffectModules(resolveModuleGraph(entry, sourceModuleResolver([other, library]))).modules).toEqual(linked.modules);
+  const root = resolve(import.meta.dirname, "../../..");
+  mkdirSync(resolve(root, ".context"), {recursive:true});
+  const dir = mkdtempSync(resolve(root, ".context/recursive-link-"));
+  try {
+    for (const module of linked.modules) writeFileSync(resolve(dir, module.fileName), module.code);
+    const exported = (id: string, name = "Tree") => generatedBindingName(graph.modules.find(m => m.id === id)!.interface.exports.find(b => b.name === name)!);
+    const path = (id: string) => "./" + moduleOutputName(id).replace(/\.ts$/, ".js");
+    writeFileSync(resolve(dir, "package.json"), '{"type":"module"}');
+    writeFileSync(resolve(dir, "run.ts"), `
+      import { Schema } from "effect";
+      import { ${exported(library.id)} as Tree, ${exported(library.id)}Constructors as make } from "${path(library.id)}";
+      import { ${exported(other.id)}Constructors as foreign } from "${path(other.id)}";
+      import { ${exported(entry.id, "head")} as head, ${exported(entry.id, "inspect")} as inspect } from "${path(entry.id)}";
+      const wire: typeof Tree.Encoded = { _tag:"Branch", children:[{_tag:"Leaf", label:"ok"}] };
+      const decoded: Tree = Schema.decodeUnknownSync(Tree)(wire);
+      const item = make.Branch({children:[decoded], extra:{a:make.Empty()}});
+      // @ts-expect-error same shape, different module identity
+      const invalid: Tree = foreign.Branch({ children: [] });
+      // @ts-expect-error children must be decoded too
+      const invalidChild: Tree = make.Branch({children:[foreign.Empty()]});
+      console.log(JSON.stringify([Schema.encodeSync(Tree)(head([item])),head([]),inspect("x", []),inspect("x", ["x"])]));`);
+    try {
+      execFileSync(process.execPath, [resolve(root, "node_modules/typescript/bin/tsc"), "--module", "NodeNext",
+        "--target", "ES2022", "--strict", "--exactOptionalPropertyTypes", "--skipLibCheck", "--declaration",
+        "--ignoreConfig", "--outDir", "out", "run.ts"], {cwd:dir, encoding:"utf8"});
+    } catch (error) {
+      throw new Error(String((error as {stdout:unknown}).stdout));
+    }
+    expect(JSON.parse(execFileSync(process.execPath, [resolve(dir, "out/run.js")], {encoding:"utf8"}))).toEqual([
+      {_tag:"Branch", children:[{_tag:"Branch", children:[{_tag:"Leaf",label:"ok"}]}], extra:{a:{_tag:"Empty"}}},
+      {_tag:"Empty"},
+      {_tag:"Created", found:false, size:0},
+      {_tag:"Created", found:true, size:1, first:"x"},
+    ]);
+  } finally {
+    rmSync(dir, {recursive:true, force:true});
+  }
+}, 20_000);
 
 test("generated nominal declarations stay distinct, and barrels re-export owning constructors", () => {
   const schema =

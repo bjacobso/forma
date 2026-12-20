@@ -2,7 +2,7 @@ import { typeMismatch } from "./diagnostic-types.js";
 import { collectionOperations, inferCollectionOperation } from "./infer-collections.js";
 import { closestName, nearestNames } from "../diagnostic/closest-name.js";
 import { authorNames } from "../diagnostic/diagnostic.js";
-import { checkExpr } from "./check-expr.js";
+import { checkExpr, checkFieldValue } from "./check-expr.js";
 import { resolveVariantTypeExpr, inferVariantExpr } from "./variant.js";
 /**
  * Core inference dispatch: inferExpr, inferExprInner (the switch), inferLit, inferVar,
@@ -973,9 +973,10 @@ function mentionsAny(expr: unknown, names: ReadonlySet<string>): boolean {
   return Object.entries(expr).some(([key, value]) => key !== "span" && mentionsAny(value, names));
 }
 
-const inferApp = (
+export const inferApp = (
   env: TypeEnv,
   expr: CoreExpr & { _tag: "App" },
+  listResultHint?: Type,
 ): Effect.Effect<Type, InferenceError, InferContext> =>
   Effect.gen(function* () {
     const ctx = yield* InferContext;
@@ -1014,7 +1015,7 @@ const inferApp = (
         const fields = flattenRow(rowTarget.row).fields;
         const fieldT = fields.get(keyArg.lit.value);
         if (fieldT) {
-          yield* checkExpr(applyEnv(yield* Ref.get(ctx.subst), env), valArg, fieldT);
+          yield* checkFieldValue(applyEnv(yield* Ref.get(ctx.subst), env), valArg, fieldT);
           return targetT;
         }
       }
@@ -1209,6 +1210,11 @@ const inferApp = (
     let callbackCursor = fnT;
     while (callbackCursor._tag === "TFun" && callbackParameters.length < expr.args.length) {
       callbackParameters.push(callbackCursor.arg); callbackCursor = callbackCursor.res;
+    }
+    // Keep the declared element type through concat and list accumulators,
+    // so nested map literals receive their optional fields and union types.
+    if (listResultHint) {
+      yield* unify(callbackCursor, listResultHint, originOf(expr, "list-result"));
     }
     const callback = expr.args[0];
     const numericReducer = callback?._tag === "Var" ? (env.get(callback.name)?.type ?? ctx.builtinScheme(callback.name)?.type)?.numericOperator : undefined;

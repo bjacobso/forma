@@ -11,6 +11,57 @@ const evaluate = async (source: string) => (await Effect.runPromise(
 )).value;
 
 describe("review regressions", () => {
+  test.each(["2", "false", ":paid", "(Some n)", "{:n n}", "[n]"])(
+    "a tagged field pattern %s cannot become an unconditional binding",
+    (field) => {
+      const source = `(type Item (Tagged (Rows {:size Int}) (Empty {})))
+(: size (-> Item Int))
+(define size [item] (match item (Rows {:size ${field}}) 1 _ 0))`;
+      const result = generateEffectProgram(source, {sourceId:"guard.lisp"});
+      expect(result.ok).toBe(false);
+      const span = result.diagnostics[0]?.span;
+      expect(span?.sourceId).toBe("guard.lisp");
+      expect(source.slice(span!.startOffset, span!.endOffset)).toBe(field);
+    },
+  );
+
+  test("tagged record patterns reject a repeated binding at its second use", () => {
+    const source = `(type Item (Tagged (Rows {:x Int :y Int}) (Empty {})))
+(: size (-> Item Int))
+(define size [item] (match item (Rows {:x n :y n}) n _ 0))`;
+    const result = generateEffectProgram(source, {sourceId:"duplicate.lisp"});
+    expect(result.diagnostics[0]).toMatchObject({
+      code: "mechanics/unsupported-pattern",
+      span: {sourceId:"duplicate.lisp", startOffset:source.indexOf(":y n") + 3},
+    });
+  });
+
+  test.each([
+    ["(Rows {:keys [missing]})", "{:keys [missing]}"],
+    ["(Some (Unknown r))", "(Unknown r)"],
+  ])("points inside the offending pattern %s", (arm, expected) => {
+    const target = arm.startsWith("(Some") ? "(Option Item)" : "Item";
+    const source = `(type Item (Tagged (Rows {:size Int}) (Empty {})))
+(: size (-> ${target} Int))
+(define size [item] (match item ${arm} 1 _ 0))`;
+    const result = generateEffectProgram(source, {sourceId:"nested.lisp"});
+    const span = result.diagnostics[0]?.span;
+    expect(span?.sourceId).toBe("nested.lisp");
+    expect(source.slice(span!.startOffset, span!.endOffset)).toBe(expected);
+  });
+
+  test("Effect generation rejects unsupported nested patterns with additional arms", () => {
+    const source = `(type Item (Tagged (Rows {:size Int}) (Empty {})))
+(: size (-> (Option Item) Int))
+(define size [item] (match item (Some (Rows r)) r.size (Some (Empty e)) 1 _ 0))`;
+    const result = generateEffectProgram(source, { sourceId: "rows.lisp" });
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      code: "mechanics/unsupported-pattern",
+      span: expect.objectContaining({ sourceId: "rows.lisp", startLine: 3 }),
+    }));
+    expect(generateEffectProgram(source.replace("(Some (Rows r)) r.size (Some (Empty e)) 1", "(Some x) (match x (Rows r) r.size _ 1)")).ok).toBe(true);
+  });
   test.each([
     ['(define f [k] (match k :a 1 :b 2 _ 3)) (f :b)', 'Int'],
     ['(define f [n] (match n 0 "z" 1 "o" _ "m")) (f 1)', 'String'],

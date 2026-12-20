@@ -13,7 +13,7 @@ import type { Diagnostic, Span } from "../diagnostic/diagnostic.js";
 import type { CheckedEffectProgram as HmCheckedEffectProgram } from "../type/effect-check.js";
 import { isEffectFormName } from "./artifact.js";
 import {
-  builtinArithmeticOperators, builtinEmissions, builtinErrors, constantDependencies, keywordName, parsePattern, recordKey,
+  builtinArithmeticOperators, builtinEmissions, builtinErrors, constantDependencies, isNilLiteral, keywordName, parsePattern, recordKey,
   type BuiltinEmission, type CallableSignature, type CheckedEffectDiagnostic, type CheckedEffectInfo, type CheckedEffectSourceSpan,
   type CheckedOperationSignature, type EffectType, type LayerInfo, type MatchShape, type ResolvedCall, type ServiceMethodSignature,
 } from "./checked-contract.js";
@@ -626,7 +626,7 @@ class IrProjector {
         this.info.matches.set(node, shape);
         let success: MType = tNever, errors: Provenance = emptySet, requirements: Provenance = emptySet;
         for (const arm of arrayItems(node["arms"]).filter(isRecord)) {
-          const eff = this.effect(arm["body"], this.matchArmScope(scope, subject, shape, parsePattern(arm["pattern"], shape.kind)), expectedSuccess);
+          const eff = this.effect(arm["body"], this.matchArmScope(scope, subject, shape, arm["pattern"]), expectedSuccess);
           success = combineBranches(success, eff.success); errors = unionSets(errors, eff.errors); requirements = unionSets(requirements, eff.requirements);
         }
         return this.mergeHmEffect(hmEff, effectOf(success, errors, requirements));
@@ -851,6 +851,17 @@ class IrProjector {
 
   private value(node: JsonValue | undefined, scope: ValueScope, expected?: MType): MType {
     if (!isRecord(node)) return tUnknown;
+    // Unit uses undefined in Effect. Preserve an explicit JSON null when
+    // checking nil against a nullable field, including the payload of Some.
+    if (expected && isNilLiteral(node)) {
+      const target = resolve(expected, this.env);
+      const members = target.kind === "union" ? target.members : [target];
+      if (members.some(m => m.kind === "prim" && (m.name === "Null" || m.name === "Json"))) {
+        const type = prim("Null");
+        this.info.valueTypes.set(node, type);
+        return type;
+      }
+    }
     const type = this.valueInner(node, scope, expected);
     this.info.valueTypes.set(node, type);
     return type;
@@ -920,9 +931,12 @@ class IrProjector {
       const targetFn = expected?.kind === "function" ? expected : this.hmType(node);
       const arityMatches = targetFn?.kind === "function" ? overloads.filter((o) => o.params.length === targetFn.params.length) : overloads;
       const candidates = arityMatches.length > 0 ? arityMatches : overloads;
-      const base = targetFn?.kind === "function" && isIntType(targetFn.result)
+      let base = targetFn?.kind === "function" && isIntType(targetFn.result)
         ? (candidates.find((o) => isIntType(o.result)) ?? candidates[0]!)
         : (candidates.find((o) => !isIntType(o.result)) ?? candidates[0]!);
+      if (name === "includes?" && targetFn?.kind === "function" && resolve(targetFn.params[0] ?? tUnknown, this.env).kind === "array") {
+        base = candidates.find(o => o.params[0]?.kind === "array") ?? base;
+      }
       const resolved: BuiltinEmission = targetFn?.kind === "function" && targetFn.params.length === base.params.length
         ? { ...base, params: targetFn.params, result: targetFn.result }
         : base;
@@ -930,6 +944,19 @@ class IrProjector {
       return { kind: "function", params: resolved.params, result: resolved.result };
     }
     return this.hmType(node) ?? tUnknown;
+  }
+
+  // An optional field accepts both bare payloads and Option-producing
+  // expressions. A match or conditional can wrap its record inside Some
+  // several levels down, so propagate the payload context through its arms.
+  private fieldContext(field: MField | undefined, value: JsonValue | undefined): MType | undefined {
+    if (!field?.optional) return field?.type;
+    const actual = isRecord(value) && value["kind"] === "List" ? this.hmType(value) : undefined;
+    if (isSomeOrNoneNode(value) || (actual && resolve(actual, this.env).kind === "option" &&
+        resolve(field.type, this.env).kind !== "option")) {
+      return { kind: "option", item: field.type };
+    }
+    return field.type;
   }
 
   private recordLiteral(node: JsonRecord, scope: ValueScope, expected?: MType): MType {
@@ -945,7 +972,7 @@ class IrProjector {
         ? targetStruct.fields.find((f) => f.name === key)
         : resolvedExpected?.kind === "map" ? { name: key ?? "", type: resolvedExpected.value, optional: false } : undefined;
       const valNode = entry["value"];
-      const fieldExpected = expectedField?.optional && isSomeOrNoneNode(valNode) ? ({ kind: "option", item: expectedField.type } as MType) : expectedField?.type;
+      const fieldExpected = this.fieldContext(expectedField, valNode);
       const valType = this.value(valNode, scope, fieldExpected);
       if (key !== undefined) fields.push({ name: key, type: valType, optional: false });
     }
@@ -1023,6 +1050,17 @@ class IrProjector {
       case "and":
       case "or": resolveAs({ kind: "special", name }); args.forEach((a) => this.value(a, scope, tBool)); return tBool;
       case "str": resolveAs({ kind: "special", name }); args.forEach((a) => this.value(a, scope)); return tString;
+      case "__dictionary": {
+        resolveAs({ kind: "special", name });
+        const value = this.value(args[0], scope, hmRes ?? expected);
+        return hmRes ?? expected ?? value;
+      }
+      case "__float":
+        // Kernel expansion inserts this coercion in mixed numeric branches.
+        // HM checks its operand. Both numeric types use JS numbers at runtime.
+        resolveAs({ kind: "special", name });
+        this.value(args[0], scope);
+        return tNumber;
       case ":": {
         resolveAs({ kind: "special", name });
         const target = typeFromValueSyntax(args[1], this.env) ?? hmRes ?? expected;
@@ -1041,7 +1079,7 @@ class IrProjector {
         this.info.matches.set(node, shape);
         let result: MType = tNever;
         for (let i = 1; i + 1 < args.length; i += 2) {
-          result = combineBranches(result, this.value(args[i + 1], this.matchArmScope(scope, subject, shape, parsePattern(args[i], shape.kind)), expected));
+          result = combineBranches(result, this.value(args[i + 1], this.matchArmScope(scope, subject, shape, args[i]), expected));
         }
         return this.mergeHmValue(hmRes, result);
       }
@@ -1058,12 +1096,18 @@ class IrProjector {
         return field?.type ?? hmRes ?? tUnknown;
       }
       case "assoc": {
+        // A shadowing function keeps its own arity. Surface lowering leaves
+        // those calls intact, so resolve them through the ordinary call path.
+        if (scope.has(name) || this.functions.has(name) || this.constants.has(name) || this.operations.has(name)) break;
         const target = this.value(args[0], scope), resolved = resolve(target, this.env);
         if (resolved.kind === "map") { resolveAs({ kind: "assoc", access: "map" }); this.value(args[1], scope, resolved.key ?? tString); this.value(args[2], scope, resolved.value); return target; }
         const key = recordKey(args[1]);
-        if (resolved.kind === "class") { resolveAs({ kind: "assoc", access: "class" }); this.value(args[2], scope, (this.classes.get(resolved.name) ?? []).find((f) => f.name === key)?.type); return target; }
-        resolveAs({ kind: "assoc", access: "field" });
-        this.value(args[2], scope, resolved.kind === "struct" ? resolved.fields.find((f) => f.name === key)?.type : undefined);
+        const fields = resolved.kind === "class" ? this.classes.get(resolved.name) ?? [] :
+          resolved.kind === "struct" ? resolved.fields : [];
+        const field = fields.find((f) => f.name === key);
+        resolveAs({ kind: "assoc", access: resolved.kind === "class" ? "class" : "field" });
+        if (field?.optional) this.info.recordTargets.set(node, { kind: "struct", fields });
+        this.value(args[2], scope, this.fieldContext(field, args[2]));
         return target;
       }
     }
@@ -1114,6 +1158,12 @@ class IrProjector {
     }
     const overloads = builtinEmissions.get(name);
     if (overloads) return this.projectBuiltinCall(node, name, overloads, args, scope, expected, hmRes);
+    if (name === "__unusedServiceMethod") {
+      this.error(node["span"], "mechanics/unsupported", "Internal service placeholders cannot be called directly.");
+    }
+    if (name === "contains?") {
+      this.error(node["span"], "mechanics/unsupported", "contains? has no Effect translation. Use includes? for a string or list, or has-key? for a map.");
+    }
     if (isEffectFormName(name) && !expected) {
       this.error(node["span"], "mechanics/effect-in-value", `${name} builds an effect, so it belongs in an effect body (an operation, a layer method, or an effect (fn ...) argument). In a value, call an operation instead.`);
     }
@@ -1160,6 +1210,14 @@ class IrProjector {
       const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
       this.value(args[i], scope, hmArg ? preserveNamedAliases(hmArg, params[i], this.env) : params[i]);
     }
+    // A contextual field type can also erase a callable's Option wrapper.
+    // Preserve the concrete return shape so optional-key writes unwrap once.
+    if (result.kind === "option" && !hasTypeVar(result) && hmOrExpected &&
+      resolve(hmOrExpected, this.env).kind !== "option") return result;
+    // Optional field checking may wrap a plain call's inferred result in
+    // Option. Only a callable that actually returns Option needs unwrapping.
+    if (hmOrExpected?.kind === "option" && result.kind !== "unknown" && !hasTypeVar(result)
+      && resolve(result, this.env).kind !== "option") return result;
     return hmOrExpected && hmOrExpected.kind !== "unknown" && !hasTypeVar(hmOrExpected)
       ? preserveNamedAliases(hmOrExpected, result, this.env)
       : result;
@@ -1169,7 +1227,7 @@ class IrProjector {
     node: JsonRecord, name: string, overloads: readonly BuiltinEmission[], args: readonly JsonValue[],
     scope: ValueScope, expected: MType | undefined, hmRes: MType | undefined,
   ): MType {
-    const argTypes: (MType | undefined)[] = args.map((arg) => (isContextualArg(arg) ? undefined : this.value(arg, scope)));
+    const argTypes: (MType | undefined)[] = args.map((arg) => (isContextualArg(arg) ? undefined : this.value(arg, scope, name === "concat" ? expected : undefined)));
     const a0 = argTypes[0] ? resolve(argTypes[0], this.env) : undefined;
     const a1 = argTypes[1] ? resolve(argTypes[1], this.env) : undefined;
     const a2 = argTypes[2] ? resolve(argTypes[2], this.env) : undefined;
@@ -1179,6 +1237,7 @@ class IrProjector {
       chosen = overloads.find((o) => isIntType(o.result) === intRes) ?? chosen;
     }
     const localExpectedForArg = (i: number): MType | undefined => {
+      if (name === "concat" && expected) return expected;
       if (name === "get-or-else" && i === 1) return a0?.kind === "option" ? a0.item : expected;
       if ((name === "map" || name === "filter" || name === "find" || name === "any?" || name === "every?") && i === 0) {
         const expArr = expected ? resolve(expected, this.env) : undefined;
@@ -1193,24 +1252,41 @@ class IrProjector {
     };
     const expectedForArg = (i: number): MType | undefined => {
       const local = localExpectedForArg(i);
+      // The inferred literal has required Option fields. The collection's item
+      // schema tells us which of these are optional keys at runtime.
+      if (name === "conj" && i === 1 && a0?.kind === "array" && isRecord(args[i]) && args[i]["kind"] === "Record") {
+        const target = resolve(a0.item, this.env);
+        if (target.kind === "struct" && target.fields.some(field => field.optional)) return a0.item;
+      }
       const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
       return hmArg ? preserveNamedAliases(hmArg, local, this.env) : local;
     };
     const contextual = chosen.contextualArgs ?? [];
     for (let i = 0; i < args.length; i++) if (isContextualArg(args[i]) || contextual.includes(i)) argTypes[i] = this.value(args[i], scope, expectedForArg(i));
 
+    if (name === "includes?" && resolve(argTypes[0] ?? tUnknown, this.env).kind === "array") {
+      chosen = overloads.find(o => o.params[0]?.kind === "array") ?? chosen;
+    }
     const fallbackResult = (): MType => {
       if (chosen.result.kind !== "var" && !hasTypeVar(chosen.result)) return chosen.result;
       if (name === "map") return { kind: "array", item: argTypes[0]?.kind === "function" ? argTypes[0].result : tUnknown };
-      if (name === "filter" || name === "reverse" || name === "concat" || name === "conj") return (name === "filter" ? argTypes[1] : argTypes[0]) ?? expected ?? tUnknown;
-      if (name === "find" || name === "first") { const l = resolve((name === "find" ? argTypes[1] : argTypes[0]) ?? tUnknown, this.env); return { kind: "option", item: l.kind === "array" ? l.item : tUnknown }; }
+      if (name === "filter" || name === "reverse" || name === "rest" || name === "distinct" || name === "concat" || name === "conj") return (name === "filter" ? argTypes[1] : argTypes[0]) ?? expected ?? tUnknown;
+      if (name === "find" || name === "first" || name === "nth") { const l = resolve((name === "find" ? argTypes[1] : argTypes[0]) ?? tUnknown, this.env); return { kind: "option", item: l.kind === "array" ? l.item : tUnknown }; }
       if (name === "reduce") return expected ?? (argTypes[1] ? widenLiteral(argTypes[1]) : tUnknown);
       if (name === "get-or-else") { const o = argTypes[0] ? resolve(argTypes[0], this.env) : undefined; return o?.kind === "option" ? o.item : (argTypes[1] ?? expected ?? tUnknown); }
       if (name === "vals") { const m = argTypes[0] ? resolve(argTypes[0], this.env) : undefined; return { kind: "array", item: m?.kind === "map" ? m.value : tUnknown }; }
       if (name === "dissoc") return argTypes[0] ?? tUnknown;
       return expected ?? chosen.result;
     };
-    const resultType = this.mergeHmValue(hmRes, fallbackResult());
+    const fallback = fallbackResult();
+    // A contextual optional key may lift the inferred type. The builtin's
+    // declared outer shape determines whether its emitted value needs unwrapping.
+    // Polymorphic returns (e.g. reduce) can themselves be Options.
+    const actual = hmRes?.kind === "option" &&
+      (chosen.result.kind === "array" || chosen.result.kind === "prim") &&
+      hmRes.item.kind === chosen.result.kind && fallback.kind === chosen.result.kind
+      ? hmRes.item : hmRes;
+    const resultType = this.mergeHmValue(actual, fallback);
     this.info.calls.set(node, { kind: "builtin", name, overload: { ...chosen, result: resultType } });
     return resultType;
   }
@@ -1270,8 +1346,14 @@ class IrProjector {
     return { kind: "literal" };
   }
 
-  private matchArmScope(scope: ValueScope, subject: MType, shape: MatchShape, pattern: ReturnType<typeof parsePattern>): ValueScope {
-    if (!pattern?.binding || pattern.binding === "_") return scope;
+  private matchArmScope(scope: ValueScope, subject: MType, shape: MatchShape, raw: JsonValue | undefined): ValueScope {
+    const pattern = parsePattern(raw, shape.kind);
+    if (!pattern) {
+      this.error(isRecord(raw) ? raw["span"] : undefined, "mechanics/unsupported-pattern",
+        "Unsupported Effect match pattern. Bind a single name and use a second match for nested constructors.");
+      return scope;
+    }
+    if (!pattern.binding || pattern.binding === "_") return scope;
     const r = resolve(subject, this.env), inner = new Map(scope);
     if (shape.kind === "option" && r.kind === "option" && pattern.tag === "some") inner.set(pattern.binding, r.item);
     else if (shape.kind === "result" && r.kind === "result") inner.set(pattern.binding, pattern.tag === "success" ? r.success : r.failure);

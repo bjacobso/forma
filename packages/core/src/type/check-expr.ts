@@ -9,7 +9,7 @@ import type { CoreExpr } from "./core-expr.js";
 import { InferContext } from "./context.js";
 import { InferenceError } from "./errors.js";
 import { assignType, flattenIntersectMembers, isIntersectType, literalBase, mergeIntersectRows } from "./assign.js";
-import { inferExpr, inferLam, originOf } from "./infer-core.js";
+import { inferApp, inferExpr, inferLam, originOf } from "./infer-core.js";
 import { inferLet } from "./infer-binding.js";
 import { inferMatch } from "./infer-control.js";
 import { EFFECT_COMBINATORS, inferEffectCombinator } from "./infer-effect.js";
@@ -99,6 +99,17 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
       yield* checkExpr(env, field.value, applyType(yield* Ref.get(ctx.subst), target.args[1]!));
     }
     return applyType(yield* Ref.get(ctx.subst), target);
+  }
+  if (target._tag === "TApp" && target.con._tag === "TCon" && target.con.name === "List"
+    && target.args[0] && target.args[0]._tag !== "TVar" && expr._tag === "App"
+    && expr.fn._tag === "Var" && !env.has(expr.fn.name)
+    && ((expr.fn.name === "map" && expr.args.length === 2 && expr.args[0]?._tag === "Lam")
+      || (expr.fn.name === "concat" && expr.args.length === 2)
+      || (expr.fn.name === "reduce" && expr.args.length === 3 && expr.args[0]?._tag === "Lam"))) {
+    const actual = yield* inferApp(env, expr, target);
+    yield* assignType(actual, target, originOf(expr, "list-check"));
+    yield* ctx.recordType(expr.id, actual);
+    return actual;
   }
   // Each element of a vector literal is checked against the list's item type, so
   // ["warehouse" "office"] can be a List of an enum.
@@ -263,27 +274,7 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
     for (const f of expr.fields) {
       present.add(f.label);
       const t=fields.fields.get(f.label);
-      let actual: Type;
-      if (t && t._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Optional" && t.args.length === 1) {
-        const snapshot = yield* Ref.get(ctx.subst);
-        const asOption = yield* checkExpr(env, f.value, TApp(TCon("Option"), t.args)).pipe(Effect.result);
-        if (asOption._tag === "Success") {
-          actual = t;
-        } else if (asOption.failure.details["code"] === "typecheck/refinement") {
-          return yield* Effect.fail(asOption.failure);
-        } else {
-          yield* Ref.set(ctx.subst, snapshot);
-          const asPlain = yield* checkExpr(env, f.value, t.args[0]!).pipe(Effect.result);
-          if (asPlain._tag === "Success") {
-            actual = t;
-          } else {
-            yield* Ref.set(ctx.subst, snapshot);
-            return yield* Effect.fail(asOption.failure);
-          }
-        }
-      } else {
-        actual=t ? yield* checkExpr(env,f.value,t) : yield* inferExpr(env,f.value);
-      }
+      const actual = t ? yield* checkFieldValue(env, f.value, t) : yield* inferExpr(env, f.value);
       row=RExtend(f.label,actual,row);
     }
     for (const [label, t] of fields.fields) {
@@ -369,3 +360,20 @@ function attachLiteralMismatchRepair(error: InferenceError, expr: CoreExpr, targ
   }
   return error;
 }
+
+/** Constructors and immutable field updates accept the same optional inputs. */
+export const checkFieldValue = (env: TypeEnv, expr: CoreExpr, field: Type): Effect.Effect<Type, InferenceError, InferContext> =>
+  Effect.gen(function* () {
+    if (field._tag !== "TApp" || field.con._tag !== "TCon" || field.con.name !== "Optional" || field.args.length !== 1)
+      return yield* checkExpr(env, expr, field);
+    const ctx = yield* InferContext;
+    const snapshot = yield* Ref.get(ctx.subst);
+    const option = yield* checkExpr(env, expr, TApp(TCon("Option"), field.args)).pipe(Effect.result);
+    if (option._tag === "Success") return field;
+    if (option.failure.details["code"] === "typecheck/refinement") return yield* Effect.fail(option.failure);
+    yield* Ref.set(ctx.subst, snapshot);
+    const plain = yield* checkExpr(env, expr, field.args[0]!).pipe(Effect.result);
+    if (plain._tag === "Success") return field;
+    yield* Ref.set(ctx.subst, snapshot);
+    return yield* Effect.fail(option.failure);
+  });

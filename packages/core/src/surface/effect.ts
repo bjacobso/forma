@@ -1,6 +1,6 @@
 import { head, name, sym, list, vector } from "@forma-language/surface-syntax";
 export { head, name, sym, list, vector };
-import { lowerMembers, moduleBindings, patternBindings } from "./members.js";
+import { lowerMembers, lowerUpdate, moduleBindings, patternBindings } from "./members.js";
 /** The unified authoring surface lowers to the portable mechanics IR grammar.
  * Child nodes retain their author locations; quoted data is never rewritten.
  */
@@ -132,8 +132,38 @@ function hasTypeVar(e: SExpr): boolean {
   if (e._tag === "Map") return e.pairs.some(([, v]) => hasTypeVar(v));
   return false;
 }
+// Only irrefutable field bindings can lower to let. Treating a literal or a
+// nested test as a binding silently accepts every value of the enclosing tag.
+function recordBindings(pattern: Extract<SExpr, { _tag: "Map" }>, target: SExpr): SExpr[] {
+  const seen = new Set<string>();
+  const bind = (v: SExpr, key?: SExpr): SExpr[] => {
+    if (v._tag !== "Sym" || !/^[a-z_$]/.test(v.name) || ["nil", "true", "false"].includes(v.name)) {
+      throw surfaceError("Bind a field name or _ and match nested values separately.", v, "mechanics/unsupported-pattern");
+    }
+    if (v.name !== "_" && seen.has(v.name)) {
+      throw surfaceError(`Duplicate pattern binding ${v.name}`, v, "mechanics/unsupported-pattern");
+    }
+    seen.add(v.name);
+    return [v, key ? call(v, "get", target, key) : target];
+  };
+  return pattern.pairs.flatMap(([key, value]) => {
+    if (name(key) === ":keys" && value._tag === "Vector") {
+      return value.items.flatMap(v => bind(v, sym(v, `:${name(v)}`)));
+    }
+    return bind(value, name(key) === ":as" ? undefined : key);
+  });
+}
+
 function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Constructor>): SExpr {
   if (head(e) === "quote" || head(e) === "quasiquote") return e;
+  // Core normalization turns a destructuring let or parameter into a
+  // single-arm match. A multi-arm match must retain its fallthrough.
+  if (e._tag === "List" && head(e) === "match" && e.items.length === 4 && e.items[2]?._tag === "Map") {
+    const pattern = e.items[2];
+    const temp = sym(pattern, `__pattern_${pattern.loc.start}`);
+    const bindings = [temp, lowerConstructors(e.items[1]!, constructors), ...recordBindings(pattern, temp)];
+    return call(e, "let", vector(pattern, bindings), lowerConstructors(e.items[3]!, constructors));
+  }
   if (head(e) === ":" && e._tag === "List") return list(e, [e.items[0]!, lowerConstructors(e.items[1]!, constructors), e.items[2]!]);
   const constructor = constructors.get(e._tag === "Sym" ? e.name : head(e) ?? "");
   const arity = constructor ? (constructor.payloads?.length ?? (constructor.payload ? 1 : 0)) : 0;
@@ -142,6 +172,18 @@ function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Construct
     const arg = args[0];
     const tagName = name(constructor.tag) ?? "_tag";
     const tag: SExpr = { _tag: "Str", value: (e._tag === "Sym" ? e.name : head(e)!).split(".").at(-1)!, loc: e.loc };
+    // A record expression has the same flattened payload as a literal. Evaluate
+    // it once and project only declared fields so a matched source tag cannot
+    // overwrite the destination discriminator or leak unrelated fields.
+    if (e._tag === "List" && constructor.payload?._tag === "Map" && arg && args.length === 1 && arg._tag !== "Map") {
+      const temp = sym(e, `__payload_${e.loc.start}`);
+      const payload: SExpr = {
+        _tag: "Map", loc: arg.loc,
+        pairs: constructor.payload.pairs.map(([key]) => [key, call(arg, "get", temp, key)] as const),
+      };
+      return call(e, "let", vector(e, [temp, lowerConstructors(arg, constructors)]),
+        lowerConstructors(list(e, [e.items[0]!, payload]), constructors));
+    }
     const fields: (readonly [SExpr, SExpr])[] = arity > 1
       ? args.map((a, i) => [sym(a, `:_${i}`), lowerConstructors(a, constructors)] as const)
       : arg?._tag === "Map"
@@ -159,6 +201,19 @@ function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Construct
     return call(e, ":", record, sym(e, constructor.owner));
   }
   if (e._tag === "List" && head(e) === "match") {
+    // An outer Option test and an inner constructor can share a final
+    // wildcard. Keep the subject in the outer match and evaluate it once.
+    // More arms require an ordered fallthrough decision tree.
+    const first = e.items[2];
+    if (e.items.length === 6 && name(e.items[4]) === "_" &&
+        first?._tag === "List" && first.items.length === 2 && !constructors.has(head(first) ?? "") &&
+        ["Some", "Option.Some"].includes(head(first) ?? "") && first.items[1]?._tag === "List" &&
+        constructors.has(head(first.items[1]) ?? "")) {
+      const temp = sym(first, `__nested_${first.loc.start}`);
+      const inner = call(first, "match", temp, first.items[1], e.items[3]!, e.items[4]!, e.items[5]!);
+      return lowerConstructors(call(e, "match", e.items[1]!, list(first, [first.items[0]!, temp]), inner,
+        e.items[4]!, e.items[5]!), constructors);
+    }
     const items: SExpr[] = [e.items[0]!, lowerConstructors(e.items[1]!, constructors)];
     for (let i=2;i<e.items.length;i+=2) {
       const p = e.items[i]!;
@@ -167,7 +222,7 @@ function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Construct
       const ctorArity = ctor ? (ctor.payloads?.length ?? (ctor.payload ? 1 : 0)) : 0;
       if (ctor && p._tag === "List" && p.items[1]?._tag === "Map") {
         const temp = sym(p,`__pattern_${p.loc.start}`);
-        const bindings = p.items[1].pairs.flatMap(([k,v]) => [v,call(v,"get",temp,k)]);
+        const bindings = recordBindings(p.items[1], temp);
         result = call(result,"let",vector(p,bindings),result);
         items.push(list(p,[sym(p, name(p.items[0])!.split(".").at(-1)!),temp]),result);
       } else if (ctor && ctorArity > 1 && p._tag === "List" && p.items.length > 2) {
@@ -521,6 +576,9 @@ function lowerMembersWithHandle(e: SExpr, bound: ReadonlySet<string>): SExpr {
     const items = e.items.map(v => lowerMembersWithHandle(v, bound));
     return items.every((v, i) => v === e.items[i]) ? e : { ...e, items };
   }
+  if (e._tag === "List" && head(e) === ":" && e.items.length === 3) {
+    return list(e, [e.items[0]!, lowerMembersWithHandle(e.items[1]!, bound), e.items[2]!]);
+  }
   if (e._tag !== "List" || ["quote", "quasiquote", "type", "__sum-type", "__schema", ":"].includes(head(e) ?? "")) {
     return lowerMembers(e, bound);
   }
@@ -585,7 +643,7 @@ function lowerMembersWithHandle(e: SExpr, bound: ReadonlySet<string>): SExpr {
     return list(e, e.items.map((v, i) => i < 2 ? lowerMembersWithHandle(v, bound) : i % 2 === 0 ? v : lowerMembersWithHandle(v, new Set([...bound, ...patternBindings(e.items[i - 1])]))));
   }
   const items = e.items.map(v => lowerMembersWithHandle(v, bound));
-  return items.every((v, i) => v === e.items[i]) ? e : list(e, items);
+  return lowerUpdate(e, items, bound) ?? (items.every((v, i) => v === e.items[i]) ? e : list(e, items));
 }
 
 /** Unwrap tail-resumptive `(resume expr)` -> `expr` inside a `handle` clause body. */
@@ -1126,12 +1184,12 @@ function liftHandleExpr(
         methodForms.push(list(entry.anchor, [sym(entry.anchor, mName), vector(entry.anchor, entry.params), entry.body]));
       }
     }
-    // Stub any unimplemented methods of `svcName` with a polymorphic `(succeed (first []))` so HM allows partial service mocking;
+    // Stub any unimplemented methods of `svcName` with a polymorphic HM-only placeholder.
     // `checked.ts` enforces that no unhandled method of a partially-mocked service is required.
     for (const declared of env.services.get(svcName) ?? []) {
       if (group.methods.has(declared.method)) continue;
       const a = group.anchor;
-      const stub = call(a, "succeed", call(a, "first", vector(a, [])));
+      const stub = call(a, "succeed", call(a, "__unusedServiceMethod"));
       if (declared.isValue) {
         methodForms.push(list(a, [sym(a, declared.method), stub]));
       } else {

@@ -25,6 +25,16 @@ type MechanicsJsonResult =
 type ServiceMethodEffects = ReadonlyMap<string, JsonValue>;
 type OperationEffects = ReadonlyMap<string, JsonValue>;
 
+// One link operation projects many files against the same expanded program.
+// Keep normalization local to this projection. Diagnostics still belong to
+// the file being projected, and a failed normalization is never cached.
+export function moduleProjector(context: readonly SExpr[]) {
+  let normalizedContext: readonly SExpr[] | undefined;
+  return (exprs: readonly SExpr[], sourceId: string) =>
+    projectDeclarations(exprs, sourceId, true, true, () =>
+      normalizedContext ??= normalizeEffectProgram(domainLowering.effects(context), false));
+}
+
 export function mechanicsPackageableDeclarations(
   exprs: readonly SExpr[],
   sourceId: string,
@@ -32,9 +42,19 @@ export function mechanicsPackageableDeclarations(
   context?: readonly SExpr[],
   options: { readonly lowerDomains?: boolean } = {},
 ): MechanicsArtifactResult {
+  const lowerDomains = options.lowerDomains !== false;
+  return projectDeclarations(exprs, sourceId, normalized, lowerDomains, () =>
+    context && normalizeEffectProgram(lowerDomains ? domainLowering.effects(context) : context, !normalized));
+}
+
+function projectDeclarations(
+  exprs: readonly SExpr[], sourceId: string, normalized: boolean, lowerDomains: boolean,
+  getContext: () => readonly SExpr[] | undefined,
+): MechanicsArtifactResult {
+  let context: readonly SExpr[] | undefined;
   try {
-    exprs = normalizeEffectProgram(options.lowerDomains === false ? exprs : domainLowering.effects(exprs), !normalized);
-    if (context) context = normalizeEffectProgram(options.lowerDomains === false ? context : domainLowering.effects(context), !normalized);
+    exprs = normalizeEffectProgram(lowerDomains ? domainLowering.effects(exprs) : exprs, !normalized);
+    context = getContext();
   } catch (error) {
     const diagnostic = diagnosticFromUnknown(error, "elaborate", sourceId);
     return { ok: false, diagnostics: [{

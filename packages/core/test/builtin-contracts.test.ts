@@ -40,12 +40,54 @@ describe("builtin contracts", () => {
     }
   });
 
+  it("runs ordered collection operations in the Effect interpreter", async () => {
+    const result = await Mechanics.runEffectProgram(`
+      (: __repl (Effect (List String) [] []))
+      (define __repl (succeed (rest (distinct ["b" "a" "b" "c" "a"]))))`);
+    expect(result).toEqual({ exit: "success", value: ["a", "c"], logs: [] });
+  });
+
+  it("checks partial list reads as Options and preserves falsy values in the runner", async () => {
+    const program = `
+      (: lookup (-> (List Int) Int Int))
+      (define lookup [xs i] (get-or-else (nth xs i) -1))
+      (: __repl (Effect (List Int) [] []))
+      (define __repl (succeed [(lookup [3 0] 1) (lookup [] 0) (lookup [3] -1)
+                               (get-or-else (first [0]) -1)]))`;
+    expect(Mechanics.generateEffectProgram(program).diagnostics).toEqual([]);
+    expect(await Mechanics.runEffectProgram(program)).toEqual({ exit: "success", value: [0, -1, -1, 0], logs: [] });
+    for (const expr of ["(first xs)", "(nth xs 1)"]) {
+      const bad = Mechanics.generateEffectProgram(`(: f (-> (List String) String)) (define f [xs] ${expr})`);
+      expect(bad.ok).toBe(false);
+      expect(bad.code).toBeUndefined();
+    }
+    for (const interpreter of [false, true]) {
+      expect(run("(first [3])", interpreter)).toBe(3);
+      expect(run("(first [])", interpreter)).toBeNull();
+      expect(run("(first [false])", interpreter)).toBe(false);
+      expect(run("(first [nil])", interpreter)).toBeNull();
+      expect(run("(nth [3] 1)", interpreter)).toBeNull();
+    }
+  });
+
+  it("locates unsupported contains? calls instead of reaching the emitter unchecked", () => {
+    const source = '(: f (-> (List String) Bool)) (define f [xs] (contains? xs "key"))';
+    const result = Mechanics.generateEffectProgram(source);
+    expect(result.code).toBeUndefined();
+    expect(result.diagnostics).toContainEqual(expect.objectContaining({
+      code: "mechanics/unsupported", span: expect.anything(),
+    }));
+  });
+
   it("checks and runs the shared fixture in the VM and interpreter", async () => {
     expect(await Effect.runPromise(Type.inferSourceStr(source))).toBe("List<Bool>");
     for (const interpreter of [false, true]) expect(run(source, interpreter)).toEqual(Array(15).fill(true));
   });
 
   it.each([
+    ['(distinct ["b" "a" "b" "c" "a"])', 'List<String>', ['b', 'a', 'c']],
+    ['(distinct [1.5 2.0 1.5])', 'List<Float>', [new Evaluator.KFloat(1.5), new Evaluator.KFloat(2)]],
+    ['(rest [3 1 2])', 'List<Int>', [1, 2]],
     ['(reverse [3 1 2])', 'List<Int>', [2, 1, 3]],
     ['(sqrt 2.25)', 'Float', new Evaluator.KFloat(1.5)],
     // A list accumulator and Int elements distinguish callback parameter order.
@@ -64,6 +106,10 @@ describe("builtin contracts", () => {
     ['(conj [1] "a")', '(List Int)'],
     ['(reduce (fn [acc item] item) "" [1])', 'String'],
     ['(quot 7.5 2)', 'Int'],
+    ['(distinct "abc")', '(List String)'],
+    ['(rest 3)', '(List Int)'],
+    ['(rest [1] [2])', '(List Int)'],
+    ['(distinct)', '(List Int)'],
     ['(reverse "abc")', '(List Int)'],
     ['(sqrt "9")', 'Float'],
   ])("rejects incompatible checked calls: %s", async (text, resultType) => {
@@ -75,6 +121,7 @@ describe("builtin contracts", () => {
   it("rejects zero division and invalid runtime arguments in both execution paths", () => {
     for (const interpreter of [false, true]) for (const text of [
       '(quot 1 0)', '(quot 1.0 2)', '(quot 1)', '(quot 1 2 3)',
+      '(distinct)', '(distinct "abc")', '(rest 3)', '(rest [1] [2])',
       '(sqrt)', '(sqrt 1.0 2.0)', '(reverse)', '(reverse [1] [2])',
       '(concat "a" "b")', '(reverse "abc")',
     ]) expect(() => run(text, interpreter), text).toThrow();

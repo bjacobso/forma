@@ -8,6 +8,8 @@
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import {
   arrayItems,
+  isAssignable,
+  resolve,
   isRecord,
   prim,
   tBool,
@@ -19,6 +21,10 @@ import {
   type MType,
   type TypeEnvironment,
 } from "./types.js";
+
+/** Only admit standard ECMAScript date-time strings with explicit zones.
+ * Bare dates, local clock readings and implementation-defined formats are excluded. */
+export const instantPattern = /^(?:\d{4}|[+-]\d{6})-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?(?:Z|[+-]\d\d:\d\d)$/;
 
 /** Effect / stdlib module names that builtin emission callbacks may request. */
 export type BuiltinImportName = "Duration" | "Option" | "Record" | "Schedule";
@@ -45,6 +51,7 @@ export interface BuiltinEmitArg {
 
 /** Callbacks provided by the Effect TypeScript emitter to a builtin translator. */
 export interface BuiltinEmitContext {
+  readonly useEquality: () => void;
   readonly use: (name: BuiltinImportName) => void;
   /** The TypeScript type of the call's result, for translations that need an explicit type argument. */
   readonly resultType: () => string;
@@ -114,7 +121,14 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
   ],
   ["empty?", [{ params: [bArray(bVar(0))], result: tBool, emit: ([a]) => `${emitReceiver(a)}.length === 0`, prec: Precedence.Equality }]],
   ["map", [{ params: [bFn([bVar(0)], bVar(1)), bArray(bVar(0))], result: bArray(bVar(1)), emit: ([f, xs]) => emitCall(`${emitReceiver(xs)}.map`, f) }]],
+  ["map-indexed", [{ params: [bFn([bVar(0), tInt], bVar(1)), bArray(bVar(0))], result: bArray(bVar(1)), emit: ([f, xs]) => emitCall(`${emitReceiver(xs)}.map`, f) }]],
   ["filter", [{ params: [bFn([bVar(0)], tBool), bArray(bVar(0))], result: bArray(bVar(0)), emit: ([f, xs]) => emitCall(`${emitReceiver(xs)}.filter`, f) }]],
+  ["filter-indexed", [{ params: [bFn([bVar(0), tInt], tBool), bArray(bVar(0))], result: bArray(bVar(0)), emit: ([f, xs]) => emitCall(`${emitReceiver(xs)}.filter`, f) }]],
+  ["rest", [{ params: [bArray(bVar(0))], result: bArray(bVar(0)), emit: ([xs]) => `${emitReceiver(xs)}.slice(1)` }]],
+  ["distinct", [{
+    params: [bArray(bVar(0))], result: bArray(bVar(0)),
+    emit: ([xs]) => emitCall("__formaDistinct", xs),
+  }]],
   ["reverse", [{ params: [bArray(bVar(0))], result: bArray(bVar(0)), emit: ([xs]) => `[...${emitReceiver(xs)}].reverse()` }]],
   ["sqrt", [{ params: [tNumber], result: tNumber, emit: ([x]) => emitCall("Math.sqrt", x) }]],
   [
@@ -150,6 +164,10 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
     "first",
     [{ params: [bArray(bVar(0))], result: bOption(bVar(0)), emit: ([xs], context) => optionFromUndefined(`${emitReceiver(xs)}[0]`, context) }],
   ],
+  [
+    "nth",
+    [{ params: [bArray(bVar(0)), tInt], result: bOption(bVar(0)), emit: ([xs, i], context) => optionFromUndefined(`${emitReceiver(xs)}[${emitArg(i)}]`, context) }],
+  ],
   ["keys", [{ params: [bMap(bVar(0))], result: bArray(tString), emit: recordCall("keys") }]],
   ["vals", [{ params: [bMap(bVar(0))], result: bArray(bVar(0)), emit: recordCall("values") }]],
   ["dissoc", [{ params: [bMap(bVar(0)), tString], result: bMap(bVar(0)), emit: recordCall("remove") }]],
@@ -163,7 +181,15 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
     "includes?",
     [
       { params: [tString, tString], result: tBool, emit: ([s, p]) => emitCall(`${emitReceiver(s)}.includes`, p) },
-      { params: [bArray(bVar(0)), bVar(0)], result: tBool, emit: ([xs, x]) => emitCall(`${emitReceiver(xs)}.includes`, x) },
+      {
+        params: [bArray(bVar(0)), bVar(0)],
+        result: tBool,
+        emit: ([xs, x], context) => {
+          context.useEquality();
+          // Evaluate both operands once, in order, even for an empty list.
+          return `(<A, B>(items: ReadonlyArray<A>, value: B) => items.some(item => __formaEqual(item, value)))(${emitArg(xs)}, ${emitArg(x)})`;
+        },
+      },
     ],
   ],
   ["split", [{ params: [tString, tString], result: bArray(tString), emit: ([s, sep]) => emitCall(`${emitReceiver(s)}.split`, sep) }]],
@@ -189,10 +215,10 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
         {
           params: [bOption(bVar(0))],
           result: tBool,
-          emit: ([o], context) => {
-            context.use("Option");
-            return emitCall(name === "is-some" ? "Option.isSome" : "Option.isNone", o);
-          },
+          // Presence depends only on the tag. Inferring A from Option<A> |
+          // Option<B> can select the first branch and reject the other.
+          emit: ([o]) => `${emitReceiver(o)}._tag === "${name === "is-some" ? "Some" : "None"}"`,
+          prec: Precedence.Equality,
         },
       ],
     ],
@@ -240,6 +266,138 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
       ],
     ],
   ),
+  ["iterate-while", [{
+    params: [tInt, bVar(0), bFn([bVar(0)], tBool), bFn([bVar(0)], bVar(0))], result: bVar(0),
+    emit: ([limit, initial, test, step], context) => {
+      const state = context.resultType();
+      const loop = `(<S,>(limit: number, state: S, test: (s: S) => boolean, step: (s: S) => S) => { for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state); return state; })<${state}>`;
+      return emitCall(loop, limit, initial, test, step);
+    },
+  }]],
+  ["sha256-hex", [{ params: [tString], result: tString, emit: ([s]) => emitCall("__formaSha256Hex", s) }]],
+  ["json-quote", [{ params: [tString], result: tString, emit: ([s]) => emitCall("JSON.stringify", s) }]],
+  ["replace-first", [{ params: [tString, tString, tString], result: tString, emit: ([s, key, value]) => emitCall(`${emitReceiver(s)}.replace`, key, value) }]],
+  ["regex-scan", [{
+    params: [tString, tString, tString], result: bOption(bArray(tString)),
+    emit: (args, context) => {
+      context.use("Option");
+      return emitCall(`((pattern: string, flags: string, text: string) => {
+        try {
+          const re = new globalThis.RegExp(pattern, flags.includes("g") ? flags : flags + "g");
+          return Option.some<ReadonlyArray<string>>(text.match(re) ?? []);
+        } catch { return Option.none<ReadonlyArray<string>>(); }
+      })`, ...args);
+    },
+  }]],
+  ["regex-test", [{
+    params: [tString, tString, tString], result: bOption(tBool),
+    emit: (args, context) => {
+      context.use("Option");
+      return emitCall("((pattern: string, flags: string, text: string) => { try { return Option.some(new globalThis.RegExp(pattern, flags).test(text)); } catch { return Option.none<boolean>(); } })", ...args);
+    },
+  }]],
+  ["slice-text", [{ params: [tString, tInt, tInt], result: tString, emit: ([s, start, end]) => emitCall(`${emitReceiver(s)}.slice`, start, end) }]],
+  ...(["language", "region"] as const).map((part): [string, readonly BuiltinEmission[]] => [
+    "locale-" + part, [{
+      params: [tString], result: bOption(tString),
+      emit: ([s], context) => {
+        context.use("Option");
+        return emitCall(`((s: string) => { try { return Option.fromUndefinedOr(new globalThis.Intl.Locale(s).${part}); } catch { return Option.none<string>(); } })`, s);
+      },
+    }],
+  ]),
+  ["canonical-json", [{
+    params: [bVar(0)], result: bOption(tString),
+    emit: ([v], context) => {
+      context.use("Option");
+      return emitCall("__formaCanonicalJson", v);
+    },
+  }]],
+  ["fold-json", [{
+    params: [tString, bVar(0), bFn([tString], bVar(0)), bFn([tNumber], bVar(0)), bFn([tBool], bVar(0)),
+      bFn([bArray(bVar(0))], bVar(0)), bFn([bMap(bVar(0))], bVar(0))],
+    result: bOption(bVar(0)),
+    emit: (args, context) => {
+      context.use("Option");
+      const fold = `(<A,>(source: string, nil: A, text: (v: string) => A, num: (v: number) => A, flag: (v: boolean) => A, list: (v: ReadonlyArray<A>) => A, obj: (v: { readonly [key: string]: A }) => A) => {
+        type Tree = null | boolean | number | string | Tree[] | { [key: string]: Tree };
+        let tree: Tree;
+        try { tree = JSON.parse(source); } catch { return Option.none<A>(); }
+        let valid = true;
+        const visit = (v: Tree, depth: number): A => {
+          if (depth > 512) { valid = false; return nil; }
+          if (v === null) return nil;
+          if (typeof v === "string") return text(v);
+          if (typeof v === "boolean") return flag(v);
+          if (typeof v === "number") {
+            if (!Number.isFinite(v)) { valid = false; return nil; }
+            return num(v);
+          }
+          return Array.isArray(v) ? list(v.map(x => visit(x, depth + 1))) : obj(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, visit(x, depth + 1)])));
+        };
+        const result = visit(tree, 0);
+        return valid ? Option.some(result) : Option.none<A>();
+      })`;
+      return emitCall(`${fold}<Option.Option.Value<${context.resultType()}>>`, ...args);
+    },
+  }]],
+  ["encode-uri-component", [{
+    params: [tString], result: bOption(tString),
+    emit: ([value], context) => {
+      context.use("Option");
+      return emitCall("((s: string) => { try { return Option.some(encodeURIComponent(s)); } catch { return Option.none<string>(); } })", value);
+    },
+  }]],
+  ["parse-instant", [{
+    params: [tString], result: bOption(tNumber),
+    emit: ([value], context) => {
+      context.use("Option");
+      return emitCall(`((s: string) => { const n = ${instantPattern}.test(s) ? Date.parse(s) : NaN; return Number.isFinite(n) ? Option.some(n) : Option.none<number>(); })`, value);
+    },
+  }]],
+  ["iso-instant", [{
+    params: [tNumber], result: bOption(tString),
+    emit: ([value], context) => {
+      context.use("Option");
+      return emitCall("((n: number) => Math.abs(n) <= 8640000000000000 ? Option.some(new Date(n).toISOString()) : Option.none<string>())", value);
+    },
+  }]],
+  ["finite-power", [{
+    params: [tNumber, tNumber], result: bOption(tNumber),
+    emit: ([base, exponent], context) => {
+      context.use("Option");
+      return emitCall("((n: number) => Number.isFinite(n) ? Option.some(n) : Option.none<number>())", { code: emitCall("Math.pow", base, exponent), prec: Precedence.Postfix });
+    },
+  }]],
+  ["finite-log10", [{
+    params: [tNumber], result: bOption(tNumber),
+    emit: ([value], context) => {
+      context.use("Option");
+      return emitCall("((n: number) => Number.isFinite(n) && n > 0 ? Option.some(Math.log10(n)) : Option.none<number>())", value);
+    },
+  }]],
+  ["fixed-decimal", [{
+    params: [tNumber, tInt], result: bOption(tString),
+    emit: ([value, digits], context) => {
+      context.use("Option");
+      return emitCall("((n: number, d: number) => Number.isFinite(n) && Number.isInteger(d) && d >= 0 && d <= 100 ? Option.some(n.toFixed(d)) : Option.none<string>())", value, digits);
+    },
+  }]],
+  ["compare-text", [{
+    params: [tString, tString], result: tInt,
+    emit: ([a, b]) => emitCall("((a: string, b: string) => a < b ? -1 : a > b ? 1 : 0)", a, b),
+  }]],
+  ["sort-with", [{
+    params: [bFn([bVar(0), bVar(0)], tInt), bArray(bVar(0))], result: bArray(bVar(0)),
+    emit: ([compare, xs]) => emitCall(`[...${emitReceiver(xs)}].sort`, compare),
+  }]],
+  ["parse-number", [{
+    params: [tString], result: bOption(tNumber),
+    emit: ([s], context) => {
+      context.use("Option");
+      return `((text: string) => { const n = Number(text); return text.trim() !== "" && Number.isFinite(n) ? Option.some(n) : Option.none<number>(); })(${emitArg(s)})`;
+    },
+  }]],
   ["to-string", [{ params: [bVar(0)], result: tString, emit: ([a]) => emitCall("String", a) }]],
   [
     "abs",
@@ -367,6 +525,28 @@ export interface CheckedEffectInfo {
   readonly literalTargets: WeakMap<object, MType>;
   /** Operation calls inside layer methods that must be given the layer's captured context. */
   readonly contextCalls: WeakSet<object>;
+}
+
+export function isNilLiteral(value: JsonValue | undefined): boolean {
+  if (!isRecord(value)) return false;
+  if (value["kind"] === "Var" && value["name"] === "nil") return true;
+  if (value["kind"] === "Literal" && value["value"] === null) return true;
+  const source = value["source"];
+  return value["kind"] === "Expr" && isRecord(source) && source["kind"] === "Nil";
+}
+
+export function isJsonNull(info: CheckedEffectInfo, value: JsonValue | undefined): boolean {
+  if (!isRecord(value) || !isNilLiteral(value)) return false;
+  const type = info.valueTypes.get(value);
+  return type?.kind === "prim" && type.name === "Null";
+}
+
+/** Optional fields omit None and unwrap Some unless the field itself stores an Option. */
+export function unwrapOptionalField(info: CheckedEffectInfo, node: object, key: string, value: JsonValue | undefined): boolean {
+  const target = info.recordTargets.get(node);
+  const field = target?.kind === "struct" ? target.fields.find(field => field.name === key) : undefined;
+  const type = isRecord(value) ? info.valueTypes.get(value) : undefined;
+  return !!field?.optional && !!type && resolve(type, info.env).kind === "option" && !isAssignable(type, field.type, info.env);
 }
 
 /**

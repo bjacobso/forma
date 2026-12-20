@@ -10,6 +10,7 @@
  *
  * @module
  */
+import { sha256 } from "../source/sha256.js";
 import {
   Context,
   Duration,
@@ -26,9 +27,11 @@ import {
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import {
   isElseCondition,
+  instantPattern,
   keywordName,
   parsePattern,
   recordKey,
+  isJsonNull, unwrapOptionalField,
   type CheckedEffectInfo,
   type MatchShape,
 } from "./checked-contract.js";
@@ -70,6 +73,30 @@ export type EffectRunExit =
     }
   | { readonly exit: "timeout"; readonly defects: readonly string[]; readonly logs: readonly string[] }
   | { readonly exit: "crash"; readonly defects: readonly string[]; readonly logs: readonly string[] };
+
+const encodeCanonicalData = (input: unknown): Option.Option<string> => {
+  const encode = (v: unknown, depth: number): string => {
+    if (depth > 512) throw new RangeError();
+    if (v === null || typeof v === "boolean" || typeof v === "string" ||
+        (typeof v === "number" && Number.isFinite(v))) return JSON.stringify(v);
+    if (typeof v !== "object") throw new TypeError();
+    const keys = Object.keys(v);
+    const child = (key: string): string => {
+      const field = Object.getOwnPropertyDescriptor(v, key);
+      if (!field || !field.enumerable || !("value" in field)) throw new TypeError();
+      return encode(field.value, depth + 1);
+    };
+    if (Array.isArray(v)) {
+      if (keys.length !== v.length) throw new TypeError();
+      return "[" + keys.map((_, i) => child(String(i))).join(",") + "]";
+    }
+    const proto = Object.getPrototypeOf(v);
+    if (proto !== null && proto !== Object.prototype) throw new TypeError();
+    return "{" + keys.sort().map(k => JSON.stringify(k) + ":" + child(k)).join(",") + "}";
+  };
+  try { return Option.some(encode(input, 0)); }
+  catch { return Option.none<string>(); }
+};
 
 type JsonRecord = { readonly [key: string]: JsonValue };
 type AnyEffect = Effect.Effect<unknown, unknown, never>;
@@ -1014,6 +1041,7 @@ class EffectInterpreter {
   private evalValue(node: JsonValue | undefined, env: ReadonlyMap<string, unknown>): unknown {
     this.tick();
     if (!isRecord(node)) return node;
+    if (isJsonNull(this.info, node)) return null;
 
     switch (node["kind"]) {
       case "Literal":
@@ -1043,7 +1071,10 @@ class EffectInterpreter {
           if (!isRecord(entry)) continue;
           const k = recordKey(entry["key"]);
           const keyStr = k !== undefined ? k : String(this.evalValue(entry["key"], env));
-          out[keyStr] = this.evalValue(entry["value"], env);
+          const value = this.evalValue(entry["value"], env);
+          if (unwrapOptionalField(this.info, node, keyStr, entry["value"]) && Option.isOption(value)) {
+            if (Option.isSome(value)) out[keyStr] = value.value;
+          } else out[keyStr] = value;
         }
         return out;
       }
@@ -1128,6 +1159,12 @@ class EffectInterpreter {
             ? String(this.evalValue(args[1], env))
             : (recordKey(args[1]) ?? String(this.evalValue(args[1], env)));
         const val = this.evalValue(args[2], env);
+        if (unwrapOptionalField(this.info, node, key, args[2]) && Option.isOption(val)) {
+          const copy = { ...(target as Record<string, unknown>) };
+          if (Option.isSome(val)) copy[key] = val.value;
+          else delete copy[key];
+          return copy;
+        }
         return { ...(target as Record<string, unknown>), [key]: val };
       }
       case "error": {
@@ -1246,6 +1283,8 @@ class EffectInterpreter {
             return v === undefined || v === null ? "" : String(v);
           })
           .join("");
+      case "__dictionary":
+      case "__float":
       case ":":
         return this.evalValue(args[0], env);
       case "some":
@@ -1319,10 +1358,24 @@ class EffectInterpreter {
         return (args[0] as string | readonly unknown[]).length;
       case "empty?":
         return (args[0] as readonly unknown[]).length === 0;
+      case "map-indexed":
+        return (args[1] as readonly unknown[]).map((x, i) => (args[0] as (v: unknown, index: number) => unknown)(x, i));
+      case "filter-indexed":
+        return (args[1] as readonly unknown[]).filter((x, i) => isTruthy((args[0] as (v: unknown, index: number) => unknown)(x, i)));
       case "map":
         return (args[1] as readonly unknown[]).map(args[0] as (x: unknown) => unknown);
       case "filter":
         return (args[1] as readonly unknown[]).filter((x) => isTruthy((args[0] as (v: unknown) => unknown)(x)));
+      case "rest":
+        return (args[0] as readonly unknown[]).slice(1);
+      case "distinct": {
+        const seen = new Set<unknown>();
+        return (args[0] as readonly unknown[]).filter(item => {
+          if (seen.has(item)) return false;
+          seen.add(item);
+          return true;
+        });
+      }
       case "reverse":
         return [...(args[0] as readonly unknown[])].reverse();
       case "sqrt":
@@ -1344,6 +1397,8 @@ class EffectInterpreter {
         return [...(args[0] as readonly unknown[]), ...(args[1] as readonly unknown[])];
       case "conj":
         return [...(args[0] as readonly unknown[]), args[1]];
+      case "nth":
+        return Option.fromUndefinedOr((args[0] as readonly unknown[])[args[1] as number]);
       case "first":
         return Option.fromUndefinedOr((args[0] as readonly unknown[])[0]);
       case "keys":
@@ -1397,6 +1452,94 @@ class EffectInterpreter {
         return Schedule.recurs(args[0] as number);
       case "jittered":
         return Schedule.jittered(args[0] as Schedule.Schedule<unknown, unknown, unknown>);
+      case "iterate-while": {
+        const [limit, initial, test, step] = args as [number, unknown, (s: unknown) => boolean, (s: unknown) => unknown];
+        let state = initial;
+        for (let i = 0; Number.isSafeInteger(limit) && i < limit && test(state); i++) state = step(state);
+        return state;
+      }
+      case "sha256-hex": return sha256(String(args[0]));
+      case "locale-language":
+      case "locale-region": {
+        try {
+          const locale = new Intl.Locale(String(args[0]));
+          return Option.fromUndefinedOr(name === "locale-language" ? locale.language : locale.region);
+        } catch { return Option.none(); }
+      }
+      case "canonical-json": return encodeCanonicalData(args[0]);
+      case "json-quote": return JSON.stringify(args[0]);
+      case "replace-first": return String(args[0]).replace(String(args[1]), String(args[2]));
+      case "regex-scan": {
+        const flags = String(args[1]);
+        try {
+          const pattern = new RegExp(String(args[0]), flags.includes("g") ? flags : flags + "g");
+          return Option.some(String(args[2]).match(pattern) ?? []);
+        } catch { return Option.none(); }
+      }
+      case "regex-test": {
+        try { return Option.some(new RegExp(String(args[0]), String(args[1])).test(String(args[2]))); }
+        catch { return Option.none(); }
+      }
+      case "slice-text": return String(args[0]).slice(Number(args[1]), Number(args[2]));
+      case "fold-json": {
+        const [source, nil, text, num, flag, list, obj] = args as [string, unknown,
+          (v: string) => unknown, (v: number) => unknown, (v: boolean) => unknown,
+          (v: readonly unknown[]) => unknown, (v: Record<string, unknown>) => unknown];
+        let tree: unknown;
+        try { tree = JSON.parse(source); } catch { return Option.none(); }
+        let valid = true;
+        const visit = (v: unknown, depth: number): unknown => {
+          if (depth > 512) { valid = false; return nil; }
+          if (v === null) return nil;
+          if (typeof v === "string") return text(v);
+          if (typeof v === "boolean") return flag(v);
+          if (typeof v === "number") {
+            if (!Number.isFinite(v)) { valid = false; return nil; }
+            return num(v);
+          }
+          if (Array.isArray(v)) return list(v.map(x => visit(x, depth + 1)));
+          return obj(Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, visit(x, depth + 1)])));
+        };
+        const result = visit(tree, 0);
+        return valid ? Option.some(result) : Option.none();
+      }
+      case "encode-uri-component": {
+        try { return Option.some(encodeURIComponent(args[0] as string)); }
+        catch { return Option.none(); }
+      }
+      case "parse-instant": {
+        const text = args[0] as string;
+        const ms = instantPattern.test(text) ? Date.parse(text) : NaN;
+        return Number.isFinite(ms) ? Option.some(ms) : Option.none();
+      }
+      case "iso-instant": {
+        const ms = args[0] as number;
+        return Math.abs(ms) <= 8640000000000000 ? Option.some(new Date(ms).toISOString()) : Option.none();
+      }
+      case "finite-power": {
+        const result = Math.pow(Number(args[0]), Number(args[1]));
+        return Number.isFinite(result) ? Option.some(result) : Option.none();
+      }
+      case "finite-log10": {
+        const [n] = args as [number];
+        return Number.isFinite(n) && n > 0 ? Option.some(Math.log10(n)) : Option.none();
+      }
+      case "fixed-decimal": {
+        const [n, digits] = args as [number, number];
+        return Number.isFinite(n) && Number.isInteger(digits) && digits >= 0 && digits <= 100
+          ? Option.some(n.toFixed(digits)) : Option.none();
+      }
+      case "compare-text": {
+        const [a, b] = args as [string, string];
+        return a < b ? -1 : a > b ? 1 : 0;
+      }
+      case "sort-with":
+        return [...(args[1] as readonly unknown[])].sort(args[0] as (a: unknown, b: unknown) => number);
+      case "parse-number": {
+        const text = String(args[0]);
+        const value = Number(text);
+        return text.trim() !== "" && Number.isFinite(value) ? Option.some(value) : Option.none();
+      }
       case "to-string":
         return String(args[0]);
       case "abs":

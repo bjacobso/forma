@@ -4,6 +4,7 @@ import { head, name } from "../surface/effect.js";
 import { diagnosticLocator } from "../diagnostic/locations.js";
 import { Effect, Layer, Ref } from "effect";
 import { inferProgram } from "../type/infer-program.js";
+import { effectBuiltinScheme } from "../type/infer-effect.js";
 import { hasHoles } from "../type/holes.js";
 import {
   makeOwnedInferContext,
@@ -141,7 +142,9 @@ export function checkModuleGraph(
     Effect.runSync(
       Effect.gen(function* () {
         // Annotations stay private across the modules checked in this operation.
-        const ctx = yield* makeOwnedInferContext(options);
+        const ctx = yield* makeOwnedInferContext(options.effectMode
+          ? { ...options, builtinScheme: effectBuiltinScheme(options.builtinScheme) }
+          : options);
         let coreEnvironment: TypeEnv = new Map();
         if (options.coreExpressions?.length) {
           const expressions = options.coreExpressions;
@@ -241,6 +244,7 @@ export function checkModuleGraph(
           );
           const core = lowerProgram(expressions, provider, {
             includePrelude: false,
+            effectMode: options.effectMode,
             contextTypes,
             ...(module.compileTime ? { types: module.compileTime.types } : {}),
           });
