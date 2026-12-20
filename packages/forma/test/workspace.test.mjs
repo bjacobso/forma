@@ -321,3 +321,38 @@ test("projected string references supplement typed symbols and field edits prese
   assert.equal(edits[2].before, undefined);
   assert.equal(edits[2].after.value, null);
 });
+
+const clauses = `
+(type ClauseIR {:kind String :name Symbol :when (Optional (List Syntax))})
+(form (clause name {:keys [when ...]})
+  :types {:name (Declares Clause) :when (Optional (List Syntax))}
+  :ir ClauseIR
+  {:kind "clause" :name name :when when})`;
+
+async function clauseWorkspace(t, includeSyntax = true) {
+  const language = await createLanguage({ preludes: [{ id: "clauses.lisp", source: clauses }] });
+  t.after(() => language.close());
+  return createWorkspace(language, { includeSyntax });
+}
+
+test("opt-in workspace syntax retains repeated holes and original Markdown offsets", async t => {
+  const path = "rules.md";
+  const source = markdown('(clause test :when (check ?x) (check "?x"))');
+  const ws = await clauseWorkspace(t);
+  ws.update({ path, source });
+  const result = await ws.check();
+  assert.ok(result.ok, JSON.stringify(result.diagnostics));
+  const { syntax } = result.declarations[0];
+  const [first, second] = syntax.holes.when;
+  assert.equal(first.expression.items[1]._tag, "Sym");
+  assert.equal(second.expression.items[1]._tag, "Str");
+  assert.equal(second.span.startOffset, source.indexOf('(check "?x")'));
+  assert.ok(Object.isFrozen(first.expression.items));
+  ws.update({ path, source: markdown("(clause test)") });
+  assert.equal((await ws.check()).declarations[0].syntax.holes.when, undefined);
+  const compact = await clauseWorkspace(t, false);
+  compact.update({ path, source });
+  const [declaration] = (await compact.check()).declarations;
+  assert.equal(Object.hasOwn(declaration, "syntax"), false);
+  assert.deepEqual(declaration.payload, result.declarations[0].payload);
+});
