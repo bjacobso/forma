@@ -52,3 +52,6 @@ for (const form of projectForms(snapshot, {
     form.holes.title.span;
   }
 }
+
+import { checkRuleBindings } from "@forma-language/forma/analysis";
+const missing: number | undefined = checkRuleBindings([], [], [{ variable: "v", line: 2 }]).unbound[0]?.line;

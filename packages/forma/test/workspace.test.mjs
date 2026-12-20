@@ -486,3 +486,21 @@ test("stratification reports all strict cycle edges with original diagnostics me
   assert.equal(result.conflicts[0].edge, negative);
   assert.throws(() => stratifyDependencies([], [{ ...negative, kind: "unknown" }]), /Unknown dependency/);
 });
+
+import { checkRuleBindings } from "@forma-language/forma/analysis";
+
+test("computed bindings need every input and cannot seed their own cycle", () => {
+  const defs = [
+    { variable: "z", inputs: ["y", "x", "y"] },
+    { variable: "y", inputs: ["c"] }, { variable: "c", inputs: [] },
+    { variable: "a", inputs: ["b"] }, { variable: "b", inputs: ["a"] },
+    { variable: "x", inputs: ["absent"] },
+  ];
+  const use = { variable: "a", line: 7 };
+  const result = checkRuleBindings(["x"], defs, [use, { variable: "z" }]);
+  assert.deepEqual(result.bound, new Set(["x", "c", "y", "z"]));
+  assert.deepEqual(result.unresolved, defs.slice(3));
+  assert.deepEqual(result.unbound, [use]);
+  assert.equal(checkRuleBindings(["a"], defs, [use]).unbound.length, 0);
+  assert.ok(!checkRuleBindings([], defs, []).bound.has("z"));
+});
