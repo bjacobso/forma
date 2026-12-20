@@ -33,6 +33,9 @@ retired. Effect 4 TypeScript (`Effect.gen`, `yield*`, `Effect.provideService`,
 `runEffectProgram` execution); future zero-overhead evidence-passing JS and
 Perceus-FBIP native/Wasm backends, `without` row subtraction, and general
 multi-shot continuations remain planned.
+The experimental [TypeScript 7.1 content mapper](https://forma-lang.com/embedding#typescript-content-mapper)
+checks standalone Forma imports, host contracts and prelude-defined keys.
+It requires explicit external-code permission and a separate JavaScript build.
 The experimental verification SDK accepts pure symbolic laws and returns
 separate evidence from trusted backends. Lean and Z3 require external binaries.
 Treat failed proof attempts as inconclusive. Effect signature policies inspect

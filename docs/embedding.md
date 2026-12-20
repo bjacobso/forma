@@ -41,6 +41,85 @@ See the [runnable Node example](https://github.com/bjacobso/forma/tree/main/exam
 for a prelude with a checked form, one granted capability, and `node:test` tests.
 For installation before publication, follow [Authoring](./authoring.md#setup).
 
+## TypeScript content mapper
+
+The experimental [TypeScript 7.1 content mapper](https://www.typescriptlang.org/docs/handbook/content-mappers/introduction.html)
+lets TypeScript import a standalone Forma Effect program directly. Put this
+rule in a Forma fence in `src/review.forma.md`.
+
+```forma
+(: needs-review (-> Int Bool))
+(define needs-review [amount] (>= amount 10000))
+```
+
+In `src/app.ts`, import the generated name with its exact source extension.
+
+```ts
+import { needsReview } from "./review.forma.md"
+const review: boolean = needsReview(10000)
+```
+
+Install Forma, Effect 4 and TypeScript 7.1. Register the package at the
+top level of `tsconfig.json`. Limit the included files to your program
+directory so that unrelated Lisp files and preludes stay out of the project.
+
+```json
+{
+  "compilerOptions": {
+    "strict": true,
+    "module": "NodeNext",
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"],
+  "contentMappers": [{ "package": "@forma-language/forma" }]
+}
+```
+
+Run `tsc --runExternalCode --noEmit` in a trusted project. The flag allows
+the compiler to launch external processes with your permissions. The mapper
+uses the source buffer supplied by TypeScript, including unsaved edits.
+It recognizes `.forma.md` and `.lisp`. Ordinary Markdown is unaffected.
+Error messages retain the Forma diagnostic code and original UTF-16 locations.
+Mapped `define` names participate in hover, definition and references where
+the editor supports mapped files. Rename and formatting are disabled for
+these mappings. The Forma language server remains the tool for editing Lisp.
+
+### Contracts and resource keys
+
+The [runnable example](https://github.com/bjacobso/forma/tree/main/examples/typescript-mapper)
+shows two optional settings under a mapper entry's `options`.
+
+- `contracts` takes entries like
+  `{"file":"src/review.forma.md","name":"needs-review","from":"./host.js","type":"Decision"}`.
+  The file is relative to the project config. The name is the authored
+  `define` name. The module specifier resolves from that document.
+  TypeScript checks that the exported value is assignable to the named
+  host type. Include the file in the TypeScript program for the check to run.
+- `resources` takes a `suffix` such as `.catalog.forma.md` and an ordered
+  `preludes` array of paths relative to the project config. These files are
+  watched inputs to the mapper. Each matching document is checked independently
+  against the preludes. It exports a `keys` object and a `ResourceKeys` type
+  grouped by the kind in each `Declares` slot. For example,
+  `ResourceKeys["Document"]` restricts a string to the declared document keys.
+  References and arbitrary payload fields do not add keys.
+
+### Building JavaScript
+
+TypeScript can emit declarations and rewrite imports to `.js`. Your build
+must produce the corresponding JavaScript. Use the same mapper options
+and absolute project directory with `createTypeScriptMapper` from
+`@forma-language/forma/node`. Call `await mapper.project(fileName, source)`
+for each input and `await mapper.close()` when finished. Compile the returned
+`code` as TypeScript. On a Forma error it is absent and `diagnostics` explains
+why. Only TypeScript checks host assignability. Never execute `text`, which
+also contains virtual contract checks. The example uses Node's experimental
+type stripping for erasable TypeScript. Keep source basenames unique so two
+inputs never target the same output file.
+
+This integration covers standalone Effect programs and single-document
+resource catalogs. Use the workspace API for shared-scope references.
+It does not generate a full prelude SDK or verify workflow laws.
+
 ## Checking detached IR
 
 `lang.checkIR` checks a closed batch of JSON declarations synchronously. Use
