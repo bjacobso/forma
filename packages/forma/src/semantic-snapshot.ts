@@ -1,6 +1,34 @@
 import { canonicalJson, sha256, type JsonValue } from "@forma-language/core/artifact";
+import type { SExpr } from "@forma-language/core/reader";
 import { index, reach, type SnapshotOptions } from "./snapshot-diff.js";
-import type { WorkspaceSnapshot } from "./workspace.js";
+import type { WorkspaceDeclaration, WorkspaceSnapshot } from "./workspace.js";
+
+function taggedExpression(expr: SExpr): JsonValue {
+  switch (expr._tag) {
+    case "Sym": return ["Sym", expr.name];
+    case "Str": case "Bool": return [expr._tag, expr.value];
+    case "Num": {
+      if (!Number.isFinite(expr.value)) throw new TypeError("Expected a finite syntax number");
+      const kind = expr.numericKind ?? (Number.isInteger(expr.value) ? "int" : "float");
+      return ["Num", kind, Object.is(expr.value, -0) ? "-0" : expr.value];
+    }
+    case "List": case "Vector": case "Set":
+      return [expr._tag, expr.items.map(taggedExpression)];
+    case "Map":
+      return ["Map", expr.pairs.map(([k, v]) => [taggedExpression(k), taggedExpression(v)])];
+    case "Error": throw new TypeError("Cannot compare recovered syntax");
+  }
+}
+
+/** Snapshot canonicalizer for languages that interpret raw Syntax holes. */
+export function payloadWithSyntax(declaration: WorkspaceDeclaration): JsonValue {
+  if (!declaration.syntax) throw new TypeError("Expected declaration syntax. Create the workspace with includeSyntax: true");
+  return {
+    format: "forma.syntax/v1",
+    payload: declaration.payload,
+    expression: taggedExpression(declaration.syntax.expression),
+  };
+}
 
 /** Payload paths are field names. A "*" step visits each member of an array. */
 export interface ResourceRule {
