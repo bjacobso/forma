@@ -1,4 +1,4 @@
-import type { FormDescriptor } from "@forma-language/core/descriptor";
+import type { DeclarationSyntax, FormDescriptor } from "@forma-language/core/descriptor";
 import { checkIR, type IRCheckRequest, type IRCheckResult } from "@forma-language/core/check-ir";
 import { emit as emitArtifact, type PackagedDeclaration } from "@forma-language/core/artifact";
 import { LanguageSession } from "@forma-language/core/session";
@@ -183,6 +183,8 @@ export type LanguageEmitResult = Awaited<ReturnType<NonNullable<LanguageHost["em
 
 export type LanguageBatchEmitDeclaration = PackagedDeclaration & {
   readonly path: string;
+  /** Present on declarations produced by the form elaborator. */
+  readonly syntax?: DeclarationSyntax;
 };
 
 export interface LanguageBatchEmitFileResult {

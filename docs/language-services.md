@@ -645,6 +645,16 @@ setup. A negative fixture requires exactly one error matching expectedCode.
 This checks emission. Use generateBuilderParityCases and assertBuilderParity
 separately for generated TypeScript parity.
 
+### Inspect checked forms
+
+Pass `includeSyntax: true` to `createWorkspace` to keep the elaborator's
+expression and named holes. For example, `declaration.syntax?.holes.when`
+contains one node per clause of a repeated `:when` section. Each node has an
+`expression`, a `span` and its own `holes`. An omitted option has no entry.
+The expression reflects expansion. Use `provenance` for the authored location.
+Syntax is optional because some emitters supply only payloads. By default
+workspaces omit the trees to keep snapshots small.
+
 ### Compare payloads
 
 ```ts
