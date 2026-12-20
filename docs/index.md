@@ -13,20 +13,16 @@ import experiment from "./snippets/home/library-experiment.json";
 
 # Write the language your domain speaks. Forma checks it.
 
-Forma is a typed Lisp in which a library defines new forms, together with their types, the mistakes they reject, and the fixes they offer. Programs written in that vocabulary are checked at the line their author wrote, whether the author is a person or an agent. They then compile to plain data and typed Effect TypeScript.
-
-Most languages fix their checking rules. You can add functions and types to TypeScript, but you cannot teach its checker what a valid onboarding requirement is. Configuration languages check data, but you cannot add a new form to them. In Forma, the domain's vocabulary and its rules ship together as a library, and the compiler enforces both.
-
-This page shows that with one small example: Priya, who runs onboarding at a staffing company, writes down the forms a new hire like Ana owes before her first paycheck. Each section opens up a little more of the machinery, and every code block on the page is real and checked.
+Forma is a typed Lisp in which a library defines new forms, with their types, the mistakes they reject, and the fixes they offer. Programs in that vocabulary are checked at the line their author wrote, whether that author is a person or an agent, and compile to plain data and typed Effect TypeScript. Below, Priya, who runs onboarding at a staffing company, writes down the documents a new hire like Ana owes before her first paycheck, and every code block is real and checked.
 
 <!-- #region read -->
 ## 1. A program in a domain language {#read-it}
 
-Here is Priya's account. It says which forms every placement at one client owes, and who completes each one.
+Here is Priya's account. It says which documents every placement at one client owes, and who completes each one.
 
 <<< @/snippets/home/account.lisp{lisp fragment}
 
-You can read it without knowing Forma. Each line names a requirement, the form it needs, and who owes it. `requirement` is not a Forma keyword.
+You can read it without knowing Forma. Each line names a requirement, the document it needs, and who owes it. `requirement` is not a Forma keyword.
 <!-- #endregion read -->
 
 ## 2. The library that defines it {#the-library}
@@ -45,7 +41,7 @@ Here are the library and the account side by side in the playground.
 
 Try two edits:
 
-- **Change the language.** In `prelude.lisp`, change every `irs.w-4-2026` to `irs.w-4-2027`, as the tax form changes every year. Switch to `example.lisp`. The account now fails at its own line, although no character of it changed.
+- **Change the language.** In `prelude.lisp`, change every `irs.w-4-2026` to `irs.w-4-2027`, as the W-4 tax document changes every year. Switch to `example.lisp`. The account now fails at its own line, although no character of it changed.
 - **Break a program.** In `example.lisp`, set an assignee to `""`. The library's own error appears at that slot, with its repair.
 
 The **Result** tab shows what reaches your runtime: plain records typed by the library's IR, `RequirementIR`. No Forma code runs in production. Your engine reads those records and acts on them.

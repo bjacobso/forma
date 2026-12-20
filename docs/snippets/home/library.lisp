@@ -1,17 +1,17 @@
-;; The forms this library publishes, and the one keyword accounts use
-(type FormKey (Union "irs.w-4-2026" "client.site-safety"))
-(type RequirementIR {:kind "Requirement" :name Symbol :form FormKey :assignee String})
+;; The documents this library knows, and the one keyword accounts use
+(type DocumentKey (Union "irs.w-4-2026" "client.site-safety"))
+(type RequirementIR {:kind "Requirement" :name Symbol :document DocumentKey :assignee String})
 
-(form (requirement name {:keys [form assignee]})
-  "Declare one form a placement owes, and who completes it."
-  :examples [[(requirement tax :form "irs.w-4-2026" :assignee "employee")]]
+(form (requirement name {:keys [document assignee]})
+  "Declare one document a placement owes, and who completes it."
+  :examples [[(requirement tax :document "irs.w-4-2026" :assignee "employee")]]
   :rejects [
-    ["(requirement bad :form \"irs.w-4-2026\" :assignee \"\")"
+    ["(requirement bad :document \"irs.w-4-2026\" :assignee \"\")"
      :onboarding/empty-assignee
      :repair "Set assignee to \"employee\""
-     :becomes "(requirement bad :form \"irs.w-4-2026\" :assignee \"employee\")"]
+     :becomes "(requirement bad :document \"irs.w-4-2026\" :assignee \"employee\")"]
   ]
-  :types {:name (Declares Requirement) :form FormKey :assignee String}
+  :types {:name (Declares Requirement) :document DocumentKey :assignee String}
   :ir RequirementIR
   :check (fn [{:keys [assignee]}]
     (if (= assignee "")
@@ -22,4 +22,4 @@
                   :confidence :safe
                   :edits [{:at :assignee :new-text "\"employee\""}]})]
       []))
-  {:kind "Requirement" :name name :form form :assignee assignee})
+  {:kind "Requirement" :name name :document document :assignee assignee})
