@@ -680,6 +680,31 @@ array. Scalar projections reject multiple values. A required hole must be
 present. The schema describes cardinality only. Check expression tags when
 lowering values. Failed checks and missing syntax raise errors.
 
+### Order relational rules
+
+After lowering, collect edges from each output to the inputs it reads.
+Include isolated relations in the first argument. Edge endpoints are added
+automatically.
+
+```ts
+import { stratifyDependencies } from "@forma-language/forma/analysis"
+const plan = stratifyDependencies(["active"], [
+  { from: "ready", to: "active", kind: "positive", rule: "start" },
+  { from: "ready", to: "blocked", kind: "negative", rule: "start" },
+  { from: "count", to: "ready", kind: "aggregate", rule: "total" },
+])
+if (plan.ok) console.log(plan.strata.get("count")) // 2
+else for (const { edge, members } of plan.conflicts) console.log(edge.rule, members)
+```
+
+Positive dependencies may share a stratum. Negation and aggregation require
+the input to finish in a lower stratum. On success, components are ordered by
+minimal stratum with dependencies first. A recursive component contains a
+positive cycle, including a self-reference. On failure, each conflict retains
+the original edge, including any source span you attached, and the sorted
+members of its strongly connected component. The caller decides which edges
+to collect and how to evaluate recursive rules.
+
 ### Compare forms with raw syntax
 
 Some forms interpret `?x` as a variable and `"?x"` as a literal. Both can

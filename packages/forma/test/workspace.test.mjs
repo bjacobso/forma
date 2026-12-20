@@ -453,3 +453,36 @@ test("project checked forms without dropping repeated children or provenance", a
   const failed = await ws.check();
   assert.throws(() => projectForms(failed, shape), /failed/);
 });
+
+import { stratifyDependencies } from "@forma-language/forma/analysis";
+
+test("dependency strata keep positive recursion together and order strict dependencies", () => {
+  const edges = [
+    { from: "count", to: "ready", kind: "aggregate" },
+    { from: "ready", to: "blocked", kind: "negative" },
+    { from: "ready", to: "a", kind: "positive" },
+    { from: "a", to: "b", kind: "positive" },
+    { from: "b", to: "a", kind: "positive" },
+    { from: "a", to: "z", kind: "positive" },
+    { from: "z", to: "z", kind: "positive" },
+    { from: "count", to: "blocked", kind: "positive" },
+  ];
+  const plan = stratifyDependencies(["unused"], edges);
+  assert.ok(plan.ok);
+  assert.deepEqual(stratifyDependencies(["unused"], [...edges].reverse()), plan);
+  assert.deepEqual(Object.fromEntries(plan.strata), { unused: 0, a: 0, b: 0, z: 0, blocked: 0, ready: 1, count: 2 });
+  assert.deepEqual(plan.components.filter(c => c.recursive).map(c => c.members), [["z"], ["a", "b"]]);
+  assert.deepEqual(plan.components.slice(-2).map(c => c.members), [["ready"], ["count"]]);
+  assert.deepEqual(stratifyDependencies([], []), { ok: true, strata: new Map(), components: [] });
+});
+
+test("stratification reports all strict cycle edges with original diagnostics metadata", () => {
+  const negative = { from: "x", to: "y", kind: "negative", span: { start: 12 } };
+  const aggregate = { from: "z", to: "z", kind: "aggregate", ruleId: "total" };
+  const result = stratifyDependencies([], [negative, aggregate, { from: "y", to: "x", kind: "positive" }]);
+  assert.deepEqual(result, { ok: false, conflicts: [
+    { edge: negative, members: ["x", "y"] }, { edge: aggregate, members: ["z"] },
+  ] });
+  assert.equal(result.conflicts[0].edge, negative);
+  assert.throws(() => stratifyDependencies([], [{ ...negative, kind: "unknown" }]), /Unknown dependency/);
+});
