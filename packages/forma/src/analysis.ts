@@ -6,5 +6,6 @@ export * from "./reference.js";
 export { compareSnapshots, workspaceDependencies, type SnapshotOptions } from "./snapshot-diff.js";
 export * from "./semantic-snapshot.js";
 export * from "./payload-changes.js";
+export * from "./relation-flow.js";
 export * from "./rule-bindings.js";
 export { projectForms, projectHoles } from "./project-forms.js";

@@ -55,3 +55,8 @@ for (const form of projectForms(snapshot, {
 
 import { checkRuleBindings } from "@forma-language/forma/analysis";
 const missing: number | undefined = checkRuleBindings([], [], [{ variable: "v", line: 2 }]).unbound[0]?.line;
+
+import { traceRelationFlow } from "@forma-language/forma/analysis";
+const flow = traceRelationFlow([["a", { field: "name" }]], [], [{ variable: "a", line: 2 }], () => false);
+const sinkLine: number | undefined = flow.violations[0]?.sink.line;
+const origin: string | undefined = flow.violations[0]?.label.field;

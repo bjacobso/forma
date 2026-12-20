@@ -714,6 +714,26 @@ A cycle without a seed stays unresolved. Inspect both `unresolved` definitions
 and `unbound` uses, which retain the supplied records for diagnostics. Run this
 per scope and omit existential variables local to a negative clause.
 
+### Trace relational aliases
+
+Use `traceRelationFlow` from the analysis entry point within one rule scope.
+Supply pairs of variable and label, directed aliases, destinations and an
+allowance predicate. For example, a host can label each sealed column with
+its origin and reject every flow into an exported field.
+
+```ts
+const result = traceRelationFlow(
+  [["x", "contact.phone"]], [{ from: "x", to: "y" }],
+  [{ variable: "y", field: "report" }], () => false,
+)
+```
+
+Each destination is checked against every reachable label, even through
+cycles. Label equality follows JavaScript Set semantics. The result includes
+the labels by variable and the rejected label and destination pairs. The host
+must supply all explicit flows. This helper does not infer implicit control
+flow or authorize disclosure.
+
 ### Compare forms with raw syntax
 
 Some forms interpret `?x` as a variable and `"?x"` as a literal. Both can

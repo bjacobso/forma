@@ -504,3 +504,17 @@ test("computed bindings need every input and cannot seed their own cycle", () =>
   assert.equal(checkRuleBindings(["a"], defs, [use]).unbound.length, 0);
   assert.ok(!checkRuleBindings([], defs, []).bound.has("z"));
 });
+
+import { traceRelationFlow } from "@forma-language/forma/analysis";
+
+test("relational aliases preserve all labels through joins, cycles and reversed edges", () => {
+  const sink = { variable: "out", field: "public" };
+  const edges = [{ from: "b", to: "out" }, { from: "out", to: "b" },
+    { from: "a", to: "b" }, { from: "a", to: "b" }];
+  const result = traceRelationFlow([["a", "sealed"], ["b", "public"], ["x", "other"]],
+    edges, [sink, { variable: "unrelated", field: "public" }], (label, s) => label === s.field);
+  assert.deepEqual(result.violations, [{ label: "sealed", sink }]);
+  assert.deepEqual(result.labels.get("out"), new Set(["public", "sealed"]));
+  assert.deepEqual(result.labels.get("a"), new Set(["sealed"]));
+  assert.deepEqual(traceRelationFlow([], edges, [sink], () => false).violations, []);
+});
