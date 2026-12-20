@@ -185,6 +185,7 @@ export type LanguageBatchEmitDeclaration = PackagedDeclaration & {
   readonly path: string;
   /** Present on declarations produced by the form elaborator. */
   readonly syntax?: DeclarationSyntax;
+  readonly formName?: string;
 };
 
 export interface LanguageBatchEmitFileResult {

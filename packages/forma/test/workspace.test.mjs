@@ -425,3 +425,31 @@ test("anonymous groups preserve clause order, multiplicity, contracts and depend
   assert.deepEqual(compareThreeWay({ base, desired, current }).conflicts, ["eligible"]);
   assert.ok(!JSON.stringify(base).includes("Guide"));
 });
+
+import { projectForms, projectHoles } from "@forma-language/forma/analysis";
+
+test("project checked forms without dropping repeated children or provenance", async t => {
+  const ws = await clauseWorkspace(t);
+  const path = "clauses.lisp";
+  ws.update({ path, source: '(clause a :when (check ?x) (check "?x")) (clause b)' });
+  const result = await ws.check();
+  const shape = { clause: { name: "one", when: "many", absent: "optional" } };
+  const [a, b] = projectForms(result, shape);
+  assert.equal(a.formName, "clause");
+  assert.equal(a.declaration.provenance.path, path);
+  assert.equal(a.holes.name.expression.name, "a");
+  assert.deepEqual(a.holes.when.map(n => n.expression.items[1]._tag), ["Sym", "Str"]);
+  assert.deepEqual(b.holes.when, []);
+  assert.equal(b.holes.absent, undefined);
+  assert.deepEqual(projectForms(result, { other: {} }), []);
+  assert.throws(() => projectForms(result, { clause: { when: "optional" } }), /clauses.lisp:0.*got 2/);
+  assert.throws(() => projectHoles(a.holes.name, { toString: "one" }), /got 0/);
+  assert.throws(() => projectForms(result, { clause: { name: "bad" } }), /Invalid hole mode/);
+  const compact = await clauseWorkspace(t, false);
+  compact.update({ path, source: "(clause c)" });
+  const snapshot = await compact.check();
+  assert.throws(() => projectForms(snapshot, shape), /includeSyntax/);
+  ws.update({ path, source: "(clause" });
+  const failed = await ws.check();
+  assert.throws(() => projectForms(failed, shape), /failed/);
+});
