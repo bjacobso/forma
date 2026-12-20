@@ -182,8 +182,8 @@ describe("RFC 0028 Stage 1: workflow-laws prelude & bounded fixed-point explorer
     );
     expect(result.diagnostics).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.forms).toBe(5);
-    expect(result.examples).toBeGreaterThanOrEqual(5);
+    expect(result.forms).toBe(7);
+    expect(result.examples).toBeGreaterThanOrEqual(7);
   });
 
   it("Control 1: removing freshness guard recovers shortest trace evaluate(v1) -> invalidate(to v2) -> retry -> release(with v1)", () => {

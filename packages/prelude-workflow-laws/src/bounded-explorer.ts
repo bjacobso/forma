@@ -31,7 +31,7 @@ import { preludeSource as defaultWorkflowLawsSource } from "./prelude-source.js"
 // Constants & Trust Account Metadata
 // ---------------------------------------------------------------------------
 
-export const TRANSITION_SEMANTICS_VERSION = "workflow-laws-semantics/v1" as const;
+export const TRANSITION_SEMANTICS_VERSION = "workflow-laws-semantics/v2" as const;
 export const MODEL_HASH_VERSION = "workflow-model:v1" as const;
 export const SOURCE_HASH_VERSION = "workflow-source:v1" as const;
 
@@ -40,9 +40,9 @@ export const SOURCE_HASH_VERSION = "workflow-source:v1" as const;
  * independent RFC 0022 trusted core checker exists.
  */
 export const DEFAULT_TRUSTED_COMPONENTS: readonly string[] = [
-  "@forma-language/core/reader",
-  "@forma-language/core/descriptor-elaborator",
-  `@forma-language/core/verification/bounded-explorer (${TRANSITION_SEMANTICS_VERSION})`,
+  "@forma-language/forma/reader",
+  "@forma-language/forma/descriptor",
+  `@forma-language/forma/verification (${TRANSITION_SEMANTICS_VERSION})`,
 ];
 
 /**
@@ -126,10 +126,19 @@ export interface WorkflowLawSpec {
   readonly span?: Span | undefined;
 }
 
+/** A reaction evaluates to a proposed action or nil, never to an effect. */
+export type WorkflowBinding = {
+  readonly name: string;
+  readonly expr: SExpr;
+  readonly when?: SExpr;
+  readonly span?: Span;
+};
+
 export interface WorkflowModelSpec {
   readonly name: string;
   readonly domains: Readonly<Record<string, readonly WorkflowValue[]>>;
   readonly initialStates: readonly WorkflowValue[];
+  readonly bindings?: readonly WorkflowBinding[];
   readonly transitions: readonly WorkflowTransitionSpec[];
   readonly laws: readonly WorkflowLawSpec[];
   readonly assumptions: readonly string[];
@@ -335,6 +344,13 @@ function computeModelHash(model: WorkflowModelSpec): string {
         .map(([k, vals]) => [k, vals.map(toJsonValue)]),
     ),
     initialStates: model.initialStates.map(toJsonValue),
+    ...(model.bindings?.length ? {
+      bindings: model.bindings.map(b => ({
+        name: b.name,
+        when: b.when ? sexprToCanonicalJson(b.when) : null,
+        expr: sexprToCanonicalJson(b.expr),
+      })),
+    } : {}),
     transitions: model.transitions.map((t) => ({
       name: t.name,
       params: t.params.map((p) => ({ name: p.name, domain: p.domain })),
@@ -506,6 +522,7 @@ function validateDecidableExpr(
 // ---------------------------------------------------------------------------
 
 class UnsupportedEvalError extends Error {
+  context?: string;
   readonly operation: string;
   readonly span?: Span | undefined;
 
@@ -965,6 +982,7 @@ function lowerWorkflowModelDeclaration(
 
   const domains: Record<string, readonly WorkflowValue[]> = {};
   const initialStates: WorkflowValue[] = [];
+  const bindings: WorkflowBinding[] = [];
   const transitions: WorkflowTransitionSpec[] = [];
   const laws: WorkflowLawSpec[] = [];
 
@@ -992,6 +1010,14 @@ function lowerWorkflowModelDeclaration(
       if (initNode) {
         initialStates.push(evalDecidableExpr(initNode, {}, sourceId));
       }
+    } else if (kind === "derive" || kind === "reaction") {
+      const name = itemSyntax.holes["name"]?.[0]?.expression;
+      const value = itemSyntax.holes[kind === "derive" ? "expr" : "propose"]?.[0]?.expression;
+      const when = itemSyntax.holes["when"]?.[0]?.expression;
+      if (name?._tag !== "Sym" || !value || (kind === "reaction" && !when)) {
+        throw new UnsupportedEvalError(kind, "Incomplete workflow binding.", itemSyntax.span);
+      }
+      bindings.push({ name: name.name, expr: value, ...(when && { when }), span: itemSyntax.span });
     } else if (kind === "transition") {
       const tNameNode = itemSyntax.holes["name"]?.[0]?.expression;
       const paramsNode = itemSyntax.holes["params"]?.[0]?.expression;
@@ -1027,6 +1053,7 @@ function lowerWorkflowModelDeclaration(
     name: modelName,
     domains,
     initialStates,
+    ...(bindings.length && { bindings }),
     transitions,
     laws,
     assumptions,
@@ -1105,6 +1132,202 @@ export function parseWorkflowExpr(source: string, sourceId = "expr.lisp"): SExpr
     throw new Error(`Expected exactly one expression in "${source}", got ${exprs.length}.`);
   }
   return exprs[0]!;
+}
+
+export interface WorkflowEvent {
+  readonly transition: string;
+  readonly params?: Readonly<Record<string, WorkflowValue>>;
+}
+
+export interface WorkflowProposal {
+  readonly kind: string;
+  readonly key: string;
+  readonly [field: string]: WorkflowValue;
+}
+
+export interface WorkflowObservation {
+  readonly state: WorkflowValue;
+  readonly facts: Readonly<Record<string, WorkflowValue>>;
+  readonly proposals: Readonly<Record<string, WorkflowProposal>>;
+  /** First failing safety law in declaration order, as in exploration. */
+  readonly violatedLaw?: string;
+}
+
+function isProposal(value: WorkflowValue): value is WorkflowProposal {
+  return !!value && typeof value === "object" && !Array.isArray(value) &&
+    Object.hasOwn(value, "kind") && Object.hasOwn(value, "key") &&
+    "kind" in value && typeof value.kind === "string" && value.kind.length > 0 &&
+    "key" in value && typeof value.key === "string" && value.key.length > 0;
+}
+
+function evaluateAt(expr: SExpr, env: EvalEnv, model: WorkflowModelSpec, context: string) {
+  try {
+    return evalDecidableExpr(expr, env, model.sourceId);
+  } catch (error) {
+    if (error instanceof UnsupportedEvalError) {
+      error.context = context;
+      throw error;
+    }
+    // A malformed expression must never be mistaken for a disabled reaction.
+    const invalid = new UnsupportedEvalError("expression", String(error), spanFromSExpr(expr, model.sourceId));
+    invalid.context = context;
+    throw invalid;
+  }
+}
+
+function observe(model: WorkflowModelSpec, state: WorkflowValue, counts?: Record<string, number>) {
+  const env: Record<string, WorkflowValue> = { state };
+  const facts: Record<string, WorkflowValue> = {};
+  const proposals: Record<string, WorkflowProposal> = {};
+  for (const binding of model.bindings ?? []) {
+    const { name, when, expr, span } = binding;
+    if (!when) {
+      facts[name] = env[name] = evaluateAt(expr, env, model, "derive:" + name);
+      continue;
+    }
+    const enabled = evaluateAt(when, env, model, "reaction:" + name + ":when");
+    if (typeof enabled !== "boolean") {
+      throw new UnsupportedEvalError(name, "Reaction " + name + " requires a boolean :when.", span);
+    }
+    if (!enabled) {
+      env[name] = null;
+      continue;
+    }
+    const value = evaluateAt(expr, env, model, "reaction:" + name + ":propose");
+    if (!isProposal(value)) {
+      throw new UnsupportedEvalError(name, "Reaction " + name + " requires a record with nonempty string kind and key.", span);
+    }
+    proposals[name] = env[name] = value;
+  }
+  for (const law of model.laws) {
+    if (law.when && !isTruthy(evaluateAt(law.when, env, model, "law:" + law.name))) continue;
+    if (counts) counts[law.name] = (counts[law.name] ?? 0) + 1;
+    if (!isTruthy(evaluateAt(law.holds, env, model, "law:" + law.name))) {
+      return { env, facts, proposals, violated: law };
+    }
+  }
+  return { env, facts, proposals };
+}
+
+// Both replay and exploration take exactly this step. Undefined means blocked,
+// while nil is an ordinary workflow state.
+function advance(
+  model: WorkflowModelSpec, transition: WorkflowTransitionSpec, env: EvalEnv,
+): WorkflowValue | undefined {
+  const context = "transition:" + transition.name;
+  if (transition.guard && !isTruthy(evaluateAt(transition.guard, env, model, context + ":guard"))) return;
+  return evaluateAt(transition.update, env, model, context + ":update");
+}
+
+/** Replay an ordered trace from a declared initial state. No external actions run.
+ * Reject invalid events instead of returning a partial timeline as successful.
+ */
+export function replayWorkflowModel(
+  model: WorkflowModelSpec, events: readonly WorkflowEvent[], initialIndex?: number,
+): readonly WorkflowObservation[] {
+  const issues = validateModel(model);
+  if (issues.length) throw new Error(issues[0]!.context + ": " + issues[0]!.reason);
+  if (initialIndex === undefined && model.initialStates.length !== 1) {
+    throw new Error("Replay requires one initial state or an explicit initial index.");
+  }
+  const index = initialIndex ?? 0;
+  if (!Number.isInteger(index) || index < 0 || index >= model.initialStates.length) {
+    throw new Error("Unknown initial state index " + index);
+  }
+  const timeline: WorkflowObservation[] = [];
+  function record(state: WorkflowValue) {
+    const { env, facts, proposals, violated } = observe(model, state);
+    timeline.push({ state, facts, proposals, ...(violated && { violatedLaw: violated.name }) });
+    return env;
+  }
+  let env = record(model.initialStates[index]!);
+  for (const [i, event] of events.entries()) {
+    const at = "Event " + i + " (" + event.transition + "): ";
+    const transition = model.transitions.find(t => t.name === event.transition);
+    if (!transition) throw new Error(at + "unknown transition");
+    const params = event.params ?? {};
+    if (Object.keys(params).length !== transition.params.length) throw new Error(at + "unexpected parameters");
+    const bound: Record<string, WorkflowValue> = {};
+    for (const {name, domain} of transition.params) {
+      if (!Object.hasOwn(params, name)) throw new Error(at + "missing parameter " + name);
+      const candidate = model.domains[domain]!.find(v => valuesEqual(v, params[name]!));
+      if (candidate === undefined) throw new Error(at + name + " is outside " + domain);
+      bound[name] = candidate;
+    }
+    const next = advance(model, transition, { ...env, ...bound });
+    if (next === undefined) throw new Error(at + "transition guard is false");
+    env = record(next);
+  }
+  return timeline;
+}
+
+function validateModel(model: WorkflowModelSpec): UnsupportedOperationDetail[] {
+  const unsupportedOperations: UnsupportedOperationDetail[] = [];
+  const names = new Set(["nil", "true", "false", "state", "__proto__"]);
+  const transitions = new Set<string>();
+  for (const binding of model.bindings ?? []) {
+    const { name, when, expr, span } = binding;
+    if (names.has(name) || name.startsWith(":") || name.includes(".")) {
+      unsupportedOperations.push({ operation: name, context: "binding", span,
+        reason: "Duplicate or reserved workflow binding " + name });
+    }
+    names.add(name);
+    if (when) validateDecidableExpr(when, "reaction:" + name + ":when", model.sourceId, unsupportedOperations);
+    validateDecidableExpr(expr, (when ? "reaction:" : "derive:") + name, model.sourceId, unsupportedOperations);
+  }
+  for (const t of model.transitions) {
+    if (transitions.has(t.name)) unsupportedOperations.push({ operation: t.name, context: "transition",
+      reason: "Duplicate transition " + t.name, span: t.span });
+    transitions.add(t.name);
+    const bound = new Set(names);
+    if (t.guard) {
+      validateDecidableExpr(
+        t.guard,
+        `transition:${t.name}:guard`,
+        model.sourceId,
+        unsupportedOperations,
+      );
+    }
+    validateDecidableExpr(
+      t.update,
+      `transition:${t.name}:update`,
+      model.sourceId,
+      unsupportedOperations,
+    );
+    for (const p of t.params) {
+      if (bound.has(p.name) || p.name.startsWith(":") || p.name.includes(".")) {
+        unsupportedOperations.push({ operation: p.name, context: "transition:" + t.name + ":params",
+          reason: "Duplicate or reserved parameter " + p.name, span: t.span });
+      }
+      bound.add(p.name);
+      if (!Object.prototype.hasOwnProperty.call(model.domains, p.domain)) {
+        unsupportedOperations.push({
+          operation: p.domain,
+          reason: `Transition "${t.name}" parameter "${p.name}" references undeclared domain "${p.domain}".`,
+          context: `transition:${t.name}:params`,
+          span: t.span,
+        });
+      }
+    }
+  }
+  for (const l of model.laws) {
+    if (l.when) {
+      validateDecidableExpr(
+        l.when,
+        `law:${l.name}:when`,
+        model.sourceId,
+        unsupportedOperations,
+      );
+    }
+    validateDecidableExpr(
+      l.holds,
+      `law:${l.name}:holds`,
+      model.sourceId,
+      unsupportedOperations,
+    );
+  }
+
+  return unsupportedOperations;
 }
 
 // ---------------------------------------------------------------------------
@@ -1301,50 +1524,7 @@ export function exploreWorkflowModel(
     );
   }
 
-  const unsupportedOperations: UnsupportedOperationDetail[] = [];
-  for (const t of model.transitions) {
-    if (t.guard) {
-      validateDecidableExpr(
-        t.guard,
-        `transition:${t.name}:guard`,
-        model.sourceId,
-        unsupportedOperations,
-      );
-    }
-    validateDecidableExpr(
-      t.update,
-      `transition:${t.name}:update`,
-      model.sourceId,
-      unsupportedOperations,
-    );
-    for (const p of t.params) {
-      if (!Object.prototype.hasOwnProperty.call(model.domains, p.domain)) {
-        unsupportedOperations.push({
-          operation: p.domain,
-          reason: `Transition "${t.name}" parameter "${p.name}" references undeclared domain "${p.domain}".`,
-          context: `transition:${t.name}:params`,
-          span: t.span,
-        });
-      }
-    }
-  }
-  for (const l of model.laws) {
-    if (l.when) {
-      validateDecidableExpr(
-        l.when,
-        `law:${l.name}:when`,
-        model.sourceId,
-        unsupportedOperations,
-      );
-    }
-    validateDecidableExpr(
-      l.holds,
-      `law:${l.name}:holds`,
-      model.sourceId,
-      unsupportedOperations,
-    );
-  }
-
+  const unsupportedOperations = validateModel(model);
   if (unsupportedOperations.length > 0) {
     return makeReport(
       {
@@ -1380,39 +1560,18 @@ export function exploreWorkflowModel(
   let edgeCount = 0;
   let maxDepthReached = 0;
 
+  const pending = new Map<number, EvalEnv>();
   const checkLawsOnState = (
     stateId: number,
-  ): { violated?: WorkflowLawSpec; error?: UnsupportedOperationDetail } => {
-    const state = states[stateId]!;
-    const env: EvalEnv = { state };
-    for (const law of model.laws) {
-      try {
-        const premiseHolds = law.when
-          ? isTruthy(evalDecidableExpr(law.when, env, model.sourceId))
-          : true;
-        if (!premiseHolds) continue;
-        lawPremiseCounts[law.name] = (lawPremiseCounts[law.name] ?? 0) + 1;
-        const consequentHolds = isTruthy(
-          evalDecidableExpr(law.holds, env, model.sourceId),
-        );
-        if (!consequentHolds) {
-          return { violated: law };
-        }
-      } catch (err) {
-        if (err instanceof UnsupportedEvalError) {
-          return {
-            error: {
-              operation: err.operation,
-              reason: err.message,
-              context: `law:${law.name}`,
-              span: err.span ?? law.span,
-            },
-          };
-        }
-        throw err;
-      }
+  ): { violated?: WorkflowLawSpec | undefined; error?: UnsupportedOperationDetail } => {
+    try {
+      const { env, violated } = observe(model, states[stateId]!, lawPremiseCounts);
+      pending.set(stateId, env);
+      return { violated };
+    } catch (err) {
+      if (!(err instanceof UnsupportedEvalError)) throw err;
+      return { error: { operation: err.operation, reason: err.message, context: err.context ?? "observation", span: err.span } };
     }
-    return {};
   };
 
   for (const initState of model.initialStates) {
@@ -1489,72 +1648,33 @@ export function exploreWorkflowModel(
     }
 
     const currentId = queue[queueHead++]!;
-    const currentState = states[currentId]!;
+    const env = pending.get(currentId)!;
+    pending.delete(currentId);
     const currentDepth = depths[currentId]!;
     if (currentDepth > maxDepthReached) maxDepthReached = currentDepth;
 
     for (const transition of model.transitions) {
       const assignments = transitionAssignments.get(transition.name) ?? [];
       for (const params of assignments) {
-        const env: EvalEnv = { state: currentState, ...params };
-        let enabled = true;
+        let nextState: WorkflowValue | undefined;
         try {
-          if (transition.guard) {
-            enabled = isTruthy(evalDecidableExpr(transition.guard, env, model.sourceId));
-          }
+          nextState = advance(model, transition, { ...env, ...params });
         } catch (err) {
-          if (err instanceof UnsupportedEvalError) {
-            return makeReport(
-              {
-                verdict: "inconclusive",
-                fixedPointReached: false,
-                inconclusiveReason: "unsupported-operation",
-                inconclusiveMessage: err.message,
-                unsupportedOperations: [
-                  {
-                    operation: err.operation,
-                    reason: err.message,
-                    context: `transition:${transition.name}:guard`,
-                    span: err.span ?? transition.span,
-                  },
-                ],
-              },
-              states.length,
-              edgeCount,
-              maxDepthReached,
-            );
-          }
-          throw err;
+          if (!(err instanceof UnsupportedEvalError)) throw err;
+          return makeReport({
+            verdict: "inconclusive",
+            fixedPointReached: false,
+            inconclusiveReason: "unsupported-operation",
+            inconclusiveMessage: err.message,
+            unsupportedOperations: [{
+              operation: err.operation,
+              reason: err.message,
+              context: err.context ?? `transition:${transition.name}`,
+              span: err.span ?? transition.span,
+            }],
+          }, states.length, edgeCount, maxDepthReached);
         }
-        if (!enabled) continue;
-
-        let nextState: WorkflowValue;
-        try {
-          nextState = evalDecidableExpr(transition.update, env, model.sourceId);
-        } catch (err) {
-          if (err instanceof UnsupportedEvalError) {
-            return makeReport(
-              {
-                verdict: "inconclusive",
-                fixedPointReached: false,
-                inconclusiveReason: "unsupported-operation",
-                inconclusiveMessage: err.message,
-                unsupportedOperations: [
-                  {
-                    operation: err.operation,
-                    reason: err.message,
-                    context: `transition:${transition.name}:update`,
-                    span: err.span ?? transition.span,
-                  },
-                ],
-              },
-              states.length,
-              edgeCount,
-              maxDepthReached,
-            );
-          }
-          throw err;
-        }
+        if (nextState === undefined) continue;
 
         const nextKey = canonicalizeState(nextState);
         const alreadyVisited = visited.has(nextKey);
@@ -1789,9 +1909,9 @@ export function defaultVerificationTrustAccount(
   report?: BoundedVerificationReport,
 ): EvidenceTrustAccount {
   return {
-    producer: "@forma-language/core/verification/bounded-explorer",
+    producer: "@forma-language/forma/verification",
     version: TRANSITION_SEMANTICS_VERSION,
-    profile: "finite-workflow-laws-v1",
+    profile: "finite-workflow-laws-v2",
     deterministic: report?.bounds.maxTimeMs === undefined,
     assumptions: report ? [...report.assumptions] : undefined,
     notes:

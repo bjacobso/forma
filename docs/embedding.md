@@ -481,6 +481,50 @@ facade (`createLanguage`, `createDefaultLanguageHost`), but this repository does
 not yet ship a tested Cloudflare runner, so verify limits against your own plan
 before relying on it.
 
+## Finite workflow replay
+
+The experimental workflow prelude can run an observed history and check the
+same policy against other possible histories. For a complete example, see
+[the ticket that arrived after clearance](https://github.com/bjacobso/forma/tree/main/examples/lifecycle-replay).
+
+```ts
+import {
+  parseWorkflowModelFromSource, replayWorkflowModel, exploreWorkflowModel,
+} from "@forma-language/forma/verification"
+
+const parsed = parseWorkflowModelFromSource(`
+  (workflow-model Queue
+    (initial {:busy false})
+    (transition fill :update (assoc state :busy true))
+    (derive needs-help state.busy)
+    (reaction alert :when needs-help :propose {:kind "notify" :key "queue"})
+    (law covered :when state.busy :holds (some? alert)))`)
+if (!parsed.model) throw new Error(JSON.stringify(parsed.diagnostics))
+const history = replayWorkflowModel(parsed.model, [{ transition: "fill" }])
+const report = exploreWorkflowModel(parsed.model, { maxStates: 100 })
+```
+
+Replay returns the initial observation and one per event. Each carries
+`state`, `facts`, active `proposals` keyed by reaction name, and the first
+`violatedLaw` if any. For multiple initial states pass an explicit zero-based
+index as the third argument. Each event names a transition and supplies
+its exact `params` from the declared domains. Unknown transitions, disabled
+guards, invalid parameters and unsupported operations throw.
+
+Bindings are recomputed in declaration order. A `derive` expression may
+read `state` and earlier bindings. A `reaction` requires a boolean `:when`
+and binds its name to a record with nonempty string `kind` and `key` while
+active, or `nil` otherwise. Guards, updates and laws can read those names.
+These expressions use the finite workflow evaluator. The record shape is
+checked at runtime. The host validates provider-specific fields and owns
+ordering, deduplication, authorization, dispatch and acknowledgements.
+
+Exploration reports `holds-in-model` only at a fixed point, `counterexample`
+with a shortest trace, or `inconclusive`. Inspect vacuous laws, unreachable
+transitions and budgets before drawing conclusions. Replay a counterexample
+with its `steps` and the matching initial state. A successful finite safety
+check cannot establish eventual delivery or progress.
+
 ## Verification backends
 
 Try the <a href="/playground/read?example=verification" target="_self">expense explorer</a>. The Reader
