@@ -384,3 +384,44 @@ test("syntax-aware revisions preserve reader distinctions without positions or t
   assert.notDeepEqual(payloadWithSyntax(d), payloadWithSyntax({ ...d, payload: null }));
   assert.throws(() => payloadWithSyntax({ ...d, syntax: undefined }), /includeSyntax/);
 });
+
+test("anonymous groups preserve clause order, multiplicity, contracts and dependency reach", async t => {
+  const language = await createLanguage({ preludes: [{ id: "prelude.lisp", source: source + `
+(type LinkIR {:kind String :output String :input String})
+(form (link output input) :types {:output String :input String} :ir LinkIR
+  {:kind "link" :output output :input input})` }] });
+  t.after(() => language.close());
+  const ws = await createWorkspace(language, { includeSyntax: true });
+  const options = {
+    languageRevision: "links/v1", canonicalize: payloadWithSyntax,
+    groupAnonymous: d => d.payload.output,
+    references: d => d.payload.kind === "link" ? [d.payload.input] : [],
+  };
+  async function check(inputs) {
+    const lines = inputs.map(input => '(link "eligible" "' + input + '")');
+    ws.update({ path: "rules.lisp", source: ['(doc guide "Guide")', ...lines,
+      '(link "access" "eligible")', '(link "summary" "access")'].join("\n") });
+    const s = await ws.check();
+    assert.ok(s.ok, JSON.stringify(s.diagnostics));
+    return s;
+  }
+  const s = await check(["b", "a", "b"]);
+  const base = semanticSnapshot(s, options);
+  const find = snapshot => snapshot.declarations.find(d => d.identity === "eligible");
+  assert.deepEqual(find(base).dependencies, ["a", "b"]);
+  assert.equal(base.declarations.length, 4);
+  assert.throws(() => semanticSnapshot(s, { ...options, groupAnonymous: undefined }), /identities/);
+  for (const key of ["", s.declarations[0].identity]) {
+    assert.throws(() => semanticSnapshot(s, { ...options, groupAnonymous: () => key }), /group key/);
+  }
+  const changedContract = { ...s, declarations: s.declarations.map((d, i) =>
+    i === 1 ? { ...d, payloadContractId: "changed" } : d) };
+  assert.notEqual(find(semanticSnapshot(changedContract, options)).digest, find(base).digest);
+  const desired = semanticSnapshot(await check(["a", "b", "b"]), options);
+  const current = semanticSnapshot(await check(["b", "a"]), options);
+  const diff = compareThreeWay({ base, desired, current: base });
+  assert.deepEqual(diff.modified, ["eligible"]);
+  assert.deepEqual(diff.affected, ["access", "summary"]);
+  assert.deepEqual(compareThreeWay({ base, desired, current }).conflicts, ["eligible"]);
+  assert.ok(!JSON.stringify(base).includes("Guide"));
+});

@@ -96,17 +96,40 @@ function revision({ format, declarations, assets }: Contents) {
 export function semanticSnapshot(snapshot: WorkspaceSnapshot, options: SnapshotOptions & {
   /** Host-supplied version of the compiler, preludes and projection rules together. */
   readonly languageRevision: string;
+  /** Group declarations without an identity into ordered units for three-way review. */
+  readonly groupAnonymous?: (declaration: WorkspaceDeclaration) => string;
 }): SemanticSnapshot {
   if (!snapshot.ok) throw new Error("Cannot snapshot a failed workspace check");
   if (!options.languageRevision) throw new Error("Missing language revision");
-  const { entries, anonymous, ambiguous, forward } = index(snapshot, options);
-  if (anonymous || ambiguous.size || entries.has("")) throw new Error("Expected unique, non-empty identities for all declarations");
-  const declarations = [...entries.keys()].sort().map(identity => {
-    const d = entries.get(identity)!;
-    const payload = options.canonicalize ? options.canonicalize(d) : d.payload;
-    const digest = sha256(canonicalJson({ payload, contract: d.payloadContractId ?? null }));
-    return { identity, digest, dependencies: [...(forward.get(identity) ?? [])].sort() };
+  const { entries, unidentified, ambiguous, forward } = index(snapshot, options);
+  if (ambiguous.size || entries.has("") || (unidentified.length && !options.groupAnonymous)) {
+    throw new Error("Expected unique, non-empty identities for all declarations");
+  }
+  const project = (d: WorkspaceDeclaration) => ({
+    payload: options.canonicalize ? options.canonicalize(d) : d.payload,
+    contract: d.payloadContractId ?? null,
   });
+  const declarations: Entry[] = [];
+  for (const [identity, d] of entries) {
+    const digest = sha256(canonicalJson(project(d)));
+    declarations.push({ identity, digest, dependencies: [...(forward.get(identity) ?? [])].sort() });
+  }
+  const groups = new Map<string, WorkspaceDeclaration[]>();
+  for (const d of unidentified) {
+    const key = options.groupAnonymous!(d);
+    if (typeof key !== "string" || !key || entries.has(key)) {
+      throw new Error("Expected a non-empty group key distinct from named identities");
+    }
+    const members = groups.get(key) ?? [];
+    members.push(d);
+    groups.set(key, members);
+  }
+  for (const [identity, members] of groups) {
+    const digest = sha256(canonicalJson({ members: members.map(project) }));
+    const dependencies = new Set(members.flatMap(d => options.references?.(d) ?? []));
+    declarations.push({ identity, digest, dependencies: [...dependencies].sort() });
+  }
+  declarations.sort((a, b) => a.identity < b.identity ? -1 : a.identity > b.identity ? 1 : 0);
   const assets = snapshot.assets.map(({ id, sha256 }) => ({ id, sha256 }))
     .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const content = { format: "forma.semantic/v1", declarations, assets } as const;

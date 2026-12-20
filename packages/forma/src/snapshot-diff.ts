@@ -11,10 +11,10 @@ export function index(snapshot: WorkspaceSnapshot, options: SnapshotOptions) {
   const entries = new Map<string, WorkspaceDeclaration>();
   const names = new Map<string, string>();
   const ambiguous = new Set<string>();
-  let anonymous = 0;
+  const unidentified: WorkspaceDeclaration[] = [];
   for (const declaration of snapshot.declarations) {
     const key = options.identity ? options.identity(declaration) : declaration.identity;
-    if (key === undefined) { anonymous++; continue; }
+    if (key === undefined) { unidentified.push(declaration); continue; }
     if (entries.has(key)) ambiguous.add(key);
     entries.set(key, declaration);
     if (declaration.identity !== undefined) names.set(declaration.identity, key);
@@ -40,7 +40,7 @@ export function index(snapshot: WorkspaceSnapshot, options: SnapshotOptions) {
       add(reverse, to, from);
     }
   }
-  return { entries, ambiguous, anonymous, forward, reverse };
+  return { entries, ambiguous, anonymous: unidentified.length, unidentified, forward, reverse };
 }
 
 export function reach(edges: Map<string, Set<string>>, roots: string[], transitive: boolean) {
