@@ -68,6 +68,7 @@ export function renderEffectSchemaModule(
   imports: readonly string[],
   bindings: ReadonlyMap<string, { readonly expression: string }>,
   nonEmptyLists: "tuple" | "array" = "tuple",
+  codecAliases = false,
 ): MechanicsEffectSchemaModule {
   const schemas = declarations
     .map((declaration) => schemaPayload(declaration.payload))
@@ -104,6 +105,7 @@ export function renderEffectSchemaModule(
       lines.push(`export const ${constName} = ${expression};`);
       lines.push(`export type ${typeName(payload.name)} = typeof ${constName}.Type;`);
     }
+    if (codecAliases) lines.push(`export const ${typeName(payload.name)} = ${constName};`);
     lines.push("");
   }
 

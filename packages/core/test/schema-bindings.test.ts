@@ -9,6 +9,42 @@ const sources = [{ sourceId: "tree.lisp", source: `
   (type Payload Json)
 ` }];
 
+test("codec aliases share the generated type name and preserve codec identity", () => {
+  const input = [{sourceId:"folder.lisp",source:`
+    (type Label String)
+    (type Date Int)
+    (type Folder {:name Label :modified Date :children (List Folder)})`}];
+  const bindings = {Label:{from:"./labels.js",export:"Label"}} as const;
+  const original = generateTypeSchemas(input, {bindings});
+  const aliases = generateTypeSchemas(input, {bindings, codecAliases:true});
+  if (!aliases.ok || !original.ok) throw Error(JSON.stringify(aliases.diagnostics));
+  expect(generateTypeSchemas(input, {bindings, codecAliases:false})).toEqual(original);
+  expect(original.files["schema.ts"]).not.toContain("export const Folder =");
+  expect(aliases.files["schema.json"]).toBe(original.files["schema.json"]);
+  expect(aliases.files["types.ts"]).toBe(original.files["types.ts"]);
+  expect(runSdkExport({...aliases.files,
+    "labels.ts": 'import { Schema } from "effect"; export const Label = Schema.String;',
+  }, `
+    import { Schema } from "effect";
+    import { Folder, FolderSchema, Label, LabelSchema, Date_, Date_Schema } from "./schema.js";
+    import { Label as host } from "./labels.js";
+    if (Folder !== FolderSchema || Label !== LabelSchema || Label !== host || Date_ !== Date_Schema)
+      throw Error("expected shared codecs");
+    const folder: Folder = Schema.decodeUnknownSync(Folder)({name:"abc",modified:0,children:[]});
+    // @ts-expect-error the type retains its contract
+    const bad: Folder = {...folder, children:[1]};
+    export default folder;
+  `)).toStrictEqual({name:"abc",modified:0,children:[]});
+}, 30000);
+
+test("codec aliases reject same-namespace collisions with a located diagnostic", () => {
+  const input = [{sourceId:"names.lisp",source:"(type Box String)\n(type BoxSchema Int)"}];
+  expect(generateTypeSchemas(input).ok).toBe(true);
+  expect(generateTypeSchemas(input, {codecAliases:true})).toMatchObject({
+    ok:false, diagnostics:[{code:"schema/duplicate-name",span:{sourceId:"names.lisp",startLine:2}}],
+  });
+});
+
 test("host schemas replace declared boundaries in both TS outputs and leave JSON Schema portable", () => {
   const bindings = {
     Label: { from: "./host.js", export: "TreeSchema" },
