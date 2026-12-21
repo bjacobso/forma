@@ -151,3 +151,40 @@ test("project prelude identity changes independently of unsaved edits", async t 
   assert.match((await second.project(file, edit)).code, /"Manual".*"manual"/);
   await assert.rejects(createTypeScriptMapper({ contracts: [{ file, name: "f", from: "x", type: "Bad()" }] }), /identifier/);
 });
+
+test("a shared config resolves contracts and preludes from the JSON file in both Node and tsc", async t => {
+  const root = installedExample(t);
+  const path = join(root, "tsconfig.json");
+  const config = JSON.parse(read(path));
+  const entry = config.contentMappers[0];
+  const inline = entry.options;
+  const file = join(root, "config/mapper.json");
+  mkdirSync(join(root, "config"));
+  const shared = {
+    contracts: [{ ...inline.contracts[0], file: "../src/review.forma.md" }],
+    resources: { ...inline.resources, preludes: ["../documents.lisp"] },
+  };
+  writeFileSync(file, JSON.stringify(shared));
+  entry.options = { configFile: "config/mapper.json" };
+  writeFileSync(path, JSON.stringify(config));
+  const a = await createTypeScriptMapper(inline, root);
+  const b = await createTypeScriptMapper(entry.options, root);
+  t.after(async () => { await a.close(); await b.close(); });
+  assert.deepEqual(b.watchedFiles, [file, join(root, "documents.lisp")]);
+  for (const name of ["src/review.forma.md", "src/library.catalog.forma.md"]) {
+    const source = read(join(root, name));
+    assert.deepEqual(await a.project(name, source), await b.project(name, source));
+  }
+  execFileSync(process.execPath, [tsc, "--runExternalCode", "--noEmit"], { cwd: root });
+  shared.contracts[0].type = "Missing";
+  writeFileSync(file, JSON.stringify(shared));
+  const changed = await createTypeScriptMapper(entry.options, root);
+  t.after(() => changed.close());
+  assert.notEqual(changed.configIdentity, b.configIdentity);
+  const result = spawnSync(process.execPath, [tsc, "--runExternalCode", "--noEmit"], { cwd: root, encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout + result.stderr, /review\.forma\.md\(7,9\).*Missing/);
+  await assert.rejects(createTypeScriptMapper({ ...inline, ...entry.options }, root));
+  writeFileSync(file, JSON.stringify(entry.options));
+  await assert.rejects(createTypeScriptMapper(entry.options, root), /mapper\.json/);
+});

@@ -5,6 +5,8 @@ import { normalizePath, transformWithOxc, type Plugin } from "vite";
 // Keep the Node-only mapper entry out of emitted declarations. Vite projects
 // commonly check their config with moduleResolution: "bundler".
 export interface FormaOptions {
+  /** Instead of inline options, load one JSON file relative to the Vite root. */
+  readonly configFile?: string;
   /** Match catalog files by suffix and load ordered preludes relative to Vite root. */
   readonly resources?: { readonly suffix: string; readonly preludes: readonly string[] };
   /** Share mapper settings with TypeScript, which checks host assignability. */
@@ -20,8 +22,8 @@ export interface FormaOptions {
 export function forma(options: FormaOptions = {}): Plugin {
   let root: string;
   let mapper: Awaited<ReturnType<typeof createTypeScriptMapper>> | undefined;
-  const preludes = new Set<string>();
-  const catalogs = new Set<string>();
+  const watched = new Set<string>();
+  const affectedIds = new Set<string>();
 
   // A resource projection owns a live language session. Finish requests using
   // the old prelude before closing it, including during a rapid series of edits.
@@ -44,20 +46,28 @@ export function forma(options: FormaOptions = {}): Plugin {
     enforce: "pre",
     configResolved(config) {
       root = config.root;
-      preludes.clear();
+      watched.clear();
+      affectedIds.clear();
+      if (options.configFile) watched.add(normalizePath(resolve(root, options.configFile)));
       for (const path of options.resources?.preludes ?? []) {
-        preludes.add(normalizePath(resolve(root, path)));
+        watched.add(normalizePath(resolve(root, path)));
       }
     },
     async transform(source, id) {
       // Leave ordinary Markdown, virtual modules and Vite asset queries alone.
       if (id.startsWith("\0") || !/\.(?:forma\.md|lisp)$/.test(id) || id.includes("?")) return;
-      if (options.resources && id.endsWith(options.resources.suffix)) {
-        catalogs.add(id);
-        for (const file of preludes) this.addWatchFile(file);
+      const dependsOnConfig = options.configFile || (options.resources && id.endsWith(options.resources.suffix));
+      if (dependsOnConfig) {
+        affectedIds.add(id);
+        for (const file of watched) this.addWatchFile(file);
       }
       const result = await enqueue(async () => {
-        mapper ??= await createTypeScriptMapper(options, root);
+        if (!mapper) {
+          mapper = await createTypeScriptMapper(options, root);
+          watched.clear();
+          for (const file of mapper.watchedFiles) watched.add(normalizePath(file));
+        }
+        if (dependsOnConfig) for (const file of watched) this.addWatchFile(file);
         return mapper.project(id, source);
       });
       if (result.code === undefined) {
@@ -70,12 +80,12 @@ export function forma(options: FormaOptions = {}): Plugin {
       return { code, map: { mappings: "" } };
     },
     async watchChange(id) {
-      if (preludes.has(normalizePath(id))) await reset();
+      if (watched.has(normalizePath(id))) await reset();
     },
     hotUpdate({ file, modules }) {
-      if (!preludes.has(normalizePath(file))) return;
+      if (!watched.has(normalizePath(file))) return;
       const affected = new Set(modules);
-      for (const id of catalogs) {
+      for (const id of affectedIds) {
         const mod = this.environment.moduleGraph.getModuleById(id);
         if (mod) affected.add(mod);
       }
