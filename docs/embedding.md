@@ -123,7 +123,8 @@ an absolute `fileName`, `start`, exclusive `end`, `expected` and `newText`.
 Check that the buffers are unchanged, apply in returned order per file
 (descending offsets), then typecheck the whole project before saving.
 Forma checks the edited program, including configured contracts. Name
-capture, invalid exports and stale contract names block the plan.
+capture, builtin names, reserved runtime identifiers, invalid exports
+and stale contract names block the plan.
 
 The host owns importer discovery. Files outside the supplied scope,
 path aliases, namespace imports, re-exports and computed module names

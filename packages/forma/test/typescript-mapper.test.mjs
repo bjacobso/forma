@@ -172,6 +172,9 @@ test("rename plans preserve TS locals, skip unrelated names and recheck both sur
   const rename = overrides => mapper.planRename({ ...request, ...overrides });
   assert.throws(() => rename({ runExternalCode: false }), /trusted/);
   assert.throws(() => rename({ newName: "amount" }), /capture/);
+  for (const newName of ["str", "nil", "if", "succeed", "__formaInt", "__formaMod", "String"]) {
+    assert.throws(() => rename({ newName }), /Reserved/, newName);
+  }
   assert.throws(() => rename({ newName: "answer" }), /already defined/);
   assert.throws(() => rename({ newName: "a b" }), /symbol/);
   assert.throws(() => rename({ offset: source.indexOf("[amount]") + 2 }), /exported define/);

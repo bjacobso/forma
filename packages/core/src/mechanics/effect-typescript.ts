@@ -194,11 +194,18 @@ class Names {
 
 type Mode = "return" | "discard";
 
+const reservedValues = new Set([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod"]);
+
+/** Check the emitted spelling before offering an edit to a top-level value. */
+export function isReservedEffectIdentifier(identifier: string): boolean {
+  return reservedValues.has(identifier);
+}
+
 class Generator {
   private readonly imports = new Set<Module>();
   private needsIntCheck = false;
   private needsMod = false;
-  private readonly reserved = new Set<string>([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod"]);
+  private readonly reserved = new Set(reservedValues);
   private serviceVars = new Map<string, string>();
   private contextVar: string | undefined;
   private typeVariables = new Map<number,string>();

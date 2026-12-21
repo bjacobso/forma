@@ -21,6 +21,7 @@ export {
 } from "./editor/structural-editing.js";
 export {
   createSymbolIndexCache,
+  kernelNameKind,
   findReferences,
   indexSymbols,
   type DefinitionKind,

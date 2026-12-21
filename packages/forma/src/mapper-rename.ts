@@ -1,7 +1,8 @@
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { AnalysisWorkspace } from "@forma-language/core/analysis";
-import { findReferences } from "@forma-language/core/editor";
+import { findReferences, kernelNameKind } from "@forma-language/core/editor";
+import { effectCombinators, effectCoreFormNames, isReservedEffectIdentifier } from "@forma-language/core/mechanics";
 import type { Node } from "typescript-7/ast";
 import type { TypeScriptProjection } from "./typescript-mapper.js";
 
@@ -90,6 +91,13 @@ export function planValueRename(root: string, path: string, program: string, req
     throw new Error("Rename requires an exported define");
   }
   const { newName } = request;
+  // A builtin may lower specially even when a user declaration of the
+  // same spelling passes the checker. Guard both sides of a rename.
+  for (const name of [definition.name, newName]) {
+    if (name === "nil" || kernelNameKind(name) || effectCombinators.has(name) || effectCoreFormNames.includes(name)) {
+      throw new Error("Reserved Forma name " + name);
+    }
+  }
   const before = exportedAt(project(program), definition.span.start);
   const result = workspace.rename(path, request.offset, newName);
   if (!result.ok) throw new Error(result.message);
@@ -106,6 +114,9 @@ export function planValueRename(root: string, path: string, program: string, req
     if (start < definition.span.start) offset += newText.length - expected.length;
   }
   const after = exportedAt(project(changed), offset);
+  for (const identifier of [before, after]) {
+    if (isReservedEffectIdentifier(identifier)) throw new Error("Reserved generated identifier " + identifier);
+  }
   if (before !== after && request.importers.length) edits.push(...importEdits(root, path, request, before, after));
   edits.sort((a, b) => a.fileName === b.fileName ? b.start - a.start : a.fileName < b.fileName ? -1 : 1);
   return { before, after, edits };
