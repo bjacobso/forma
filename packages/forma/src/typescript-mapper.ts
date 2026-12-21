@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { encode } from "@jridgewell/sourcemap-codec";
 import { Schema } from "effect";
 import { elaborateEffectProgram, generateCheckedEffectTypeScriptModule } from "@forma-language/core/mechanics";
 import { parse, toSExprMany } from "@forma-language/core/reader";
@@ -42,6 +43,8 @@ type Problem = { readonly code: string; readonly message: string; readonly span?
 export interface TypeScriptProjection {
   /** Checked runtime TypeScript. Absent on Forma errors. Never execute the virtual text. */
   readonly code?: string;
+  /** Optional declaration-level map for runtime code. Excludes virtual checks and source contents. */
+  readonly sourceMap?: { version: 3; names: string[]; sources: string[]; mappings: string };
   readonly text: string;
   readonly mappings: readonly Segment[];
   readonly diagnostics: readonly { code: number; messageText: string; start: number; length: number }[];
@@ -56,7 +59,25 @@ function failure(problems: readonly Problem[]): TypeScriptProjection {
 
 type Contract = NonNullable<TypeScriptMapperOptions["contracts"]>[number];
 
-function projectProgram(path: string, program: string, contracts: readonly Contract[], recover = true): TypeScriptProjection {
+type Binding = { offset: number; end: number; line: number; column: number };
+
+// Bind each generated line of a value declaration to the authored name.
+// Only the emitter knows the extent of a declaration, including wrappers.
+function runtimeMap(path: string, code: string, bindings: readonly Binding[]) {
+  let start = 0;
+  let index = 0;
+  const lines = code.split("\n").map((line): [number, number, number, number][] => {
+    const end = start + line.length;
+    while (bindings[index] && bindings[index]!.end <= start) index++;
+    const binding = bindings[index];
+    start = end + 1;
+    return binding && binding.offset < end ? [[0, 0, binding.line, binding.column]] : [];
+  });
+  return { version: 3 as const, sources: [path], names: [], mappings: encode(lines) };
+}
+
+function projectProgram(path: string, program: string, contracts: readonly Contract[],
+  { sourceMap = false, recover = true }: { sourceMap?: boolean; recover?: boolean } = {}): TypeScriptProjection {
   const checked = elaborateEffectProgram(program, { sourceId: path });
   if (!checked.ok || !checked.program) {
     const failed = failure(checked.diagnostics);
@@ -81,13 +102,14 @@ function projectProgram(path: string, program: string, contracts: readonly Contr
       if (removed.has(name)) masked += program.slice(masked.length, start) + program.slice(start, end).replace(/[^\r\n]/g, " ");
     }
     masked += program.slice(masked.length);
-    const retry = projectProgram(path, masked, contracts.filter(c => !removed.has(c.name)), false);
+    const retry = projectProgram(path, masked, contracts.filter(c => !removed.has(c.name)), { recover: false });
     return retry.code === undefined ? failed : { ...failed, text: retry.text, mappings: retry.mappings };
   }
 
   // The reader retains exact spelling and offsets. The emitter owns naming,
   // section order, helper insertion and wrapping. Never search rendered text.
-  const names = new Map<string, Location>();
+  const names = new Map<string, Location & { line: number; column: number }>();
+  const bindings: Binding[] = [];
   const types = new Map<string, Location>();
   for (const form of toSExprMany(parse(program).redTree, path)) {
     if (form._tag !== "List" || form.items[0]?._tag !== "Sym") continue;
@@ -95,7 +117,7 @@ function projectProgram(path: string, program: string, contracts: readonly Contr
     if (symbol?._tag !== "Sym") continue;
     const head = form.items[0].name;
     const span = { startOffset: symbol.loc.start, endOffset: symbol.loc.end };
-    if (head === "define") names.set(symbol.name, span);
+    if (head === "define") names.set(symbol.name, { ...span, line: symbol.loc.line - 1, column: symbol.loc.col - 1 });
     if (["type", "class", "error", "service"].includes(head)) types.set(symbol.name, span);
   }
   const mappings: Segment[] = [];
@@ -108,9 +130,10 @@ function projectProgram(path: string, program: string, contracts: readonly Contr
       if (span) mappings.push([offset, identifier.length, span.startOffset, span.endOffset - span.startOffset,
         name === identifier ? 0 : 1, navigation]);
     },
-    onValueExport(name, identifier, offset) {
+    onValueExport(name, identifier, offset, end) {
       const span = names.get(name);
       if (!span) return;
+      if (sourceMap && end !== undefined) bindings.push({ offset, end, line: span.line, column: span.column });
       const earlier = identifiers.get(identifier);
       if (earlier !== undefined) {
         conflicts.push({ code: "mapper/name-collision", span,
@@ -136,7 +159,8 @@ function projectProgram(path: string, program: string, contracts: readonly Contr
     mappings.push([text.length, check.length, span.startOffset, span.endOffset - span.startOffset, 1, 0]);
     text += check + "\n";
   }
-  return { code, text, mappings, diagnostics: [] };
+  return { code, text, mappings, diagnostics: [],
+    ...(bindings.length ? { sourceMap: runtimeMap(path, code, bindings) } : {}) };
 }
 
 // Only wire values leave the compiler. Computed names keep "__proto__" a data
@@ -251,11 +275,12 @@ export async function createTypeScriptMapper(options: TypeScriptMapperOptions = 
   return {
     watchedFiles,
     configIdentity: hashSourceText(JSON.stringify([root, config, preludes, ...(file ? [file] : []), ...documents])),
-    async project(fileName: string, source: string): Promise<TypeScriptProjection> {
+    async project(fileName: string, source: string, options?: { readonly sourceMap?: boolean }): Promise<TypeScriptProjection> {
       const path = resolve(root, fileName);
       try {
         if (check && isResource(path)) return projectResources(await check(path, source), path, resources?.payloads);
-        return projectProgram(path, prepareDocumentSource({ path, source }).input.source, contracts.filter(c => resolve(base, c.file) === path));
+        return projectProgram(path, prepareDocumentSource({ path, source }).input.source,
+          contracts.filter(c => resolve(base, c.file) === path), { sourceMap: options?.sourceMap === true });
       } catch (error) {
         return failure([{ code: "mapper/project", message: error instanceof Error ? error.message : String(error) }]);
       }

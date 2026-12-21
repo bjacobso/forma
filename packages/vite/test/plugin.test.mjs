@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { SourceMap } from "node:module";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,6 +58,31 @@ test("production builds execute the runtime projection and keep asset queries in
   assert.deepEqual(summary, [false, true, { Document: ["guide"] }, program("10")]);
 });
 
+test("runtime errors in a bundled rule lead back to its Markdown definition", async t => {
+  const { config, root, write } = await project(t);
+  await write("review.forma.md", program("10") + [
+    "Private prose 🧾", "~~~forma", "(: add-one (-> Int Int))", "(define add-one [x] (+ x 1))", "~~~", "",
+  ].join("\r\n"));
+  await write("app.ts", 'import { addOne } from "./review.forma.md"; addOne(Number.MAX_SAFE_INTEGER);');
+  const options = {
+    sourcemap: true, minify: false, lib: { entry: "app.ts", formats: ["es"], fileName: () => "app.mjs" },
+    rolldownOptions: { output: { sourcemapExcludeSources: true } },
+  };
+  const file = join(root, "dist/app.mjs");
+  await build({ ...config, build: options });
+  const execute = () => spawnSync(process.execPath, ["--enable-source-maps", file], { encoding: "utf8" });
+  const baseline = execute();
+  assert.match(baseline.stderr, /RangeError: Int outside the safe integer range/);
+  assert.doesNotMatch(baseline.stderr, /review\.forma\.md:10:9/);
+  await build({ ...config, plugins: [forma({ runtimeSourceMaps: true })], build: options });
+  const run = execute();
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /RangeError: Int outside the safe integer range/);
+  assert.match(run.stderr, /review\.forma\.md:10:9/);
+  assert.doesNotMatch(run.stderr, /at __formaInt .*review\.forma\.md/);
+  assert.doesNotMatch(await readFile(file + ".map", "utf8"), /host\.js|_value|Private prose/);
+});
+
 test("bundled resources match the workspace payloads before serialization", async t => {
   const { createLanguage } = await import("@forma-language/forma");
   const { createWorkspace } = await import("@forma-language/forma/analysis");
@@ -98,9 +125,17 @@ test("development refreshes programs and both catalogs after a shared prelude ed
   const { config, write } = await project(t);
   const settings = path => JSON.stringify({ resources: { suffix: ".catalog.forma.md", preludes: [path] } });
   await write("mapper.json", settings("documents.lisp"));
+  // Test switching existing preludes independently of watcher coalescing
+  // of a newly created file and its first edit.
+  await write("alternate.lisp", prelude("Book"));
   config.plugins = [forma({ configFile: "mapper.json" })];
   const server = await createServer({ ...config, server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true } });
   const request = async name => (await server.transformRequest("/" + name)).code;
+  async function definitionLine() {
+    const { code, map } = await server.transformRequest("/review.forma.md");
+    const line = code.split("\n").findIndex(text => text.includes(">="));
+    return new SourceMap(map).findEntry(line, 0).originalLine;
+  }
   async function changed(file, pattern) {
     // Observe actual Vite watcher invalidation. No synthetic hook invocations.
     const deadline = Date.now() + 10_000;
@@ -114,14 +149,15 @@ test("development refreshes programs and both catalogs after a shared prelude ed
   }
   try {
     assert.match(await request("review.forma.md"), />= 10/);
+    assert.equal(await definitionLine(), 4);
     assert.match(await request("one.catalog.forma.md"), /Document/);
     assert.match(await request("two.catalog.forma.md"), /Document/);
-    await write("review.forma.md", program("21"));
+    await write("review.forma.md", "Extra prose\n" + program("21"));
     await changed("review.forma.md", />= 21/);
+    assert.equal(await definitionLine(), 5);
     await write("documents.lisp", prelude("Manual"));
     await changed("one.catalog.forma.md", /Manual/);
     await changed("two.catalog.forma.md", /Manual/);
-    await write("alternate.lisp", prelude("Book"));
     await write("mapper.json", settings("alternate.lisp"));
     await changed("one.catalog.forma.md", /Book/);
     await write("alternate.lisp", prelude("Article"));

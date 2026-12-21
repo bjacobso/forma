@@ -17,7 +17,7 @@ export default defineConfig({
   failOnWarn: true,
   clean: true,
   deps: {
-    alwaysBundle: [/^@forma-language\//, /^vscode-jsonrpc(\/|$)/],
+    alwaysBundle: [/^@forma-language\//, /^vscode-jsonrpc(\/|$)/, "@jridgewell/sourcemap-codec"],
     neverBundle: [/^(effect|react|react-dom)(\/|$)/, /^@codemirror\//, /^@lezer\//, /^@modelcontextprotocol\//, /^vscode-languageserver/],
   },
   alias: { "@forma-language/host/cli": resolve("../host/dist/cli.mjs") },

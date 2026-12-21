@@ -68,8 +68,8 @@ export interface MechanicsEffectTypeScriptModule {
 }
 
 export interface MechanicsEffectTypeScriptOptions {
-  /** UTF-16 positions of value exports in a standalone module, after layout. */
-  readonly onValueExport?: (name: string, identifier: string, offset: number) => void;
+  /** UTF-16 identifier start and exclusive declaration end after standalone module layout. */
+  readonly onValueExport?: (name: string, identifier: string, offset: number, endOffset?: number) => void;
   /** Standalone type and codec exports can share one source declaration. */
   readonly onTypeExport?: (name: string, identifier: string, offset: number) => void;
   /** Checked metadata produced by a solver-neutral Effect checker. */
@@ -331,7 +331,7 @@ class Generator {
           const identifier = camelIdentifier(name);
           const prefix = "export const ";
           if (!renderedSections[i]!.startsWith(prefix + identifier)) throw new Error("Unexpected export layout for " + name);
-          onValueExport(name, identifier, offset + prefix.length);
+          onValueExport(name, identifier, offset + prefix.length, offset + renderedSections[i]!.length);
         }
         const type = typeBindings.get(section);
         if (onTypeExport && type !== undefined) {

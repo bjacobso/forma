@@ -76,8 +76,20 @@ install TypeScript 7.1 and register the mapper at the top level of
 
 Run `tsc --runExternalCode --noEmit` in a trusted project. The plugin uses
 only the mapper’s runtime projection. Only TypeScript checks assignability
-against host types. Forma errors refer to the original source. Runtime
-source maps back to Forma are unavailable.
+against host types. Forma errors refer to the original source.
+
+## Runtime source maps
+
+When the installed Forma mapper provides source maps, development frames
+link to the authored `define` name. Generated helpers, individual expressions
+and catalogs have no separate mappings. Forma 0.22 still works without maps.
+
+Set `runtimeSourceMaps: false` on the plugin to disable development maps.
+For production, opt in with `forma({ runtimeSourceMaps: true })` and Vite's
+`build.sourcemap`. Vite can include full Markdown prose in build maps even
+with the plugin option off. Set
+`build.rolldownOptions.output.sourcemapExcludeSources: true` to exclude
+original contents. Keep the plugin option outside shared mapper JSON.
 
 ## Shared configuration
 

@@ -3,6 +3,7 @@ import forma, { type FormaOptions } from "@forma-language/vite";
 
 const options = {
   resources: { suffix: ".catalog.forma.md", preludes: ["documents.lisp"] },
+  runtimeSourceMaps: true,
   contracts: [{ file: "review.forma.md", name: "needs-review", from: "./host.js", type: "Rule" }],
 } as const satisfies FormaOptions;
 
