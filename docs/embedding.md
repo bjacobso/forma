@@ -120,6 +120,41 @@ This integration covers standalone Effect programs and single-document
 resource catalogs. Use the workspace API for shared-scope references.
 It does not generate a full prelude SDK or verify workflow laws.
 
+## Vite plugin
+
+The experimental [`@forma-language/vite` package](https://github.com/bjacobso/forma/tree/main/packages/vite)
+compiles `.forma.md` and `.lisp` imports in Vite 8.2. It uses the project's
+Forma installation (0.22.0 or later) and Vite's TypeScript transform.
+Install the plugin as a development dependency. To try an unreleased version,
+build and pack it from the repository root with Node 24 and pnpm 10.20.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm turbo build --filter=@forma-language/vite
+pnpm --filter @forma-language/vite pack --pack-destination "$PWD"
+```
+
+In your ESM application, install the resulting tarball alongside Vite,
+Forma and Effect. In `vite.config.ts` register the plugin.
+
+```ts
+import { defineConfig } from "vite"
+import forma from "@forma-language/vite"
+
+export default defineConfig({ plugins: [forma()] })
+```
+
+Import `needsReview` from the Markdown example above. Run `vite` to see
+edits through the normal hot update or page reload behavior. Run `vite build`
+for production. Pass the mapper's `resources` option to `forma()` for
+catalogs. Resolve paths from the Vite root. Changes to shared prelude files
+invalidate the catalogs. Use `?raw` for source text.
+
+The plugin checks Forma and emits runtime modules. Keep the TypeScript
+mapper and `tsc --runExternalCode --noEmit` for typed imports and host
+contracts. Forma diagnostics point to the source document. JavaScript
+stack traces have no source maps back to Forma.
+
 ## Checking detached IR
 
 `lang.checkIR` checks a closed batch of JSON declarations synchronously. Use

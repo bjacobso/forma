@@ -102,8 +102,9 @@ media type is `application/vnd.forma.ir+json`.
 
 ## Compatibility follows publication
 
-Forma is pre-alpha. The single public distribution, `@forma-language/forma`,
-is published to npm; see [Publishing](/publishing) and
+Forma is pre-alpha. The language ships in `@forma-language/forma`.
+The optional Vite plugin uses that distribution as a peer, keeping one
+compiler installation. See [Publishing](/publishing) and
 [RFC 0025](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0025-single-npm-distribution.md).
 There is no compatibility promise before 1.0; APIs, package boundaries, and
 wire contracts may change, with migration notes accompanying releases.

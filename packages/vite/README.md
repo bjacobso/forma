@@ -1,0 +1,80 @@
+# @forma-language/vite
+
+Use Forma rules and literate resource catalogs in a Vite 8.2 app. The plugin
+runs Forma in Node during development and production builds. Only the generated
+JavaScript and any runtime imports it uses reach the client.
+
+## Install
+
+Use Node 22.19 or newer. Install the plugin as a development dependency
+alongside Vite. For an unreleased checkout, substitute the path to the plugin
+tarball for `@forma-language/vite`.
+
+```sh
+npm install @forma-language/forma@^0.22.0 effect@^4.1.1
+npm install -D vite@^8.2.0 @forma-language/vite
+```
+
+Add the plugin to an ESM `vite.config.ts`.
+
+```ts
+import { defineConfig } from "vite"
+import forma from "@forma-language/vite"
+
+export default defineConfig({ plugins: [forma()] })
+```
+
+In `src/review.forma.md`, document the rule and add a Forma fence.
+
+```forma
+(: needs-review (-> Int Bool))
+(define needs-review [amount] (>= amount 10000))
+```
+
+Use the full extension in your application.
+
+```ts
+import { needsReview } from "./review.forma.md"
+document.body.textContent = needsReview(10000) ? "Review" : "Approve"
+```
+
+Run `vite` and edit the threshold. Vite updates accepting importers or reloads
+the page. Run `vite build` for production. Standalone `.lisp` programs work the
+same way. Ordinary Markdown and explicit Vite asset queries like `?raw` and
+`?url` keep their usual behavior.
+
+## Resource catalogs
+
+Pass the same options as the Forma TypeScript mapper. Paths are relative to
+the Vite project root. Share a root with your tsconfig when reusing options.
+
+```ts
+forma({
+  resources: {
+    suffix: ".catalog.forma.md",
+    preludes: ["documents.lisp"],
+  },
+})
+```
+
+Each matching document exports `keys` grouped by declaration kind. Use the
+mapper for the corresponding `ResourceKeys` type. Editing a prelude refreshes
+the catalogs. Each catalog is checked independently.
+
+## Type checking
+
+Vite transpiles imports. For typed imports and host contract checking,
+install TypeScript 7.1 and register the mapper at the top level of
+`tsconfig.json`. Put any shared options under the entry's `options` field.
+
+```json
+{
+  "include": ["src"],
+  "contentMappers": [{ "package": "@forma-language/forma" }]
+}
+```
+
+Run `tsc --runExternalCode --noEmit` in a trusted project. The plugin uses
+only the mapper’s runtime projection. Only TypeScript checks assignability
+against host types. Forma errors refer to the original source. Runtime
+source maps back to Forma are unavailable.

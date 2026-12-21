@@ -2,6 +2,8 @@
 
 `@forma-language/forma` **0.22.0** is the current release on npm. The canonical repository is
 [github.com/bjacobso/forma](https://github.com/bjacobso/forma).
+The optional Vite integration is packaged independently as
+`@forma-language/vite`. It uses the public Forma package as a peer.
 The engine, host, editor and language-server workspaces remain private
 `@forma-language/*` implementation packages.
 
@@ -133,8 +135,9 @@ missing and explicitly installed tooling. To test an uncommitted build, pass its
 The manifest on `main` names the current prepared version. Changesets' release
 PR ("chore: release Forma") consumes pending notes with `pnpm release:version`,
 which runs `changeset version`, then `scripts/sync-release-version.mjs` to write
-the new version into the README, the package README and this page. Only
-`@forma-language/forma` belongs in changesets. Before merging a later breaking
+the new Forma version into the README, the package README and this page.
+Changesets may name `@forma-language/forma` and `@forma-language/vite`.
+Each has its own version and changelog. Before merging a later breaking
 change, add a **Breaking** minor changeset, advancing the pre-1.0 minor.
 `node scripts/check-release-plan.mjs` fails when those version mentions differ from the manifest.
 Private workspaces are excluded from versioning and tags. The release-plan
@@ -156,6 +159,11 @@ pack/example checks retain `--prefer-offline`. The clean tarball gate also
 needs npm's cache or registry access for its ordinary npm consumer install.
 
 ## First publication
+
+First publication and npm trusted publisher setup are per package. For
+the Vite plugin, use the plugin name, version and `forma-language-vite-<version>.tgz`
+in the procedure below. Check the plugin tarball with the published Forma
+peer before releasing it.
 
 Prerequisites: control the `forma-language` npm organization and permission to
 publish `@forma-language/forma`, with an npm account that satisfies the

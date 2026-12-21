@@ -1,9 +1,10 @@
 # Releases
 
-Run `pnpm changeset` for changes that affect the public distribution. Select only
-`@forma-language/forma`, including for changes to private implementation
-workspaces, then choose a version bump and a short user-facing summary. Commit
-the generated Markdown file with the implementation.
+Run `pnpm changeset` for changes that affect the public distribution. Select
+`@forma-language/forma` for language changes, including changes to private
+implementation workspaces. Select `@forma-language/vite` for the optional
+Vite plugin. Choose a version bump and a short user-facing summary for each
+affected package. Commit the generated Markdown file with the implementation.
 
 Include only public packages in a changeset's frontmatter. Private workspaces,
 including the engine, host, editor, server and website, are excluded from versioning; mixing

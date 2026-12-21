@@ -21,8 +21,19 @@ const name = "@forma-language/forma";
 const store = run("pnpm", ["store", "path"]).trim().replace(/[\\/]v\d+$/, "");
 try {
   console.log(run(process.execPath, ["scripts/check-release-plan.mjs"]).trim());
-  console.log(run("pnpm", ["exec", "turbo", "run", "build", `--filter=${name}`]).trim());
+  console.log(run("pnpm", ["exec", "turbo", "run", "build", `--filter=${name}`, "--filter=@forma-language/vite"]).trim());
   console.log(run(process.execPath, ["scripts/check-distribution.mjs"]).trim());
+  const pluginArchive = join(temporary, "vite.tgz");
+  run("pnpm", ["pack", "--out", pluginArchive], join(root, "packages/vite"));
+  const plugin = JSON.parse(run("tar", ["-xOzf", pluginArchive, "package/package.json"]));
+  assert.equal(plugin.name, "@forma-language/vite");
+  assert.equal(plugin.publishConfig.access, "public");
+  assert.deepEqual(Object.keys(plugin.peerDependencies).sort(), [name, "vite"]);
+  assert.deepEqual(Object.keys(plugin.dependencies ?? {}), []);
+  const pluginFiles = run("tar", ["-tzf", pluginArchive]).trim().split("\n");
+  for (const file of ["README.md", "LICENSE", ...targets(plugin.exports)]) {
+    assert(pluginFiles.includes("package/" + file.replace(/^\.\//, "")), `missing Vite plugin file ${file}`);
+  }
   const cwd = join(root, "packages/forma");
   const archive = join(temporary, "forma.tgz");
   run("pnpm", ["pack", "--out", archive], cwd);

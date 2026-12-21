@@ -6,13 +6,16 @@ import { join, resolve } from "node:path";
 import { checkReleaseVersionDocs } from "./sync-release-version.mjs";
 
 const root = resolve(import.meta.dirname, "..");
-const expected = "@forma-language/forma";
+const expected = ["@forma-language/forma", "@forma-language/vite"];
 const publicNames = [];
 for (const directory of await readdir(join(root, "packages"))) {
   const pkg = JSON.parse(await readFile(join(root, "packages", directory, "package.json"), "utf8"));
-  if (!pkg.private) publicNames.push(pkg.name);
+  if (!pkg.private) {
+    assert.equal(pkg.name, "@forma-language/" + directory);
+    publicNames.push(pkg.name);
+  }
 }
-assert.deepEqual(publicNames, [expected]);
+assert.deepEqual(publicNames.sort(), expected);
 const config = JSON.parse(await readFile(join(root, ".changeset/config.json"), "utf8"));
 assert.deepEqual(config.privatePackages, { version: false, tag: false });
 assert.deepEqual(config.ignore, []);
@@ -20,10 +23,13 @@ const notes = (await readdir(join(root, ".changeset"))).filter(name => name.ends
 if (notes.length === 0) {
   // A prepared release has consumed its notes. Changesets status rejects this
   // legitimate state while files differ from main, before writing its plan.
-  const manifest = JSON.parse(await readFile(join(root, "packages/forma/package.json"), "utf8"));
-  const changelog = await readFile(join(root, "packages/forma/CHANGELOG.md"), "utf8");
-  assert(changelog.includes(`\n## ${manifest.version}\n`), "versioned release must have a changelog entry");
-  console.log(`Changesets: ${manifest.version} prepared in changelog; only the public facade is eligible`);
+  for (const name of expected) {
+    const directory = join(root, "packages", name.split("/")[1]);
+    const manifest = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
+    const changelog = await readFile(join(directory, "CHANGELOG.md"), "utf8");
+    assert(changelog.includes(`\n## ${manifest.version}\n`), `${name} versioned release must have a changelog entry`);
+    console.log(`Changesets: ${name} ${manifest.version} prepared in changelog`);
+  }
 } else {
   const temporary = await mkdtemp(join(tmpdir(), "forma-plan-"));
   try {
@@ -31,7 +37,7 @@ if (notes.length === 0) {
     execFileSync("pnpm", ["exec", "changeset", "status", `--output=${output}`], { cwd: root, stdio: "pipe" });
     const plan = JSON.parse(await readFile(output, "utf8"));
     for (const release of plan.releases) {
-      if (release.name === expected) continue;
+      if (expected.includes(release.name)) continue;
       // Changesets lists the website because its demo bundles the public facade.
       // Only a dependency refresh of the private app is allowed.
       assert.equal(release.name, "@forma-language/website");
@@ -43,9 +49,9 @@ if (notes.length === 0) {
       assert.deepEqual(release.changesets, []);
     }
     for (const changeset of plan.changesets) {
-      for (const release of changeset.releases) assert.equal(release.name, expected);
+      for (const release of changeset.releases) assert(expected.includes(release.name), release.name);
     }
-    console.log("Changesets: only the public facade is eligible; private versioning and tags disabled");
+    console.log("Changesets: only the Forma distribution and Vite plugin are eligible");
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }

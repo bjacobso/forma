@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { build, createServer } from "vite";
+import forma, { forma as named } from "@forma-language/vite";
+
+const program = value => [
+  "# Review 🧾", "", "```forma", "(: needs-review (-> Int Bool))",
+  "(define needs-review [x] (>= x " + value + "))", "```", "",
+].join("\r\n");
+const prelude = kind => `
+(type ${kind} {:kind String :key String})
+(form (document key)
+  :types {:key (Declares ${kind})}
+  :ir ${kind}
+  {:kind "document" :key (str key)})`;
+const catalog = key => "```forma\n(document " + key + ")\n```\n";
+
+async function project(t) {
+  const root = await mkdtemp(join(tmpdir(), "forma vite-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const write = (file, text) => writeFile(join(root, file), text);
+  await write("review.forma.md", program("10"));
+  await write("limit.lisp", "(: limit Int) (define limit 10)");
+  await write("documents.lisp", prelude("Document"));
+  await write("one.catalog.forma.md", catalog("guide"));
+  await write("two.catalog.forma.md", catalog("receipt"));
+  await write("app.ts", `
+    import { needsReview } from "./review.forma.md";
+    import { limit } from "./limit.lisp";
+    import { keys } from "./one.catalog.forma.md";
+    import raw from "./review.forma.md?raw";
+    export const summary = [needsReview(limit - 1), needsReview(limit), keys, raw];
+  `);
+  const config = {
+    root, configFile: false, logLevel: "silent",
+    plugins: [forma({
+      contracts: [{ file: "review.forma.md", name: "needs-review", from: "./host.js", type: "Rule" }],
+      resources: { suffix: ".catalog.forma.md", preludes: ["documents.lisp"] },
+    })],
+  };
+  return { root, config, write };
+}
+
+test("production builds execute the runtime projection and keep asset queries intact", async t => {
+  assert.equal(named, forma);
+  const { root, config } = await project(t);
+  await build({ ...config, build: { lib: { entry: "app.ts", formats: ["es"], fileName: () => "app.mjs" } } });
+  const file = join(root, "dist/app.mjs");
+  assert.doesNotMatch(await readFile(file, "utf8"), /@forma-language|node:|host\.js|_value/);
+  const { summary } = await import(pathToFileURL(file).href);
+  assert.deepEqual(summary, [false, true, { Document: ["guide"] }, program("10")]);
+});
+
+test("Forma diagnostics point into the original Markdown, including CRLF and Unicode", async t => {
+  const { config, write } = await project(t);
+  await write("review.forma.md", program('"oops"'));
+  const server = await createServer({ ...config, server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true } });
+  try {
+    await assert.rejects(server.transformRequest("/review.forma.md"), error => {
+      assert.match(error.message, /typecheck\/type-mismatch/);
+      assert.match(error.loc.file, /review\.forma\.md$/);
+      assert.equal(error.loc.line, 5);
+      assert.equal(error.loc.column, program('"oops"').split("\n")[4].indexOf('"oops"'));
+      return true;
+    });
+  } finally { await server.close(); }
+});
+
+test("development refreshes programs and both catalogs after a shared prelude edit", async t => {
+  const { config, write } = await project(t);
+  const server = await createServer({ ...config, server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true } });
+  const request = async name => (await server.transformRequest("/" + name)).code;
+  async function changed(file, pattern) {
+    // Observe actual Vite watcher invalidation. No synthetic hook invocations.
+    const deadline = Date.now() + 10_000;
+    let code;
+    do {
+      await sleep(50);
+      code = await request(file);
+      if (pattern.test(code)) return;
+    } while (Date.now() < deadline);
+    assert.match(code, pattern);
+  }
+  try {
+    assert.match(await request("review.forma.md"), />= 10/);
+    assert.match(await request("one.catalog.forma.md"), /Document/);
+    assert.match(await request("two.catalog.forma.md"), /Document/);
+    await write("review.forma.md", program("21"));
+    await changed("review.forma.md", />= 21/);
+    await write("documents.lisp", prelude("Manual"));
+    await changed("one.catalog.forma.md", /Manual/);
+    await changed("two.catalog.forma.md", /Manual/);
+    await write("one.catalog.forma.md", catalog("renamed"));
+    await changed("one.catalog.forma.md", /renamed/);
+    assert.match(await request("two.catalog.forma.md"), /receipt/);
+  } finally { await server.close(); }
+});
