@@ -22,7 +22,8 @@ effect system, and one contract format.
 > Forma is a pre-alpha research project. The implementation is real and tested,
 > but its APIs, package boundaries, and wire formats are still evolving.
 
-Forma source files use `.lisp`; project metadata uses `forma.json` and `forma.lock`.
+Forma source files use `.lisp`. Project metadata uses `forma.json` and `forma.lock`.
+See the [quick start](#quick-start) or [set up VS Code](#vs-code).
 
 The compiler keeps every stage visible: lossless reading, macro expansion,
 type inference, evaluation, elaboration, and artifact emission. Domain concepts
@@ -353,6 +354,59 @@ Run `pnpm check:examples` to exercise both examples against a packed tarball
 installed offline in temporary projects. For local demos use `pnpm dev`;
 `pnpm check` verifies the workspace and docs. See [AGENTS.md](AGENTS.md)
 for contributor commands. The frozen install needs no sibling checkout or link step.
+
+## VS Code
+
+The [Forma extension](apps/vscode/README.md) for VS Code 1.91 or later
+provides highlighting, diagnostics, hover types, go to definition, rename
+and formatting. It starts the language server from your project's Forma
+installation.
+
+**In your project**, install Forma and Effect if you haven't already, then
+add the language server's two optional dependencies. Use Node.js 22.19 or later.
+
+```sh
+npm install @forma-language/forma "effect@^4.1.1"
+npm install -D "vscode-languageserver@^9.0.1" "vscode-languageserver-textdocument@^1.0.12"
+npx forma-language-server --version
+```
+
+**Install the extension once per editor.** If your team provides `forma.vsix`,
+run **Extensions: Install from VSIX** in the Command Palette and select it.
+To build your own, run these commands in a separate directory with Node.js 24
+and pnpm 10.20.
+
+```sh
+git clone https://github.com/bjacobso/forma.git
+cd forma
+pnpm install --frozen-lockfile
+pnpm --filter forma-vscode package
+code --install-extension apps/vscode/dist/forma.vsix
+```
+
+**Check the connection.** Open your project folder in VS Code. Open
+`main.lisp` and check that the language mode is **Forma**. Try `(+ 20 "22")`.
+The Problems panel should report `Expected Int, found String`. Change it to
+`(+ 20 22)` and the diagnostic should disappear.
+
+**Optional workspace settings.** In `.vscode/settings.json`, list your
+preludes in load order relative to the workspace root. To check Forma fences
+in `*.forma.md`, associate those files with Forma. This switches them out
+of Markdown mode and leaves other Markdown files alone. Either setting can
+be omitted.
+
+```json
+{
+  "forma.preludes": ["prelude/rules.lisp"],
+  "files.associations": { "*.forma.md": "forma" }
+}
+```
+
+Run **Forma: Restart Language Server** after changing settings. If the server
+doesn't start, check **Output → Forma** for the command it ran. Set
+`forma.server.node` to an absolute Node.js path if VS Code can't find Node.
+For TypeScript imports of Forma files, also configure the experimental
+[TypeScript content mapper](docs/embedding.md#typescript-content-mapper).
 
 ## Documentation and examples
 
