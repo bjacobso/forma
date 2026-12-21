@@ -97,7 +97,7 @@ shows two optional settings under a mapper entry's `options`.
   host type. Include the file in the TypeScript program for the check to run.
 - `resources` takes a `suffix` such as `.catalog.forma.md` and an ordered
   `preludes` array of paths relative to the project config. These files are
-  watched inputs to the mapper. Each matching document is checked independently
+  watched inputs to the mapper. By default each matching document is checked independently
   against the preludes. It exports a `keys` object and a `ResourceKeys` type
   grouped by the kind in each `Declares` slot. For example,
   `ResourceKeys["Document"]` restricts a string to the declared document keys.
@@ -116,8 +116,7 @@ also contains virtual contract checks. The example uses Node's experimental
 type stripping for erasable TypeScript. Keep source basenames unique so two
 inputs never target the same output file.
 
-This integration covers standalone Effect programs and single-document
-resource catalogs. Use the workspace API for shared-scope references.
+This integration covers standalone Effect programs and resource catalogs.
 It does not generate a full prelude SDK or verify workflow laws.
 
 ## Vite plugin
@@ -203,6 +202,37 @@ generated module contains the full payloads, including nested values.
 Author locations, workspace metadata and prelude source stay out of this export.
 The mapper performs the usual source checks. It does not establish domain
 invariants or verify runtime behavior.
+
+### Check related documents together
+
+List documents explicitly in `resources.sources` to share a declaration
+scope. A prelude can then declare a document in one file with `Declares`
+and require a reference to it in another with `Refers`.
+
+```json
+{
+  "resources": {
+    "suffix": ".catalog.forma.md",
+    "preludes": ["documents.lisp"],
+    "sources": ["src/docs.catalog.forma.md", "src/reviews.lisp"],
+    "payloads": true
+  }
+}
+```
+
+Listed files are catalogs even if their names do not match the suffix.
+Other suffix matches stay independent. Use file paths, without globs or
+module declarations. Keep one definition per identity, removing local
+placeholders that duplicate real declarations in another file.
+
+The mapper checks the saved group once per opened project. Every import
+exposes only that document's keys and, if requested, payloads. Missing
+documents, duplicate declarations and unresolved references block emission
+for the group. A diagnostic in a sibling identifies that file in its message.
+
+Editing a watched file invalidates the group. A transform uses the active
+buffer against the saved siblings. It cannot see concurrent unsaved edits
+in other tabs. Use `createWorkspace` for coordinated in-memory edits.
 
 ## Checking detached IR
 

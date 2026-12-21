@@ -5,7 +5,7 @@ import { elaborateEffectProgram, generateCheckedEffectTypeScriptModule } from "@
 import { parse, toSExprMany } from "@forma-language/core/reader";
 import { hashSourceText } from "@forma-language/core/source";
 import { createLanguage, type Language } from "@forma-language/host";
-import { createWorkspace, prepareDocumentSource } from "./workspace.js";
+import { createWorkspace, prepareDocumentSource, type WorkspaceSnapshot } from "./workspace.js";
 
 const name = Schema.NonEmptyString;
 const optionsSchema = Schema.Struct({
@@ -14,6 +14,7 @@ const optionsSchema = Schema.Struct({
   }))),
   resources: Schema.optionalKey(Schema.Struct({
     suffix: name, preludes: Schema.Array(name), payloads: Schema.optionalKey(Schema.Boolean),
+    sources: Schema.optionalKey(Schema.Array(name)),
   })),
 });
 type InlineOptions = typeof optionsSchema.Type;
@@ -116,14 +117,50 @@ function literal(value: unknown): string {
   throw new Error("Expected a JSON resource payload");
 }
 
-async function projectResources(language: Language, path: string, source: string, payloads = false): Promise<TypeScriptProjection> {
-  const workspace = await createWorkspace(language, { sources: [{ path, source }] });
-  const snapshot = await workspace.check();
-  if (!snapshot.ok) return failure(snapshot.diagnostics);
+async function readSources(files: readonly string[], base: string) {
+  const paths = files.map(file => resolve(base, file));
+  if (new Set(paths).size !== paths.length) throw new Error("Duplicate path in resources.sources");
+  return Promise.all(paths.map(async path => {
+    try {
+      return { path, source: await readFile(path, "utf8") };
+    } catch (error) {
+      // Keep a deleted sibling watched so restoring it can repair the project.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return { path };
+    }
+  }));
+}
+
+function resourceChecks(language: Language, documents: Awaited<ReturnType<typeof readSources>>) {
+  const members = new Map(documents.map(doc => [doc.path, doc.source]));
+  let saved: Promise<WorkspaceSnapshot> | undefined;
+  async function check(path: string, source: string) {
+    const sources = members.has(path) ? documents.map(doc => doc.path === path ? { path, source } : doc) : [{ path, source }];
+    const workspace = await createWorkspace(language, { sources });
+    return workspace.check();
+  }
+  return (path: string, source: string) => {
+    // One immutable check for all on-disk members. A transform only knows
+    // its own editor buffer. Never leak that overlay into another request.
+    if (members.get(path) === source) return saved ??= check(path, source);
+    return check(path, source);
+  };
+}
+
+function projectResources(snapshot: WorkspaceSnapshot, path: string, payloads = false): TypeScriptProjection {
+  if (!snapshot.ok) {
+    // TypeScript diagnostics are relative to the current buffer. A sibling's
+    // offsets could be outside it, or worse point at unrelated source text.
+    const local = snapshot.diagnostics.filter(d => !d.span?.sourceId || d.span.sourceId === path);
+    if (local.length) return failure(local);
+    return failure(snapshot.diagnostics.map(({ code, message, span }) => ({
+      code, message: `${span?.sourceId}:${span?.startLine}:${span?.startColumn} ${message}`,
+    })));
+  }
   if (snapshot.hasModules) return failure([{ code: "mapper/modules", message: "Resource files must be self-contained." }]);
   const kinds = new Map<string, Set<string>>();
   for (const symbol of snapshot.symbols) {
-    if (symbol.role !== "declaration") continue;
+    if (symbol.role !== "declaration" || symbol.path !== path) continue;
     const keys = kinds.get(symbol.kind) ?? new Set<string>();
     keys.add(symbol.name);
     kinds.set(symbol.kind, keys);
@@ -133,34 +170,38 @@ async function projectResources(language: Language, path: string, source: string
     "export const keys = {", ...rows, "} as const;",
     "export type ResourceKeys = { [K in keyof typeof keys]: typeof keys[K][number] };",
     ...(payloads ? [
-      "export const resources = " + literal(snapshot.declarations.map(d => d.payload)) + " as const;",
+      "export const resources = " + literal(snapshot.declarations.filter(d => d.provenance.path === path).map(d => d.payload)) + " as const;",
       "export type Resource = typeof resources[number];",
     ] : []), "",
   ].join("\n");
   return { code, text: code, mappings: [], diagnostics: [] };
 }
 
-/** One project per tsconfig. Resolve files from the project root and imports
- * from the mapped document. Source text always comes from the caller. */
+/** One immutable project per tsconfig revision. The active document's text
+ * comes from the caller. Reopen when a watched input changes. */
 export async function createTypeScriptMapper(options: TypeScriptMapperOptions = {}, root: string = process.cwd()) {
   const { config, base, file } = await settings(options, root);
   const { resources, contracts = [] } = config;
   if (resources && !resources.preludes.length) throw new Error("resources.preludes needs at least one file");
+  const documents = await readSources(resources?.sources ?? [], base);
+  const members = new Set(documents.map(doc => doc.path));
+  const isResource = (path: string) => resources && (path.endsWith(resources.suffix) || members.has(path));
   for (const contract of contracts) {
     if (!/^[a-zA-Z_$][\w$]*$/.test(contract.type)) throw new Error("Expected an exported type identifier");
-    if (resources && contract.file.endsWith(resources.suffix)) throw new Error("Contracts require a program file");
+    if (isResource(resolve(base, contract.file))) throw new Error("Contracts require a program file");
   }
   const paths = (resources?.preludes ?? []).map(path => resolve(base, path));
-  const watchedFiles = file ? [file, ...paths] : paths;
+  const watchedFiles = [...(file ? [file] : []), ...paths, ...members];
   const preludes = await Promise.all(paths.map(async id => ({ id, source: await readFile(id, "utf8") })));
   const language = resources ? await createLanguage({ preludes }) : undefined;
+  const check = language && resourceChecks(language, documents);
   return {
     watchedFiles,
-    configIdentity: hashSourceText(JSON.stringify([root, config, preludes, ...(file ? [file] : [])])),
+    configIdentity: hashSourceText(JSON.stringify([root, config, preludes, ...(file ? [file] : []), ...documents])),
     async project(fileName: string, source: string): Promise<TypeScriptProjection> {
       const path = resolve(root, fileName);
       try {
-        if (language && resources && path.endsWith(resources.suffix)) return await projectResources(language, path, source, resources.payloads);
+        if (check && isResource(path)) return projectResources(await check(path, source), path, resources?.payloads);
         return projectProgram(path, source, contracts.filter(c => resolve(base, c.file) === path));
       } catch (error) {
         return failure([{ code: "mapper/project", message: error instanceof Error ? error.message : String(error) }]);

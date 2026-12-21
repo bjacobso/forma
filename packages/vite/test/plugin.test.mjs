@@ -131,3 +131,41 @@ test("development refreshes programs and both catalogs after a shared prelude ed
     assert.match(await request("two.catalog.forma.md"), /receipt/);
   } finally { await server.close(); }
 });
+
+test("a sibling edit invalidates the previously valid importing catalog", async t => {
+  const { config, write } = await project(t);
+  const one = "one.catalog.forma.md";
+  const two = "two.catalog.forma.md";
+  await write("documents.lisp", prelude("Document") + `
+    (type Review {:kind String :key String :file String})
+    (form (review key file)
+      :types {:key (Declares Review) :file (Refers Document)}
+      :ir Review {:kind "review" :key (str key) :file (str file)})`);
+  await write(two, ["~~~forma", "(review approval guide)", "~~~"].join("\n"));
+  config.plugins = [forma({ resources: {
+    suffix: ".catalog.forma.md", sources: [one, two], preludes: ["documents.lisp"], payloads: true,
+  } })];
+  const server = await createServer({ ...config, server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true }, logLevel: "silent" });
+  const request = async () => (await server.transformRequest("/" + two)).code;
+  try {
+    const before = await request();
+    assert.match(before, /approval/);
+    assert.doesNotMatch(before, /Document/);
+    await write(one, catalog("manual"));
+    const deadline = Date.now() + 10_000;
+    await assert.rejects(async () => {
+      while (Date.now() < deadline) {
+        await sleep(50);
+        await request();
+      }
+    }, /elaborate\/hole-type/);
+    await write(one, catalog("guide"));
+    let restored;
+    while (Date.now() < deadline) {
+      await sleep(50);
+      try { restored = await request(); break; }
+      catch (error) { assert.match(error.message, /elaborate\/hole-type/); }
+    }
+    assert.equal(restored, before);
+  } finally { await server.close(); }
+});

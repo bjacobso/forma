@@ -65,6 +65,7 @@
         "$TURBO_ROOT$/scripts/check-distribution.mjs",
         "$TURBO_ROOT$/examples/verified-expenses/**",
         "$TURBO_ROOT$/examples/typescript-mapper/**",
+        "$TURBO_ROOT$/examples/workspace/prelude.mjs",
         "$TURBO_ROOT$/scripts/optional-dependencies.test.mjs"
       ]
     },
