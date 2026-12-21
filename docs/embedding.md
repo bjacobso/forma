@@ -87,6 +87,15 @@ like `keys.Document` links to a declaration only for a single-member group.
 Rename and formatting are disabled for these mappings. Use the Forma
 language server for editing Lisp.
 
+Find References connects TypeScript imports and callers with standalone
+`define` names, their `:` signatures and resolved value uses inside Forma.
+Local bindings with the same spelling are separate. The TypeScript mapper
+adds these uses to the virtual editor text only. Node integrations can
+request the same spans with `createTypeScriptMapper(options, root, { references: true })`.
+Renaming a TypeScript import locally can introduce an alias while preserving
+the authored export. The mapper never translates a camelCase edit directly
+into a hyphenated Forma name.
+
 For type errors located inside top-level definitions, the mapper tries
 one more check with those definitions and their signatures removed.
 Independent exports can stay navigable if that check succeeds. The original

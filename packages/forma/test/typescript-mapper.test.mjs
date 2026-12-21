@@ -82,7 +82,12 @@ test("TypeScript language server resolves a caller to the authored Markdown name
   const rootUri = pathToFileURL(cwd).href;
   const uri = rootUri + "/src/app.ts";
   const review = join(cwd, "src/review.forma.md");
-  writeFileSync(review, read(review) + "\n~~~forma\n(type Counter {:n Int})\n(: bad Int) (define bad \"oops\")\n~~~\n");
+  writeFileSync(review, read(review) + [
+    "", "~~~forma", "(type Counter {:n Int})", '(: bad Int) (define bad "oops")',
+    "(: answer Bool)", "(define answer (needs-review 9))",
+    "(: echo (-> Int Int))", "(define echo [needs-review] needs-review)",
+    '(: label String) (define label "needs-review")', "~~~", "needs-review", "",
+  ].join("\n"));
   writeFileSync(join(cwd, "src/library.catalog.forma.md"), "~~~forma\n(document guide \"Guide\")\n~~~\n");
   const text = read(join(cwd, "src/app.ts")) + '\nimport type { Counter } from "./review.forma.md"\nlet c: Counter\n';
   rpc.onRequest("workspace/configuration", ({ items }) => items.map(() => ({})));
@@ -105,6 +110,24 @@ test("TypeScript language server resolves a caller to the authored Markdown name
     assert.deepEqual(target.range, { start: { line: 6, character: 8 }, end: { line: 6, character: 20 } });
     const hover = await rpc.sendRequest("textDocument/hover", at);
     assert.match(hover.contents.value, /needsReview: \(amount: number\) => boolean/);
+    const references = await rpc.sendRequest("textDocument/references", {
+      ...at, context: { includeDeclaration: true },
+    });
+    const reverse = await rpc.sendRequest("textDocument/references", {
+      textDocument: { uri: target.uri }, position: { line: 13, character: 18 }, context: { includeDeclaration: true },
+    });
+    const expected = [
+      [uri, 0, 9, 20], [uri, 4, 77, 88], [uri, 4, 96, 107],
+      [target.uri, 5, 3, 15], [target.uri, 6, 8, 20], [target.uri, 13, 16, 28],
+    ];
+    for (const hits of [references, reverse]) {
+      assert.deepEqual(hits.map(({ uri, range: { start, end } }) =>
+        [uri, start.line, start.character, end.character]).sort(), expected.slice().sort());
+    }
+    const rename = await rpc.sendRequest("textDocument/rename", { ...at, newName: "mustReview" });
+    assert.deepEqual(Object.keys(rename.changes), [uri]);
+    assert.deepEqual(rename.changes[uri].map(e => e.newText).sort(),
+      ["mustReview", "mustReview", "needsReview as mustReview"]);
     for (const [needle, file, line, start, end] of [
       ["Counter", "review.forma.md", 10, 6, 13],
       ["Document", "library.catalog.forma.md", 1, 10, 15],
@@ -126,6 +149,25 @@ test("TypeScript language server resolves a caller to the authored Markdown name
     rpc.dispose();
     child.stdin.end();
   }
+});
+
+test("reference spans follow bindings without changing runtime output or the default Node projection", async t => {
+  const plain = await createTypeScriptMapper();
+  const editor = await createTypeScriptMapper({}, root, { references: true });
+  t.after(() => Promise.all([plain.close(), editor.close()]));
+  const doc = ["📄 count-up", "~~~forma", "(: count-up (-> Int Int))", "(define count-up [x] (+ x 1))",
+    "(: pair Int)", "(define pair (+ (count-up 1) (count-up 2)))", "~~~"].join("\r\n");
+  const file = "count.forma.md";
+  const base = await plain.project(file, doc);
+  const projection = await editor.project(file, doc);
+  assert.equal(projection.code, base.code);
+  assert.equal(base.text, base.code);
+  assert.deepEqual(projection.diagnostics, []);
+  const uses = projection.mappings.filter(([a]) => a >= base.code.length);
+  assert.deepEqual(uses.map(([a, b, c, d, kind, flags]) => {
+    assert.equal(flags & 256, 0);
+    return [projection.text.slice(a, a + b), doc.slice(c, c + d), kind];
+  }), [["countUp", "count-up", 1], ["pair", "pair", 0], ["countUp", "count-up", 1], ["countUp", "count-up", 1]]);
 });
 
 test("authored type and value mappings keep UTF-16 offsets through layout and recovery", async t => {
