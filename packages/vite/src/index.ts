@@ -8,7 +8,12 @@ export interface FormaOptions {
   /** Instead of inline options, load one JSON file relative to the Vite root. */
   readonly configFile?: string;
   /** Match catalog files by suffix and load ordered preludes relative to Vite root. */
-  readonly resources?: { readonly suffix: string; readonly preludes: readonly string[] };
+  readonly resources?: {
+    readonly suffix: string;
+    readonly preludes: readonly string[];
+    /** Include the checked declaration payloads in the client bundle. */
+    readonly payloads?: boolean;
+  };
   /** Share mapper settings with TypeScript, which checks host assignability. */
   readonly contracts?: readonly {
     readonly file: string;

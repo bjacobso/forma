@@ -183,6 +183,27 @@ Node integrations should reopen the mapper when a watched file changes.
 Use a Forma version with shared mapper config support for this option.
 Inline options still work with Forma 0.22.
 
+### Import checked payloads
+
+Catalogs export keys by default. To also expose their data, set
+`"payloads": true` inside `resources` in the shared mapper options.
+
+```ts
+import { resources, type Resource } from "./library.catalog.forma.md"
+const first: Resource = resources[0]
+```
+
+`resources` is a readonly tuple of the workspace's top-level declaration
+payloads in source order. `Resource` is the literal union of the entries
+in this document. Empty catalogs give an empty tuple and `never`.
+Use the schema SDK when you need to accept new inputs of a domain type.
+
+Enable payloads only for data suitable for the target environment. The
+generated module contains the full payloads, including nested values.
+Author locations, workspace metadata and prelude source stay out of this export.
+The mapper performs the usual source checks. It does not establish domain
+invariants or verify runtime behavior.
+
 ## Checking detached IR
 
 `lang.checkIR` checks a closed batch of JSON declarations synchronously. Use

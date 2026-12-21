@@ -188,3 +188,38 @@ test("a shared config resolves contracts and preludes from the JSON file in both
   writeFileSync(file, JSON.stringify(entry.options));
   await assert.rejects(createTypeScriptMapper(entry.options, root), /mapper\.json/);
 });
+
+test("resource payloads are opt-in and preserve checked values and literal types", async t => {
+  const root = installedExample(t);
+  const path = join(root, "tsconfig.json");
+  const config = JSON.parse(read(path));
+  const options = config.contentMappers[0].options;
+  const file = "src/library.catalog.forma.md";
+  const source = read(join(root, file));
+  const original = await createTypeScriptMapper(options, root);
+  t.after(() => original.close());
+  const keysOnly = await original.project(file, source);
+  assert.doesNotMatch(keysOnly.code, /resources|Receipt template/);
+  options.resources.payloads = true;
+  writeFileSync(path, JSON.stringify(config));
+  writeFileSync(join(root, "src/consumer.ts"), `
+    import { resources, type Resource } from "./library.catalog.forma.md"
+    const document: { readonly kind: "document", readonly key: "guide", readonly title: "Expense guide" } = resources[0]
+    const next: Resource = resources[1]
+    // @ts-expect-error Wrong key for this discriminated payload.
+    const invalid: Resource = { ...document, key: "receipt" }
+    // @ts-expect-error Resources are readonly.
+    resources.push(next)
+  `);
+  execFileSync(process.execPath, [tsc, "--runExternalCode"], { cwd: root });
+  assert.match(read(join(root, "dist/library.catalog.d.ts")), /readonly title: "Expense guide"/);
+  const mapper = await createTypeScriptMapper(options, root);
+  t.after(() => mapper.close());
+  const result = await mapper.project(file, source);
+  assert.equal(result.code, result.text);
+  assert.ok(result.code.startsWith(keysOnly.code));
+  assert.deepEqual((await mapper.project(file, "More prose\n" + source)).code, result.code);
+  assert.equal((await mapper.project(file, source.replace("receipt ", "guide "))).code, undefined);
+  const empty = await mapper.project(file, "No declarations");
+  assert.match(empty.code, /resources = \[\] as const/);
+});
