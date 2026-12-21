@@ -70,6 +70,8 @@ export interface MechanicsEffectTypeScriptModule {
 export interface MechanicsEffectTypeScriptOptions {
   /** UTF-16 positions of value exports in a standalone module, after layout. */
   readonly onValueExport?: (name: string, identifier: string, offset: number) => void;
+  /** Standalone type and codec exports can share one source declaration. */
+  readonly onTypeExport?: (name: string, identifier: string, offset: number) => void;
   /** Checked metadata produced by a solver-neutral Effect checker. */
   readonly check?: CheckedEffectInfo;
   /** Resolved names owned by dependency modules; never synthesize their brands. */
@@ -120,7 +122,7 @@ export function generateMechanicsEffectTypeScriptModule(
     throw new Error("Effect TypeScript: checked metadata is required (pass { check } or use generateCheckedEffectTypeScriptModule)");
   }
   const generated = new Generator(declarations, info, options.externalNames, options.exports !== undefined, options.imports)
-    .module(options.exports ? undefined : options.onValueExport);
+    .module(options.exports ? {} : options);
   if (!options.exports) return generated;
   const publicNames = new Set([...options.exports].flatMap(name => [typeName(name), camelIdentifier(name), `${typeName(name)}Constructors`]));
   return { ...generated, code: generated.code.replace(/^export (const|class|type) ([A-Za-z_$][\w$]*)/gm, (line, kind:string, name:string) => publicNames.has(name) ? line : `${kind} ${name}`) };
@@ -228,7 +230,7 @@ class Generator {
     private readonly declarativeImports?: DeclarativeImports,
   ) {}
 
-  module(onValueExport?: MechanicsEffectTypeScriptOptions["onValueExport"]): MechanicsEffectTypeScriptModule {
+  module({ onValueExport, onTypeExport }: MechanicsEffectTypeScriptOptions): MechanicsEffectTypeScriptModule {
     const payloads = this.declarations.map((declaration) => declaration.payload).filter(isRecord);
     const of = (kind: string): readonly JsonRecord[] => payloads.filter((payload) => payload["kind"] === kind);
     const schemas = of("SchemaDef");
@@ -244,6 +246,7 @@ class Generator {
 
     const sections: string[][] = [];
     const bindings = new Map<string[], string>();
+    const typeBindings = new Map<string[], string>();
     function valueSection(payload: JsonRecord, lines: string[]) {
       if (onValueExport) bindings.set(lines, String(payload["name"]));
       sections.push(lines);
@@ -269,13 +272,17 @@ class Generator {
       isFiniteKey: (key) => isFiniteMapKey(key, schemaDefinitions),
     };
     for (const declaration of data) {
-      sections.push(
-        declaration.kind === "SchemaDef"
-          ? this.schemaLines(declaration.name, declaration.schema, this.schemaTypeParams.get(declaration.name) ?? [])
-          : this.classLines(declaration.name, declaration.schema, declaration.kind === "ErrorDef"),
-      );
+      const lines = declaration.kind === "SchemaDef"
+        ? this.schemaLines(declaration.name, declaration.schema, this.schemaTypeParams.get(declaration.name) ?? [])
+        : this.classLines(declaration.name, declaration.schema, declaration.kind === "ErrorDef");
+      if (onTypeExport && declared.has(declaration.name)) typeBindings.set(lines, declaration.name);
+      sections.push(lines);
     }
-    for (const service of services) sections.push(this.serviceLines(service));
+    for (const service of services) {
+      const lines = this.serviceLines(service);
+      if (onTypeExport) typeBindings.set(lines, String(service["name"]));
+      sections.push(lines);
+    }
     // Functions and operations are arrow functions that only run when called,
     // so constants (which may call them while the module loads) come after.
     for (const fn of functions) valueSection(fn, this.functionLines(fn));
@@ -316,15 +323,26 @@ class Generator {
       const imports = [...this.imports].sort();
       header = imports.length > 0 ? [`import { ${imports.join(", ")} } from "effect";`, ""] : [];
     }
-    if (onValueExport) {
+    if (onValueExport || onTypeExport) {
       let offset = header.reduce((n, line) => n + line.length + 1, 0);
       for (const [i, section] of sections.entries()) {
         const name = bindings.get(section);
-        if (name !== undefined) {
+        if (onValueExport && name !== undefined) {
           const identifier = camelIdentifier(name);
           const prefix = "export const ";
           if (!renderedSections[i]!.startsWith(prefix + identifier)) throw new Error("Unexpected export layout for " + name);
           onValueExport(name, identifier, offset + prefix.length);
+        }
+        const type = typeBindings.get(section);
+        if (onTypeExport && type !== undefined) {
+          const identifier = typeName(type);
+          let lineOffset = offset;
+          for (const line of section) {
+            const prefix = ["export type ", "export const ", "export class "].find(p =>
+              line.startsWith(p + identifier) && !/[\w$]/.test(line[p.length + identifier.length] ?? ""));
+            if (prefix) onTypeExport(type, identifier, lineOffset + prefix.length);
+            lineOffset += line.length + 1;
+          }
         }
         offset += renderedSections[i]!.length + 2;
       }

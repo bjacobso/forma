@@ -80,9 +80,18 @@ the compiler to launch external processes with your permissions. The mapper
 uses the source buffer supplied by TypeScript, including unsaved edits.
 It recognizes `.forma.md` and `.lisp`. Ordinary Markdown is unaffected.
 Error messages retain the Forma diagnostic code and original UTF-16 locations.
-Mapped `define` names participate in hover, definition and references where
-the editor supports mapped files. Rename and formatting are disabled for
-these mappings. The Forma language server remains the tool for editing Lisp.
+Mapped `define`, `type`, `class`, `error` and `service` names participate in
+hover, definition, type definition and references where the editor supports
+mapped files. Catalog key literals map to their declarations. A property
+like `keys.Document` links to a declaration only for a single-member group.
+Rename and formatting are disabled for these mappings. Use the Forma
+language server for editing Lisp.
+
+For type errors located inside top-level definitions, the mapper tries
+one more check with those definitions and their signatures removed.
+Independent exports can stay navigable if that check succeeds. The original
+errors still block runtime output. Syntax errors and invalid catalogs
+do not get this recovery.
 
 ### Contracts and resource keys
 
