@@ -33,7 +33,7 @@ export function forma({ runtimeSourceMaps, ...options }: FormaOptions = {}): Plu
   let sourceMap = false;
   let mapper: Awaited<ReturnType<typeof createTypeScriptMapper>> | undefined;
   const watched = new Set<string>();
-  const affectedIds = new Set<string>();
+  const inputs = new Map<string, Set<string>>();
 
   // A resource projection owns a live language session. Finish requests using
   // the old prelude before closing it, including during a rapid series of edits.
@@ -58,7 +58,7 @@ export function forma({ runtimeSourceMaps, ...options }: FormaOptions = {}): Plu
       root = config.root;
       sourceMap = config.command === "serve" ? runtimeSourceMaps !== false : !!runtimeSourceMaps && !!config.build.sourcemap;
       watched.clear();
-      affectedIds.clear();
+      inputs.clear();
       if (options.configFile) watched.add(normalizePath(resolve(root, options.configFile)));
       for (const path of options.resources?.preludes ?? []) {
         watched.add(normalizePath(resolve(root, path)));
@@ -69,20 +69,29 @@ export function forma({ runtimeSourceMaps, ...options }: FormaOptions = {}): Plu
       if (id.startsWith("\0") || !/\.(?:forma\.md|lisp)$/.test(id) || id.includes("?")) return;
       const dependsOnConfig = options.configFile || options.resources?.sources ||
         (options.resources && id.endsWith(options.resources.suffix));
-      const watchInputs = () => {
-        for (const file of watched) if (file !== id) this.addWatchFile(file);
+      const watchInputs = (files: Iterable<string>) => {
+        const dependencies = new Set<string>();
+        for (const path of files) {
+          const file = normalizePath(path);
+          if (file === id) continue;
+          dependencies.add(file);
+          this.addWatchFile(file);
+        }
+        inputs.set(id, dependencies);
       };
-      if (dependsOnConfig) {
-        affectedIds.add(id);
-        if (!mapper) watchInputs();
-      }
       const result = await enqueue(async () => {
         if (!mapper) {
-          mapper = await createTypeScriptMapper(options, root);
+          try {
+            mapper = await createTypeScriptMapper(options, root);
+          } catch (error) {
+            // Keep known inputs watched even if the new config fails to open.
+            if (dependsOnConfig) watchInputs(watched);
+            throw error;
+          }
           watched.clear();
           for (const file of mapper.watchedFiles) watched.add(normalizePath(file));
         }
-        if (dependsOnConfig) watchInputs();
+        if (dependsOnConfig) watchInputs(mapper.watchedFilesFor?.(id) ?? watched);
         return mapper.project(id, source, { sourceMap });
       });
       if (result.code === undefined) {
@@ -100,9 +109,11 @@ export function forma({ runtimeSourceMaps, ...options }: FormaOptions = {}): Plu
       if (watched.has(normalizePath(id))) await reset();
     },
     hotUpdate({ file, modules }) {
-      if (!watched.has(normalizePath(file))) return;
+      const input = normalizePath(file);
+      if (!watched.has(input)) return;
       const affected = new Set(modules);
-      for (const id of affectedIds) {
+      for (const [id, dependencies] of inputs) {
+        if (!dependencies.has(input)) continue;
         const mod = this.environment.moduleGraph.getModuleById(id);
         if (mod) affected.add(mod);
       }

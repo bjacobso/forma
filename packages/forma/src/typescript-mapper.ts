@@ -293,12 +293,20 @@ export async function createTypeScriptMapper(options: TypeScriptMapperOptions = 
     if (isResource(resolve(base, contract.file))) throw new Error("Contracts require a program file");
   }
   const paths = (resources?.preludes ?? []).map(path => resolve(base, path));
-  const watchedFiles = [...(file ? [file] : []), ...paths, ...members];
+  const settingsFiles = file ? [file] : [];
+  const catalogFiles = [...settingsFiles, ...paths];
+  const watchedFiles = [...catalogFiles, ...members];
   const preludes = await Promise.all(paths.map(async id => ({ id, source: await readFile(id, "utf8") })));
   const language = resources ? await createLanguage({ preludes }) : undefined;
   const check = language && resourceChecks(language, documents);
   return {
     watchedFiles,
+    /** External inputs to a single transform. The host watches the active file itself. */
+    watchedFilesFor(fileName: string) {
+      const path = resolve(root, fileName);
+      const inputs = members.has(path) ? watchedFiles : isResource(path) ? catalogFiles : settingsFiles;
+      return inputs.filter(input => input !== path);
+    },
     planRename(request: MapperRenameRequest) {
       const path = resolve(root, request.fileName);
       if (isResource(path)) throw new Error("Use workspace renameAt for catalogs");
