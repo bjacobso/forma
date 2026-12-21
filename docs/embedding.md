@@ -96,6 +96,39 @@ Renaming a TypeScript import locally can introduce an alias while preserving
 the authored export. The mapper never translates a camelCase edit directly
 into a hyphenated Forma name.
 
+### Plan a value rename across direct imports
+
+In a trusted Node project, supply the current program buffer and the complete
+set of direct TypeScript importers in your edit scope. The planner uses
+the project's TypeScript 7.1 parser for imports. It returns proposed UTF-16
+edits without writing files.
+
+```ts
+const mapper = await createTypeScriptMapper(options, root)
+try {
+  const plan = mapper.planRename({
+    fileName: "src/review.forma.md", source: markdown, offset,
+    newName: "must-review", runExternalCode: true,
+    importers: [{ fileName: "src/app.ts", source: app }],
+  })
+  // plan.before = "needsReview", plan.after = "mustReview"
+  // import { mustReview as needsReview } keeps existing callers intact.
+} finally {
+  await mapper.close()
+}
+```
+
+Use a standalone `define` with direct relative named imports. Each edit has
+an absolute `fileName`, `start`, exclusive `end`, `expected` and `newText`.
+Check that the buffers are unchanged, apply in returned order per file
+(descending offsets), then typecheck the whole project before saving.
+Forma checks the edited program, including configured contracts. Name
+capture, invalid exports and stale contract names block the plan.
+
+The host owns importer discovery. Files outside the supplied scope,
+path aliases, namespace imports, re-exports and computed module names
+are outside this operation. Use workspace `renameAt` for resource keys.
+
 For type errors located inside top-level definitions, the mapper tries
 one more check with those definitions and their signatures removed.
 Independent exports can stay navigable if that check succeeds. The original

@@ -1,4 +1,14 @@
 import { createLanguage } from "@forma-language/forma";
+import { createTypeScriptMapper, type MapperRenameRequest } from "@forma-language/forma/node";
+
+async function renamePlan(request: MapperRenameRequest) {
+  const mapper = await createTypeScriptMapper();
+  const { edits } = mapper.planRename(request);
+  const expected: string | undefined = edits[0]?.expected;
+  // @ts-expect-error Require an explicit decision to trust the local compiler.
+  mapper.planRename({ ...request, runExternalCode: false });
+  return expected;
+}
 import { createWorkspace, type WorkspaceSnapshot } from "@forma-language/forma/analysis";
 
 const language = await createLanguage({});

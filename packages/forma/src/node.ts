@@ -1,4 +1,5 @@
 export * from "@forma-language/core/node";
+export type { MapperRenameRequest } from "./mapper-rename.js";
 export { createTypeScriptMapper, type TypeScriptMapperOptions, type TypeScriptProjection } from "./typescript-mapper.js";
 export {
   createLanguageFromPackage,

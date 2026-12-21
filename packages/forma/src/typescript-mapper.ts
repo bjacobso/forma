@@ -8,6 +8,7 @@ import { parse, toSExprMany } from "@forma-language/core/reader";
 import { hashSourceText } from "@forma-language/core/source";
 import { createLanguage, type Language } from "@forma-language/host";
 import { createWorkspace, prepareDocumentSource, type WorkspaceSnapshot } from "./workspace.js";
+import { planValueRename, type MapperRenameRequest } from "./mapper-rename.js";
 
 const name = Schema.NonEmptyString;
 const optionsSchema = Schema.Struct({
@@ -298,6 +299,14 @@ export async function createTypeScriptMapper(options: TypeScriptMapperOptions = 
   const check = language && resourceChecks(language, documents);
   return {
     watchedFiles,
+    planRename(request: MapperRenameRequest) {
+      const path = resolve(root, request.fileName);
+      if (isResource(path)) throw new Error("Use workspace renameAt for catalogs");
+      const applicable = contracts.filter(c => resolve(base, c.file) === path);
+      const { input } = prepareDocumentSource({ path, source: request.source });
+      return planValueRename(root, path, input.source, request,
+        source => projectProgram(path, source, applicable, { recover: false }));
+    },
     configIdentity: hashSourceText(JSON.stringify([root, config, preludes, ...(file ? [file] : []), ...documents])),
     async project(fileName: string, source: string, options?: { readonly sourceMap?: boolean }): Promise<TypeScriptProjection> {
       const path = resolve(root, fileName);

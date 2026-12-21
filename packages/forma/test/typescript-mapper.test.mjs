@@ -151,6 +151,63 @@ test("TypeScript language server resolves a caller to the authored Markdown name
   }
 });
 
+test("rename plans preserve TS locals, skip unrelated names and recheck both surfaces", async t => {
+  const cwd = installedExample(t);
+  symlinkSync(realpathSync(join(root, "node_modules/typescript-7")), join(cwd, "node_modules/typescript"), "junction");
+  const fileName = "src/review.forma.md";
+  const source = read(join(cwd, fileName)) + [
+    "needs-review 🧾", "~~~forma", "(: answer Bool)", "(define answer (needs-review 5))",
+    '(: literal String) (define literal "needs-review")', "(: echo (-> Int Int))",
+    "(define echo [needs-review] needs-review)", "~~~", "",
+  ].join("\r\n");
+  const app = { fileName: "src/app.ts", source: read(join(cwd, "src/app.ts")) };
+  const alias = { fileName: "src/alias.ts", source: [
+    '// 🧾 needsReview', 'import { needsReview /* keep */ as local } from "./review.forma.md"',
+    'export const x = [local(50), "needsReview"]',
+  ].join("\r\n") };
+  const request = { fileName, source, offset: source.indexOf("(needs-review 5)") + 2,
+    newName: "must-review", importers: [app, alias], runExternalCode: true };
+  const mapper = await createTypeScriptMapper({}, cwd);
+  t.after(() => mapper.close());
+  const rename = overrides => mapper.planRename({ ...request, ...overrides });
+  assert.throws(() => rename({ runExternalCode: false }), /trusted/);
+  assert.throws(() => rename({ newName: "amount" }), /capture/);
+  assert.throws(() => rename({ newName: "answer" }), /already defined/);
+  assert.throws(() => rename({ newName: "a b" }), /symbol/);
+  assert.throws(() => rename({ offset: source.indexOf("[amount]") + 2 }), /exported define/);
+  assert.throws(() => rename({ source: source + "~~~forma\n(: mustReview Int) (define mustReview 1)\n~~~" }), /collision/);
+  assert.throws(() => rename({ importers: [{ ...app, source: 'import * as r from "./review.forma.md"' }] }), /namespace/);
+  assert.throws(() => rename({ importers: [{ ...app, source: app.source + '\nexport * from "./review.forma.md"' }] }), /direct named/);
+  assert.throws(() => rename({ importers: [{ ...app, source: app.source + '\nimport("./review.forma.md")' }] }), /direct named/);
+  assert.throws(() => rename({ importers: [{ ...app, source: app.source + '\nimport {broken as } from "./bad.js"' }] }), /Invalid TypeScript/);
+  assert.throws(() => rename({ importers: [app, app] }), /Duplicate/);
+  const config = JSON.parse(read(join(cwd, "tsconfig.json")));
+  const contracted = await createTypeScriptMapper(config.contentMappers[0].options, cwd);
+  t.after(() => contracted.close());
+  assert.throws(() => contracted.planRename(request), /mapper\/contract/);
+  delete config.contentMappers[0].options.contracts;
+  writeFileSync(join(cwd, "tsconfig.json"), JSON.stringify(config));
+  const { before, after, edits } = rename({});
+  assert.equal(before, "needsReview");
+  assert.equal(after, "mustReview");
+  assert.equal(edits.length, 5);
+  assert.equal(read(join(cwd, app.fileName)), app.source);
+  for (const input of [request, app, alias]) {
+    const path = join(cwd, input.fileName);
+    let changed = input.source;
+    for (const edit of edits.filter(e => e.fileName === path)) {
+      assert.equal(changed.slice(edit.start, edit.end), edit.expected);
+      changed = changed.slice(0, edit.start) + edit.newText + changed.slice(edit.end);
+    }
+    writeFileSync(path, changed);
+  }
+  assert.match(read(join(cwd, app.fileName)), /mustReview as needsReview/);
+  assert.match(read(join(cwd, alias.fileName)), /mustReview \/\* keep \*\/ as local/);
+  assert.match(read(join(cwd, fileName)), /\[needs-review\] needs-review/);
+  assert.match(read(join(cwd, fileName)), /literal "needs-review"/);
+  execFileSync(process.execPath, [tsc, "--runExternalCode", "--noEmit"], { cwd });
+});
+
 test("reference spans follow bindings without changing runtime output or the default Node projection", async t => {
   const plain = await createTypeScriptMapper();
   const editor = await createTypeScriptMapper({}, root, { references: true });
