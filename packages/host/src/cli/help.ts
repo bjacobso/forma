@@ -2,6 +2,9 @@ export const usage = `Usage: forma <command>
 
 Human commands:
   build --runExternalCode [-p <path>]  Build a trusted TypeScript project with Forma imports.
+  build <file.lisp> --target effect-ts|blood
+                                      Write generated source to stdout.
+  repl --target effect-ts|blood       Start a local target session; :help lists commands.
   check <entry.lisp|entry.md> [--json] Typecheck a module graph (.lisp or literate .md).
   run <entry.lisp|entry.md> [--unchecked] [--record <file>] [--replay <file>] [--allow-program-mismatch] [--json]
                                       Check, then print the evaluated value.

@@ -1,7 +1,7 @@
 ---
 title: Forma
 titleTemplate: false
-description: Forma is a typed Lisp where a library defines new forms, with their types, the mistakes they reject, and the fixes they offer. Programs in that vocabulary are checked at the line their author wrote and compiled to plain data and Effect TypeScript.
+description: Forma is a typed Lisp for domain models and the logic that uses them. Try a rule in the REPL and generate Effect TypeScript or experimental Blood source.
 sidebar: false
 aside: false
 pageClass: forma-plain
@@ -11,9 +11,51 @@ pageClass: forma-plain
 import experiment from "./snippets/home/library-experiment.json";
 </script>
 
-# Write the language your domain speaks. Forma checks it.
+# Model your domain in a typed Lisp.
 
-Forma is a typed Lisp in which a library defines new forms, with their types, the mistakes they reject, and the fixes they offer. Programs in that vocabulary are checked at the line their author wrote, whether that author is a person or an agent, and compile to plain data and typed Effect TypeScript. Below, Priya, who runs onboarding at a staffing company, writes down the documents a new hire like Ana owes before her first paycheck, and every code block is real and checked.
+**Forma** lets you define the data, the rules, and the vocabulary of your application together. Try a rule in the REPL. Change it while you work. Generate [Effect TypeScript](/effect) for JavaScript or [Blood](/targets) for native execution.
+
+For example, payroll counts only approved hours. A shift and the rule that interprets it fit in seven lines:
+
+<<< @/snippets/home/shift.lisp{lisp}
+
+`{}` describes the record. `[]` names the function's arguments. `()` calls a function or introduces a form like `define`. Try changing `:approved` to `:approvd` in the rule: Forma can point to the unknown field before you run payroll.
+
+::: code-group
+```text [Forma REPL]
+forma> (payable-hours {:hours 8 :approved false})
+=> 0
+forma> :target blood
+Target: blood
+forma> (payable-hours {:hours 8 :approved true})
+=> 8
+```
+
+<<< @/snippets/home/shift.ts{ts} [Effect TypeScript]
+
+<<< @/snippets/home/shift.blood{text} [Blood]
+
+:::
+
+[Run this example locally](/targets) · <a href="/playground/" target="_self">Open the playground</a> · [Learn the language](/language)
+
+Forma is pre-alpha. Effect TypeScript is the more complete target. The experimental Blood backend accepts a smaller set of checked programs. The tabs show the session after loading the definitions and the generated modules.
+
+## What can this rule do?
+
+Counting hours is pure. Shipping an order depends on stock. In Forma, that distinction is part of the function’s type:
+
+<<< @/../examples/targets/stock.lisp{lisp fragment}
+
+Read the signature of `can-ship` from left to right. Give it an integer ID. It returns a boolean, can fail with `Missing`, and can ask `Stock.available`. Add a call to a payment service and the checker asks you to declare that dependency too.
+
+In the [target REPL](/targets#a-service-with-a-typed-failure), supply a test warehouse, change the rule, and run `:compare-targets` on the same order. You can keep a result with `:bind` and undo a definition with `:undo`.
+
+## Give your domain its own vocabulary
+
+When a rule repeats across hundreds of accounts, you can turn it into a **typed form**. A library defines the words an author can use, the arguments each word accepts, and the data it produces. Forma checks each use at the line where the author wrote it.
+
+Priya runs onboarding at a staffing company. She needs to specify which documents a new hire like Ana owes before her first paycheck.
 
 <!-- #region read -->
 ## 1. A program in a domain language {#read-it}
@@ -113,7 +155,7 @@ The name is the [Latin word](https://logeion.uchicago.edu/forma) for form, shape
 ## What you can rely on today {#today}
 
 - **It is pre-alpha research.** Packages are 0.x and change without notice. There are no stable APIs, wire formats, or host interfaces yet. [Publishing](/publishing) records what each release promises.
-- **One language, one target.** Forma has one Lisp surface, and it generates Effect TypeScript and Effect Schema. Other targets are [proposals](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0021-languages-as-libraries.md), not built.
+- **Two source targets.** Effect TypeScript includes Effect Schema generation. [Blood](/targets) supports a subset of first-order programs. Domain libraries produce their own artifacts; they do not automatically compile to both targets.
 - **Not a fit yet** for general application programming, numeric or throughput-critical code, or teams that need stable APIs today.
 
 ## Notes for engineers {#for-engineers}
@@ -151,6 +193,6 @@ A staffing-domain consumer outside this repository compiles one example account 
 | **Racket `#lang`** | Language authors | Whatever you build | Programs on the Racket runtime | Hard to embed in a TypeScript or browser stack |
 | **Schemas** (Malli, JSON Schema) | Schema authors | Data, at runtime | Validators | Checks values, not the programs that build them |
 | **Config languages** (CUE, Pkl, Dhall, Nickel) | The language's authors | Strong, for data | JSON, YAML, and other data | No new forms, no effect or capability tracking |
-| **Forma** | Prelude authors, as typed forms | Hindley–Milner inference, form checks, effect sets | Typed IR (`application/vnd.forma.ir+json`), Effect TypeScript | Pre-alpha, one Lisp surface and one generated target so far |
+| **Forma** | Prelude authors, as typed forms | Hindley–Milner inference, form checks, effect sets | Typed IR (`application/vnd.forma.ir+json`), Effect TypeScript, experimental Blood | Pre-alpha, target coverage varies |
 
 :::

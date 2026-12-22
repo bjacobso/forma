@@ -137,6 +137,7 @@ export default defineConfig({
             { text: "Preludes", link: "/preludes/" },
             { text: "Vision", link: "/vision" },
             { text: "Language", link: "/language" },
+            { text: "Effect and Blood targets", link: "/targets" },
             { text: "Core cheat sheet", link: "/cheatsheet" },
             { text: "Authoring your own program", link: "/authoring" },
             { text: "Structure and interpretation", link: "/structure-and-interpretation" },

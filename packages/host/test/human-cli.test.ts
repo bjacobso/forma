@@ -18,6 +18,23 @@ const run = (cwd: string, args: string[], input?: string) => spawnSync(process.e
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 describe("human CLI", { timeout: 30_000 }, () => {
+  it("builds target modules and submits multiline definitions in the target REPL", () => {
+    const source = "(: twice (-> Int Int)) (define twice [n]\n  (* n 2))";
+    const dir = workspace({ "double.lisp": source, "bad.lisp": "(: n Int) (define n false)" });
+    const ts = run(dir, ["build", "double.lisp", "--target", "effect-ts"]);
+    expect(ts.stdout).toContain("export const twice");
+    const blood = run(dir, ["build", "double.lisp", "--target", "blood"]);
+    expect(blood.stdout).toContain("pub fn twice(n: i64) -> i64");
+    const bad = run(dir, ["build", "bad.lisp", "--target", "blood"]);
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain("bad.lisp:");
+    expect(bad.stdout).toBe("");
+    const session = run(dir, ["repl", "--target", "effect-ts"], `${source}\n:target forma\n(twice 21)\n:leave\n(+ 1 2)\n:quit\n`);
+    expect(session.stderr).toBe("");
+    expect(session.stdout).toContain("=> 42");
+    expect(session.stdout).toContain("3 : Int");
+  });
+
   it("preserves the exact machine file responses", () => {
     const dir = workspace({ "main.lisp": "(+ 1 2)", "bad.lisp": '(+ 1 "nope")' });
     for (const args of [["typecheck", "main.lisp"], ["evaluate", "main.lisp"], ["evaluate", "--unchecked", "main.lisp"], ["declarations", "main.lisp"], ["interface", "main.lisp"], ["typecheck", "bad.lisp"]]) {
