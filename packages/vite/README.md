@@ -109,3 +109,9 @@ an explicit list of documents. Listed files are catalogs regardless of suffix.
 Each import still exposes only its own keys and payloads. Edits trigger a
 group recheck. An invalid sibling blocks emission until repaired. The active
 buffer sees saved versions of other documents.
+
+With a Forma peer providing `watchedFilesFor`, Vite keeps standalone
+programs and independent catalogs cached when a shared document changes.
+A prelude edit invalidates the catalogs that use it. Shared config edits
+still invalidate all configured imports. Older peers keep the broader
+project watch list.

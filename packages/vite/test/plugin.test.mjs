@@ -168,6 +168,47 @@ test("development refreshes programs and both catalogs after a shared prelude ed
   } finally { await server.close(); }
 });
 
+test("a workspace edit refreshes its sibling and leaves independent modules cached", async t => {
+  const { config, write } = await project(t);
+  const group = ["one.catalog.forma.md", "two.catalog.forma.md"];
+  const independent = "solo.catalog.forma.md";
+  const program = "review.forma.md";
+  await write(independent, catalog("standalone"));
+  await write("mapper.json", JSON.stringify({
+    resources: { suffix: ".catalog.forma.md", sources: group, preludes: ["documents.lisp"] },
+  }));
+  const transformed = new Set();
+  config.plugins = [{
+    name: "observe-transforms", enforce: "pre",
+    transform(_text, id) { transformed.add(id.split("/").at(-1)); },
+  }, forma({ configFile: "mapper.json" })];
+  const server = await createServer({ ...config, server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true } });
+  const request = async file => (await server.transformRequest("/" + file)).code;
+  const files = [...group, independent, program];
+  async function refresh(file, text, expected) {
+    transformed.clear();
+    await write(file, text);
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      await sleep(50);
+      for (const name of files) await request(name);
+      if (transformed.has(group[1])) break;
+    }
+    assert.deepEqual([...transformed].sort(), expected.slice().sort());
+  }
+  try {
+    for (const file of files) await request(file);
+    await refresh(group[0], catalog("changed"), group);
+    assert.match(await request(group[0]), /changed/);
+    await refresh("documents.lisp", prelude("Manual"), [...group, independent]);
+    assert.match(await request(independent), /Manual/);
+    await refresh("mapper.json", JSON.stringify({
+      resources: { suffix: ".catalog.forma.md", sources: group, preludes: ["documents.lisp"], payloads: true },
+    }), files);
+    assert.match(await request(independent), /resources/);
+  } finally { await server.close(); }
+});
+
 test("a sibling edit invalidates the previously valid importing catalog", async t => {
   const { config, write } = await project(t);
   const one = "one.catalog.forma.md";

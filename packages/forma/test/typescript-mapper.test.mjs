@@ -488,6 +488,11 @@ test("one workspace checks references but each module exposes only local declara
   };
   const mapper = await open();
   assert.ok(mapper.watchedFiles.includes(join(root, a)));
+  const prelude = join(root, "documents.lisp");
+  assert.deepEqual(mapper.watchedFilesFor(a), [prelude, join(root, b)]);
+  assert.deepEqual(mapper.watchedFilesFor(b), [prelude, join(root, a)]);
+  assert.deepEqual(mapper.watchedFilesFor("other.catalog.forma.md"), [prelude]);
+  assert.deepEqual(mapper.watchedFilesFor("other.lisp"), []);
   const [bad, saved, renamed] = await Promise.all([
     mapper.project(b, approval.replace("guide", "missing")),
     mapper.project(b, approval),

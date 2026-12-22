@@ -337,7 +337,14 @@ exposes only that document's keys and, if requested, payloads. Missing
 documents, duplicate declarations and unresolved references block emission
 for the group. A diagnostic in a sibling identifies that file in its message.
 
-Editing a watched file invalidates the group. A transform uses the active
+Use `mapper.watchedFilesFor(fileName)` to list the external inputs to one
+transform. Watch the active file separately. Editing a group member
+invalidates the shared group in Vite. A prelude edit affects all catalogs,
+and a shared config edit affects every configured import. Older Forma
+versions fall back to project-wide invalidation. The compiler rechecks
+the whole affected group on the next request.
+
+A transform uses the active
 buffer against the saved siblings. It cannot see concurrent unsaved edits
 in other tabs. Use `createWorkspace` for coordinated in-memory edits.
 
