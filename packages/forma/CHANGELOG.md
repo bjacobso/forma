@@ -1,5 +1,21 @@
 # @forma-language/forma
 
+## 0.23.0
+
+### Minor Changes
+
+- c5b8780: Add `forma build --runExternalCode` for trusted TypeScript 7.1 ESM projects.
+  Build TypeScript, imported Forma programs and resource catalogs together
+  using the project's content mapper configuration and TypeScript compiler.
+- 1125f0a: Expose per-document mapper dependencies through `watchedFilesFor`. Limit Vite invalidation to affected groups on document edits and to catalogs on prelude edits.
+- 4f367d1: Link TypeScript consumers to authored type declarations and catalog keys. Keep independently checked exports navigable during localized definition errors while withholding runtime code.
+- 75912e7: Plan a checked standalone Forma value rename and update direct named TypeScript imports while preserving local bindings. The caller supplies current buffers and approves use of the project's TypeScript 7.1 parser.
+- 09ca2f6: Opt into typed resource payloads with `resources.payloads`. Existing catalogs continue to expose only keys by default.
+- 02b9aa0: Expose optional runtime source maps for standalone value definitions in the Node mapper. Vite uses them during development and supports opt-in production mapping with `runtimeSourceMaps`.
+- 41369e0: Resolve references between TypeScript consumers and authored Forma value signatures, definitions and uses. Use the existing symbol index to exclude unrelated local names.
+- ff0430e: Check related catalogs in one workspace with an explicit `resources.sources` list. Each import exposes only its own declarations. Unlisted catalogs keep independent checking.
+- e7443fa: Share TypeScript, Node and Vite mapper options in one explicit JSON config file. Edits to the file and its preludes refresh mapped modules. Existing inline options remain supported.
+
 ## 0.22.0
 
 ### Minor Changes
