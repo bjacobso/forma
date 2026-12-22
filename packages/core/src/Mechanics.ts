@@ -5,6 +5,7 @@
  */
 
 import type { PackageableDeclaration } from "./artifact/artifact.js";
+export { isReservedEffectIdentifier } from "./mechanics/effect-typescript.js";
 import { projectDetachedMechanics } from "./mechanics/checked.js";
 import {
   generateMechanicsEffectTypeScriptModule as generateMechanicsEffectTypeScriptModuleChecked,
