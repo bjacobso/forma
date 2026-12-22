@@ -68,6 +68,8 @@ directory so that unrelated Lisp files and preludes stay out of the project.
   "compilerOptions": {
     "strict": true,
     "module": "NodeNext",
+    "rootDir": "src",
+    "outDir": "dist",
     "rewriteRelativeImportExtensions": true
   },
   "include": ["src"],
@@ -105,16 +107,43 @@ shows two optional settings under a mapper entry's `options`.
 
 ### Building JavaScript
 
-TypeScript can emit declarations and rewrite imports to `.js`. Your build
-must produce the corresponding JavaScript. Use the same mapper options
+For a trusted ESM package with `"type": "module"` in `package.json`, install
+TypeScript 7.1 locally and use the configuration above. Run these commands
+from the project directory.
+
+```sh
+npx forma build --runExternalCode
+node dist/app.js
+```
+
+Pass `-p path/to/tsconfig.json` or `--project path/to/directory` to select a
+different project. The flag `--runExternalCode` is required because the
+project compiler and configured mappers run with your permissions.
+
+TypeScript discovers the inputs, checks both sides of host contracts, rewrites
+imports and emits declarations when enabled. During that same check the Forma
+mapper saves each runtime projection in a temporary project directory. The
+build uses the project compiler to turn those projections into ESM, preserving
+paths below `rootDir`. A failed check or output collision leaves previous
+output intact. Successful builds copy files into `outDir` without cleaning
+stale files. Use a clean output directory for distribution.
+
+The experimental command supports one writable project with a dedicated
+`outDir` beneath its directory. Use NodeNext, ESNext or Preserve modules.
+Avoid overlapping output names such as `a.ts` and `a.forma.md`. Project
+references, incremental or composite builds, source maps, separate
+declaration directories, `noCheck`, `noEmit` and declaration-only builds
+are unsupported. For type checking alone use `tsc --runExternalCode --noEmit`.
+
+### Custom build tools
+
+To integrate with another build system, use the same mapper options
 and absolute project directory with `createTypeScriptMapper` from
 `@forma-language/forma/node`. Call `await mapper.project(fileName, source)`
 for each input and `await mapper.close()` when finished. Compile the returned
 `code` as TypeScript. On a Forma error it is absent and `diagnostics` explains
 why. Only TypeScript checks host assignability. Never execute `text`, which
-also contains virtual contract checks. The example uses Node's experimental
-type stripping for erasable TypeScript. Keep source basenames unique so two
-inputs never target the same output file.
+also contains virtual contract checks.
 
 This integration covers standalone Effect programs and single-document
 resource catalogs. Use the workspace API for shared-scope references.

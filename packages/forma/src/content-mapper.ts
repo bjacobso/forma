@@ -1,4 +1,6 @@
-import { dirname } from "node:path";
+import { randomUUID } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { createMessageConnection, StreamMessageReader, StreamMessageWriter } from "vscode-jsonrpc/node";
 import { createTypeScriptMapper, type TypeScriptMapperOptions } from "./typescript-mapper.js";
 
@@ -31,7 +33,13 @@ rpc.onRequest("openProject", async ({ projectHandle, configFileName, options }: 
 rpc.onRequest("transform", async ({ projectHandle, fileName, content }: Handle & { fileName: string; content: string }) => {
   const project = projects.get(projectHandle);
   if (!project) return { extension: ".ts", text: "export {};" };
-  const { text, mappings, diagnostics } = await project.project(fileName, content);
+  const { code, text, mappings, diagnostics } = await project.project(fileName, content);
+  // Only the CLI's private staging directory receives runtime projections.
+  // Never derive a write path from the incoming file name.
+  const capture = process.env.FORMA_BUILD_CAPTURE;
+  if (capture && code !== undefined) {
+    await writeFile(join(capture, randomUUID()), JSON.stringify({ fileName, code }), { flag: "wx" });
+  }
   return { extension: ".ts", text, mappings, diagnostics };
 });
 rpc.onRequest("closeProject", async ({ projectHandle }: Handle) => {

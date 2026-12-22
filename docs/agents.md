@@ -35,7 +35,9 @@ Perceus-FBIP native/Wasm backends, `without` row subtraction, and general
 multi-shot continuations remain planned.
 The experimental [TypeScript 7.1 content mapper](https://forma-lang.com/embedding#typescript-content-mapper)
 checks standalone Forma imports, host contracts and prelude-defined keys.
-It requires explicit external-code permission and a separate JavaScript build.
+In a trusted ESM project, `forma build --runExternalCode` checks the project
+and emits JavaScript for TypeScript and Forma together. Use
+`tsc --runExternalCode --noEmit` for a check without writing output.
 The experimental verification SDK accepts pure symbolic laws and returns
 separate evidence from trusted backends. Lean and Z3 require external binaries.
 Treat failed proof attempts as inconclusive. Effect signature policies inspect

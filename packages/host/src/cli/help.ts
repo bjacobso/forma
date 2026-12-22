@@ -1,6 +1,7 @@
 export const usage = `Usage: forma <command>
 
 Human commands:
+  build --runExternalCode [-p <path>]  Build a trusted TypeScript project with Forma imports.
   check <entry.lisp|entry.md> [--json] Typecheck a module graph (.lisp or literate .md).
   run <entry.lisp|entry.md> [--unchecked] [--record <file>] [--replay <file>] [--allow-program-mismatch] [--json]
                                       Check, then print the evaluated value.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -16,7 +16,7 @@ const read = file => readFileSync(file, "utf8");
 function example(t) {
   const dir = mkdtempSync(join(tmpdir(), "forma-mapper-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const file of ["package.json", "tsconfig.json", "src", "documents.lisp", "emit.mjs"]) {
+  for (const file of ["package.json", "tsconfig.json", "src", "documents.lisp"]) {
     cpSync(join(fixture, file), join(dir, file), { recursive: true });
   }
   return dir;
@@ -59,7 +59,7 @@ test("TypeScript 7.1 loads only the distributed package and checks both sides of
   assert.match(read(dist("use.js")), /"\.\/limit\.js"/);
   assert.match(read(dist("app.js")), /"\.\/review\.js"/);
   assert.equal(existsSync(dist("review.js")), false);
-  execFileSync(process.execPath, ["emit.mjs"], { cwd: dir });
+  build(dir);
   assert.doesNotMatch(read(dist("review.js")), /host\.js|_value|@forma-language/);
   assert.deepEqual(JSON.parse(execFileSync(process.execPath, [dist("app.js")], { encoding: "utf8" })),
     { selected: "guide", documents: ["guide", "receipt"], decisions: [false, true] });
@@ -72,6 +72,76 @@ test("TypeScript 7.1 loads only the distributed package and checks both sides of
   edit("src/library.catalog.forma.md", s => s.replace("guide ", "manual "), /app\.ts.*TS2322/);
   edit("src/library.catalog.forma.md", s => s.replace("receipt ", "guide "), /elaborate\/duplicate-declaration/);
   edit("tsconfig.json", s => s.replace("documents.lisp", "missing.lisp"), /forma1002.*missing\.lisp/);
+});
+
+function build(dir, expected, args = ["--runExternalCode", "-p", dir]) {
+  const typescript = join(dir, "node_modules/typescript");
+  if (!existsSync(typescript)) symlinkSync(realpathSync(join(root, "node_modules/typescript-7")), typescript, "junction");
+  const cli = join(dir, "node_modules/@forma-language/forma/dist/cli.mjs");
+  const result = spawnSync(process.execPath, [cli, "build", ...args], { cwd: join(dir, "src"), encoding: "utf8" });
+  const log = result.stdout + result.stderr;
+  assert.deepEqual(readdirSync(dir).filter(file => file.startsWith(".forma-build-")), []);
+  if (!expected) return assert.equal(result.status, 0, log);
+  assert.notEqual(result.status, 0, log);
+  assert.match(log, expected);
+}
+
+test("build follows imported modules outside include and preserves nested paths across rebuilds", t => {
+  const dir = installedExample(t);
+  const project = join(dir, "tsconfig.json");
+  const args = ["--project", project, "--runExternalCode"];
+  writeFileSync(project, "// JSONC\n" + read(project).replace('["src"]', '["src/app.ts"]'));
+  const file = join(dir, "src", "nested rules", "review.lisp");
+  mkdirSync(join(dir, "src", "nested rules"));
+  writeFileSync(file, "(: limit Int) (define limit 10000)");
+  writeFileSync(join(dir, "src", "unused.lisp"), "(invalid)");
+  const app = join(dir, "src/app.ts");
+  writeFileSync(app, 'import {limit} from "./nested rules/review.lisp"\n' + read(app).replace("9999", "limit"));
+  const run = () => JSON.parse(execFileSync(process.execPath, [join(dir, "dist/app.js")], { encoding: "utf8" }));
+  build(dir, undefined, args);
+  assert.deepEqual(run().decisions, [true, true]);
+  assert.equal(existsSync(join(dir, "dist/unused.js")), false);
+  writeFileSync(file, "(: limit Int) (define limit 9999)");
+  build(dir, undefined, args);
+  assert.deepEqual(run().decisions, [false, true]);
+});
+
+test("build requires trust and keeps the previous output on diagnostics and collisions", t => {
+  const dir = installedExample(t);
+  build(dir, /Only enable external code/, ["-p", dir]);
+  assert.equal(existsSync(join(dir, "dist")), false);
+  build(dir);
+  const readOutputs = () => ["review.js", "app.js", "review.d.ts"].map(file => read(join(dir, "dist", file)));
+  const before = readOutputs();
+  const source = join(dir, "src/review.forma.md");
+  const host = join(dir, "src/host.ts");
+  const original = read(host);
+  writeFileSync(source, read(source).replace("10000", "42"));
+  writeFileSync(host, original.replace("number", "string"));
+  build(dir, /review\.forma\.md\(7,9\).*TS2345/);
+  assert.deepEqual(readOutputs(), before);
+  writeFileSync(host, original);
+  writeFileSync(join(dir, "src/review.lisp"), "(: limit Int) (define limit 42)");
+  build(dir, /TS5056|Output collision/);
+  assert.deepEqual(readOutputs(), before);
+  rmSync(join(dir, "src/review.lisp"));
+  writeFileSync(source, read(source).replace("42", '"bad"'));
+  build(dir, /review\.forma\.md.*forma1001.*type-mismatch/);
+  assert.deepEqual(readOutputs(), before);
+});
+
+test("build rejects projects that skip checking or do not have mapped inputs", t => {
+  const dir = installedExample(t);
+  const path = join(dir, "tsconfig.json");
+  const config = JSON.parse(read(path));
+  config.compilerOptions.noCheck = true;
+  writeFileSync(path, JSON.stringify(config));
+  build(dir, /Unsupported build option: noCheck/);
+  config.compilerOptions.noCheck = false;
+  config.include = ["src/host.ts"];
+  writeFileSync(path, JSON.stringify(config));
+  build(dir, /No Forma modules/);
+  assert.equal(existsSync(join(dir, "dist")), false);
 });
 
 test("TypeScript language server resolves a caller to the authored Markdown name", { timeout: 60_000 }, async t => {
