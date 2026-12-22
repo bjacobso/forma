@@ -13,6 +13,8 @@ export interface FormaOptions {
     readonly preludes: readonly string[];
     /** Include the checked declaration payloads in the client bundle. */
     readonly payloads?: boolean;
+    /** Explicit documents to check together. Each import exposes only its own declarations. */
+    readonly sources?: readonly string[];
   };
   /** Share mapper settings with TypeScript, which checks host assignability. */
   readonly contracts?: readonly {
@@ -61,10 +63,14 @@ export function forma(options: FormaOptions = {}): Plugin {
     async transform(source, id) {
       // Leave ordinary Markdown, virtual modules and Vite asset queries alone.
       if (id.startsWith("\0") || !/\.(?:forma\.md|lisp)$/.test(id) || id.includes("?")) return;
-      const dependsOnConfig = options.configFile || (options.resources && id.endsWith(options.resources.suffix));
+      const dependsOnConfig = options.configFile || options.resources?.sources ||
+        (options.resources && id.endsWith(options.resources.suffix));
+      const watchInputs = () => {
+        for (const file of watched) if (file !== id) this.addWatchFile(file);
+      };
       if (dependsOnConfig) {
         affectedIds.add(id);
-        for (const file of watched) this.addWatchFile(file);
+        if (!mapper) watchInputs();
       }
       const result = await enqueue(async () => {
         if (!mapper) {
@@ -72,7 +78,7 @@ export function forma(options: FormaOptions = {}): Plugin {
           watched.clear();
           for (const file of mapper.watchedFiles) watched.add(normalizePath(file));
         }
-        if (dependsOnConfig) for (const file of watched) this.addWatchFile(file);
+        if (dependsOnConfig) watchInputs();
         return mapper.project(id, source);
       });
       if (result.code === undefined) {

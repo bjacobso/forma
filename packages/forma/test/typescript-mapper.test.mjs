@@ -293,3 +293,73 @@ test("resource payloads are opt-in and preserve checked values and literal types
   const empty = await mapper.project(file, "No declarations");
   assert.match(empty.code, /resources = \[\] as const/);
 });
+
+test("one workspace checks references but each module exposes only local declarations", async t => {
+  const root = installedExample(t);
+  const { source, markdown } = await import("../../../examples/workspace/prelude.mjs");
+  writeFileSync(join(root, "documents.lisp"), source);
+  const a = "src/library.catalog.forma.md";
+  const b = "src/approval.lisp";
+  const doc = markdown('(doc guide "Private title")');
+  const approval = "(sign approver guide)";
+  const write = (path, contents) => writeFileSync(join(root, path), contents);
+  write(a, doc);
+  write(b, approval);
+  const config = JSON.parse(read(join(root, "tsconfig.json")));
+  const opts = { resources: { suffix: ".catalog.forma.md", preludes: ["documents.lisp"], sources: [b, a], payloads: true } };
+  config.contentMappers[0].options = opts;
+  write("tsconfig.json", JSON.stringify(config));
+  write("src/app.ts", `
+    import { resources as documents } from "./library.catalog.forma.md"
+    import { resources, type ResourceKeys } from "./approval.lisp"
+    const key: ResourceKeys["Sign"] = "approver"
+    const ref: typeof documents[0]["key"] = resources[0].doc
+    // @ts-expect-error The sibling document is not an export of approval.lisp.
+    type Hidden = ResourceKeys["Doc"]
+  `);
+  const compile = () => spawnSync(process.execPath, [tsc, "--runExternalCode", "--pretty", "false"], { cwd: root, encoding: "utf8" });
+  const ok = compile();
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.doesNotMatch(read(join(root, "dist/approval.d.ts")), /Private title/);
+
+  const open = async () => {
+    const mapper = await createTypeScriptMapper(opts, root);
+    t.after(() => mapper.close());
+    return mapper;
+  };
+  const mapper = await open();
+  assert.ok(mapper.watchedFiles.includes(join(root, a)));
+  const [bad, saved, renamed] = await Promise.all([
+    mapper.project(b, approval.replace("guide", "missing")),
+    mapper.project(b, approval),
+    mapper.project(a, doc.replace("guide", "book")),
+  ]);
+  assert.equal(bad.code, undefined);
+  assert.equal(bad.diagnostics[0].start, approval.indexOf("guide"));
+  assert.match(saved.code, /approver/);
+  assert.doesNotMatch(saved.code, /Private title/);
+  assert.equal(renamed.code, undefined);
+  assert.match(renamed.diagnostics[0].messageText, /approval\.lisp/);
+  assert.equal(renamed.diagnostics[0].start, 0);
+  assert.deepEqual(await mapper.project(b, approval), saved);
+
+  write(a, doc.replace("guide", "book"));
+  const changed = await open();
+  assert.notEqual(changed.configIdentity, mapper.configIdentity);
+  const broken = compile();
+  assert.notEqual(broken.status, 0);
+  assert.match(broken.stdout, /approval\.lisp\(1,16\).*elaborate\/hole-type/);
+  assert.equal((await changed.project(b, approval)).code, undefined);
+  assert.ok((await changed.project(b, approval.replace("guide", "book"))).code);
+  assert.deepEqual(await mapper.project(b, approval), saved);
+
+  write(a, doc + "\n" + doc);
+  assert.match((await (await open()).project(b, approval)).diagnostics[0].messageText, /duplicate-declaration/);
+  rmSync(join(root, a));
+  const missing = await open();
+  assert.ok(missing.watchedFiles.includes(join(root, a)));
+  assert.match((await missing.project(b, approval)).diagnostics[0].messageText, /Missing source/);
+  assert.ok((await missing.project(a, doc)).code);
+  opts.resources.sources.push("src/./approval.lisp");
+  await assert.rejects(createTypeScriptMapper(opts, root), /Duplicate path/);
+});

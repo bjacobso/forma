@@ -59,7 +59,7 @@ forma({
 
 Each matching document exports `keys` grouped by declaration kind. Use the
 mapper for the corresponding `ResourceKeys` type. Editing a prelude refreshes
-the catalogs. Each catalog is checked independently.
+the catalogs. Each catalog is checked independently by default.
 
 ## Type checking
 
@@ -91,3 +91,9 @@ Set `resources.payloads` to `true` in both tools to import the checked
 `resources` tuple and its `Resource` element type. This embeds complete
 declaration payloads. Leave the option off for key-only catalogs and keep
 sensitive data out of client modules.
+
+Use `resources.sources` in both tools to share one declaration scope across
+an explicit list of documents. Listed files are catalogs regardless of suffix.
+Each import still exposes only its own keys and payloads. Edits trigger a
+group recheck. An invalid sibling blocks emission until repaired. The active
+buffer sees saved versions of other documents.
