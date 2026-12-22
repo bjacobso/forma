@@ -189,8 +189,34 @@ invalidate the catalogs. Use `?raw` for source text.
 
 The plugin checks Forma and emits runtime modules. Keep the TypeScript
 mapper and `tsc --runExternalCode --noEmit` for typed imports and host
-contracts. Forma diagnostics point to the source document. JavaScript
-stack traces have no source maps back to Forma.
+contracts. Forma diagnostics point to the source document.
+
+### Runtime source maps
+
+With a map-capable Forma version, Vite development maps runtime frames
+to the authored `define` name. Set `runtimeSourceMaps: false` to disable
+this. For production, enable both the plugin option and Vite source maps.
+Vite can embed entire Markdown documents in source maps, including prose
+outside executable fences, even when Forma mappings are off. Exclude
+source contents when distributing maps.
+
+```ts
+export default defineConfig({
+  plugins: [forma({ runtimeSourceMaps: true })],
+  build: {
+    sourcemap: true,
+    rolldownOptions: { output: { sourcemapExcludeSources: true } },
+  },
+})
+```
+
+Node build tools can request `mapper.project(fileName, source, { sourceMap: true })`.
+Compose the optional version 3 `sourceMap` with the JavaScript transform
+of `code`. The map points to the original file and omits source contents.
+It covers standalone value definitions at declaration granularity.
+Individual expressions, generated helpers, catalog data and virtual
+contract checks have no separate locations. Older peers still compile
+without a map.
 
 ### Share mapper options across tools
 

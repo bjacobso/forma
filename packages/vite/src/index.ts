@@ -5,6 +5,8 @@ import { normalizePath, transformWithOxc, type Plugin } from "vite";
 // Keep the Node-only mapper entry out of emitted declarations. Vite projects
 // commonly check their config with moduleResolution: "bundler".
 export interface FormaOptions {
+  /** Map runtime frames to definitions. Defaults to dev only. Production also needs build.sourcemap. */
+  readonly runtimeSourceMaps?: boolean;
   /** Instead of inline options, load one JSON file relative to the Vite root. */
   readonly configFile?: string;
   /** Match catalog files by suffix and load ordered preludes relative to Vite root. */
@@ -26,8 +28,9 @@ export interface FormaOptions {
 }
 
 /** Compile standalone Forma programs and resource catalogs with the project's Forma installation. */
-export function forma(options: FormaOptions = {}): Plugin {
+export function forma({ runtimeSourceMaps, ...options }: FormaOptions = {}): Plugin {
   let root: string;
+  let sourceMap = false;
   let mapper: Awaited<ReturnType<typeof createTypeScriptMapper>> | undefined;
   const watched = new Set<string>();
   const affectedIds = new Set<string>();
@@ -53,6 +56,7 @@ export function forma(options: FormaOptions = {}): Plugin {
     enforce: "pre",
     configResolved(config) {
       root = config.root;
+      sourceMap = config.command === "serve" ? runtimeSourceMaps !== false : !!runtimeSourceMaps && !!config.build.sourcemap;
       watched.clear();
       affectedIds.clear();
       if (options.configFile) watched.add(normalizePath(resolve(root, options.configFile)));
@@ -79,7 +83,7 @@ export function forma(options: FormaOptions = {}): Plugin {
           for (const file of mapper.watchedFiles) watched.add(normalizePath(file));
         }
         if (dependsOnConfig) watchInputs();
-        return mapper.project(id, source);
+        return mapper.project(id, source, { sourceMap });
       });
       if (result.code === undefined) {
         const first = result.diagnostics[0];
@@ -87,8 +91,10 @@ export function forma(options: FormaOptions = {}): Plugin {
       }
       // Only code is executable. The virtual TypeScript text includes host
       // contract checks, and its offsets do not describe the original file.
-      const { code } = await transformWithOxc(result.code, id, { lang: "ts", sourcemap: false });
-      return { code, map: { mappings: "" } };
+      // Older Forma peers and key-only catalogs have no runtime map.
+      const { code, map } = await transformWithOxc(result.code, id,
+        { lang: "ts", sourcemap: !!result.sourceMap }, result.sourceMap);
+      return { code, map: map ?? { mappings: "" } };
     },
     async watchChange(id) {
       if (watched.has(normalizePath(id))) await reset();

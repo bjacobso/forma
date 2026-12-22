@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { SourceMap } from "node:module";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -229,6 +230,33 @@ test("authored type and value mappings keep UTF-16 offsets through layout and re
     "(: foo-bar Int) (define foo-bar 1) (: fooBar Int) (define fooBar 2)");
   assert.equal(conflict.code, undefined);
   assert.match(conflict.diagnostics[0].messageText, /mapper\/name-collision.*fooBar/);
+});
+
+test("optional runtime maps follow emitted order and exclude synthetic code and host contracts", async t => {
+  const file = "values.forma.md";
+  const mapper = await createTypeScriptMapper({ contracts: [{ file, name: "one", from: "./host.js", type: "Unit" }] });
+  t.after(() => mapper.close());
+  const source = ["Private prose 🧾", "~~~forma", "(: one Int) (define one 1)", "(: inc (-> Int Int))",
+    "(define inc [x] (+ x 1))", "~~~"].join("\r\n");
+  const plain = await mapper.project(file, source);
+  const mapped = await mapper.project(file, source, { sourceMap: true });
+  assert.equal(plain.sourceMap, undefined);
+  const { sourceMap, ...rest } = mapped;
+  assert.deepEqual(rest, plain);
+  assert.deepEqual(sourceMap.sources, [resolve(file)]);
+  assert.equal(sourceMap.sourcesContent, undefined);
+  assert.match(mapped.text, /host\.js/);
+  assert.equal(sourceMap.mappings.split(";").length, mapped.code.split("\n").length);
+  const map = new SourceMap(sourceMap);
+  const at = part => map.findEntry(mapped.code.split("\n").findIndex(line => line.includes(part)), 0);
+  assert.equal(at("throw new").originalLine, undefined);
+  assert.equal(at("const inc").originalLine, 4);
+  assert.equal(at("const inc").originalColumn, 8);
+  assert.equal(at("const one").originalLine, 2);
+  assert.equal(at("const one").originalColumn, 20);
+  const broken = await mapper.project(file, source.replace("x 1", 'x "bad"'), { sourceMap: true });
+  assert.equal(broken.sourceMap, undefined);
+  assert.equal(broken.code, undefined);
 });
 
 test("project prelude identity changes independently of unsaved edits", async t => {
