@@ -20,9 +20,10 @@ its optional peers installed separately.
 
 Local installations provide `pnpm exec forma help` and
 `pnpm exec forma lsp`, the language server over stdio (also available as
-`forma-language-server --stdio`). Any LSP editor can run it; the VS Code
-extension in `apps/vscode` starts it from the project's installation. For global installation after
-publication, install both this package and `effect@4.1.1` globally.
+`forma-language-server --stdio`). Any LSP editor can run it. The
+[VS Code setup guide](https://github.com/bjacobso/forma#vs-code) covers the
+extension, project dependencies, domain preludes and `.forma.md` files.
+For a global installation, install both this package and `effect@4.1.1` globally.
 The library root does not start either executable.
 
 ## Type metadata and schema refinements
