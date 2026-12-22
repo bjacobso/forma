@@ -150,7 +150,10 @@ test("TypeScript language server resolves a caller to the authored Markdown name
   const rpc = createMessageConnection(new StreamMessageReader(child.stdout), new StreamMessageWriter(child.stdin));
   const rootUri = pathToFileURL(cwd).href;
   const uri = rootUri + "/src/app.ts";
-  const text = read(join(cwd, "src/app.ts"));
+  const review = join(cwd, "src/review.forma.md");
+  writeFileSync(review, read(review) + "\n~~~forma\n(type Counter {:n Int})\n(: bad Int) (define bad \"oops\")\n~~~\n");
+  writeFileSync(join(cwd, "src/library.catalog.forma.md"), "~~~forma\n(document guide \"Guide\")\n~~~\n");
+  const text = read(join(cwd, "src/app.ts")) + '\nimport type { Counter } from "./review.forma.md"\nlet c: Counter\n';
   rpc.onRequest("workspace/configuration", ({ items }) => items.map(() => ({})));
   rpc.onRequest("client/registerCapability", () => null);
   rpc.onNotification(() => {});
@@ -171,6 +174,21 @@ test("TypeScript language server resolves a caller to the authored Markdown name
     assert.deepEqual(target.range, { start: { line: 6, character: 8 }, end: { line: 6, character: 20 } });
     const hover = await rpc.sendRequest("textDocument/hover", at);
     assert.match(hover.contents.value, /needsReview: \(amount: number\) => boolean/);
+    for (const [needle, file, line, start, end] of [
+      ["Counter", "review.forma.md", 10, 6, 13],
+      ["Document", "library.catalog.forma.md", 1, 10, 15],
+    ]) {
+      const offset = text.lastIndexOf(needle);
+      const lines = text.slice(0, offset).split("\n");
+      const targets = await rpc.sendRequest("textDocument/definition", {
+        textDocument: { uri }, position: { line: lines.length - 1, character: lines.at(-1).length + 1 },
+      });
+      assert.ok(targets.length);
+      for (const target of targets) {
+        assert.equal(target.uri, rootUri + "/src/" + file);
+        assert.deepEqual(target.range, { start: { line, character: start }, end: { line, character: end } });
+      }
+    }
     await rpc.sendRequest("shutdown");
     await rpc.sendNotification("exit");
   } finally {
@@ -179,7 +197,7 @@ test("TypeScript language server resolves a caller to the authored Markdown name
   }
 });
 
-test("only authored defines get name mappings, with UTF-16 offsets after layout and renaming", async t => {
+test("authored type and value mappings keep UTF-16 offsets through layout and recovery", async t => {
   const mapper = await createTypeScriptMapper();
   t.after(() => mapper.close());
   const doc = [
@@ -194,10 +212,19 @@ test("only authored defines get name mappings, with UTF-16 offsets after layout 
     assert.equal(features & 256, 0);
     assert.equal(c, doc.lastIndexOf(doc.slice(c, c + d)));
     return [result.text.slice(a, a + b), doc.slice(c, c + d), kind];
-  }), [["incByOne", "inc-by-one", 1], ["total", "total", 0]]);
+  }), [["Counter", "Counter", 0], ["Counter", "Counter", 0], ["incByOne", "inc-by-one", 1], ["total", "total", 0]]);
   const broken = await mapper.project("in-memory.forma.md", doc.replace("42", '"oops"'));
   assert.equal(broken.code, undefined);
   assert.ok(broken.diagnostics.length);
+  assert.match(broken.text, /export const incByOne/);
+  assert.doesNotMatch(broken.text, /total/);
+  const dependent = await mapper.project("bad.lisp",
+    '(: bad Int) (define bad "oops") (: dependent Int) (define dependent bad)');
+  assert.equal(dependent.code, undefined);
+  assert.deepEqual(dependent.mappings, []);
+  const syntax = await mapper.project("bad.lisp", "(: demo Int) (define demo 1) (");
+  assert.equal(syntax.code, undefined);
+  assert.deepEqual(syntax.mappings, []);
   const conflict = await mapper.project("two.lisp",
     "(: foo-bar Int) (define foo-bar 1) (: fooBar Int) (define fooBar 2)");
   assert.equal(conflict.code, undefined);
@@ -269,6 +296,8 @@ test("resource payloads are opt-in and preserve checked values and literal types
   const original = await createTypeScriptMapper(options, root);
   t.after(() => original.close());
   const keysOnly = await original.project(file, source);
+  assert.deepEqual(keysOnly.mappings.map(([a, b, c, d]) =>
+    [keysOnly.code.slice(a, a + b), source.slice(c, c + d)]), [['"guide"', "guide"], ['"receipt"', "receipt"]]);
   assert.doesNotMatch(keysOnly.code, /resources|Receipt template/);
   options.resources.payloads = true;
   writeFileSync(path, JSON.stringify(config));

@@ -32,10 +32,10 @@ async function settings(options: TypeScriptMapperOptions, root: string) {
   }
 }
 
-// TypeScript 7.1 span map tuples. Only opt into hover, definition and
+// TypeScript 7.1 span map tuples. Only opt into hover, (type) definition and
 // references. Editing a generated identifier is not a safe source rename.
 type Segment = [number, number, number, number, number, number];
-const navigation = 1 | 8 | 64;
+const navigation = 1 | 8 | 16 | 64;
 type Location = { readonly startOffset: number; readonly endOffset: number };
 type Problem = { readonly code: string; readonly message: string; readonly span?: Location | undefined };
 
@@ -56,24 +56,58 @@ function failure(problems: readonly Problem[]): TypeScriptProjection {
 
 type Contract = NonNullable<TypeScriptMapperOptions["contracts"]>[number];
 
-function projectProgram(path: string, source: string, contracts: readonly Contract[]): TypeScriptProjection {
-  const program = prepareDocumentSource({ path, source }).input.source;
+function projectProgram(path: string, program: string, contracts: readonly Contract[], recover = true): TypeScriptProjection {
   const checked = elaborateEffectProgram(program, { sourceId: path });
-  if (!checked.ok || !checked.program) return failure(checked.diagnostics);
+  if (!checked.ok || !checked.program) {
+    const failed = failure(checked.diagnostics);
+    if (!recover || !checked.diagnostics.length || checked.diagnostics.some(d => d.phase !== "check")) return failed;
+    // One editor-only retry. Remove whole failed definitions and their
+    // signatures without shifting any UTF-16 offsets. Dependencies must
+    // still check independently, and the original errors always win.
+    const declarations = toSExprMany(parse(program).redTree, path).flatMap(form => {
+      if (form._tag !== "List" || form.items[0]?._tag !== "Sym" || form.items[1]?._tag !== "Sym") return [];
+      const head = form.items[0].name;
+      return head === "define" || head === ":" ? [{ head, name: form.items[1].name, ...form.loc }] : [];
+    });
+    const removed = new Set<string>();
+    for (const { span } of checked.diagnostics) {
+      if (!span) return failed;
+      const bad = declarations.find(d => d.head === "define" && d.start <= span.startOffset && d.end >= span.endOffset);
+      if (!bad || declarations.some(d => d !== bad && d.head === "define" && d.name === bad.name)) return failed;
+      removed.add(bad.name);
+    }
+    let masked = "";
+    for (const { start, end, name } of declarations) {
+      if (removed.has(name)) masked += program.slice(masked.length, start) + program.slice(start, end).replace(/[^\r\n]/g, " ");
+    }
+    masked += program.slice(masked.length);
+    const retry = projectProgram(path, masked, contracts.filter(c => !removed.has(c.name)), false);
+    return retry.code === undefined ? failed : { ...failed, text: retry.text, mappings: retry.mappings };
+  }
 
   // The reader retains exact spelling and offsets. The emitter owns naming,
   // section order, helper insertion and wrapping. Never search rendered text.
   const names = new Map<string, Location>();
+  const types = new Map<string, Location>();
   for (const form of toSExprMany(parse(program).redTree, path)) {
-    if (form._tag !== "List" || form.items[0]?._tag !== "Sym" || form.items[0].name !== "define") continue;
+    if (form._tag !== "List" || form.items[0]?._tag !== "Sym") continue;
     const symbol = form.items[1];
-    if (symbol?._tag === "Sym") names.set(symbol.name, { startOffset: symbol.loc.start, endOffset: symbol.loc.end });
+    if (symbol?._tag !== "Sym") continue;
+    const head = form.items[0].name;
+    const span = { startOffset: symbol.loc.start, endOffset: symbol.loc.end };
+    if (head === "define") names.set(symbol.name, span);
+    if (["type", "class", "error", "service"].includes(head)) types.set(symbol.name, span);
   }
   const mappings: Segment[] = [];
   const exports = new Map<string, string>();
   const identifiers = new Map<string, string>();
   const conflicts: Problem[] = [];
   const { code } = generateCheckedEffectTypeScriptModule(checked.program, {
+    onTypeExport(name, identifier, offset) {
+      const span = types.get(name);
+      if (span) mappings.push([offset, identifier.length, span.startOffset, span.endOffset - span.startOffset,
+        name === identifier ? 0 : 1, navigation]);
+    },
     onValueExport(name, identifier, offset) {
       const span = names.get(name);
       if (!span) return;
@@ -158,23 +192,42 @@ function projectResources(snapshot: WorkspaceSnapshot, path: string, payloads = 
     })));
   }
   if (snapshot.hasModules) return failure([{ code: "mapper/modules", message: "Resource files must be self-contained." }]);
-  const kinds = new Map<string, Set<string>>();
+  const kinds = new Map<string, Map<string, Location>>();
   for (const symbol of snapshot.symbols) {
     if (symbol.role !== "declaration" || symbol.path !== path) continue;
-    const keys = kinds.get(symbol.kind) ?? new Set<string>();
-    keys.add(symbol.name);
+    const keys = kinds.get(symbol.kind) ?? new Map<string, Location>();
+    keys.set(symbol.name, symbol);
     kinds.set(symbol.kind, keys);
   }
-  const rows = [...kinds].map(([kind, keys]) => `  [${JSON.stringify(kind)}]: ${JSON.stringify([...keys])},`);
+  const mappings: Segment[] = [];
+  let header = "export const keys = {\n";
+  for (const [kind, keys] of kinds) {
+    const property = `[${JSON.stringify(kind)}]`;
+    // A group only has an unambiguous definition when it has one member.
+    if (keys.size === 1) {
+      const [only] = keys.values();
+      mappings.push([header.length + 2, property.length, only!.startOffset, only!.endOffset - only!.startOffset, 1, 8 | 16 | 64]);
+    }
+    header += `  ${property}: [`;
+    let separator = "";
+    for (const [key, span] of keys) {
+      header += separator;
+      const token = JSON.stringify(key);
+      mappings.push([header.length, token.length, span.startOffset, span.endOffset - span.startOffset, 1, navigation]);
+      header += token;
+      separator = ",";
+    }
+    header += "],\n";
+  }
   const code = [
-    "export const keys = {", ...rows, "} as const;",
+    header + "} as const;",
     "export type ResourceKeys = { [K in keyof typeof keys]: typeof keys[K][number] };",
     ...(payloads ? [
       "export const resources = " + literal(snapshot.declarations.filter(d => d.provenance.path === path).map(d => d.payload)) + " as const;",
       "export type Resource = typeof resources[number];",
     ] : []), "",
   ].join("\n");
-  return { code, text: code, mappings: [], diagnostics: [] };
+  return { code, text: code, mappings, diagnostics: [] };
 }
 
 /** One immutable project per tsconfig revision. The active document's text
@@ -202,7 +255,7 @@ export async function createTypeScriptMapper(options: TypeScriptMapperOptions = 
       const path = resolve(root, fileName);
       try {
         if (check && isResource(path)) return projectResources(await check(path, source), path, resources?.payloads);
-        return projectProgram(path, source, contracts.filter(c => resolve(base, c.file) === path));
+        return projectProgram(path, prepareDocumentSource({ path, source }).input.source, contracts.filter(c => resolve(base, c.file) === path));
       } catch (error) {
         return failure([{ code: "mapper/project", message: error instanceof Error ? error.message : String(error) }]);
       }
