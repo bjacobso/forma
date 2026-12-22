@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { encode } from "@jridgewell/sourcemap-codec";
 import { Schema } from "effect";
+import { indexSymbols } from "@forma-language/core/editor";
 import { elaborateEffectProgram, generateCheckedEffectTypeScriptModule } from "@forma-language/core/mechanics";
 import { parse, toSExprMany } from "@forma-language/core/reader";
 import { hashSourceText } from "@forma-language/core/source";
@@ -77,7 +78,9 @@ function runtimeMap(path: string, code: string, bindings: readonly Binding[]) {
 }
 
 function projectProgram(path: string, program: string, contracts: readonly Contract[],
-  { sourceMap = false, recover = true }: { sourceMap?: boolean; recover?: boolean } = {}): TypeScriptProjection {
+  { sourceMap = false, recover = true, references = false }: {
+    sourceMap?: boolean; recover?: boolean; references?: boolean;
+  } = {}): TypeScriptProjection {
   const checked = elaborateEffectProgram(program, { sourceId: path });
   if (!checked.ok || !checked.program) {
     const failed = failure(checked.diagnostics);
@@ -102,7 +105,7 @@ function projectProgram(path: string, program: string, contracts: readonly Contr
       if (removed.has(name)) masked += program.slice(masked.length, start) + program.slice(start, end).replace(/[^\r\n]/g, " ");
     }
     masked += program.slice(masked.length);
-    const retry = projectProgram(path, masked, contracts.filter(c => !removed.has(c.name)), { recover: false });
+    const retry = projectProgram(path, masked, contracts.filter(c => !removed.has(c.name)), { recover: false, references });
     return retry.code === undefined ? failed : { ...failed, text: retry.text, mappings: retry.mappings };
   }
 
@@ -158,6 +161,26 @@ function projectProgram(path: string, program: string, contracts: readonly Contr
     const check = `((_value: import(${JSON.stringify(contract.from)}).${contract.type}) => {})(${identifier});`;
     mappings.push([text.length, check.length, span.startOffset, span.endOffset - span.startOffset, 1, 0]);
     text += check + "\n";
+  }
+  if (references && exports.size) {
+    // Runtime lowering may inline, reorder or duplicate a call. Give each
+    // resolved author occurrence exactly one virtual use of the export.
+    const index = indexSymbols([{ sourceId: path, source: program }]);
+    const values = new Map<string, string>();
+    for (const def of index.definitions) {
+      const identifier = exports.get(def.name);
+      if (identifier && def.scope === "global" && def.span.start === names.get(def.name)?.startOffset) {
+        values.set(def.key, identifier);
+      }
+    }
+    for (const { definition, span, name } of index.references) {
+      const identifier = definition && values.get(definition);
+      if (!identifier || program.slice(span.start, span.end) !== name) continue;
+      text += "void ";
+      mappings.push([text.length, identifier.length, span.start, span.end - span.start,
+        identifier === name ? 0 : 1, navigation]);
+      text += identifier + ";\n";
+    }
   }
   return { code, text, mappings, diagnostics: [],
     ...(bindings.length ? { sourceMap: runtimeMap(path, code, bindings) } : {}) };
@@ -256,7 +279,8 @@ function projectResources(snapshot: WorkspaceSnapshot, path: string, payloads = 
 
 /** One immutable project per tsconfig revision. The active document's text
  * comes from the caller. Reopen when a watched input changes. */
-export async function createTypeScriptMapper(options: TypeScriptMapperOptions = {}, root: string = process.cwd()) {
+export async function createTypeScriptMapper(options: TypeScriptMapperOptions = {}, root: string = process.cwd(),
+  { references = false }: { readonly references?: boolean } = {}) {
   const { config, base, file } = await settings(options, root);
   const { resources, contracts = [] } = config;
   if (resources && !resources.preludes.length) throw new Error("resources.preludes needs at least one file");
@@ -280,7 +304,7 @@ export async function createTypeScriptMapper(options: TypeScriptMapperOptions = 
       try {
         if (check && isResource(path)) return projectResources(await check(path, source), path, resources?.payloads);
         return projectProgram(path, prepareDocumentSource({ path, source }).input.source,
-          contracts.filter(c => resolve(base, c.file) === path), { sourceMap: options?.sourceMap === true });
+          contracts.filter(c => resolve(base, c.file) === path), { sourceMap: options?.sourceMap === true, references });
       } catch (error) {
         return failure([{ code: "mapper/project", message: error instanceof Error ? error.message : String(error) }]);
       }

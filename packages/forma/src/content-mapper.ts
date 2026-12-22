@@ -21,7 +21,8 @@ rpc.onRequest("openProject", async ({ projectHandle, configFileName, options }: 
   projects.delete(projectHandle);
   await old?.close();
   try {
-    const project = await createTypeScriptMapper(options ?? {}, configFileName ? dirname(configFileName) : process.cwd());
+    const root = configFileName ? dirname(configFileName) : process.cwd();
+    const project = await createTypeScriptMapper(options ?? {}, root, { references: true });
     projects.set(projectHandle, project);
     return { configIdentity: project.configIdentity, watchedFiles: project.watchedFiles };
   } catch (error) {
