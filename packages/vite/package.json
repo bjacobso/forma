@@ -1,0 +1,35 @@
+{
+  "name": "@forma-language/vite",
+  "version": "0.0.0",
+  "description": "Compile Forma programs and literate resource catalogs in Vite.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22.19" },
+  "publishConfig": { "access": "public" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bjacobso/forma.git",
+    "directory": "packages/vite"
+  },
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit && tsc --ignoreConfig --noEmit --strict --module ESNext --moduleResolution bundler --target ES2022 --types node test/config.ts",
+    "test": "node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "@forma-language/forma": ">=0.22.0 <1",
+    "vite": "^8.2.0"
+  },
+  "devDependencies": {
+    "@forma-language/forma": "workspace:*",
+    "typescript": "^6.0.3",
+    "vite": "^8.2.0"
+  }
+}

@@ -14,7 +14,7 @@ const docs = version => ({
 async function fixture(t, { changelog = "# Forma\n\n## 0.5.0\n", extraPublic = false, docsVersion = "0.5.0", script = "scripts/check-release-plan.mjs" } = {}) {
   const root = await mkdtemp(join(tmpdir(), "forma-release-plan-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const directory of ["scripts", ".changeset", "packages/forma", "packages/core", "docs"]) {
+  for (const directory of ["scripts", ".changeset", "packages/forma", "packages/vite", "packages/core", "docs"]) {
     await mkdir(join(root, directory), { recursive: true });
   }
   await cp(new URL("./check-release-plan.mjs", import.meta.url), join(root, "scripts/check-release-plan.mjs"));
@@ -25,6 +25,8 @@ async function fixture(t, { changelog = "# Forma\n\n## 0.5.0\n", extraPublic = f
   await writeFile(join(root, "packages/forma/package.json"), JSON.stringify({ name: "@forma-language/forma", version: "0.5.0" }));
   await writeFile(join(root, "packages/core/package.json"), JSON.stringify({ name: "@forma-language/core", private: !extraPublic }));
   await writeFile(join(root, "packages/forma/CHANGELOG.md"), changelog);
+  await writeFile(join(root, "packages/vite/package.json"), JSON.stringify({ name: "@forma-language/vite", version: "0.1.0" }));
+  await writeFile(join(root, "packages/vite/CHANGELOG.md"), "# Forma Vite\n\n## 0.1.0\n");
   const result = spawnSync(process.execPath, [script], { cwd: root, encoding: "utf8" });
   return Object.assign(result, { root });
 }
@@ -33,6 +35,14 @@ test("accepts consumed changesets with a matching release changelog", async t =>
   const result = await fixture(t);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /0.5.0 prepared/);
+});
+
+test("a prepared plugin release requires its own changelog entry", async t => {
+  const { root } = await fixture(t);
+  await writeFile(join(root, "packages/vite/CHANGELOG.md"), "# Forma Vite\n");
+  const result = spawnSync(process.execPath, ["scripts/check-release-plan.mjs"], { cwd: root, encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /@forma-language\/vite versioned release must have a changelog entry/);
 });
 
 test("the private website may consume Forma without getting its own release", async t => {
