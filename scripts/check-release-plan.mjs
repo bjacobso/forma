@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { checkReleaseVersionDocs } from "./sync-release-version.mjs";
 
 const root = resolve(import.meta.dirname, "..");
-const expected = ["@forma-language/forma", "@forma-language/vite"];
+const expected = ["@forma-language/forma"];
 const publicNames = [];
 for (const directory of await readdir(join(root, "packages"))) {
   const pkg = JSON.parse(await readFile(join(root, "packages", directory, "package.json"), "utf8"));
@@ -36,22 +36,27 @@ if (notes.length === 0) {
     const output = join(temporary, "status.json");
     execFileSync("pnpm", ["exec", "changeset", "status", `--output=${output}`], { cwd: root, stdio: "pipe" });
     const plan = JSON.parse(await readFile(output, "utf8"));
+    const privateConsumers = new Map([
+      ["@forma-language/website", "apps/website/package.json"],
+      ["@forma-language/vite", "packages/vite/package.json"],
+    ]);
     for (const release of plan.releases) {
       if (expected.includes(release.name)) continue;
-      // Changesets lists the website because its demo bundles the public facade.
-      // Only a dependency refresh of the private app is allowed.
-      assert.equal(release.name, "@forma-language/website");
-      const website = JSON.parse(await readFile(join(root, "apps/website/package.json"), "utf8"));
-      assert.equal(website.private, true);
+      // Changesets lists private workspaces that depend on @forma-language/forma.
+      // Only a no-op dependency refresh of those private packages is allowed.
+      const manifestPath = privateConsumers.get(release.name);
+      assert(manifestPath, `unexpected release ${release.name}`);
+      const consumer = JSON.parse(await readFile(join(root, manifestPath), "utf8"));
+      assert.equal(consumer.private, true);
       assert.equal(release.type, "none");
-      assert.equal(release.oldVersion, website.version);
-      assert.equal(release.newVersion, website.version);
+      assert.equal(release.oldVersion, consumer.version);
+      assert.equal(release.newVersion, consumer.version);
       assert.deepEqual(release.changesets, []);
     }
     for (const changeset of plan.changesets) {
       for (const release of changeset.releases) assert(expected.includes(release.name), release.name);
     }
-    console.log("Changesets: only the Forma distribution and Vite plugin are eligible");
+    console.log("Changesets: only the Forma distribution is eligible");
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
