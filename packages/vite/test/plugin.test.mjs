@@ -40,7 +40,7 @@ async function project(t) {
     root, configFile: false, logLevel: "silent",
     plugins: [forma({
       contracts: [{ file: "review.forma.md", name: "needs-review", from: "./host.js", type: "Rule" }],
-      resources: { suffix: ".catalog.forma.md", preludes: ["documents.lisp"] },
+      resources: { suffix: ".catalog.forma.md", preludes: ["documents.lisp"], payloads: true },
     })],
   };
   return { root, config, write };
@@ -54,6 +54,29 @@ test("production builds execute the runtime projection and keep asset queries in
   assert.doesNotMatch(await readFile(file, "utf8"), /@forma-language|node:|host\.js|_value/);
   const { summary } = await import(pathToFileURL(file).href);
   assert.deepEqual(summary, [false, true, { Document: ["guide"] }, program("10")]);
+});
+
+test("bundled resources match the workspace payloads before serialization", async t => {
+  const { createLanguage } = await import("@forma-language/forma");
+  const { createWorkspace } = await import("@forma-language/forma/analysis");
+  const { root, config, write } = await project(t);
+  const source = `(type Entry {:kind String :key String :values Json :missing (Optional String)})
+    (form (entry key)
+      :types {:key (Declares Entry)} :ir Entry
+      {:kind "entry" :key (str key) :values [false 0 "" [] {} nil]})`;
+  await write("documents.lisp", source);
+  const path = "one.catalog.forma.md";
+  const text = ["```forma", "(entry first-key)", "(entry second-key)", "```"].join("\n");
+  await write(path, text);
+  const language = await createLanguage({ preludes: [{ id: "documents.lisp", source }] });
+  t.after(() => language.close());
+  const snapshot = await (await createWorkspace(language, { sources: [{ path, source: text }] })).check();
+  assert.equal(snapshot.ok, true, JSON.stringify(snapshot.diagnostics));
+  await build({ ...config, build: { lib: { entry: path, formats: ["es"], fileName: () => "resources.mjs" } } });
+  const { resources } = await import(pathToFileURL(join(root, "dist/resources.mjs")).href);
+  assert.deepEqual(resources, snapshot.declarations.map(d => d.payload));
+  assert.deepEqual(resources[0].values, [false, 0, "", [], {}, null]);
+  assert.equal(Object.hasOwn(resources[0], "missing"), false);
 });
 
 test("Forma diagnostics point into the original Markdown, including CRLF and Unicode", async t => {

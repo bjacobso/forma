@@ -13,7 +13,7 @@ const optionsSchema = Schema.Struct({
     file: name, name, from: name, type: name,
   }))),
   resources: Schema.optionalKey(Schema.Struct({
-    suffix: name, preludes: Schema.Array(name),
+    suffix: name, preludes: Schema.Array(name), payloads: Schema.optionalKey(Schema.Boolean),
   })),
 });
 type InlineOptions = typeof optionsSchema.Type;
@@ -104,7 +104,19 @@ function projectProgram(path: string, source: string, contracts: readonly Contra
   return { code, text, mappings, diagnostics: [] };
 }
 
-async function projectResources(language: Language, path: string, source: string): Promise<TypeScriptProjection> {
+// Only wire values leave the compiler. Computed names keep "__proto__" a data
+// property even when nested inside a payload. Never splice authored text as JS.
+function literal(value: unknown): string {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "number" && Number.isFinite(value)) return Object.is(value, -0) ? "-0" : String(value);
+  if (Array.isArray(value)) return "[" + value.map(literal).join(",") + "]";
+  if (typeof value === "object") {
+    return "{" + Object.entries(value).map(([key, field]) => "[" + JSON.stringify(key) + "]:" + literal(field)).join(",") + "}";
+  }
+  throw new Error("Expected a JSON resource payload");
+}
+
+async function projectResources(language: Language, path: string, source: string, payloads = false): Promise<TypeScriptProjection> {
   const workspace = await createWorkspace(language, { sources: [{ path, source }] });
   const snapshot = await workspace.check();
   if (!snapshot.ok) return failure(snapshot.diagnostics);
@@ -119,7 +131,11 @@ async function projectResources(language: Language, path: string, source: string
   const rows = [...kinds].map(([kind, keys]) => `  [${JSON.stringify(kind)}]: ${JSON.stringify([...keys])},`);
   const code = [
     "export const keys = {", ...rows, "} as const;",
-    "export type ResourceKeys = { [K in keyof typeof keys]: typeof keys[K][number] };", "",
+    "export type ResourceKeys = { [K in keyof typeof keys]: typeof keys[K][number] };",
+    ...(payloads ? [
+      "export const resources = " + literal(snapshot.declarations.map(d => d.payload)) + " as const;",
+      "export type Resource = typeof resources[number];",
+    ] : []), "",
   ].join("\n");
   return { code, text: code, mappings: [], diagnostics: [] };
 }
@@ -144,7 +160,7 @@ export async function createTypeScriptMapper(options: TypeScriptMapperOptions = 
     async project(fileName: string, source: string): Promise<TypeScriptProjection> {
       const path = resolve(root, fileName);
       try {
-        if (language && resources && path.endsWith(resources.suffix)) return await projectResources(language, path, source);
+        if (language && resources && path.endsWith(resources.suffix)) return await projectResources(language, path, source, resources.payloads);
         return projectProgram(path, source, contracts.filter(c => resolve(base, c.file) === path));
       } catch (error) {
         return failure([{ code: "mapper/project", message: error instanceof Error ? error.message : String(error) }]);

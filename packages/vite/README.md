@@ -86,3 +86,8 @@ With a Forma version supporting `configFile`, use
 as TypeScript. Use this instead of passing inline settings. Paths in the
 JSON file resolve relative to its directory. Vite watches edits to both
 the config and its preludes. With Forma 0.22 use inline options.
+
+Set `resources.payloads` to `true` in both tools to import the checked
+`resources` tuple and its `Resource` element type. This embeds complete
+declaration payloads. Leave the option off for key-only catalogs and keep
+sensitive data out of client modules.
