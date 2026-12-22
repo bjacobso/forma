@@ -73,6 +73,9 @@ test("Forma diagnostics point into the original Markdown, including CRLF and Uni
 
 test("development refreshes programs and both catalogs after a shared prelude edit", async t => {
   const { config, write } = await project(t);
+  const settings = path => JSON.stringify({ resources: { suffix: ".catalog.forma.md", preludes: [path] } });
+  await write("mapper.json", settings("documents.lisp"));
+  config.plugins = [forma({ configFile: "mapper.json" })];
   const server = await createServer({ ...config, server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true } });
   const request = async name => (await server.transformRequest("/" + name)).code;
   async function changed(file, pattern) {
@@ -95,6 +98,11 @@ test("development refreshes programs and both catalogs after a shared prelude ed
     await write("documents.lisp", prelude("Manual"));
     await changed("one.catalog.forma.md", /Manual/);
     await changed("two.catalog.forma.md", /Manual/);
+    await write("alternate.lisp", prelude("Book"));
+    await write("mapper.json", settings("alternate.lisp"));
+    await changed("one.catalog.forma.md", /Book/);
+    await write("alternate.lisp", prelude("Article"));
+    await changed("two.catalog.forma.md", /Article/);
     await write("one.catalog.forma.md", catalog("renamed"));
     await changed("one.catalog.forma.md", /renamed/);
     assert.match(await request("two.catalog.forma.md"), /receipt/);

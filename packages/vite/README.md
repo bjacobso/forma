@@ -78,3 +78,11 @@ Run `tsc --runExternalCode --noEmit` in a trusted project. The plugin uses
 only the mapper’s runtime projection. Only TypeScript checks assignability
 against host types. Forma errors refer to the original source. Runtime
 source maps back to Forma are unavailable.
+
+## Shared configuration
+
+With a Forma version supporting `configFile`, use
+`forma({ configFile: "./forma.mapper.json" })` to load the same JSON options
+as TypeScript. Use this instead of passing inline settings. Paths in the
+JSON file resolve relative to its directory. Vite watches edits to both
+the config and its preludes. With Forma 0.22 use inline options.

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { Schema } from "effect";
 import { elaborateEffectProgram, generateCheckedEffectTypeScriptModule } from "@forma-language/core/mechanics";
 import { parse, toSExprMany } from "@forma-language/core/reader";
@@ -16,7 +16,20 @@ const optionsSchema = Schema.Struct({
     suffix: name, preludes: Schema.Array(name),
   })),
 });
-export type TypeScriptMapperOptions = typeof optionsSchema.Type;
+type InlineOptions = typeof optionsSchema.Type;
+export type TypeScriptMapperOptions = InlineOptions & { readonly configFile?: string };
+
+async function settings(options: TypeScriptMapperOptions, root: string) {
+  const decode = Schema.decodeUnknownSync(optionsSchema, { onExcessProperty: "error" });
+  if (!Object.hasOwn(options, "configFile")) return { config: decode(options), base: root, file: undefined };
+  const request = Schema.decodeUnknownSync(Schema.Struct({ configFile: name }), { onExcessProperty: "error" })(options);
+  const file = resolve(root, request.configFile);
+  try {
+    return { config: decode(JSON.parse(await readFile(file, "utf8"))), base: dirname(file), file };
+  } catch (error) {
+    throw new Error(file + ": " + (error instanceof Error ? error.message : String(error)), { cause: error });
+  }
+}
 
 // TypeScript 7.1 span map tuples. Only opt into hover, definition and
 // references. Editing a generated identifier is not a safe source rename.
@@ -114,24 +127,25 @@ async function projectResources(language: Language, path: string, source: string
 /** One project per tsconfig. Resolve files from the project root and imports
  * from the mapped document. Source text always comes from the caller. */
 export async function createTypeScriptMapper(options: TypeScriptMapperOptions = {}, root: string = process.cwd()) {
-  const config = Schema.decodeUnknownSync(optionsSchema, { onExcessProperty: "error" })(options);
+  const { config, base, file } = await settings(options, root);
   const { resources, contracts = [] } = config;
   if (resources && !resources.preludes.length) throw new Error("resources.preludes needs at least one file");
   for (const contract of contracts) {
     if (!/^[a-zA-Z_$][\w$]*$/.test(contract.type)) throw new Error("Expected an exported type identifier");
     if (resources && contract.file.endsWith(resources.suffix)) throw new Error("Contracts require a program file");
   }
-  const watchedFiles: string[] = (resources?.preludes ?? []).map(path => resolve(root, path));
-  const preludes = await Promise.all(watchedFiles.map(async id => ({ id, source: await readFile(id, "utf8") })));
+  const paths = (resources?.preludes ?? []).map(path => resolve(base, path));
+  const watchedFiles = file ? [file, ...paths] : paths;
+  const preludes = await Promise.all(paths.map(async id => ({ id, source: await readFile(id, "utf8") })));
   const language = resources ? await createLanguage({ preludes }) : undefined;
   return {
     watchedFiles,
-    configIdentity: hashSourceText(JSON.stringify([root, config, preludes])),
+    configIdentity: hashSourceText(JSON.stringify([root, config, preludes, ...(file ? [file] : [])])),
     async project(fileName: string, source: string): Promise<TypeScriptProjection> {
       const path = resolve(root, fileName);
       try {
         if (language && resources && path.endsWith(resources.suffix)) return await projectResources(language, path, source);
-        return projectProgram(path, source, contracts.filter(c => resolve(root, c.file) === path));
+        return projectProgram(path, source, contracts.filter(c => resolve(base, c.file) === path));
       } catch (error) {
         return failure([{ code: "mapper/project", message: error instanceof Error ? error.message : String(error) }]);
       }

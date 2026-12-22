@@ -184,6 +184,34 @@ mapper and `tsc --runExternalCode --noEmit` for typed imports and host
 contracts. Forma diagnostics point to the source document. JavaScript
 stack traces have no source maps back to Forma.
 
+### Share mapper options across tools
+
+To share the same prelude order, catalog suffix and host contracts, move
+the inline mapper options into one strict JSON file. For example, save
+this as `forma.mapper.json` in the project root.
+
+```json
+{
+  "resources": {
+    "suffix": ".catalog.forma.md",
+    "preludes": ["documents.lisp"]
+  }
+}
+```
+
+Use `"options": { "configFile": "./forma.mapper.json" }` on the
+`@forma-language/forma` content mapper entry in tsconfig. Pass that same
+object to `forma({ configFile: "./forma.mapper.json" })` in Vite, or to
+`createTypeScriptMapper` in Node. Each tool resolves the config path from
+its own project root. Prelude paths and contract files inside the JSON
+resolve from the JSON file. Contract imports still resolve from the document.
+
+Choose either inline options or a file. Nested includes and implicit discovery
+are unsupported. TypeScript and Vite watch the file and its dependencies.
+Node integrations should reopen the mapper when a watched file changes.
+Use a Forma version with shared mapper config support for this option.
+Inline options still work with Forma 0.22.
+
 ## Checking detached IR
 
 `lang.checkIR` checks a closed batch of JSON declarations synchronously. Use
