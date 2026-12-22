@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { JsonAbi } from "../json-abi.js";
 import type { EvaluationState } from "../types.js";
 import { testFiles } from "./test.js";
@@ -6,10 +7,23 @@ import { formatFiles } from "./format.js";
 import { describe } from "./describe.js";
 import { explain } from "./explain.js";
 import { repl } from "./repl.js";
+import { emit, isTarget } from "./targets.js";
 import { storeCommand } from "./store.js";
 import { displayPath, report } from "./output.js";
 
 export async function human(abi: JsonAbi, command: string, args: readonly string[]): Promise<boolean> {
+  if (command === "build") {
+    const [path, flag, target] = args;
+    if (!path || flag !== "--target" || !isTarget(target) || args.length !== 3) return false;
+    const source = readFileSync(path, "utf8");
+    try {
+      process.stdout.write(emit(source, target, path));
+    } catch (error) {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    }
+    return true;
+  }
   if (command === "describe") return describe(abi, args);
   if (command === "test") return testFiles(args);
   if (command === "store") return storeCommand(args);
@@ -53,6 +67,10 @@ export async function human(abi: JsonAbi, command: string, args: readonly string
   const paths = args.filter(arg => !arg.startsWith("-"));
   const allowed = command === "fmt" ? ["--json", "--check"] : ["--json"];
   if (command === "repl") {
+    if (args.length === 2 && args[0] === "--target" && isTarget(args[1])) {
+      await repl(abi, [], args[1]);
+      return true;
+    }
     const preludes: string[] = [];
     for (let i = 0; i < args.length; i += 2) {
       if (args[i] !== "--prelude" || !args[i + 1] || args[i + 1]!.startsWith("-")) return false;

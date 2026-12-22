@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-if (process.argv[2] === "build") {
+if (process.argv[2] === "build" && !process.argv.slice(3).includes("--target")) {
   const { buildCommand } = await import("./build.js");
   buildCommand(process.argv.slice(3));
 } else if (process.argv[2] === "lsp") {

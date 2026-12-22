@@ -15,6 +15,10 @@ See [field contracts and migration](https://forma-lang.com/language#types-are-sc
 APIs, package boundaries, syntax, and artifact formats are still evolving.
 The TypeScript host includes a source-built `forma` CLI (check, run, test, fmt, repl, explain, describe, assets, bundle-prelude, mcp, and JSON commands) and daemon, with
 filesystem module commands described in [File modules](https://forma-lang.com/modules).
+The local CLI also supports `forma build <file.lisp> --target effect-ts|blood`
+and `forma repl --target effect-ts|blood`. The experimental Blood source
+target supports a first-order subset. Local Blood execution requires an
+external compiler. See [Effect and Blood targets](https://forma-lang.com/targets).
 The TypeScript engine is the only implementation; it also powers the browser
 tools and language server. The earlier OCaml engine was removed.
 Conformance fixtures and reviewed stored goldens pin implemented behavior.

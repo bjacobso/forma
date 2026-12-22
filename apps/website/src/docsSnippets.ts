@@ -1,6 +1,8 @@
 import { Effect } from "effect";
 import { typecheck, type Diagnostic } from "@forma-language/core/engine";
 import {
+  generateCheckedBloodModule,
+  generateEffectProgram,
   generateMechanicsEffectTypeScriptModule,
   mechanicsPackageableDeclarations,
 } from "@forma-language/core/mechanics";
@@ -25,7 +27,20 @@ export const homeSnippetDir = "docs/snippets/home";
  * `pnpm --filter @forma-language/website snippets:home`.
  */
 export function homeSnippets(): Record<string, string> {
+  const shift = `(type Shift {:hours Int :approved Bool})
+
+(: payable-hours (-> Shift Int))
+(define payable-hours [shift]
+  (if (get shift :approved)
+    (get shift :hours)
+    0))
+`;
+  const generated = generateEffectProgram(shift);
+  if (!generated.program || !generated.code) throw new Error(JSON.stringify(generated.diagnostics));
   return {
+    "shift.lisp": shift,
+    "shift.ts": generated.code,
+    "shift.blood": generateCheckedBloodModule(generated.program),
     "library.lisp": `${librarySource}\n`,
     "account.lisp": `${accountSource}\n`,
     "payroll.lisp": `${payrollSource}\n`,

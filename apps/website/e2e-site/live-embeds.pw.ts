@@ -58,7 +58,12 @@ test("the homepage is a plain Markdown page that climbs Forma's own tools", asyn
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   await page.setViewportSize({ width: 1440, height: 950 });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Write the language your domain speaks. Forma checks it.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Model your domain in a typed Lisp.");
+  const targets = page.locator(".vp-code-group").first();
+  await targets.getByText("Blood", { exact: true }).click();
+  await expect(targets.getByText(/pub fn payable_hours/)).toBeVisible();
+  await targets.getByText("Effect TypeScript", { exact: true }).click();
+  await expect(targets.locator(".active").filter({ hasText: "payableHours" }).first()).toBeVisible();
 
   // 1. Read it: highlighted text, with no reader attached.
   const read = page.locator("div[class*='language-']").filter({ hasText: "requirement tax-withholding" }).first();
@@ -72,16 +77,18 @@ test("the homepage is a plain Markdown page that climbs Forma's own tools", asyn
 
   // 3. Hover it: the bare reader checks the block.
   const blocks = page.locator(".forma-block");
-  await expect(blocks).toHaveCount(2);
-  await blocks.nth(0).scrollIntoViewIfNeeded();
-  await expect(blocks.nth(0)).toHaveClass(/live/);
-  await expect(blocks.nth(0).locator(".forma-block__live")).toContainText("Types check");
+  await expect(blocks).toHaveCount(3);
+  for (const block of [blocks.nth(0), blocks.nth(1)]) {
+    await block.scrollIntoViewIfNeeded();
+    await expect(block).toHaveClass(/live/);
+    await expect(block.locator(".forma-block__live")).toContainText("Types check");
+  }
 
   // 4. Inspect it: the framed reader names the file and offers its inspector.
-  await blocks.nth(1).scrollIntoViewIfNeeded();
-  await expect(blocks.nth(1)).toHaveClass(/live/);
-  await expect(blocks.nth(1).locator(".forma-block__live")).toContainText("payroll.lisp");
-  await expect(blocks.nth(1).locator(".forma-block__live")).toContainText("Open in the reader");
+  await blocks.nth(2).scrollIntoViewIfNeeded();
+  await expect(blocks.nth(2)).toHaveClass(/live/);
+  await expect(blocks.nth(2).locator(".forma-block__live")).toContainText("payroll.lisp");
+  await expect(blocks.nth(2).locator(".forma-block__live")).toContainText("Open in the reader");
 
   // 5. Change the language: the two-file playground opens on the staffing library.
   const playground = page.frameLocator('iframe[title="A compliance library and an account in the playground"]');
