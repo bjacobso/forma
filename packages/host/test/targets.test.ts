@@ -13,33 +13,35 @@ const orders = resolve(root, "docs/snippets/effect/orders.lisp");
 describe("target sessions", () => {
   it("checks before generation and reports unsupported declarations at the source", () => {
     expect(() => emit("(: bad Int) (define bad true)", "blood", "bad.lisp")).toThrow("bad.lisp:");
-    expect(() => emit("(: f (-> Float Float)) (define f [x] x)", "blood", "float.lisp")).toThrow(/float\.lisp:.*Float/);
+    expect(() => emit("(: f (-> (-> Int Int) Int)) (define f [g] (g 1))", "blood", "higher.lisp")).toThrow(/higher\.lisp:.*function/);
     // One report per declaration, each at the innermost unsupported expression.
-    const gaps = `(: half (-> Int Int))
+    const gaps = `(: half (-> Float String))
 (define half [x]
-  (if (> x 0)
-    (quot x 2)
-    0))
+  (if (> x 0.0)
+    (to-string x)
+    "none"))
 (: ok (-> Int Int))
 (define ok [x] (+ x 1))
-(: size (-> String Int))
-(define size [s] (count s))`;
+(: size (-> Float String))
+(define size [s] (str "n" s))`;
     let error: unknown;
     try { emit(gaps, "blood", "gaps.lisp"); } catch (e) { error = e; }
     expect(error).toBeInstanceOf(TargetError);
     expect((error as TargetError).diagnostics.map(d => [d.code, d.span?.startLine, d.span?.startColumn, d.message])).toEqual([
-      ["target/unsupported", 4, 5, "Blood target: unsupported call quot"],
-      ["target/unsupported", 9, 18, "Blood target: unsupported call count"],
+      ["target/unsupported", 4, 5, "Blood target: to-string needs a String, Int or Bool"],
+      ["target/unsupported", 9, 18, "Blood target: str needs String, Int or Bool parts"],
     ]);
     expect((error as Error).message).toBe(
-      "gaps.lisp:4:5: Blood target: unsupported call quot\ngaps.lisp:9:18: Blood target: unsupported call count");
+      "gaps.lisp:4:5: Blood target: to-string needs a String, Int or Bool\ngaps.lisp:9:18: Blood target: str needs String, Int or Bool parts");
     expect(emit(stock, "effect-ts")).toContain("Effect.Effect<boolean, Missing, Stock>");
     const blood = emit(stock, "blood");
     expect(blood).toContain("needs { Stock } fails { Missing }");
     expect(blood).toContain("Stock.available(id)?");
     expect(blood).toContain("layer Warehouse: Stock");
     const checkout = emit(readFileSync(orders, "utf8"), "blood");
-    expect(checkout).toContain('@std.Json(rename: "total-cents")');
+    expect(checkout).toContain("pub total_cents: i64");
+    // Build output carries no encoders. A run adds only those its observation needs.
+    expect(checkout).not.toContain("forma_json");
     expect(checkout).toContain("Option<Order>");
     expect(checkout.match(/Payments\.charge\(/gu)).toHaveLength(3);
   });

@@ -1,6 +1,5 @@
-@derive(std.Json, Eq)
 pub struct Shift { pub hours: i64, pub approved: bool }
 
 pub fn payable_hours(shift: Shift) -> i64 {
-    if shift.approved { shift.hours } else { 0 }
+    if shift.approved { shift.hours } else { 0i64 }
 }
