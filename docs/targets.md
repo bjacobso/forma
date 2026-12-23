@@ -103,6 +103,17 @@ service call. String literal unions and brands are checked by Forma and erased
 to their underlying representation at the Blood boundary. External callers
 must respect those constraints. The emitter checks the whole session. A valid
 Forma definition may still be unsupported or rejected by the Blood compiler.
+
+A definition outside the subset is reported as `target/unsupported` at the
+innermost expression Blood cannot express. A type in a signature is reported
+at its definition. Each definition reports its first gap, so one build lists
+every definition that needs a change:
+
+```text
+gaps.lisp:4:5: Blood target: unsupported call quot
+gaps.lisp:9:18: Blood target: unsupported call count
+```
+
 Try `:ownership payable-hours` after loading `shift.lisp` to see the generated
 calling convention. Blood parameters borrow by default; record updates with `assoc` clone before
 mutation. There is no Forma borrow checker or transfer of live native handles.

@@ -6,7 +6,10 @@
 
 import type { PackageableDeclaration } from "./artifact/artifact.js";
 export { isReservedEffectIdentifier } from "./mechanics/effect-typescript.js";
-export { generateCheckedBloodModule, bloodString } from "./mechanics/blood.js";
+export {
+  generateCheckedBloodModule, checkBloodModule, bloodString, TargetError,
+  type BloodModuleResult, type TargetDiagnostic,
+} from "./mechanics/blood.js";
 import { projectDetachedMechanics } from "./mechanics/checked.js";
 import {
   generateMechanicsEffectTypeScriptModule as generateMechanicsEffectTypeScriptModuleChecked,

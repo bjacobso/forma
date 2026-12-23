@@ -122,10 +122,43 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-  # Preserve the existing required status across the three Node 24 jobs.
+  blood:
+    # Other jobs skip native execution. This one runs generated Blood and
+    # compares its observations with the interpreter and Effect TypeScript.
+    name: Blood target
+    runs-on: ubuntu-latest
+    env:
+      BLOOD_VERSION: 0.0.19
+      BLOOD_SHA256: 1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/install
+      - name: Install pinned Blood
+        run: |
+          archive="blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
+          mkdir -p "$RUNNER_TEMP/blood"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/$archive"
+          echo "${BLOOD_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/blood"
+          echo "FORMA_BLOOD=$RUNNER_TEMP/blood/blood" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/blood/blood" --version
+      - run: pnpm exec turbo run build --filter=@forma-language/forma
+      # FORMA_BLOOD is set, so the native comparison cannot be skipped.
+      - name: Compare targets natively
+        run: pnpm --filter @forma-language/host exec vitest run test/targets.test.ts
+
+  # Preserve the existing required status across the Node 24 jobs.
   javascript:
     name: JavaScript, TypeScript, and website
-    needs: [language, consumer, website]
+    needs: [language, consumer, website, blood]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -134,6 +167,7 @@ jobs:
           test "${{ needs.language.result }}" = success
           test "${{ needs.consumer.result }}" = success
           test "${{ needs.website.result }}" = success
+          test "${{ needs.blood.result }}" = success
 
   node22:
     # The repository develops on Node 24, but the published package supports

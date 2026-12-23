@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { JsonAbi } from "../src/json-abi.js";
+import { TargetError } from "@forma-language/core/mechanics";
 import { createTargetSession, emit } from "../src/cli/targets.js";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -13,6 +14,25 @@ describe("target sessions", () => {
   it("checks before generation and reports unsupported declarations at the source", () => {
     expect(() => emit("(: bad Int) (define bad true)", "blood", "bad.lisp")).toThrow("bad.lisp:");
     expect(() => emit("(: f (-> Float Float)) (define f [x] x)", "blood", "float.lisp")).toThrow(/float\.lisp:.*Float/);
+    // One report per declaration, each at the innermost unsupported expression.
+    const gaps = `(: half (-> Int Int))
+(define half [x]
+  (if (> x 0)
+    (quot x 2)
+    0))
+(: ok (-> Int Int))
+(define ok [x] (+ x 1))
+(: size (-> String Int))
+(define size [s] (count s))`;
+    let error: unknown;
+    try { emit(gaps, "blood", "gaps.lisp"); } catch (e) { error = e; }
+    expect(error).toBeInstanceOf(TargetError);
+    expect((error as TargetError).diagnostics.map(d => [d.code, d.span?.startLine, d.span?.startColumn, d.message])).toEqual([
+      ["target/unsupported", 4, 5, "Blood target: unsupported call quot"],
+      ["target/unsupported", 9, 18, "Blood target: unsupported call count"],
+    ]);
+    expect((error as Error).message).toBe(
+      "gaps.lisp:4:5: Blood target: unsupported call quot\ngaps.lisp:9:18: Blood target: unsupported call count");
     expect(emit(stock, "effect-ts")).toContain("Effect.Effect<boolean, Missing, Stock>");
     const blood = emit(stock, "blood");
     expect(blood).toContain("needs { Stock } fails { Missing }");
