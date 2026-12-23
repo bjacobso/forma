@@ -153,7 +153,7 @@ jobs:
       - run: pnpm exec turbo run build --filter=@forma-language/forma
       # FORMA_BLOOD is set, so the native comparison cannot be skipped.
       - name: Compare targets natively
-        run: pnpm --filter @forma-language/host exec vitest run test/targets.test.ts
+        run: pnpm --filter @forma-language/host exec vitest run test/targets.test.ts test/blood-parity.test.ts
 
   # Preserve the existing required status across the Node 24 jobs.
   javascript:

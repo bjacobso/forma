@@ -95,14 +95,43 @@ Both targets take single-file [Effect declarations](/effect/reference). Supply
 the signature and definition together for a new function. Plain Forma scripts,
 file module graphs and arbitrary prelude artifacts are outside this command.
 
-Blood supports a subset including `Int`, `Bool`, `String`, named records,
-first-order functions, branches, bindings, `Option` matches, service calls,
-simple stateless layers, `provide` and tagged failures. The
-[orders example](/effect#contract-heading) also uses a bounded retry of a
-service call. String literal unions and brands are checked by Forma and erased
-to their underlying representation at the Blood boundary. External callers
-must respect those constraints. The emitter checks the whole session. A valid
-Forma definition may still be unsupported or rejected by the Blood compiler.
+Blood supports a subset of what Effect TypeScript supports. It generates 10
+of the 21 programs in the Effect conformance suite, and CI compiles each of
+those with Blood. Six of them are also run with probe inputs and compared
+with the interpreter and Effect TypeScript.
+
+| Area | Supported on Blood |
+| --- | --- |
+| Data | `Int`, `Float`, `Bool`, `String`, `Unit`, records, classes, optional fields, `(List T)`, `(Map String T)`, tuples, `Option`, `Result`, tagged unions, brands and string literal unions |
+| Expressions | arithmetic, comparison, `if`, `cond`, `let`, `match` on options, results, literals and tagged unions, `get`, `assoc`, `str` and the list, map and string builtins |
+| Functions | named functions and operations; function literals passed directly to a builtin or `for-each` |
+| Failures | `fail`, `catch` by tag or for every error, `map-error`, `or-else-succeed`, `option`, `result`, `or-die` |
+| Services | services, layers with `:setup` state held in a `Ref`, layers that use other services, composed layers and `provide` |
+| Effects | `do!`, `when`, `unless`, `for-each`, `all`, `log`, `ensuring`, `scoped` with `add-finalizer`, a bounded `retry` of a service call |
+
+Not supported on Blood: streams, `race`, `fork`, `timeout`, `sleep`, `repeat`,
+schedules, `config`, `decode` and `Json`, unions that are neither tagged nor
+string literals, recursive types, functions that take or return functions,
+function-valued locals, a `Ref` made outside layer `:setup`, `str` or
+`to-string` of a `Float`, `assoc` on an optional field, and `first`. The last
+two are excluded because the checker and the Effect TypeScript generator
+disagree about their result.
+
+Some behaviour differs from Effect TypeScript by design:
+
+- `for-each` and `all` run their effects in order. A `:concurrency` option is
+  accepted and ignored.
+- `log` writes the message to standard error through Blood's `dbg`. The line
+  format differs from Effect's logger.
+- `upcase` and `downcase` map ASCII only and trap on other text.
+- `or-die` and integer results outside the safe range trap. A trap ends the
+  process and has no value to compare.
+- Brands and string literal unions are checked by Forma and erased to their
+  underlying representation at the Blood boundary. External callers must
+  respect those constraints.
+
+A valid Forma definition inside this subset may still be rejected by the Blood
+compiler. The emitter checks the whole session.
 
 A definition outside the subset is reported as `target/unsupported` at the
 innermost expression Blood cannot express. A type in a signature is reported
@@ -110,20 +139,26 @@ at its definition. Each definition reports its first gap, so one build lists
 every definition that needs a change:
 
 ```text
-gaps.lisp:4:5: Blood target: unsupported call quot
-gaps.lisp:9:18: Blood target: unsupported call count
+gaps.lisp:4:5: Blood target: to-string needs a String, Int or Bool
+gaps.lisp:9:18: Blood target: str needs String, Int or Bool parts
 ```
+
+`forma build` emits types and functions only. A REPL run adds encoders for the
+value it observes, using Forma's value encoding instead of Blood's derived
+JSON. `:compare-targets` checks the native observation in a Blood VM test when
+it can. The VM declines programs that hold state or log, and the comparison
+line says so when that happens.
 
 Try `:ownership payable-hours` after loading `shift.lisp` to see the generated
 calling convention. Blood parameters borrow by default; record updates with `assoc` clone before
 mutation. There is no Forma borrow checker or transfer of live native handles.
 
 Inside `scoped`, a `do!` binding with `acquire-release` and a direct unary
-service cleanup lowers to Blood `defer`. The cleanup runs on structured exits,
-including propagated failures. A native trap can bypass it.
+service cleanup lowers to Blood `defer`, as do `add-finalizer` and `ensuring`.
+The cleanup runs on structured exits, including propagated failures. A native
+trap can bypass it. An `acquire-release` outside a `scoped` block is not
+supported.
 
-Use Effect TypeScript for richer schemas, streams, general resource scopes and
-concurrency. Blood's `i64` ABI can represent values outside Forma's safe integer
-range; keep inputs within that range. There is no guarantee of identical
-overflow, resource or timing behavior. Native hot reload and Wasm builds are
-future work.
+Blood's `i64` ABI can represent values outside Forma's safe integer range;
+keep inputs within that range. There is no guarantee of identical overflow,
+resource or timing behavior. Native hot reload and Wasm builds are future work.

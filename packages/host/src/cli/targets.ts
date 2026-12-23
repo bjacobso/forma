@@ -75,7 +75,7 @@ function capture(program: CheckedEffectProgram, entry: string, name: string, val
 
 // Reuse Blood's incremental store across edits. Only source and compiler
 // artifacts live here; user computations always start in a fresh process.
-function executeBlood(cwd: string, module: string, verify: boolean): Record<string, unknown> {
+function executeBlood(cwd: string, module: string, verify: boolean): { observation: Record<string, unknown>; vm: boolean } {
   function blood(...args: string[]) {
     const result = spawnSync(process.env.FORMA_BLOOD || "blood", args, {
       cwd, timeout: 30_000, encoding: "utf8", maxBuffer: 1_000_000, killSignal: "SIGKILL",
@@ -95,14 +95,20 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
 `;
   writeFileSync(file, source);
   const text = blood("run");
+  let vm = verify;
   if (verify) {
     // Blood 0.0.19's VM has no stdout capture. Check the native observation in the VM.
     writeFileSync(file, `${source}\ntest "Forma observation" { assert forma_observe() == ${bloodString(text)} }\n`);
-    blood("test", "--engine", "vm");
+    try {
+      blood("test", "--engine", "vm");
+    } catch (error) {
+      // The VM declines programs that hold state or log. Native execution stands alone for those.
+      if (!(error instanceof Error) || !error.message.includes("host effects require native execution")) throw error;
+      vm = false;
+    }
   }
-  const failure = /^([A-Za-z_]\w*):/u.exec(text);
-  if (failure) return { exit: "failure", errors: [{ ...JSON.parse(text.slice(failure[0].length)), _tag: failure[1] }] };
-  return { exit: "success", value: JSON.parse(text) };
+  const observation = text.startsWith("!") ? { exit: "failure", errors: [JSON.parse(text.slice(1))] } : { exit: "success", value: JSON.parse(text) };
+  return { observation, vm };
 }
 
 const help = `:target forma|effect-ts|blood   Switch backend, keeping definitions
@@ -145,7 +151,7 @@ export function createTargetSession(abi: JsonAbi, initial: Target) {
         directory = mkdtempSync(join(tmpdir(), "forma-target-"));
         writeFileSync(join(directory, "package.blood"), 'Package { name: "session", entry: "session.main" }\n');
       }
-      const native = executeBlood(directory, module, compare);
+      const { observation: native, vm } = executeBlood(directory, module, compare);
       if (!compare) return observe(native);
       const ts = await effect();
       const observation = ts.exit === "success" ? { exit: ts.exit, value: ts.value } :
@@ -157,7 +163,8 @@ export function createTargetSession(abi: JsonAbi, initial: Target) {
       const expected = reference.exit === "success" ? { exit: reference.exit, value: reference.value } :
         { exit: reference.exit, errors: reference.exit === "failure" ? reference.errors : [] };
       if (!isDeepStrictEqual(native, expected)) throw new Error(`Different observations: forma ${JSON.stringify(reference)}, blood ${JSON.stringify(native)}`);
-      comparison = "forma = effect-ts = blood native = blood VM (assertion)\n";
+      comparison = vm ? "forma = effect-ts = blood native = blood VM (assertion)\n" :
+        "forma = effect-ts = blood native (Blood VM unavailable: the program holds state or logs)\n";
       return native;
     },
   });
