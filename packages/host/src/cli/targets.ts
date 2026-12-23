@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
-  bloodString, elaborateEffectProgram, generateCheckedBloodModule, generateCheckedEffectTypeScriptModule, runElaboratedEffectProgram,
-  type CheckedEffectProgram, type MechanicsType,
+  bloodString, checkBloodModule, elaborateEffectProgram, generateCheckedEffectTypeScriptModule, runElaboratedEffectProgram,
+  TargetError, type CheckedEffectProgram, type MechanicsType,
 } from "@forma-language/core/mechanics";
+import { spanLocator } from "@forma-language/core/diagnostic";
 import { printKValue } from "@forma-language/core/evaluator";
 import type { JsonAbi } from "../json-abi.js";
 import { createRepl } from "../repl.js";
@@ -25,9 +26,18 @@ function check(source: string, sourceId: string): CheckedEffectProgram {
   return program;
 }
 
+// Every unsupported declaration is reported at its innermost authored expression.
+function generateBlood(program: CheckedEffectProgram, source: string, sourceId: string, entry?: string): string {
+  const result = checkBloodModule(program, entry);
+  if (result.code !== undefined) return result.code;
+  const locate = spanLocator(source);
+  throw new TargetError(result.diagnostics.map(d =>
+    d.span?.sourceId === sourceId ? { ...d, span: locate(d.span) } : d));
+}
+
 export function emit(source: string, target: Target, sourceId = "<program>"): string {
   const program = check(source, sourceId);
-  return target === "blood" ? generateCheckedBloodModule(program) : generateCheckedEffectTypeScriptModule(program).code;
+  return target === "blood" ? generateBlood(program, source, sourceId) : generateCheckedEffectTypeScriptModule(program).code;
 }
 
 // Materialize data, never the computation that produced it. Restrict this
@@ -130,7 +140,7 @@ export function createTargetSession(abi: JsonAbi, initial: Target) {
       }
       if (!compare && target === "forma") return observe(await interpret());
       if (!compare && target === "effect-ts") return observe(await effect());
-      const module = generateCheckedBloodModule(program, entry);
+      const module = generateBlood(program, source, "<program>", entry);
       if (!directory) {
         directory = mkdtempSync(join(tmpdir(), "forma-target-"));
         writeFileSync(join(directory, "package.blood"), 'Package { name: "session", entry: "session.main" }\n');
@@ -171,7 +181,7 @@ export function createTargetSession(abi: JsonAbi, initial: Target) {
       const source = repl.snapshot()?.effect.map(f => f.cell.slice(f.start, f.end)).join("\n");
       if (!source) throw new Error("No definitions yet.");
       const program = check(source, "<program>");
-      const code = generateCheckedBloodModule(program);
+      const code = generateBlood(program, source, "<program>");
       if (command === ":blood") return code;
       const fn = program.info.functions.get(rest) ?? program.info.operations.get(rest);
       if (!fn) throw new Error(`No function or operation named ${rest}.`);

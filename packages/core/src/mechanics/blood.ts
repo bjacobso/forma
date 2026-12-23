@@ -1,6 +1,6 @@
 /** Source backend for the closed, first-order subset of checked programs. */
 import type { JsonValue } from "../artifact/artifact.js";
-import type { CheckedEffectProgram, EffectType } from "./checked-contract.js";
+import type { CheckedEffectProgram, CheckedEffectSourceSpan, EffectType } from "./checked-contract.js";
 import { arrayItems, isRecord, requirementService, type MField, type MType } from "./types.js";
 
 type Node = Readonly<Record<string, JsonValue>>;
@@ -13,13 +13,55 @@ export function bloodString(value: string): string {
   return JSON.stringify(value).replaceAll("$", () => "$$");
 }
 
+/** A checked construct outside the subset a target can generate. */
+export interface TargetDiagnostic {
+  readonly code: "target/unsupported";
+  readonly severity: "error";
+  readonly target: "blood";
+  readonly message: string;
+  /** The innermost authored expression, or its declaration when the cause is a type. */
+  readonly span?: (CheckedEffectSourceSpan & { readonly startLine?: number | undefined; readonly startColumn?: number | undefined }) | undefined;
+}
+
+export interface BloodModuleResult {
+  /** Present only when every declaration is inside the supported subset. */
+  readonly code?: string;
+  readonly diagnostics: readonly TargetDiagnostic[];
+}
+
+export class TargetError extends Error {
+  constructor(readonly diagnostics: readonly TargetDiagnostic[]) {
+    super(diagnostics.map(d => {
+      const at = d.span ? `${d.span.sourceId}:${d.span.startLine ?? 1}:${d.span.startColumn ?? 1}: ` : "";
+      return `${at}${d.message}`;
+    }).join("\n"));
+    this.name = "TargetError";
+  }
+}
+
+class Unsupported extends Error {}
+
+/** Throws `TargetError` listing every declaration outside the Blood subset. */
 export function generateCheckedBloodModule(program: CheckedEffectProgram, entry?: string): string {
+  const result = checkBloodModule(program, entry);
+  if (result.code === undefined) throw new TargetError(result.diagnostics);
+  return result.code;
+}
+
+/** Generates Blood source, reporting one diagnostic per unsupported declaration. */
+export function checkBloodModule(program: CheckedEffectProgram, entry?: string): BloodModuleResult {
   if (!program.ok) throw new Error("Blood requires a checked program.");
   const { info } = program;
   const names = new Map<string, string>();
-  let location = "";
+  const diagnostics: TargetDiagnostic[] = [];
+  let at: TargetDiagnostic["span"];
   function unsupported(reason: string): never {
-    throw new Error(`${location}Blood target: ${reason}`);
+    throw new Unsupported(`Blood target: ${reason}`);
+  }
+  function report(error: unknown): string {
+    if (!(error instanceof Unsupported)) throw error;
+    diagnostics.push({ code: "target/unsupported", severity: "error", target: "blood", message: error.message, span: at });
+    return "";
   }
   function node(value: JsonValue | undefined): Node {
     return isRecord(value) ? value : unsupported("expected a checked expression");
@@ -124,6 +166,17 @@ export function generateCheckedBloodModule(program: CheckedEffectProgram, entry?
     return `match ${subject} { ${cases.join(", ")} }`;
   }
   function expr(value: JsonValue | undefined, owned = true): string {
+    const outer = at;
+    const span = node(value).span;
+    if (isRecord(span) && typeof span.sourceId === "string" && typeof span.startOffset === "number" && typeof span.endOffset === "number") {
+      at = { sourceId: span.sourceId, startOffset: span.startOffset, endOffset: span.endOffset };
+    }
+    // A failure leaves `at` on the innermost expression for the report.
+    const code = emitExpr(value, owned);
+    at = outer;
+    return code;
+  }
+  function emitExpr(value: JsonValue | undefined, owned: boolean): string {
     const n = node(value);
     const t = info.valueTypes.get(n);
     // A returned value or a stored field must outlive its lender. Calls and
@@ -235,9 +288,16 @@ export function generateCheckedBloodModule(program: CheckedEffectProgram, entry?
     }
   }
   const code = program.declarations.map(decl => {
-    location = `${decl.sourceId}:${decl.span?.startLine ?? 1}:${decl.span?.startColumn ?? 1}: `;
-    const d = node(decl.payload), name = String(d.name);
+    at = decl.span ? { ...decl.span, sourceId: decl.sourceId } : undefined;
     locals.clear();
+    try {
+      return declaration(node(decl.payload));
+    } catch (error) {
+      return report(error);
+    }
+  });
+  function declaration(d: Node): string {
+    const name = String(d.name);
     switch (d.kind) {
       case "SchemaDef": case "ErrorDef": {
         const schema = info.env.schemas.get(name);
@@ -277,12 +337,13 @@ export function generateCheckedBloodModule(program: CheckedEffectProgram, entry?
       }
       default: return unsupported(`unsupported declaration ${String(d.kind)}`);
     }
-  });
+  }
   if (arithmetic) code.unshift(`priv fn forma_int(n: i64) -> i64 {
     assert n >= -9007199254740991 && n <= 9007199254740991
     n
 }`);
-  if (entry) {
+  if (entry && !diagnostics.length) try {
+    at = undefined;
     const result = info.operations.get(entry)?.result;
     if (!result || result.requirements.size) unsupported("entry must be a closed operation");
     const errors = [...result.errors.keys()];
@@ -295,6 +356,8 @@ export function generateCheckedBloodModule(program: CheckedEffectProgram, entry?
     code.push(`priv fn forma_observe() -> str {
     ${errors.length ? `try { ${invoke} } catch {\n${arms.join("\n")}\n    }` : invoke}
 }`);
+  } catch (error) {
+    report(error);
   }
-  return code.join("\n\n") + "\n";
+  return diagnostics.length ? { diagnostics } : { code: code.join("\n\n") + "\n", diagnostics };
 }
