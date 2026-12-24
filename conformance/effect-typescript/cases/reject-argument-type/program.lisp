@@ -3,10 +3,10 @@
  :quantity Int})
 
 (service Orders
-  (: place (-> Order (Effect String [] [])))
-  (: cancel (-> String (Effect Unit [] []))))
+  (signature place (-> Order (Effect String [] [])))
+  (signature cancel (-> String (Effect Unit [] []))))
 
-(: place-and-cancel (-> Int (Effect Unit [] [Orders])))
+(signature place-and-cancel (-> Int (Effect Unit [] [Orders])))
 (define place-and-cancel [quantity]
   (do! [id (Orders.place {:id "o-1" :quantity "three"})]
     (Orders.cancel quantity)))

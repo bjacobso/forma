@@ -12,13 +12,13 @@
 (error InvalidUser {:reason String})
 (service
   UserRepo
-  (: find (-> UserId (Effect (Option User))))
-  (: find-by-email (-> String (Effect (Option User))))
-  (: save (-> User (Effect Unit)))
-  (: remove (-> UserId (Effect Bool)))
-  (: all (Effect (List User))))
-(service Ids (: next (Effect UserId)))
-(: display-name (-> User String))
+  (signature find (-> UserId (Effect (Option User))))
+  (signature find-by-email (-> String (Effect (Option User))))
+  (signature save (-> User (Effect Unit)))
+  (signature remove (-> UserId (Effect Bool)))
+  (signature all (Effect (List User))))
+(service Ids (signature next (Effect UserId)))
+(signature display-name (-> User String))
 (define
   display-name
   [user]
@@ -27,7 +27,7 @@
     " <"
     (get user :email)
     ">"))
-(: validate (-> NewUser (Effect NewUser [InvalidUser] [])))
+(signature validate (-> NewUser (Effect NewUser [InvalidUser] [])))
 (define
   validate
   [input]
@@ -38,7 +38,7 @@
     (fail (InvalidUser {:reason "email is invalid"}))
     :else
     (succeed input)))
-(:
+(signature
   create-user
   (-> NewUser (Effect User [InvalidUser DuplicateEmail] [UserRepo Ids])))
 (define
@@ -70,14 +70,14 @@
           _
           (UserRepo.save user)]
         (succeed user)))))
-(: get-user (-> UserId (Effect User [UserNotFound] [UserRepo.find])))
+(signature get-user (-> UserId (Effect User [UserNotFound] [UserRepo.find])))
 (define
   get-user
   [id]
   (do!
     [found (UserRepo.find id)]
     (match found (Some user) (succeed user) None (fail (UserNotFound {:id id})))))
-(:
+(signature
   rename-user
   (->
     UserId
@@ -94,21 +94,21 @@
       (do!
         [:let [renamed (assoc user :name name)] _ (UserRepo.save renamed)]
         (succeed renamed)))))
-(: delete-user (-> UserId (Effect Unit [UserNotFound] [UserRepo.remove])))
+(signature delete-user (-> UserId (Effect Unit [UserNotFound] [UserRepo.remove])))
 (define
   delete-user
   [id]
   (do!
     [removed (UserRepo.remove id)]
     (unless removed (fail (UserNotFound {:id id})))))
-(: admin-names (Effect (List String) [] [UserRepo.all]))
+(signature admin-names (Effect (List String) [] [UserRepo.all]))
 (define
   admin-names
   (do!
     [users UserRepo.all]
     (succeed
       (map display-name (filter (fn [user] (= (get user :role) :admin)) users)))))
-(: find-or-default (-> UserId String (Effect String [] [UserRepo.find])))
+(signature find-or-default (-> UserId String (Effect String [] [UserRepo.find])))
 (define
   find-or-default
   [id fallback]

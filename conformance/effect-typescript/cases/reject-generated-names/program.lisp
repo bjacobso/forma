@@ -1,17 +1,17 @@
 ;; Distinct Forma names that become the same TypeScript name, and names
 ;; the generated module needs for Effect and JavaScript, are rejected.
-(: foo-bar (-> Int Int))
+(signature foo-bar (-> Int Int))
 (define foo-bar  [n] n)
 
-(: fooBar (-> Int Int))
+(signature fooBar (-> Int Int))
 (define fooBar  [n] n)
 
 (type Effect {:id String})
 
-(: Math Int)
+(signature Math Int)
 (define Math 1)
 
 (service Inventory
-  (: get-count (-> String (Effect Int [] [])))
-  (: getCount (-> String (Effect Int [] [])))
-  (: move (-> String String (Effect Unit [] []))))
+  (signature get-count (-> String (Effect Int [] [])))
+  (signature getCount (-> String (Effect Int [] [])))
+  (signature move (-> String String (Effect Unit [] []))))

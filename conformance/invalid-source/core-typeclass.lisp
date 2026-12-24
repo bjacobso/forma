@@ -1,1 +1,1 @@
-(typeclass Show a (: show (-> a Number)))
+(typeclass Show a (signature show (-> a Number)))

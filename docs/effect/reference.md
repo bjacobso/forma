@@ -60,10 +60,10 @@ Package resolution and compile-time library imports remain proposals.
 | `(String :pattern "^[a-z]+$" :min-length 1 :max-length 40)`, `(Int :min 0 :max 10)`, `(Float :finite true)`, `(List T :max-length 3)` | `.check(Schema.isPattern(...))`, `Schema.isFinite`, `Schema.isMinLength`, `Schema.isMaxLength`, `Schema.isGreaterThanOrEqualTo`, and `Schema.isLessThanOrEqualTo` |
 | `(class Customer {:name String})` | `class Customer extends Schema.Class<Customer>("Customer")({...})`; construct with `(Customer {:name "Ada"})` |
 | `(error NotFound {:id String})` | `class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {...})` |
-| `(service Users (: find (-> String (Effect (Option User)))))` | `Context.Service` with a typed `find` method |
-| `(: f (-> String String)) (define f [name] (str "Hello " name))` | an ordinary typed function |
-| `(: rates (Map String Int)) (define rates {"standard" 10})` | a typed dictionary constant |
-| `(: find-user (-> String (Effect User [NotFound] [Users.find]))) (define find-user [id] ...)` | an `Effect.gen` function |
+| `(service Users (signature find (-> String (Effect (Option User)))))` | `Context.Service` with a typed `find` method |
+| `(signature f (-> String String)) (define f [name] (str "Hello " name))` | an ordinary typed function |
+| `(signature rates (Map String Int)) (define rates {"standard" 10})` | a typed dictionary constant |
+| `(signature find-user (-> String (Effect User [NotFound] [Users.find]))) (define find-user [id] ...)` | an `Effect.gen` function |
 | `(layer UsersLive :provides Users (define find [id] ...))` | a layer implementing service methods |
 | `(layer AppLive (layer-provide A (layer-merge B C)))` | composition of layers |
 
@@ -73,7 +73,7 @@ value and optional finite sets of errors and requirements: `(Effect User)`,
 Requirements name individual capabilities or whole services. `Scope` is the
 requirement introduced by resources.
 
-A zero-argument effect is a value: `(: ready (Effect Bool)) (define ready
+A zero-argument effect is a value: `(signature ready (Effect Bool)) (define ready
 (succeed true))`. Refer to it as `ready`. Layer signatures use
 `(Layer [Provides...] [Errors...] [Requirements...])`.
 

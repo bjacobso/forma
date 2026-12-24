@@ -5,8 +5,8 @@
         "code": "typecheck/type-mismatch",
         "message": "Missing field(s) in record: Expected {:name String :vendor Optional<String>}, found {:vendor Optional<String>}",
         "span": {
-          "start": 118,
-          "end": 120
+          "start": 126,
+          "end": 128
         }
       }
     ]
@@ -18,8 +18,8 @@
       "code": "typecheck/type-mismatch",
       "message": "Missing field(s) in record: Expected {:name String :vendor Optional<String>}, found {:vendor Optional<String>}",
       "span": {
-        "start": 118,
-        "end": 120
+        "start": 126,
+        "end": 128
       }
     }
   }

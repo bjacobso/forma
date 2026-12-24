@@ -1,4 +1,4 @@
-(: checks (-> Int (List Bool)))
+(signature checks (-> Int (List Bool)))
 (define checks [unused]
   (let [xs [3 1 2]
         reversed (reverse xs)]

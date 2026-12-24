@@ -38,7 +38,7 @@ const brief = `Implement one pure approval function. Inputs in order are nonnega
 Self-approval is always blocked (9). Otherwise amounts above $2500 require finance and manager (3). Otherwise meals from $100 inclusive or non-meals strictly above $500 require a manager (1). All others need no approval (0).
 Write only the function and any signature in the requested file, no imports, dependencies or top-level calls. Test at least two boundaries with the supplied interface before finishing. Use shell only for local file operations and the specified test commands. Stay in this directory, no network, no other tools or context. Reply briefly with what you tested.`;
 const forma =
-  "Use Forma. Start with (: approval (-> Int Bool Bool Int)) then (define approval [cents meal self] ...). Use (if condition then else), prefix comparisons like (> cents 20), booleans true and false. A final expression like (approval 20 true false) evaluates a call in a test copy.";
+  "Use Forma. Start with (signature approval (-> Int Bool Bool Int)) then (define approval [cents meal self] ...). Use (if condition then else), prefix comparisons like (> cents 20), booleans true and false. A final expression like (approval 20 true false) evaluates a call in a test copy.";
 const [out, ...selection] = process.argv.slice(2);
 if (!out || !selection.length || selection.some((a) => !Object.hasOwn(arms, a))) {
   throw Error("Pass a new output directory and explicit arms from " + Object.keys(arms).join(", "));

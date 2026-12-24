@@ -13,9 +13,9 @@
               {
                 "name": "total",
                 "span": {
-                  "endOffset": 1800,
+                  "endOffset": 1856,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 1690
+                  "startOffset": 1746
                 },
                 "value": {
                   "effect": {
@@ -23,25 +23,25 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 1625,
+                      "endOffset": 1681,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 1611
+                      "startOffset": 1667
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "Float",
                       "span": {
-                        "endOffset": 1624,
+                        "endOffset": 1680,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1619
+                        "startOffset": 1675
                       }
                     }
                   },
                   "kind": "Pure",
                   "span": {
-                    "endOffset": 1800,
+                    "endOffset": 1856,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1690
+                    "startOffset": 1746
                   },
                   "value": {
                     "items": [
@@ -49,9 +49,9 @@
                         "kind": "Var",
                         "name": "stream-run-fold",
                         "span": {
-                          "endOffset": 1706,
+                          "endOffset": 1762,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 1691
+                          "startOffset": 1747
                         }
                       },
                       {
@@ -60,26 +60,26 @@
                             "kind": "Var",
                             "name": "celsius-values",
                             "span": {
-                              "endOffset": 1730,
+                              "endOffset": 1786,
                               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                              "startOffset": 1716
+                              "startOffset": 1772
                             }
                           },
                           {
                             "kind": "Var",
                             "name": "readings",
                             "span": {
-                              "endOffset": 1739,
+                              "endOffset": 1795,
                               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                              "startOffset": 1731
+                              "startOffset": 1787
                             }
                           }
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 1740,
+                          "endOffset": 1796,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 1715
+                          "startOffset": 1771
                         }
                       },
                       {
@@ -91,17 +91,17 @@
                               "name": ":"
                             },
                             "span": {
-                              "endOffset": 1760,
+                              "endOffset": 1816,
                               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                              "startOffset": 1749
+                              "startOffset": 1805
                             }
                           },
                           {
                             "kind": "Literal",
                             "span": {
-                              "endOffset": 1753,
+                              "endOffset": 1809,
                               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                              "startOffset": 1752
+                              "startOffset": 1808
                             },
                             "value": 0
                           },
@@ -109,17 +109,17 @@
                             "kind": "Var",
                             "name": "Float",
                             "span": {
-                              "endOffset": 1759,
+                              "endOffset": 1815,
                               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                              "startOffset": 1754
+                              "startOffset": 1810
                             }
                           }
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 1760,
+                          "endOffset": 1816,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 1749
+                          "startOffset": 1805
                         }
                       },
                       {
@@ -128,9 +128,9 @@
                             "kind": "Var",
                             "name": "fn",
                             "span": {
-                              "endOffset": 1772,
+                              "endOffset": 1828,
                               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                              "startOffset": 1770
+                              "startOffset": 1826
                             }
                           },
                           {
@@ -139,26 +139,26 @@
                                 "kind": "Var",
                                 "name": "sum",
                                 "span": {
-                                  "endOffset": 1777,
+                                  "endOffset": 1833,
                                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                  "startOffset": 1774
+                                  "startOffset": 1830
                                 }
                               },
                               {
                                 "kind": "Var",
                                 "name": "value",
                                 "span": {
-                                  "endOffset": 1783,
+                                  "endOffset": 1839,
                                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                  "startOffset": 1778
+                                  "startOffset": 1834
                                 }
                               }
                             ],
                             "kind": "Vector",
                             "span": {
-                              "endOffset": 1784,
+                              "endOffset": 1840,
                               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                              "startOffset": 1773
+                              "startOffset": 1829
                             }
                           },
                           {
@@ -167,51 +167,51 @@
                                 "kind": "Var",
                                 "name": "+",
                                 "span": {
-                                  "endOffset": 1787,
+                                  "endOffset": 1843,
                                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                  "startOffset": 1786
+                                  "startOffset": 1842
                                 }
                               },
                               {
                                 "kind": "Var",
                                 "name": "sum",
                                 "span": {
-                                  "endOffset": 1791,
+                                  "endOffset": 1847,
                                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                  "startOffset": 1788
+                                  "startOffset": 1844
                                 }
                               },
                               {
                                 "kind": "Var",
                                 "name": "value",
                                 "span": {
-                                  "endOffset": 1797,
+                                  "endOffset": 1853,
                                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                  "startOffset": 1792
+                                  "startOffset": 1848
                                 }
                               }
                             ],
                             "kind": "List",
                             "span": {
-                              "endOffset": 1798,
+                              "endOffset": 1854,
                               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                              "startOffset": 1785
+                              "startOffset": 1841
                             }
                           }
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 1799,
+                          "endOffset": 1855,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 1769
+                          "startOffset": 1825
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 1800,
+                      "endOffset": 1856,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 1690
+                      "startOffset": 1746
                     }
                   }
                 }
@@ -223,25 +223,25 @@
                 "kind": "Effect",
                 "requirements": [],
                 "span": {
-                  "endOffset": 1625,
+                  "endOffset": 1681,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 1611
+                  "startOffset": 1667
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "Float",
                   "span": {
-                    "endOffset": 1624,
+                    "endOffset": 1680,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1619
+                    "startOffset": 1675
                   }
                 }
               },
               "kind": "Succeed",
               "span": {
-                "endOffset": 1867,
+                "endOffset": 1923,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1806
+                "startOffset": 1862
               },
               "value": {
                 "items": [
@@ -249,9 +249,9 @@
                     "kind": "Var",
                     "name": "if",
                     "span": {
-                      "endOffset": 1818,
+                      "endOffset": 1874,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 1816
+                      "startOffset": 1872
                     }
                   },
                   {
@@ -260,34 +260,34 @@
                         "kind": "Var",
                         "name": "empty?",
                         "span": {
-                          "endOffset": 1826,
+                          "endOffset": 1882,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 1820
+                          "startOffset": 1876
                         }
                       },
                       {
                         "kind": "Var",
                         "name": "readings",
                         "span": {
-                          "endOffset": 1835,
+                          "endOffset": 1891,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 1827
+                          "startOffset": 1883
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 1836,
+                      "endOffset": 1892,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 1819
+                      "startOffset": 1875
                     }
                   },
                   {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 1838,
+                      "endOffset": 1894,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 1837
+                      "startOffset": 1893
                     },
                     "value": 0
                   },
@@ -297,18 +297,18 @@
                         "kind": "Var",
                         "name": "/",
                         "span": {
-                          "endOffset": 1841,
+                          "endOffset": 1897,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 1840
+                          "startOffset": 1896
                         }
                       },
                       {
                         "kind": "Var",
                         "name": "total",
                         "span": {
-                          "endOffset": 1847,
+                          "endOffset": 1903,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 1842
+                          "startOffset": 1898
                         }
                       },
                       {
@@ -317,42 +317,42 @@
                             "kind": "Var",
                             "name": "count",
                             "span": {
-                              "endOffset": 1854,
+                              "endOffset": 1910,
                               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                              "startOffset": 1849
+                              "startOffset": 1905
                             }
                           },
                           {
                             "kind": "Var",
                             "name": "readings",
                             "span": {
-                              "endOffset": 1863,
+                              "endOffset": 1919,
                               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                              "startOffset": 1855
+                              "startOffset": 1911
                             }
                           }
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 1864,
+                          "endOffset": 1920,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 1848
+                          "startOffset": 1904
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 1865,
+                      "endOffset": 1921,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 1839
+                      "startOffset": 1895
                     }
                   }
                 ],
                 "kind": "List",
                 "span": {
-                  "endOffset": 1866,
+                  "endOffset": 1922,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 1815
+                  "startOffset": 1871
                 }
               }
             },
@@ -361,25 +361,25 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 1625,
+                "endOffset": 1681,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1611
+                "startOffset": 1667
               },
               "success": {
                 "kind": "Primitive",
                 "name": "Float",
                 "span": {
-                  "endOffset": 1624,
+                  "endOffset": 1680,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 1619
+                  "startOffset": 1675
                 }
               }
             },
             "kind": "Do",
             "span": {
-              "endOffset": 1868,
+              "endOffset": 1924,
               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-              "startOffset": 1661
+              "startOffset": 1717
             }
           },
           "effect": {
@@ -387,17 +387,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 1625,
+              "endOffset": 1681,
               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-              "startOffset": 1611
+              "startOffset": 1667
             },
             "success": {
               "kind": "Primitive",
               "name": "Float",
               "span": {
-                "endOffset": 1624,
+                "endOffset": 1680,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1619
+                "startOffset": 1675
               }
             }
           },
@@ -411,9 +411,9 @@
                   "kind": "Ref",
                   "name": "Reading",
                   "span": {
-                    "endOffset": 1609,
+                    "endOffset": 1665,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1602
+                    "startOffset": 1658
                   }
                 },
                 "kind": "Array"
@@ -423,9 +423,9 @@
         },
         "sourceId": "surfaces/effect-typescript/stream-pipeline",
         "span": {
-          "endOffset": 1869,
+          "endOffset": 1925,
           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-          "startOffset": 1628
+          "startOffset": 1684
         }
       },
       {
@@ -448,25 +448,25 @@
                 "Sink"
               ],
               "span": {
-                "endOffset": 1285,
+                "endOffset": 1333,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1241
+                "startOffset": 1289
               },
               "success": {
                 "kind": "Primitive",
                 "name": "Unit",
                 "span": {
-                  "endOffset": 1253,
+                  "endOffset": 1301,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 1249
+                  "startOffset": 1297
                 }
               }
             },
             "kind": "Pure",
             "span": {
-              "endOffset": 1579,
+              "endOffset": 1627,
               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-              "startOffset": 1331
+              "startOffset": 1379
             },
             "value": {
               "items": [
@@ -474,9 +474,9 @@
                   "kind": "Var",
                   "name": "stream-run-for-each",
                   "span": {
-                    "endOffset": 1351,
+                    "endOffset": 1399,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1332
+                    "startOffset": 1380
                   }
                 },
                 {
@@ -485,9 +485,9 @@
                       "kind": "Var",
                       "name": "stream-take",
                       "span": {
-                        "endOffset": 1368,
+                        "endOffset": 1416,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1357
+                        "startOffset": 1405
                       }
                     },
                     {
@@ -496,9 +496,9 @@
                           "kind": "Var",
                           "name": "stream-map-effect",
                           "span": {
-                            "endOffset": 1393,
+                            "endOffset": 1441,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1376
+                            "startOffset": 1424
                           }
                         },
                         {
@@ -507,26 +507,26 @@
                               "kind": "Var",
                               "name": "stream-of",
                               "span": {
-                                "endOffset": 1412,
+                                "endOffset": 1460,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1403
+                                "startOffset": 1451
                               }
                             },
                             {
                               "kind": "Var",
                               "name": "sensors",
                               "span": {
-                                "endOffset": 1420,
+                                "endOffset": 1468,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1413
+                                "startOffset": 1461
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 1421,
+                            "endOffset": 1469,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1402
+                            "startOffset": 1450
                           }
                         },
                         {
@@ -535,9 +535,9 @@
                               "kind": "Var",
                               "name": "fn",
                               "span": {
-                                "endOffset": 1433,
+                                "endOffset": 1481,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1431
+                                "startOffset": 1479
                               }
                             },
                             {
@@ -546,17 +546,17 @@
                                   "kind": "Var",
                                   "name": "sensor",
                                   "span": {
-                                    "endOffset": 1441,
+                                    "endOffset": 1489,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1435
+                                    "startOffset": 1483
                                   }
                                 }
                               ],
                               "kind": "Vector",
                               "span": {
-                                "endOffset": 1442,
+                                "endOffset": 1490,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1434
+                                "startOffset": 1482
                               }
                             },
                             {
@@ -565,59 +565,59 @@
                                   "kind": "Var",
                                   "name": "Sensors.read",
                                   "span": {
-                                    "endOffset": 1456,
+                                    "endOffset": 1504,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1444
+                                    "startOffset": 1492
                                   }
                                 },
                                 {
                                   "kind": "Var",
                                   "name": "sensor",
                                   "span": {
-                                    "endOffset": 1463,
+                                    "endOffset": 1511,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1457
+                                    "startOffset": 1505
                                   }
                                 }
                               ],
                               "kind": "List",
                               "span": {
-                                "endOffset": 1464,
+                                "endOffset": 1512,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1443
+                                "startOffset": 1491
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 1465,
+                            "endOffset": 1513,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1430
+                            "startOffset": 1478
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 1466,
+                        "endOffset": 1514,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1375
+                        "startOffset": 1423
                       }
                     },
                     {
                       "kind": "Var",
                       "name": "limit",
                       "span": {
-                        "endOffset": 1478,
+                        "endOffset": 1526,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1473
+                        "startOffset": 1521
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 1479,
+                    "endOffset": 1527,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1356
+                    "startOffset": 1404
                   }
                 },
                 {
@@ -626,9 +626,9 @@
                       "kind": "Var",
                       "name": "fn",
                       "span": {
-                        "endOffset": 1487,
+                        "endOffset": 1535,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1485
+                        "startOffset": 1533
                       }
                     },
                     {
@@ -637,17 +637,17 @@
                           "kind": "Var",
                           "name": "reading",
                           "span": {
-                            "endOffset": 1502,
+                            "endOffset": 1550,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1495
+                            "startOffset": 1543
                           }
                         }
                       ],
                       "kind": "Vector",
                       "span": {
-                        "endOffset": 1503,
+                        "endOffset": 1551,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1494
+                        "startOffset": 1542
                       }
                     },
                     {
@@ -656,9 +656,9 @@
                           "kind": "Var",
                           "name": "Sink.write",
                           "span": {
-                            "endOffset": 1521,
+                            "endOffset": 1569,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1511
+                            "startOffset": 1559
                           }
                         },
                         {
@@ -667,9 +667,9 @@
                               "kind": "Var",
                               "name": "str",
                               "span": {
-                                "endOffset": 1526,
+                                "endOffset": 1574,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1523
+                                "startOffset": 1571
                               }
                             },
                             {
@@ -678,18 +678,18 @@
                                   "kind": "Var",
                                   "name": "get",
                                   "span": {
-                                    "endOffset": 1531,
+                                    "endOffset": 1579,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1528
+                                    "startOffset": 1576
                                   }
                                 },
                                 {
                                   "kind": "Var",
                                   "name": "reading",
                                   "span": {
-                                    "endOffset": 1539,
+                                    "endOffset": 1587,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1532
+                                    "startOffset": 1580
                                   }
                                 },
                                 {
@@ -699,25 +699,25 @@
                                     "name": ":sensor"
                                   },
                                   "span": {
-                                    "endOffset": 1547,
+                                    "endOffset": 1595,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1540
+                                    "startOffset": 1588
                                   }
                                 }
                               ],
                               "kind": "List",
                               "span": {
-                                "endOffset": 1548,
+                                "endOffset": 1596,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1527
+                                "startOffset": 1575
                               }
                             },
                             {
                               "kind": "Literal",
                               "span": {
-                                "endOffset": 1552,
+                                "endOffset": 1600,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1549
+                                "startOffset": 1597
                               },
                               "value": "="
                             },
@@ -727,18 +727,18 @@
                                   "kind": "Var",
                                   "name": "get",
                                   "span": {
-                                    "endOffset": 1557,
+                                    "endOffset": 1605,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1554
+                                    "startOffset": 1602
                                   }
                                 },
                                 {
                                   "kind": "Var",
                                   "name": "reading",
                                   "span": {
-                                    "endOffset": 1565,
+                                    "endOffset": 1613,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1558
+                                    "startOffset": 1606
                                   }
                                 },
                                 {
@@ -748,49 +748,49 @@
                                     "name": ":celsius"
                                   },
                                   "span": {
-                                    "endOffset": 1574,
+                                    "endOffset": 1622,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1566
+                                    "startOffset": 1614
                                   }
                                 }
                               ],
                               "kind": "List",
                               "span": {
-                                "endOffset": 1575,
+                                "endOffset": 1623,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1553
+                                "startOffset": 1601
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 1576,
+                            "endOffset": 1624,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1522
+                            "startOffset": 1570
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 1577,
+                        "endOffset": 1625,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1510
+                        "startOffset": 1558
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 1578,
+                    "endOffset": 1626,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1484
+                    "startOffset": 1532
                   }
                 }
               ],
               "kind": "List",
               "span": {
-                "endOffset": 1579,
+                "endOffset": 1627,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1331
+                "startOffset": 1379
               }
             }
           },
@@ -804,17 +804,17 @@
               "Sink"
             ],
             "span": {
-              "endOffset": 1285,
+              "endOffset": 1333,
               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-              "startOffset": 1241
+              "startOffset": 1289
             },
             "success": {
               "kind": "Primitive",
               "name": "Unit",
               "span": {
-                "endOffset": 1253,
+                "endOffset": 1301,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1249
+                "startOffset": 1297
               }
             }
           },
@@ -828,9 +828,9 @@
                   "kind": "Primitive",
                   "name": "String",
                   "span": {
-                    "endOffset": 1235,
+                    "endOffset": 1283,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1229
+                    "startOffset": 1277
                   }
                 },
                 "kind": "Array"
@@ -842,9 +842,9 @@
                 "kind": "Primitive",
                 "name": "Int",
                 "span": {
-                  "endOffset": 1240,
+                  "endOffset": 1288,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 1237
+                  "startOffset": 1285
                 }
               }
             }
@@ -852,9 +852,9 @@
         },
         "sourceId": "surfaces/effect-typescript/stream-pipeline",
         "span": {
-          "endOffset": 1580,
+          "endOffset": 1628,
           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-          "startOffset": 1288
+          "startOffset": 1336
         }
       },
       {
@@ -875,18 +875,18 @@
                 "Sensors.read"
               ],
               "span": {
-                "endOffset": 748,
+                "endOffset": 780,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 694
+                "startOffset": 726
               },
               "success": {
                 "item": {
                   "kind": "Ref",
                   "name": "Reading",
                   "span": {
-                    "endOffset": 715,
+                    "endOffset": 747,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 708
+                    "startOffset": 740
                   }
                 },
                 "kind": "Array"
@@ -894,9 +894,9 @@
             },
             "kind": "Pure",
             "span": {
-              "endOffset": 1004,
+              "endOffset": 1036,
               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-              "startOffset": 798
+              "startOffset": 830
             },
             "value": {
               "items": [
@@ -904,9 +904,9 @@
                   "kind": "Var",
                   "name": "stream-run-collect",
                   "span": {
-                    "endOffset": 817,
+                    "endOffset": 849,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 799
+                    "startOffset": 831
                   }
                 },
                 {
@@ -915,9 +915,9 @@
                       "kind": "Var",
                       "name": "stream-filter",
                       "span": {
-                        "endOffset": 836,
+                        "endOffset": 868,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 823
+                        "startOffset": 855
                       }
                     },
                     {
@@ -926,9 +926,9 @@
                           "kind": "Var",
                           "name": "stream-map-effect",
                           "span": {
-                            "endOffset": 861,
+                            "endOffset": 893,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 844
+                            "startOffset": 876
                           }
                         },
                         {
@@ -937,26 +937,26 @@
                               "kind": "Var",
                               "name": "stream-of",
                               "span": {
-                                "endOffset": 880,
+                                "endOffset": 912,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 871
+                                "startOffset": 903
                               }
                             },
                             {
                               "kind": "Var",
                               "name": "sensors",
                               "span": {
-                                "endOffset": 888,
+                                "endOffset": 920,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 881
+                                "startOffset": 913
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 889,
+                            "endOffset": 921,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 870
+                            "startOffset": 902
                           }
                         },
                         {
@@ -965,9 +965,9 @@
                               "kind": "Var",
                               "name": "fn",
                               "span": {
-                                "endOffset": 901,
+                                "endOffset": 933,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 899
+                                "startOffset": 931
                               }
                             },
                             {
@@ -976,17 +976,17 @@
                                   "kind": "Var",
                                   "name": "sensor",
                                   "span": {
-                                    "endOffset": 909,
+                                    "endOffset": 941,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 903
+                                    "startOffset": 935
                                   }
                                 }
                               ],
                               "kind": "Vector",
                               "span": {
-                                "endOffset": 910,
+                                "endOffset": 942,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 902
+                                "startOffset": 934
                               }
                             },
                             {
@@ -995,51 +995,51 @@
                                   "kind": "Var",
                                   "name": "Sensors.read",
                                   "span": {
-                                    "endOffset": 924,
+                                    "endOffset": 956,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 912
+                                    "startOffset": 944
                                   }
                                 },
                                 {
                                   "kind": "Var",
                                   "name": "sensor",
                                   "span": {
-                                    "endOffset": 931,
+                                    "endOffset": 963,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 925
+                                    "startOffset": 957
                                   }
                                 }
                               ],
                               "kind": "List",
                               "span": {
-                                "endOffset": 932,
+                                "endOffset": 964,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 911
+                                "startOffset": 943
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 933,
+                            "endOffset": 965,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 898
+                            "startOffset": 930
                           }
                         },
                         {
                           "kind": "Literal",
                           "span": {
-                            "endOffset": 943,
+                            "endOffset": 975,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 942
+                            "startOffset": 974
                           },
                           "value": 2
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 944,
+                        "endOffset": 976,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 843
+                        "startOffset": 875
                       }
                     },
                     {
@@ -1048,9 +1048,9 @@
                           "kind": "Var",
                           "name": "fn",
                           "span": {
-                            "endOffset": 954,
+                            "endOffset": 986,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 952
+                            "startOffset": 984
                           }
                         },
                         {
@@ -1059,17 +1059,17 @@
                               "kind": "Var",
                               "name": "reading",
                               "span": {
-                                "endOffset": 963,
+                                "endOffset": 995,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 956
+                                "startOffset": 988
                               }
                             }
                           ],
                           "kind": "Vector",
                           "span": {
-                            "endOffset": 964,
+                            "endOffset": 996,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 955
+                            "startOffset": 987
                           }
                         },
                         {
@@ -1078,9 +1078,9 @@
                               "kind": "Var",
                               "name": ">",
                               "span": {
-                                "endOffset": 967,
+                                "endOffset": 999,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 966
+                                "startOffset": 998
                               }
                             },
                             {
@@ -1089,18 +1089,18 @@
                                   "kind": "Var",
                                   "name": "get",
                                   "span": {
-                                    "endOffset": 972,
+                                    "endOffset": 1004,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 969
+                                    "startOffset": 1001
                                   }
                                 },
                                 {
                                   "kind": "Var",
                                   "name": "reading",
                                   "span": {
-                                    "endOffset": 980,
+                                    "endOffset": 1012,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 973
+                                    "startOffset": 1005
                                   }
                                 },
                                 {
@@ -1110,58 +1110,58 @@
                                     "name": ":celsius"
                                   },
                                   "span": {
-                                    "endOffset": 989,
+                                    "endOffset": 1021,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 981
+                                    "startOffset": 1013
                                   }
                                 }
                               ],
                               "kind": "List",
                               "span": {
-                                "endOffset": 990,
+                                "endOffset": 1022,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 968
+                                "startOffset": 1000
                               }
                             },
                             {
                               "kind": "Var",
                               "name": "threshold",
                               "span": {
-                                "endOffset": 1000,
+                                "endOffset": 1032,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 991
+                                "startOffset": 1023
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 1001,
+                            "endOffset": 1033,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 965
+                            "startOffset": 997
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 1002,
+                        "endOffset": 1034,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 951
+                        "startOffset": 983
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 1003,
+                    "endOffset": 1035,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 822
+                    "startOffset": 854
                   }
                 }
               ],
               "kind": "List",
               "span": {
-                "endOffset": 1004,
+                "endOffset": 1036,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 798
+                "startOffset": 830
               }
             }
           },
@@ -1174,18 +1174,18 @@
               "Sensors.read"
             ],
             "span": {
-              "endOffset": 748,
+              "endOffset": 780,
               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-              "startOffset": 694
+              "startOffset": 726
             },
             "success": {
               "item": {
                 "kind": "Ref",
                 "name": "Reading",
                 "span": {
-                  "endOffset": 715,
+                  "endOffset": 747,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 708
+                  "startOffset": 740
                 }
               },
               "kind": "Array"
@@ -1201,9 +1201,9 @@
                   "kind": "Primitive",
                   "name": "String",
                   "span": {
-                    "endOffset": 678,
+                    "endOffset": 710,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 672
+                    "startOffset": 704
                   }
                 },
                 "kind": "Array"
@@ -1215,9 +1215,9 @@
                 "kind": "Primitive",
                 "name": "Float",
                 "span": {
-                  "endOffset": 689,
+                  "endOffset": 721,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 684
+                  "startOffset": 716
                 }
               }
             }
@@ -1225,9 +1225,9 @@
         },
         "sourceId": "surfaces/effect-typescript/stream-pipeline",
         "span": {
-          "endOffset": 1005,
+          "endOffset": 1037,
           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-          "startOffset": 751
+          "startOffset": 783
         }
       },
       {
@@ -1242,25 +1242,25 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 1044,
+                "endOffset": 1084,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1032
+                "startOffset": 1072
               },
               "success": {
                 "kind": "Primitive",
                 "name": "Int",
                 "span": {
-                  "endOffset": 1043,
+                  "endOffset": 1083,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 1040
+                  "startOffset": 1080
                 }
               }
             },
             "kind": "Pure",
             "span": {
-              "endOffset": 1197,
+              "endOffset": 1237,
               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-              "startOffset": 1080
+              "startOffset": 1120
             },
             "value": {
               "items": [
@@ -1268,9 +1268,9 @@
                   "kind": "Var",
                   "name": "stream-run-fold",
                   "span": {
-                    "endOffset": 1096,
+                    "endOffset": 1136,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1081
+                    "startOffset": 1121
                   }
                 },
                 {
@@ -1279,9 +1279,9 @@
                       "kind": "Var",
                       "name": "stream-map",
                       "span": {
-                        "endOffset": 1112,
+                        "endOffset": 1152,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1102
+                        "startOffset": 1142
                       }
                     },
                     {
@@ -1290,17 +1290,17 @@
                           "kind": "Var",
                           "name": "stream-range",
                           "span": {
-                            "endOffset": 1126,
+                            "endOffset": 1166,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1114
+                            "startOffset": 1154
                           }
                         },
                         {
                           "kind": "Literal",
                           "span": {
-                            "endOffset": 1128,
+                            "endOffset": 1168,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1127
+                            "startOffset": 1167
                           },
                           "value": 1
                         },
@@ -1308,17 +1308,17 @@
                           "kind": "Var",
                           "name": "n",
                           "span": {
-                            "endOffset": 1130,
+                            "endOffset": 1170,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1129
+                            "startOffset": 1169
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 1131,
+                        "endOffset": 1171,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1113
+                        "startOffset": 1153
                       }
                     },
                     {
@@ -1327,9 +1327,9 @@
                           "kind": "Var",
                           "name": "fn",
                           "span": {
-                            "endOffset": 1135,
+                            "endOffset": 1175,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1133
+                            "startOffset": 1173
                           }
                         },
                         {
@@ -1338,17 +1338,17 @@
                               "kind": "Var",
                               "name": "i",
                               "span": {
-                                "endOffset": 1138,
+                                "endOffset": 1178,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1137
+                                "startOffset": 1177
                               }
                             }
                           ],
                           "kind": "Vector",
                           "span": {
-                            "endOffset": 1139,
+                            "endOffset": 1179,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1136
+                            "startOffset": 1176
                           }
                         },
                         {
@@ -1357,59 +1357,59 @@
                               "kind": "Var",
                               "name": "*",
                               "span": {
-                                "endOffset": 1142,
+                                "endOffset": 1182,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1141
+                                "startOffset": 1181
                               }
                             },
                             {
                               "kind": "Var",
                               "name": "i",
                               "span": {
-                                "endOffset": 1144,
+                                "endOffset": 1184,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1143
+                                "startOffset": 1183
                               }
                             },
                             {
                               "kind": "Var",
                               "name": "i",
                               "span": {
-                                "endOffset": 1146,
+                                "endOffset": 1186,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1145
+                                "startOffset": 1185
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 1147,
+                            "endOffset": 1187,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1140
+                            "startOffset": 1180
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 1148,
+                        "endOffset": 1188,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1132
+                        "startOffset": 1172
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 1149,
+                    "endOffset": 1189,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1101
+                    "startOffset": 1141
                   }
                 },
                 {
                   "kind": "Literal",
                   "span": {
-                    "endOffset": 1155,
+                    "endOffset": 1195,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1154
+                    "startOffset": 1194
                   },
                   "value": 0
                 },
@@ -1419,9 +1419,9 @@
                       "kind": "Var",
                       "name": "fn",
                       "span": {
-                        "endOffset": 1163,
+                        "endOffset": 1203,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1161
+                        "startOffset": 1201
                       }
                     },
                     {
@@ -1430,26 +1430,26 @@
                           "kind": "Var",
                           "name": "total",
                           "span": {
-                            "endOffset": 1170,
+                            "endOffset": 1210,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1165
+                            "startOffset": 1205
                           }
                         },
                         {
                           "kind": "Var",
                           "name": "square",
                           "span": {
-                            "endOffset": 1177,
+                            "endOffset": 1217,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1171
+                            "startOffset": 1211
                           }
                         }
                       ],
                       "kind": "Vector",
                       "span": {
-                        "endOffset": 1178,
+                        "endOffset": 1218,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1164
+                        "startOffset": 1204
                       }
                     },
                     {
@@ -1458,51 +1458,51 @@
                           "kind": "Var",
                           "name": "+",
                           "span": {
-                            "endOffset": 1181,
+                            "endOffset": 1221,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1180
+                            "startOffset": 1220
                           }
                         },
                         {
                           "kind": "Var",
                           "name": "total",
                           "span": {
-                            "endOffset": 1187,
+                            "endOffset": 1227,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1182
+                            "startOffset": 1222
                           }
                         },
                         {
                           "kind": "Var",
                           "name": "square",
                           "span": {
-                            "endOffset": 1194,
+                            "endOffset": 1234,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1188
+                            "startOffset": 1228
                           }
                         }
                       ],
                       "kind": "List",
                       "span": {
-                        "endOffset": 1195,
+                        "endOffset": 1235,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1179
+                        "startOffset": 1219
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 1196,
+                    "endOffset": 1236,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1160
+                    "startOffset": 1200
                   }
                 }
               ],
               "kind": "List",
               "span": {
-                "endOffset": 1197,
+                "endOffset": 1237,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1080
+                "startOffset": 1120
               }
             }
           },
@@ -1511,17 +1511,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 1044,
+              "endOffset": 1084,
               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-              "startOffset": 1032
+              "startOffset": 1072
             },
             "success": {
               "kind": "Primitive",
               "name": "Int",
               "span": {
-                "endOffset": 1043,
+                "endOffset": 1083,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1040
+                "startOffset": 1080
               }
             }
           },
@@ -1534,9 +1534,9 @@
                 "kind": "Primitive",
                 "name": "Int",
                 "span": {
-                  "endOffset": 1031,
+                  "endOffset": 1071,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 1028
+                  "startOffset": 1068
                 }
               }
             }
@@ -1544,9 +1544,9 @@
         },
         "sourceId": "surfaces/effect-typescript/stream-pipeline",
         "span": {
-          "endOffset": 1198,
+          "endOffset": 1238,
           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-          "startOffset": 1047
+          "startOffset": 1087
         }
       },
       {
@@ -1593,9 +1593,9 @@
                 "kind": "Var",
                 "name": "stream-map",
                 "span": {
-                  "endOffset": 576,
+                  "endOffset": 600,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 566
+                  "startOffset": 590
                 }
               },
               {
@@ -1604,26 +1604,26 @@
                     "kind": "Var",
                     "name": "stream-of",
                     "span": {
-                      "endOffset": 587,
+                      "endOffset": 611,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 578
+                      "startOffset": 602
                     }
                   },
                   {
                     "kind": "Var",
                     "name": "readings",
                     "span": {
-                      "endOffset": 596,
+                      "endOffset": 620,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 588
+                      "startOffset": 612
                     }
                   }
                 ],
                 "kind": "List",
                 "span": {
-                  "endOffset": 597,
+                  "endOffset": 621,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 577
+                  "startOffset": 601
                 }
               },
               {
@@ -1632,9 +1632,9 @@
                     "kind": "Var",
                     "name": "fn",
                     "span": {
-                      "endOffset": 601,
+                      "endOffset": 625,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 599
+                      "startOffset": 623
                     }
                   },
                   {
@@ -1643,17 +1643,17 @@
                         "kind": "Var",
                         "name": "reading",
                         "span": {
-                          "endOffset": 610,
+                          "endOffset": 634,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 603
+                          "startOffset": 627
                         }
                       }
                     ],
                     "kind": "Vector",
                     "span": {
-                      "endOffset": 611,
+                      "endOffset": 635,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 602
+                      "startOffset": 626
                     }
                   },
                   {
@@ -1662,18 +1662,18 @@
                         "kind": "Var",
                         "name": "get",
                         "span": {
-                          "endOffset": 616,
+                          "endOffset": 640,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 613
+                          "startOffset": 637
                         }
                       },
                       {
                         "kind": "Var",
                         "name": "reading",
                         "span": {
-                          "endOffset": 624,
+                          "endOffset": 648,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 617
+                          "startOffset": 641
                         }
                       },
                       {
@@ -1683,33 +1683,33 @@
                           "name": ":celsius"
                         },
                         "span": {
-                          "endOffset": 633,
+                          "endOffset": 657,
                           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                          "startOffset": 625
+                          "startOffset": 649
                         }
                       }
                     ],
                     "kind": "List",
                     "span": {
-                      "endOffset": 634,
+                      "endOffset": 658,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 612
+                      "startOffset": 636
                     }
                   }
                 ],
                 "kind": "List",
                 "span": {
-                  "endOffset": 635,
+                  "endOffset": 659,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 598
+                  "startOffset": 622
                 }
               }
             ],
             "kind": "List",
             "span": {
-              "endOffset": 636,
+              "endOffset": 660,
               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-              "startOffset": 565
+              "startOffset": 589
             }
           },
           "kind": "FunctionDef",
@@ -1722,9 +1722,9 @@
                   "kind": "Ref",
                   "name": "Reading",
                   "span": {
-                    "endOffset": 500,
+                    "endOffset": 524,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 493
+                    "startOffset": 517
                   }
                 },
                 "kind": "Array"
@@ -1737,25 +1737,25 @@
               "kind": "Primitive",
               "name": "Float",
               "span": {
-                "endOffset": 515,
+                "endOffset": 539,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 510
+                "startOffset": 534
               }
             },
             "kind": "Stream",
             "requirements": [],
             "span": {
-              "endOffset": 522,
+              "endOffset": 546,
               "sourceId": "surfaces/effect-typescript/stream-pipeline",
-              "startOffset": 502
+              "startOffset": 526
             }
           }
         },
         "sourceId": "surfaces/effect-typescript/stream-pipeline",
         "span": {
-          "endOffset": 637,
+          "endOffset": 661,
           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-          "startOffset": 525
+          "startOffset": 549
         }
       },
       {
@@ -1830,17 +1830,17 @@
                   "Sensors.read"
                 ],
                 "span": {
-                  "endOffset": 410,
+                  "endOffset": 418,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 375
+                  "startOffset": 383
                 },
                 "success": {
                   "kind": "Ref",
                   "name": "Reading",
                   "span": {
-                    "endOffset": 390,
+                    "endOffset": 398,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 383
+                    "startOffset": 391
                   }
                 }
               },
@@ -1852,9 +1852,9 @@
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 374,
+                      "endOffset": 382,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 368
+                      "startOffset": 376
                     }
                   }
                 }
@@ -1865,7 +1865,7 @@
         },
         "sourceId": "surfaces/effect-typescript/stream-pipeline",
         "span": {
-          "endOffset": 413,
+          "endOffset": 421,
           "sourceId": "surfaces/effect-typescript/stream-pipeline",
           "startOffset": 339
         }
@@ -1883,17 +1883,17 @@
                   "Sink.write"
                 ],
                 "span": {
-                  "endOffset": 461,
+                  "endOffset": 477,
                   "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                  "startOffset": 448
+                  "startOffset": 464
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "Unit",
                   "span": {
-                    "endOffset": 460,
+                    "endOffset": 476,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 456
+                    "startOffset": 472
                   }
                 }
               },
@@ -1905,9 +1905,9 @@
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 447,
+                      "endOffset": 463,
                       "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                      "startOffset": 441
+                      "startOffset": 457
                     }
                   }
                 }
@@ -1918,9 +1918,9 @@
         },
         "sourceId": "surfaces/effect-typescript/stream-pipeline",
         "span": {
-          "endOffset": 464,
+          "endOffset": 480,
           "sourceId": "surfaces/effect-typescript/stream-pipeline",
-          "startOffset": 414
+          "startOffset": 422
         }
       }
     ],
@@ -2087,7 +2087,7 @@
                 {
                   "kind": "keyword",
                   "span": {
-                    "endOffset": 358,
+                    "endOffset": 366,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
                     "startOffset": 357
                   },
@@ -2096,9 +2096,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 363,
+                    "endOffset": 371,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 359
+                    "startOffset": 367
                   },
                   "value": "read"
                 },
@@ -2107,18 +2107,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 367,
+                        "endOffset": 375,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 365
+                        "startOffset": 373
                       },
                       "value": "->"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 374,
+                        "endOffset": 382,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 368
+                        "startOffset": 376
                       },
                       "value": "String"
                     },
@@ -2127,18 +2127,18 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 382,
+                            "endOffset": 390,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 376
+                            "startOffset": 384
                           },
                           "value": "Effect"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 390,
+                            "endOffset": 398,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 383
+                            "startOffset": 391
                           },
                           "value": "Reading"
                         },
@@ -2147,49 +2147,49 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 405,
+                                "endOffset": 413,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 392
+                                "startOffset": 400
                               },
                               "value": "SensorOffline"
                             }
                           ],
                           "kind": "vector",
                           "span": {
-                            "endOffset": 406,
+                            "endOffset": 414,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 391
+                            "startOffset": 399
                           }
                         },
                         {
                           "items": [],
                           "kind": "vector",
                           "span": {
-                            "endOffset": 409,
+                            "endOffset": 417,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 407
+                            "startOffset": 415
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 410,
+                        "endOffset": 418,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 375
+                        "startOffset": 383
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 411,
+                    "endOffset": 419,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 364
+                    "startOffset": 372
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 412,
+                "endOffset": 420,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
                 "startOffset": 356
               }
@@ -2197,7 +2197,7 @@
           ],
           "kind": "list",
           "span": {
-            "endOffset": 413,
+            "endOffset": 421,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
             "startOffset": 339
           }
@@ -2207,18 +2207,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 422,
+                "endOffset": 430,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 415
+                "startOffset": 423
               },
               "value": "service"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 427,
+                "endOffset": 435,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 423
+                "startOffset": 431
               },
               "value": "Sink"
             },
@@ -2227,18 +2227,18 @@
                 {
                   "kind": "keyword",
                   "span": {
-                    "endOffset": 430,
+                    "endOffset": 446,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 429
+                    "startOffset": 437
                   },
                   "value": ":"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 436,
+                    "endOffset": 452,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 431
+                    "startOffset": 447
                   },
                   "value": "write"
                 },
@@ -2247,18 +2247,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 440,
+                        "endOffset": 456,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 438
+                        "startOffset": 454
                       },
                       "value": "->"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 447,
+                        "endOffset": 463,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 441
+                        "startOffset": 457
                       },
                       "value": "String"
                     },
@@ -2267,51 +2267,51 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 455,
+                            "endOffset": 471,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 449
+                            "startOffset": 465
                           },
                           "value": "Effect"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 460,
+                            "endOffset": 476,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 456
+                            "startOffset": 472
                           },
                           "value": "Unit"
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 461,
+                        "endOffset": 477,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 448
+                        "startOffset": 464
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 462,
+                    "endOffset": 478,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 437
+                    "startOffset": 453
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 463,
+                "endOffset": 479,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 428
+                "startOffset": 436
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 464,
+            "endOffset": 480,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 414
+            "startOffset": 422
           }
         },
         {
@@ -2319,18 +2319,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 467,
+                "endOffset": 491,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 466
+                "startOffset": 482
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 482,
+                "endOffset": 506,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 468
+                "startOffset": 492
               },
               "value": "celsius-values"
             },
@@ -2339,9 +2339,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 486,
+                    "endOffset": 510,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 484
+                    "startOffset": 508
                   },
                   "value": "->"
                 },
@@ -2350,27 +2350,27 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 492,
+                        "endOffset": 516,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 488
+                        "startOffset": 512
                       },
                       "value": "List"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 500,
+                        "endOffset": 524,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 493
+                        "startOffset": 517
                       },
                       "value": "Reading"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 501,
+                    "endOffset": 525,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 487
+                    "startOffset": 511
                   }
                 },
                 {
@@ -2378,18 +2378,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 509,
+                        "endOffset": 533,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 503
+                        "startOffset": 527
                       },
                       "value": "Stream"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 515,
+                        "endOffset": 539,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 510
+                        "startOffset": 534
                       },
                       "value": "Float"
                     },
@@ -2397,42 +2397,42 @@
                       "items": [],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 518,
+                        "endOffset": 542,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 516
+                        "startOffset": 540
                       }
                     },
                     {
                       "items": [],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 521,
+                        "endOffset": 545,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 519
+                        "startOffset": 543
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 522,
+                    "endOffset": 546,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 502
+                    "startOffset": 526
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 523,
+                "endOffset": 547,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 483
+                "startOffset": 507
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 524,
+            "endOffset": 548,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 465
+            "startOffset": 481
           }
         },
         {
@@ -2440,18 +2440,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 532,
+                "endOffset": 556,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 526
+                "startOffset": 550
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 549,
+                "endOffset": 573,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 535
+                "startOffset": 559
               },
               "value": "celsius-values"
             },
@@ -2460,18 +2460,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 561,
+                    "endOffset": 585,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 553
+                    "startOffset": 577
                   },
                   "value": "readings"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 562,
+                "endOffset": 586,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 552
+                "startOffset": 576
               }
             },
             {
@@ -2479,9 +2479,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 576,
+                    "endOffset": 600,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 566
+                    "startOffset": 590
                   },
                   "value": "stream-map"
                 },
@@ -2490,27 +2490,27 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 587,
+                        "endOffset": 611,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 578
+                        "startOffset": 602
                       },
                       "value": "stream-of"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 596,
+                        "endOffset": 620,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 588
+                        "startOffset": 612
                       },
                       "value": "readings"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 597,
+                    "endOffset": 621,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 577
+                    "startOffset": 601
                   }
                 },
                 {
@@ -2518,9 +2518,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 601,
+                        "endOffset": 625,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 599
+                        "startOffset": 623
                       },
                       "value": "fn"
                     },
@@ -2529,18 +2529,18 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 610,
+                            "endOffset": 634,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 603
+                            "startOffset": 627
                           },
                           "value": "reading"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 611,
+                        "endOffset": 635,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 602
+                        "startOffset": 626
                       }
                     },
                     {
@@ -2548,60 +2548,60 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 616,
+                            "endOffset": 640,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 613
+                            "startOffset": 637
                           },
                           "value": "get"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 624,
+                            "endOffset": 648,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 617
+                            "startOffset": 641
                           },
                           "value": "reading"
                         },
                         {
                           "kind": "keyword",
                           "span": {
-                            "endOffset": 633,
+                            "endOffset": 657,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 625
+                            "startOffset": 649
                           },
                           "value": ":celsius"
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 634,
+                        "endOffset": 658,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 612
+                        "startOffset": 636
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 635,
+                    "endOffset": 659,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 598
+                    "startOffset": 622
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 636,
+                "endOffset": 660,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 565
+                "startOffset": 589
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 637,
+            "endOffset": 661,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 525
+            "startOffset": 549
           }
         },
         {
@@ -2609,18 +2609,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 640,
+                "endOffset": 672,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 639
+                "startOffset": 663
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 655,
+                "endOffset": 687,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 643
+                "startOffset": 675
               },
               "value": "hot-readings"
             },
@@ -2629,9 +2629,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 661,
+                    "endOffset": 693,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 659
+                    "startOffset": 691
                   },
                   "value": "->"
                 },
@@ -2640,35 +2640,35 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 671,
+                        "endOffset": 703,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 667
+                        "startOffset": 699
                       },
                       "value": "List"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 678,
+                        "endOffset": 710,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 672
+                        "startOffset": 704
                       },
                       "value": "String"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 679,
+                    "endOffset": 711,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 666
+                    "startOffset": 698
                   }
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 689,
+                    "endOffset": 721,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 684
+                    "startOffset": 716
                   },
                   "value": "Float"
                 },
@@ -2677,9 +2677,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 701,
+                        "endOffset": 733,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 695
+                        "startOffset": 727
                       },
                       "value": "Effect"
                     },
@@ -2688,27 +2688,27 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 707,
+                            "endOffset": 739,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 703
+                            "startOffset": 735
                           },
                           "value": "List"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 715,
+                            "endOffset": 747,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 708
+                            "startOffset": 740
                           },
                           "value": "Reading"
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 716,
+                        "endOffset": 748,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 702
+                        "startOffset": 734
                       }
                     },
                     {
@@ -2716,18 +2716,18 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 731,
+                            "endOffset": 763,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 718
+                            "startOffset": 750
                           },
                           "value": "SensorOffline"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 732,
+                        "endOffset": 764,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 717
+                        "startOffset": 749
                       }
                     },
                     {
@@ -2735,42 +2735,42 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 746,
+                            "endOffset": 778,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 734
+                            "startOffset": 766
                           },
                           "value": "Sensors.read"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 747,
+                        "endOffset": 779,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 733
+                        "startOffset": 765
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 748,
+                    "endOffset": 780,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 694
+                    "startOffset": 726
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 749,
+                "endOffset": 781,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 658
+                "startOffset": 690
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 750,
+            "endOffset": 782,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 638
+            "startOffset": 662
           }
         },
         {
@@ -2778,18 +2778,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 758,
+                "endOffset": 790,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 752
+                "startOffset": 784
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 773,
+                "endOffset": 805,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 761
+                "startOffset": 793
               },
               "value": "hot-readings"
             },
@@ -2798,27 +2798,27 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 784,
+                    "endOffset": 816,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 777
+                    "startOffset": 809
                   },
                   "value": "sensors"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 794,
+                    "endOffset": 826,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 785
+                    "startOffset": 817
                   },
                   "value": "threshold"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 795,
+                "endOffset": 827,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 776
+                "startOffset": 808
               }
             },
             {
@@ -2826,9 +2826,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 817,
+                    "endOffset": 849,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 799
+                    "startOffset": 831
                   },
                   "value": "stream-run-collect"
                 },
@@ -2837,9 +2837,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 836,
+                        "endOffset": 868,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 823
+                        "startOffset": 855
                       },
                       "value": "stream-filter"
                     },
@@ -2848,9 +2848,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 861,
+                            "endOffset": 893,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 844
+                            "startOffset": 876
                           },
                           "value": "stream-map-effect"
                         },
@@ -2859,27 +2859,27 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 880,
+                                "endOffset": 912,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 871
+                                "startOffset": 903
                               },
                               "value": "stream-of"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 888,
+                                "endOffset": 920,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 881
+                                "startOffset": 913
                               },
                               "value": "sensors"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 889,
+                            "endOffset": 921,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 870
+                            "startOffset": 902
                           }
                         },
                         {
@@ -2887,9 +2887,9 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 901,
+                                "endOffset": 933,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 899
+                                "startOffset": 931
                               },
                               "value": "fn"
                             },
@@ -2898,18 +2898,18 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 909,
+                                    "endOffset": 941,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 903
+                                    "startOffset": 935
                                   },
                                   "value": "sensor"
                                 }
                               ],
                               "kind": "vector",
                               "span": {
-                                "endOffset": 910,
+                                "endOffset": 942,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 902
+                                "startOffset": 934
                               }
                             },
                             {
@@ -2917,52 +2917,52 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 924,
+                                    "endOffset": 956,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 912
+                                    "startOffset": 944
                                   },
                                   "value": "Sensors.read"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 931,
+                                    "endOffset": 963,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 925
+                                    "startOffset": 957
                                   },
                                   "value": "sensor"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 932,
+                                "endOffset": 964,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 911
+                                "startOffset": 943
                               }
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 933,
+                            "endOffset": 965,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 898
+                            "startOffset": 930
                           }
                         },
                         {
                           "kind": "int",
                           "span": {
-                            "endOffset": 943,
+                            "endOffset": 975,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 942
+                            "startOffset": 974
                           },
                           "value": 2
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 944,
+                        "endOffset": 976,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 843
+                        "startOffset": 875
                       }
                     },
                     {
@@ -2970,9 +2970,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 954,
+                            "endOffset": 986,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 952
+                            "startOffset": 984
                           },
                           "value": "fn"
                         },
@@ -2981,18 +2981,18 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 963,
+                                "endOffset": 995,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 956
+                                "startOffset": 988
                               },
                               "value": "reading"
                             }
                           ],
                           "kind": "vector",
                           "span": {
-                            "endOffset": 964,
+                            "endOffset": 996,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 955
+                            "startOffset": 987
                           }
                         },
                         {
@@ -3000,9 +3000,9 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 967,
+                                "endOffset": 999,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 966
+                                "startOffset": 998
                               },
                               "value": ">"
                             },
@@ -3011,85 +3011,85 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 972,
+                                    "endOffset": 1004,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 969
+                                    "startOffset": 1001
                                   },
                                   "value": "get"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 980,
+                                    "endOffset": 1012,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 973
+                                    "startOffset": 1005
                                   },
                                   "value": "reading"
                                 },
                                 {
                                   "kind": "keyword",
                                   "span": {
-                                    "endOffset": 989,
+                                    "endOffset": 1021,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 981
+                                    "startOffset": 1013
                                   },
                                   "value": ":celsius"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 990,
+                                "endOffset": 1022,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 968
+                                "startOffset": 1000
                               }
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1000,
+                                "endOffset": 1032,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 991
+                                "startOffset": 1023
                               },
                               "value": "threshold"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1001,
+                            "endOffset": 1033,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 965
+                            "startOffset": 997
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1002,
+                        "endOffset": 1034,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 951
+                        "startOffset": 983
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1003,
+                    "endOffset": 1035,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 822
+                    "startOffset": 854
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1004,
+                "endOffset": 1036,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 798
+                "startOffset": 830
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1005,
+            "endOffset": 1037,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 751
+            "startOffset": 783
           }
         },
         {
@@ -3097,18 +3097,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 1008,
+                "endOffset": 1048,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1007
+                "startOffset": 1039
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1023,
+                "endOffset": 1063,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1009
+                "startOffset": 1049
               },
               "value": "sum-of-squares"
             },
@@ -3117,18 +3117,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1027,
+                    "endOffset": 1067,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1025
+                    "startOffset": 1065
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1031,
+                    "endOffset": 1071,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1028
+                    "startOffset": 1068
                   },
                   "value": "Int"
                 },
@@ -3137,43 +3137,43 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1039,
+                        "endOffset": 1079,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1033
+                        "startOffset": 1073
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1043,
+                        "endOffset": 1083,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1040
+                        "startOffset": 1080
                       },
                       "value": "Int"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1044,
+                    "endOffset": 1084,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1032
+                    "startOffset": 1072
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1045,
+                "endOffset": 1085,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1024
+                "startOffset": 1064
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1046,
+            "endOffset": 1086,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 1006
+            "startOffset": 1038
           }
         },
         {
@@ -3181,18 +3181,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1054,
+                "endOffset": 1094,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1048
+                "startOffset": 1088
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1071,
+                "endOffset": 1111,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1057
+                "startOffset": 1097
               },
               "value": "sum-of-squares"
             },
@@ -3201,18 +3201,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1076,
+                    "endOffset": 1116,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1075
+                    "startOffset": 1115
                   },
                   "value": "n"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 1077,
+                "endOffset": 1117,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1074
+                "startOffset": 1114
               }
             },
             {
@@ -3220,9 +3220,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1096,
+                    "endOffset": 1136,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1081
+                    "startOffset": 1121
                   },
                   "value": "stream-run-fold"
                 },
@@ -3231,9 +3231,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1112,
+                        "endOffset": 1152,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1102
+                        "startOffset": 1142
                       },
                       "value": "stream-map"
                     },
@@ -3242,36 +3242,36 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1126,
+                            "endOffset": 1166,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1114
+                            "startOffset": 1154
                           },
                           "value": "stream-range"
                         },
                         {
                           "kind": "int",
                           "span": {
-                            "endOffset": 1128,
+                            "endOffset": 1168,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1127
+                            "startOffset": 1167
                           },
                           "value": 1
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1130,
+                            "endOffset": 1170,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1129
+                            "startOffset": 1169
                           },
                           "value": "n"
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1131,
+                        "endOffset": 1171,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1113
+                        "startOffset": 1153
                       }
                     },
                     {
@@ -3279,9 +3279,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1135,
+                            "endOffset": 1175,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1133
+                            "startOffset": 1173
                           },
                           "value": "fn"
                         },
@@ -3290,18 +3290,18 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1138,
+                                "endOffset": 1178,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1137
+                                "startOffset": 1177
                               },
                               "value": "i"
                             }
                           ],
                           "kind": "vector",
                           "span": {
-                            "endOffset": 1139,
+                            "endOffset": 1179,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1136
+                            "startOffset": 1176
                           }
                         },
                         {
@@ -3309,60 +3309,60 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1142,
+                                "endOffset": 1182,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1141
+                                "startOffset": 1181
                               },
                               "value": "*"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1144,
+                                "endOffset": 1184,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1143
+                                "startOffset": 1183
                               },
                               "value": "i"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1146,
+                                "endOffset": 1186,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1145
+                                "startOffset": 1185
                               },
                               "value": "i"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1147,
+                            "endOffset": 1187,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1140
+                            "startOffset": 1180
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1148,
+                        "endOffset": 1188,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1132
+                        "startOffset": 1172
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1149,
+                    "endOffset": 1189,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1101
+                    "startOffset": 1141
                   }
                 },
                 {
                   "kind": "int",
                   "span": {
-                    "endOffset": 1155,
+                    "endOffset": 1195,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1154
+                    "startOffset": 1194
                   },
                   "value": 0
                 },
@@ -3371,9 +3371,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1163,
+                        "endOffset": 1203,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1161
+                        "startOffset": 1201
                       },
                       "value": "fn"
                     },
@@ -3382,27 +3382,27 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1170,
+                            "endOffset": 1210,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1165
+                            "startOffset": 1205
                           },
                           "value": "total"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1177,
+                            "endOffset": 1217,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1171
+                            "startOffset": 1211
                           },
                           "value": "square"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 1178,
+                        "endOffset": 1218,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1164
+                        "startOffset": 1204
                       }
                     },
                     {
@@ -3410,60 +3410,60 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1181,
+                            "endOffset": 1221,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1180
+                            "startOffset": 1220
                           },
                           "value": "+"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1187,
+                            "endOffset": 1227,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1182
+                            "startOffset": 1222
                           },
                           "value": "total"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1194,
+                            "endOffset": 1234,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1188
+                            "startOffset": 1228
                           },
                           "value": "square"
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1195,
+                        "endOffset": 1235,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1179
+                        "startOffset": 1219
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1196,
+                    "endOffset": 1236,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1160
+                    "startOffset": 1200
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1197,
+                "endOffset": 1237,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1080
+                "startOffset": 1120
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1198,
+            "endOffset": 1238,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 1047
+            "startOffset": 1087
           }
         },
         {
@@ -3471,18 +3471,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 1201,
+                "endOffset": 1249,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1200
+                "startOffset": 1240
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1216,
+                "endOffset": 1264,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1204
+                "startOffset": 1252
               },
               "value": "export-first"
             },
@@ -3491,9 +3491,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1222,
+                    "endOffset": 1270,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1220
+                    "startOffset": 1268
                   },
                   "value": "->"
                 },
@@ -3502,35 +3502,35 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1228,
+                        "endOffset": 1276,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1224
+                        "startOffset": 1272
                       },
                       "value": "List"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1235,
+                        "endOffset": 1283,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1229
+                        "startOffset": 1277
                       },
                       "value": "String"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1236,
+                    "endOffset": 1284,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1223
+                    "startOffset": 1271
                   }
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1240,
+                    "endOffset": 1288,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1237
+                    "startOffset": 1285
                   },
                   "value": "Int"
                 },
@@ -3539,18 +3539,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1248,
+                        "endOffset": 1296,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1242
+                        "startOffset": 1290
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1253,
+                        "endOffset": 1301,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1249
+                        "startOffset": 1297
                       },
                       "value": "Unit"
                     },
@@ -3559,18 +3559,18 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1268,
+                            "endOffset": 1316,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1255
+                            "startOffset": 1303
                           },
                           "value": "SensorOffline"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 1269,
+                        "endOffset": 1317,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1254
+                        "startOffset": 1302
                       }
                     },
                     {
@@ -3578,51 +3578,51 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1278,
+                            "endOffset": 1326,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1271
+                            "startOffset": 1319
                           },
                           "value": "Sensors"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1283,
+                            "endOffset": 1331,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1279
+                            "startOffset": 1327
                           },
                           "value": "Sink"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 1284,
+                        "endOffset": 1332,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1270
+                        "startOffset": 1318
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1285,
+                    "endOffset": 1333,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1241
+                    "startOffset": 1289
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1286,
+                "endOffset": 1334,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1219
+                "startOffset": 1267
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1287,
+            "endOffset": 1335,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 1199
+            "startOffset": 1239
           }
         },
         {
@@ -3630,18 +3630,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1295,
+                "endOffset": 1343,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1289
+                "startOffset": 1337
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1310,
+                "endOffset": 1358,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1298
+                "startOffset": 1346
               },
               "value": "export-first"
             },
@@ -3650,27 +3650,27 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1321,
+                    "endOffset": 1369,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1314
+                    "startOffset": 1362
                   },
                   "value": "sensors"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1327,
+                    "endOffset": 1375,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1322
+                    "startOffset": 1370
                   },
                   "value": "limit"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 1328,
+                "endOffset": 1376,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1313
+                "startOffset": 1361
               }
             },
             {
@@ -3678,9 +3678,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1351,
+                    "endOffset": 1399,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1332
+                    "startOffset": 1380
                   },
                   "value": "stream-run-for-each"
                 },
@@ -3689,9 +3689,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1368,
+                        "endOffset": 1416,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1357
+                        "startOffset": 1405
                       },
                       "value": "stream-take"
                     },
@@ -3700,9 +3700,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1393,
+                            "endOffset": 1441,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1376
+                            "startOffset": 1424
                           },
                           "value": "stream-map-effect"
                         },
@@ -3711,27 +3711,27 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1412,
+                                "endOffset": 1460,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1403
+                                "startOffset": 1451
                               },
                               "value": "stream-of"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1420,
+                                "endOffset": 1468,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1413
+                                "startOffset": 1461
                               },
                               "value": "sensors"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1421,
+                            "endOffset": 1469,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1402
+                            "startOffset": 1450
                           }
                         },
                         {
@@ -3739,9 +3739,9 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1433,
+                                "endOffset": 1481,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1431
+                                "startOffset": 1479
                               },
                               "value": "fn"
                             },
@@ -3750,18 +3750,18 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1441,
+                                    "endOffset": 1489,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1435
+                                    "startOffset": 1483
                                   },
                                   "value": "sensor"
                                 }
                               ],
                               "kind": "vector",
                               "span": {
-                                "endOffset": 1442,
+                                "endOffset": 1490,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1434
+                                "startOffset": 1482
                               }
                             },
                             {
@@ -3769,60 +3769,60 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1456,
+                                    "endOffset": 1504,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1444
+                                    "startOffset": 1492
                                   },
                                   "value": "Sensors.read"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1463,
+                                    "endOffset": 1511,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1457
+                                    "startOffset": 1505
                                   },
                                   "value": "sensor"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 1464,
+                                "endOffset": 1512,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1443
+                                "startOffset": 1491
                               }
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1465,
+                            "endOffset": 1513,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1430
+                            "startOffset": 1478
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1466,
+                        "endOffset": 1514,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1375
+                        "startOffset": 1423
                       }
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1478,
+                        "endOffset": 1526,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1473
+                        "startOffset": 1521
                       },
                       "value": "limit"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1479,
+                    "endOffset": 1527,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1356
+                    "startOffset": 1404
                   }
                 },
                 {
@@ -3830,9 +3830,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1487,
+                        "endOffset": 1535,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1485
+                        "startOffset": 1533
                       },
                       "value": "fn"
                     },
@@ -3841,18 +3841,18 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1502,
+                            "endOffset": 1550,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1495
+                            "startOffset": 1543
                           },
                           "value": "reading"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 1503,
+                        "endOffset": 1551,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1494
+                        "startOffset": 1542
                       }
                     },
                     {
@@ -3860,9 +3860,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1521,
+                            "endOffset": 1569,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1511
+                            "startOffset": 1559
                           },
                           "value": "Sink.write"
                         },
@@ -3871,9 +3871,9 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1526,
+                                "endOffset": 1574,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1523
+                                "startOffset": 1571
                               },
                               "value": "str"
                             },
@@ -3882,44 +3882,44 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1531,
+                                    "endOffset": 1579,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1528
+                                    "startOffset": 1576
                                   },
                                   "value": "get"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1539,
+                                    "endOffset": 1587,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1532
+                                    "startOffset": 1580
                                   },
                                   "value": "reading"
                                 },
                                 {
                                   "kind": "keyword",
                                   "span": {
-                                    "endOffset": 1547,
+                                    "endOffset": 1595,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1540
+                                    "startOffset": 1588
                                   },
                                   "value": ":sensor"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 1548,
+                                "endOffset": 1596,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1527
+                                "startOffset": 1575
                               }
                             },
                             {
                               "kind": "string",
                               "span": {
-                                "endOffset": 1552,
+                                "endOffset": 1600,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1549
+                                "startOffset": 1597
                               },
                               "value": "="
                             },
@@ -3928,76 +3928,76 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1557,
+                                    "endOffset": 1605,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1554
+                                    "startOffset": 1602
                                   },
                                   "value": "get"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1565,
+                                    "endOffset": 1613,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1558
+                                    "startOffset": 1606
                                   },
                                   "value": "reading"
                                 },
                                 {
                                   "kind": "keyword",
                                   "span": {
-                                    "endOffset": 1574,
+                                    "endOffset": 1622,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1566
+                                    "startOffset": 1614
                                   },
                                   "value": ":celsius"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 1575,
+                                "endOffset": 1623,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1553
+                                "startOffset": 1601
                               }
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1576,
+                            "endOffset": 1624,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1522
+                            "startOffset": 1570
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1577,
+                        "endOffset": 1625,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1510
+                        "startOffset": 1558
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1578,
+                    "endOffset": 1626,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1484
+                    "startOffset": 1532
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1579,
+                "endOffset": 1627,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1331
+                "startOffset": 1379
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1580,
+            "endOffset": 1628,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 1288
+            "startOffset": 1336
           }
         },
         {
@@ -4005,18 +4005,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 1583,
+                "endOffset": 1639,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1582
+                "startOffset": 1630
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1591,
+                "endOffset": 1647,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1584
+                "startOffset": 1640
               },
               "value": "average"
             },
@@ -4025,9 +4025,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1595,
+                    "endOffset": 1651,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1593
+                    "startOffset": 1649
                   },
                   "value": "->"
                 },
@@ -4036,27 +4036,27 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1601,
+                        "endOffset": 1657,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1597
+                        "startOffset": 1653
                       },
                       "value": "List"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1609,
+                        "endOffset": 1665,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1602
+                        "startOffset": 1658
                       },
                       "value": "Reading"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1610,
+                    "endOffset": 1666,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1596
+                    "startOffset": 1652
                   }
                 },
                 {
@@ -4064,43 +4064,43 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1618,
+                        "endOffset": 1674,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1612
+                        "startOffset": 1668
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1624,
+                        "endOffset": 1680,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1619
+                        "startOffset": 1675
                       },
                       "value": "Float"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1625,
+                    "endOffset": 1681,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1611
+                    "startOffset": 1667
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1626,
+                "endOffset": 1682,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1592
+                "startOffset": 1648
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1627,
+            "endOffset": 1683,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 1581
+            "startOffset": 1629
           }
         },
         {
@@ -4108,18 +4108,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1635,
+                "endOffset": 1691,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1629
+                "startOffset": 1685
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 1645,
+                "endOffset": 1701,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1638
+                "startOffset": 1694
               },
               "value": "average"
             },
@@ -4128,18 +4128,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1657,
+                    "endOffset": 1713,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1649
+                    "startOffset": 1705
                   },
                   "value": "readings"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 1658,
+                "endOffset": 1714,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1648
+                "startOffset": 1704
               }
             },
             {
@@ -4147,9 +4147,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 1665,
+                    "endOffset": 1721,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1662
+                    "startOffset": 1718
                   },
                   "value": "do!"
                 },
@@ -4158,9 +4158,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1683,
+                        "endOffset": 1739,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1678
+                        "startOffset": 1734
                       },
                       "value": "total"
                     },
@@ -4169,9 +4169,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1706,
+                            "endOffset": 1762,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1691
+                            "startOffset": 1747
                           },
                           "value": "stream-run-fold"
                         },
@@ -4180,27 +4180,27 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1730,
+                                "endOffset": 1786,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1716
+                                "startOffset": 1772
                               },
                               "value": "celsius-values"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1739,
+                                "endOffset": 1795,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1731
+                                "startOffset": 1787
                               },
                               "value": "readings"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1740,
+                            "endOffset": 1796,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1715
+                            "startOffset": 1771
                           }
                         },
                         {
@@ -4208,36 +4208,36 @@
                             {
                               "kind": "keyword",
                               "span": {
-                                "endOffset": 1751,
+                                "endOffset": 1807,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1750
+                                "startOffset": 1806
                               },
                               "value": ":"
                             },
                             {
                               "kind": "int",
                               "span": {
-                                "endOffset": 1753,
+                                "endOffset": 1809,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1752
+                                "startOffset": 1808
                               },
                               "value": 0
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1759,
+                                "endOffset": 1815,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1754
+                                "startOffset": 1810
                               },
                               "value": "Float"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1760,
+                            "endOffset": 1816,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1749
+                            "startOffset": 1805
                           }
                         },
                         {
@@ -4245,9 +4245,9 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1772,
+                                "endOffset": 1828,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1770
+                                "startOffset": 1826
                               },
                               "value": "fn"
                             },
@@ -4256,27 +4256,27 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1777,
+                                    "endOffset": 1833,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1774
+                                    "startOffset": 1830
                                   },
                                   "value": "sum"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1783,
+                                    "endOffset": 1839,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1778
+                                    "startOffset": 1834
                                   },
                                   "value": "value"
                                 }
                               ],
                               "kind": "vector",
                               "span": {
-                                "endOffset": 1784,
+                                "endOffset": 1840,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1773
+                                "startOffset": 1829
                               }
                             },
                             {
@@ -4284,60 +4284,60 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1787,
+                                    "endOffset": 1843,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1786
+                                    "startOffset": 1842
                                   },
                                   "value": "+"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1791,
+                                    "endOffset": 1847,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1788
+                                    "startOffset": 1844
                                   },
                                   "value": "sum"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1797,
+                                    "endOffset": 1853,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1792
+                                    "startOffset": 1848
                                   },
                                   "value": "value"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 1798,
+                                "endOffset": 1854,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1785
+                                "startOffset": 1841
                               }
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1799,
+                            "endOffset": 1855,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1769
+                            "startOffset": 1825
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1800,
+                        "endOffset": 1856,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1690
+                        "startOffset": 1746
                       }
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 1801,
+                    "endOffset": 1857,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1670
+                    "startOffset": 1726
                   }
                 },
                 {
@@ -4345,9 +4345,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 1814,
+                        "endOffset": 1870,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1807
+                        "startOffset": 1863
                       },
                       "value": "succeed"
                     },
@@ -4356,9 +4356,9 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 1818,
+                            "endOffset": 1874,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1816
+                            "startOffset": 1872
                           },
                           "value": "if"
                         },
@@ -4367,35 +4367,35 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1826,
+                                "endOffset": 1882,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1820
+                                "startOffset": 1876
                               },
                               "value": "empty?"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1835,
+                                "endOffset": 1891,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1827
+                                "startOffset": 1883
                               },
                               "value": "readings"
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1836,
+                            "endOffset": 1892,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1819
+                            "startOffset": 1875
                           }
                         },
                         {
                           "kind": "int",
                           "span": {
-                            "endOffset": 1838,
+                            "endOffset": 1894,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1837
+                            "startOffset": 1893
                           },
                           "value": 0
                         },
@@ -4404,18 +4404,18 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1841,
+                                "endOffset": 1897,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1840
+                                "startOffset": 1896
                               },
                               "value": "/"
                             },
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 1847,
+                                "endOffset": 1903,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1842
+                                "startOffset": 1898
                               },
                               "value": "total"
                             },
@@ -4424,67 +4424,67 @@
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1854,
+                                    "endOffset": 1910,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1849
+                                    "startOffset": 1905
                                   },
                                   "value": "count"
                                 },
                                 {
                                   "kind": "symbol",
                                   "span": {
-                                    "endOffset": 1863,
+                                    "endOffset": 1919,
                                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                    "startOffset": 1855
+                                    "startOffset": 1911
                                   },
                                   "value": "readings"
                                 }
                               ],
                               "kind": "list",
                               "span": {
-                                "endOffset": 1864,
+                                "endOffset": 1920,
                                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                                "startOffset": 1848
+                                "startOffset": 1904
                               }
                             }
                           ],
                           "kind": "list",
                           "span": {
-                            "endOffset": 1865,
+                            "endOffset": 1921,
                             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                            "startOffset": 1839
+                            "startOffset": 1895
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 1866,
+                        "endOffset": 1922,
                         "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                        "startOffset": 1815
+                        "startOffset": 1871
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 1867,
+                    "endOffset": 1923,
                     "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                    "startOffset": 1806
+                    "startOffset": 1862
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 1868,
+                "endOffset": 1924,
                 "sourceId": "surfaces/effect-typescript/stream-pipeline",
-                "startOffset": 1661
+                "startOffset": 1717
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 1869,
+            "endOffset": 1925,
             "sourceId": "surfaces/effect-typescript/stream-pipeline",
-            "startOffset": 1628
+            "startOffset": 1684
           }
         }
       ],

@@ -4,14 +4,14 @@
 (type Sku (String :pattern "^[A-Z]+-[0-9]+$"))
 (type Line {:sku Sku :bags Bags})
 
-(: refund Cents)
+(signature refund Cents)
 (define refund -5)
 
-(: nothing (-> Int (Effect Bags [] [])))
+(signature nothing (-> Int (Effect Bags [] [])))
 (define nothing [n] (succeed (Bags 0)))
 
-(: line (-> Int (Effect Line [] [])))
+(signature line (-> Int (Effect Line [] [])))
 (define line [n] (succeed {:sku "bean-1" :bags (Bags 7)}))
 
-(: fine (-> Int (Effect Line [] [])))
+(signature fine (-> Int (Effect Line [] [])))
 (define fine [n] (succeed {:sku "BEAN-1" :bags (Bags 200)}))

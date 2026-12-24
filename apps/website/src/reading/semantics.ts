@@ -285,7 +285,7 @@ const inlineTypes = EditorView.decorations.compute(["doc", analysisField, inline
   let signed: string | undefined;
   for (const node of topLevelForms(state)) {
     const text = state.sliceDoc(node.from, Math.min(node.to, node.from + 120));
-    // A (: name type) just above already states the type.
+    // A (signature name type) just above already states the type.
     const repeats = signed !== undefined && new RegExp(`^\\(\\S+\\s+${signed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[\\s[]`).test(text);
     signed = /^\(:\s+([^\s()]+)/.exec(text)?.[1];
     const typed = analysis.typed.find(t => t.from === node.from && t.to === node.to && INLINE_TAGS.has(t.tag));

@@ -48,7 +48,7 @@ lets TypeScript import a standalone Forma Effect program directly. Put this
 rule in a Forma fence in `src/review.forma.md`.
 
 ```forma
-(: needs-review (-> Int Bool))
+(signature needs-review (-> Int Bool))
 (define needs-review [amount] (>= amount 10000))
 ```
 
@@ -90,7 +90,7 @@ Rename and formatting are disabled for these mappings. Use the Forma
 language server for editing Lisp.
 
 Find References connects TypeScript imports and callers with standalone
-`define` names, their `:` signatures and resolved value uses inside Forma.
+`define` names, their `signature` declarations and resolved value uses inside Forma.
 Local bindings with the same spelling are separate. The TypeScript mapper
 adds these uses to the virtual editor text only. Node integrations can
 request the same spans with `createTypeScriptMapper(options, root, { references: true })`.
@@ -427,7 +427,7 @@ const lang = await createLanguage({
   modules: [{
     id: "policy.lisp",
     source: `(export allowed?)
-             (: allowed? (-> Int Bool))
+             (signature allowed? (-> Int Bool))
              (define allowed? [amount] (<= amount 7500))`,
   }],
 });
@@ -851,7 +851,7 @@ An application can run independent policies over the same successful HM check.
 import { checkEffectProgram } from "@forma-language/forma/type";
 import { analyzeEffects, allowEffects } from "@forma-language/forma/effect-system";
 
-const checked = checkEffectProgram("(: answer (Effect Int)) (define answer (succeed 42))");
+const checked = checkEffectProgram("(signature answer (Effect Int)) (define answer (succeed 42))");
 if (checked.ok) {
   const findings = analyzeEffects(checked, ["answer"], [
     allowEffects({ requirements: [], errors: [] }),

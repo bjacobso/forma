@@ -17,23 +17,23 @@
         {
           "span": {
             "sourceId": "log.lisp",
-            "startOffset": 179,
-            "endOffset": 181,
+            "startOffset": 195,
+            "endOffset": 197,
             "startLine": 6,
-            "startColumn": 53,
+            "startColumn": 61,
             "endLine": 6,
-            "endColumn": 55
+            "endColumn": 63
           },
           "newText": "[Console]"
         }
       ],
-      "sourceDigest": "9bd4f32084b738add7662d950ff43206af091f9bc1185e9663db5368770bd0dd"
+      "sourceDigest": "0c760e0f903b5c0f3fbe8e2d2da60dab574cb1807d1f13e12f3699da4f7731b9"
     }
   ],
   "span": {
     "sourceId": "log.lisp",
-    "startOffset": 217,
-    "endOffset": 240,
+    "startOffset": 233,
+    "endOffset": 256,
     "startLine": 8,
     "startColumn": 11,
     "endLine": 8,

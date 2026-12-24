@@ -2,12 +2,12 @@
 ;; valid members, and widen to their base primitive.
 (type Role (Union "admin" "member"))
 
-(: admin-role Role)
+(signature admin-role Role)
 (define admin-role "admin")
 
-(: choose-role (-> Bool Role))
+(signature choose-role (-> Bool Role))
 (define choose-role [is-admin]
   (if is-admin "admin" "member"))
 
-(: role-as-string (-> Role String))
+(signature role-as-string (-> Role String))
 (define role-as-string [role] role)

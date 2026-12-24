@@ -86,7 +86,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 40,
+                "endOffset": 48,
                 "sourceId": "surfaces/row-operations/omit-alias",
                 "startOffset": 39
               },
@@ -95,9 +95,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 47,
+                "endOffset": 55,
                 "sourceId": "surfaces/row-operations/omit-alias",
-                "startOffset": 41
+                "startOffset": 49
               },
               "value": "person"
             },
@@ -106,18 +106,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 53,
+                    "endOffset": 61,
                     "sourceId": "surfaces/row-operations/omit-alias",
-                    "startOffset": 49
+                    "startOffset": 57
                   },
                   "value": "Omit"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 60,
+                    "endOffset": 68,
                     "sourceId": "surfaces/row-operations/omit-alias",
-                    "startOffset": 54
+                    "startOffset": 62
                   },
                   "value": "Person"
                 },
@@ -126,32 +126,32 @@
                     {
                       "kind": "keyword",
                       "span": {
-                        "endOffset": 66,
+                        "endOffset": 74,
                         "sourceId": "surfaces/row-operations/omit-alias",
-                        "startOffset": 62
+                        "startOffset": 70
                       },
                       "value": ":age"
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 67,
+                    "endOffset": 75,
                     "sourceId": "surfaces/row-operations/omit-alias",
-                    "startOffset": 61
+                    "startOffset": 69
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 68,
+                "endOffset": 76,
                 "sourceId": "surfaces/row-operations/omit-alias",
-                "startOffset": 48
+                "startOffset": 56
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 69,
+            "endOffset": 77,
             "sourceId": "surfaces/row-operations/omit-alias",
             "startOffset": 38
           }
@@ -161,18 +161,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 77,
+                "endOffset": 85,
                 "sourceId": "surfaces/row-operations/omit-alias",
-                "startOffset": 71
+                "startOffset": 79
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 84,
+                "endOffset": 92,
                 "sourceId": "surfaces/row-operations/omit-alias",
-                "startOffset": 78
+                "startOffset": 86
               },
               "value": "person"
             },
@@ -182,18 +182,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 91,
+                      "endOffset": 99,
                       "sourceId": "surfaces/row-operations/omit-alias",
-                      "startOffset": 86
+                      "startOffset": 94
                     },
                     "value": ":name"
                   },
                   "value": {
                     "kind": "string",
                     "span": {
-                      "endOffset": 97,
+                      "endOffset": 105,
                       "sourceId": "surfaces/row-operations/omit-alias",
-                      "startOffset": 92
+                      "startOffset": 100
                     },
                     "value": "Ada"
                   }
@@ -201,25 +201,25 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 98,
+                "endOffset": 106,
                 "sourceId": "surfaces/row-operations/omit-alias",
-                "startOffset": 85
+                "startOffset": 93
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 99,
+            "endOffset": 107,
             "sourceId": "surfaces/row-operations/omit-alias",
-            "startOffset": 70
+            "startOffset": 78
           }
         },
         {
           "kind": "symbol",
           "span": {
-            "endOffset": 106,
+            "endOffset": 114,
             "sourceId": "surfaces/row-operations/omit-alias",
-            "startOffset": 100
+            "startOffset": 108
           },
           "value": "person"
         }

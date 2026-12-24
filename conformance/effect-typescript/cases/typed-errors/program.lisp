@@ -7,10 +7,10 @@
 (error StorageError {:detail String})
 (service
   Storage
-  (:
+  (signature
     read
     (-> String String (Effect String [NotFound Forbidden RateLimited] []))))
-(:
+(signature
   read-or-explain
   (-> String String (Effect String [RateLimited] [Storage.read])))
 (define
@@ -22,7 +22,7 @@
     (succeed (str "no " (get missing :key)))
     (Forbidden denied)
     (succeed (str (get denied :user) " may not read " key))))
-(: read-anything (-> String String (Effect String [] [Storage.read])))
+(signature read-anything (-> String String (Effect String [] [Storage.read])))
 (define
   read-anything
   [user key]
@@ -30,7 +30,7 @@
     (Storage.read user key)
     (_ error)
     (succeed (str "failed with " (get error :_tag)))))
-(:
+(signature
   read-wrapped
   (-> String String (Effect String [StorageError] [Storage.read])))
 (define
@@ -39,14 +39,14 @@
   (map-error
     (Storage.read user key)
     (fn [error] (StorageError {:detail (str "read " key " failed")}))))
-(: read-with-default (-> String String (Effect String [] [Storage.read])))
+(signature read-with-default (-> String String (Effect String [] [Storage.read])))
 (define
   read-with-default
   [user key]
   (or-else-succeed (Storage.read user key) "default"))
-(: read-option (-> String String (Effect (Option String) [] [Storage.read])))
+(signature read-option (-> String String (Effect (Option String) [] [Storage.read])))
 (define read-option [user key] (option (Storage.read user key)))
-(: describe-read (-> String String (Effect String [] [Storage.read])))
+(signature describe-read (-> String String (Effect String [] [Storage.read])))
 (define
   describe-read
   [user key]
@@ -58,5 +58,5 @@
       (succeed (str "ok: " value))
       (Err error)
       (succeed (str "error: " (get error :_tag))))))
-(: read-or-die (-> String String (Effect String [] [Storage.read])))
+(signature read-or-die (-> String String (Effect String [] [Storage.read])))
 (define read-or-die [user key] (or-die (Storage.read user key)))

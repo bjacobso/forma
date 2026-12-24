@@ -7,12 +7,12 @@
 (error WorkshopNotFound {:id WorkshopId} :status 404)
 (error NotEnoughSeats {:id WorkshopId :requested Seats :remaining Int} :status 409)
 (service Booking
-  (: find (-> WorkshopId (Effect Workshop [WorkshopNotFound])))
-  (: reserve (-> Reserve (Effect Workshop [WorkshopNotFound NotEnoughSeats]))))
+  (signature find (-> WorkshopId (Effect Workshop [WorkshopNotFound])))
+  (signature reserve (-> Reserve (Effect Workshop [WorkshopNotFound NotEnoughSeats]))))
 
-(: lookup (-> {:params {:id WorkshopId}}
+(signature lookup (-> {:params {:id WorkshopId}}
               (Effect Workshop [WorkshopNotFound] [Booking.find])))
 (define lookup [request] (do! [workshop (Booking.find request.params.id)] workshop))
-(: reserve (-> {:payload Reserve}
+(signature reserve (-> {:payload Reserve}
                (Effect Workshop [WorkshopNotFound NotEnoughSeats] [Booking.reserve])))
 (define reserve [request] (do! [workshop (Booking.reserve request.payload)] workshop))

@@ -8,7 +8,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 2,
+                "endOffset": 10,
                 "sourceId": "surfaces/row-operations/merge",
                 "startOffset": 1
               },
@@ -17,9 +17,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 7,
+                "endOffset": 15,
                 "sourceId": "surfaces/row-operations/merge",
-                "startOffset": 3
+                "startOffset": 11
               },
               "value": "pair"
             },
@@ -28,9 +28,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 14,
+                    "endOffset": 22,
                     "sourceId": "surfaces/row-operations/merge",
-                    "startOffset": 9
+                    "startOffset": 17
                   },
                   "value": "Merge"
                 },
@@ -40,18 +40,18 @@
                       "key": {
                         "kind": "keyword",
                         "span": {
-                          "endOffset": 21,
+                          "endOffset": 29,
                           "sourceId": "surfaces/row-operations/merge",
-                          "startOffset": 16
+                          "startOffset": 24
                         },
                         "value": ":name"
                       },
                       "value": {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 28,
+                          "endOffset": 36,
                           "sourceId": "surfaces/row-operations/merge",
-                          "startOffset": 22
+                          "startOffset": 30
                         },
                         "value": "String"
                       }
@@ -59,9 +59,9 @@
                   ],
                   "kind": "map",
                   "span": {
-                    "endOffset": 29,
+                    "endOffset": 37,
                     "sourceId": "surfaces/row-operations/merge",
-                    "startOffset": 15
+                    "startOffset": 23
                   }
                 },
                 {
@@ -70,18 +70,18 @@
                       "key": {
                         "kind": "keyword",
                         "span": {
-                          "endOffset": 35,
+                          "endOffset": 43,
                           "sourceId": "surfaces/row-operations/merge",
-                          "startOffset": 31
+                          "startOffset": 39
                         },
                         "value": ":age"
                       },
                       "value": {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 39,
+                          "endOffset": 47,
                           "sourceId": "surfaces/row-operations/merge",
-                          "startOffset": 36
+                          "startOffset": 44
                         },
                         "value": "Int"
                       }
@@ -89,23 +89,23 @@
                   ],
                   "kind": "map",
                   "span": {
-                    "endOffset": 40,
+                    "endOffset": 48,
                     "sourceId": "surfaces/row-operations/merge",
-                    "startOffset": 30
+                    "startOffset": 38
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 41,
+                "endOffset": 49,
                 "sourceId": "surfaces/row-operations/merge",
-                "startOffset": 8
+                "startOffset": 16
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 42,
+            "endOffset": 50,
             "sourceId": "surfaces/row-operations/merge",
             "startOffset": 0
           }
@@ -115,18 +115,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 50,
+                "endOffset": 58,
                 "sourceId": "surfaces/row-operations/merge",
-                "startOffset": 44
+                "startOffset": 52
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 55,
+                "endOffset": 63,
                 "sourceId": "surfaces/row-operations/merge",
-                "startOffset": 51
+                "startOffset": 59
               },
               "value": "pair"
             },
@@ -136,18 +136,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 61,
+                      "endOffset": 69,
                       "sourceId": "surfaces/row-operations/merge",
-                      "startOffset": 57
+                      "startOffset": 65
                     },
                     "value": ":age"
                   },
                   "value": {
                     "kind": "int",
                     "span": {
-                      "endOffset": 64,
+                      "endOffset": 72,
                       "sourceId": "surfaces/row-operations/merge",
-                      "startOffset": 62
+                      "startOffset": 70
                     },
                     "value": 37
                   }
@@ -156,18 +156,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 70,
+                      "endOffset": 78,
                       "sourceId": "surfaces/row-operations/merge",
-                      "startOffset": 65
+                      "startOffset": 73
                     },
                     "value": ":name"
                   },
                   "value": {
                     "kind": "string",
                     "span": {
-                      "endOffset": 76,
+                      "endOffset": 84,
                       "sourceId": "surfaces/row-operations/merge",
-                      "startOffset": 71
+                      "startOffset": 79
                     },
                     "value": "Ada"
                   }
@@ -175,25 +175,25 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 77,
+                "endOffset": 85,
                 "sourceId": "surfaces/row-operations/merge",
-                "startOffset": 56
+                "startOffset": 64
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 78,
+            "endOffset": 86,
             "sourceId": "surfaces/row-operations/merge",
-            "startOffset": 43
+            "startOffset": 51
           }
         },
         {
           "kind": "symbol",
           "span": {
-            "endOffset": 83,
+            "endOffset": 91,
             "sourceId": "surfaces/row-operations/merge",
-            "startOffset": 79
+            "startOffset": 87
           },
           "value": "pair"
         }

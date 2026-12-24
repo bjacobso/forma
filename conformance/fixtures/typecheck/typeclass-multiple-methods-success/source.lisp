@@ -1,3 +1,3 @@
-(typeclass (Show a) (: show (-> a String))
-  (: show-list (-> (List a) String)))
+(typeclass (Show a) (signature show (-> a String))
+  (signature show-list (-> (List a) String)))
 (show 42)

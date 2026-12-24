@@ -20,10 +20,10 @@
              :soc2-issued-on Int :exception-by Approver :exception-reason String
              :exception-on Int})
 
-(: on-file (-> Int (Option Int)))
+(signature on-file (-> Int (Option Int)))
 (define on-file [day] (if (< day 0) None (Some day)))
 
-(: role (-> Approver Role))
+(signature role (-> Approver Role))
 (define role [approver]
   (cond (= approver "ciso") :ciso
         (= approver "security-analyst") :security-analyst
@@ -31,7 +31,7 @@
         :else :vendor-manager))
 
 ;; The policy's Vendor for a register entry.
-(: vendor-of (-> Facts Vendor))
+(signature vendor-of (-> Facts Vendor))
 (define vendor-of [f]
   {:name "register entry"
    :touches-customer-data (get f :touches-customer-data)
@@ -48,7 +48,7 @@
                                         :reason (get f :exception-reason)
                                         :approved-on (get f :exception-on)}))}))})
 
-(: blockers (-> Facts Int (List String)))
+(signature blockers (-> Facts Int (List String)))
 (define blockers [facts as-of] (activation-blockers (vendor-of facts) as-of))
 
 (form (vendor name {:keys [status as-of touches-customer-data processes-customer-personal-data

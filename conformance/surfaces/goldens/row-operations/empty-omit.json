@@ -8,7 +8,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 2,
+                "endOffset": 10,
                 "sourceId": "surfaces/row-operations/empty-omit",
                 "startOffset": 1
               },
@@ -17,9 +17,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 7,
+                "endOffset": 15,
                 "sourceId": "surfaces/row-operations/empty-omit",
-                "startOffset": 3
+                "startOffset": 11
               },
               "value": "kept"
             },
@@ -28,9 +28,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 13,
+                    "endOffset": 21,
                     "sourceId": "surfaces/row-operations/empty-omit",
-                    "startOffset": 9
+                    "startOffset": 17
                   },
                   "value": "Omit"
                 },
@@ -40,18 +40,18 @@
                       "key": {
                         "kind": "keyword",
                         "span": {
-                          "endOffset": 17,
+                          "endOffset": 25,
                           "sourceId": "surfaces/row-operations/empty-omit",
-                          "startOffset": 15
+                          "startOffset": 23
                         },
                         "value": ":a"
                       },
                       "value": {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 21,
+                          "endOffset": 29,
                           "sourceId": "surfaces/row-operations/empty-omit",
-                          "startOffset": 18
+                          "startOffset": 26
                         },
                         "value": "Int"
                       }
@@ -59,32 +59,32 @@
                   ],
                   "kind": "map",
                   "span": {
-                    "endOffset": 22,
+                    "endOffset": 30,
                     "sourceId": "surfaces/row-operations/empty-omit",
-                    "startOffset": 14
+                    "startOffset": 22
                   }
                 },
                 {
                   "items": [],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 25,
+                    "endOffset": 33,
                     "sourceId": "surfaces/row-operations/empty-omit",
-                    "startOffset": 23
+                    "startOffset": 31
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 26,
+                "endOffset": 34,
                 "sourceId": "surfaces/row-operations/empty-omit",
-                "startOffset": 8
+                "startOffset": 16
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 27,
+            "endOffset": 35,
             "sourceId": "surfaces/row-operations/empty-omit",
             "startOffset": 0
           }
@@ -94,18 +94,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 35,
+                "endOffset": 43,
                 "sourceId": "surfaces/row-operations/empty-omit",
-                "startOffset": 29
+                "startOffset": 37
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 40,
+                "endOffset": 48,
                 "sourceId": "surfaces/row-operations/empty-omit",
-                "startOffset": 36
+                "startOffset": 44
               },
               "value": "kept"
             },
@@ -115,18 +115,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 44,
+                      "endOffset": 52,
                       "sourceId": "surfaces/row-operations/empty-omit",
-                      "startOffset": 42
+                      "startOffset": 50
                     },
                     "value": ":a"
                   },
                   "value": {
                     "kind": "int",
                     "span": {
-                      "endOffset": 46,
+                      "endOffset": 54,
                       "sourceId": "surfaces/row-operations/empty-omit",
-                      "startOffset": 45
+                      "startOffset": 53
                     },
                     "value": 1
                   }
@@ -134,25 +134,25 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 47,
+                "endOffset": 55,
                 "sourceId": "surfaces/row-operations/empty-omit",
-                "startOffset": 41
+                "startOffset": 49
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 48,
+            "endOffset": 56,
             "sourceId": "surfaces/row-operations/empty-omit",
-            "startOffset": 28
+            "startOffset": 36
           }
         },
         {
           "kind": "symbol",
           "span": {
-            "endOffset": 53,
+            "endOffset": 61,
             "sourceId": "surfaces/row-operations/empty-omit",
-            "startOffset": 49
+            "startOffset": 57
           },
           "value": "kept"
         }

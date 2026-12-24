@@ -29,7 +29,7 @@ export const homeSnippetDir = "docs/snippets/home";
 export function homeSnippets(): Record<string, string> {
   const shift = `(type Shift {:hours Int :approved Bool})
 
-(: payable-hours (-> Shift Int))
+(signature payable-hours (-> Shift Int))
 (define payable-hours [shift]
   (if (get shift :approved)
     (get shift :hours)

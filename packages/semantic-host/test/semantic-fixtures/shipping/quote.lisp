@@ -5,7 +5,7 @@
    :shipping-cents Int
    :total-cents Int})
 
-(: quote-shipping (-> Int Tier ShippingQuote))
+(signature quote-shipping (-> Int Tier ShippingQuote))
 (define quote-shipping [subtotal-cents tier]
   (let [free (free-shipping? subtotal-cents tier)
         fee (if free 0 (if (= tier "express") 1500 500))]

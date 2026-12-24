@@ -1,13 +1,13 @@
 ---
 title: Preludes
-description: "Every Forma prelude with a reference generated from its source. Forms and slot types come from descriptors, signatures from (: name type) declarations, and documentation from docstrings and comments."
+description: "Every Forma prelude with a reference generated from its source. Forms and slot types come from descriptors, signatures from (signature name type) declarations, and documentation from docstrings and comments."
 ---
 
 # Preludes
 
 A prelude is a Forma source file that teaches the compiler new keywords. Each `form` descriptor names a keyword's slots, their types, the IR it produces, and optionally how it emits TypeScript. Swap the prelude and you have a different language on the same checked core.
 
-Each reference page is generated from the prelude source when the site builds. Forms and slot types come from descriptors, function signatures from `(: name type)` declarations, and documentation from docstrings and the comments above each definition. Nothing is maintained separately, so a page cannot drift from its prelude.
+Each reference page is generated from the prelude source when the site builds. Forms and slot types come from descriptors, function signatures from `(signature name type)` declarations, and documentation from docstrings and the comments above each definition. Nothing is maintained separately, so a page cannot drift from its prelude.
 
 ::: info What the statuses mean
 **Prototype** and **Spike** preludes run in the TypeScript engine and generate Effect TypeScript. **Stored output** means the playground shows a reviewed golden instead of recomputing it. **Conformance corpus** preludes are loaded by the conformance fixtures and the example corpus. **Protocol** preludes describe hosted wire formats.

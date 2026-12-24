@@ -6,17 +6,17 @@
 (error QueryFailed {:query String})
 (service
   Pool
-  (: open (-> String (Effect Connection)))
-  (: close (-> Connection (Effect Unit)))
-  (: query (-> Connection String (Effect (List Row) [QueryFailed] []))))
-(service Audit (: record (-> String (Effect Unit))))
-(service ReportStore (: save (-> String Int (Effect Unit [QueryFailed] []))))
-(: connection (-> String (Effect Connection [] [Pool Scope])))
+  (signature open (-> String (Effect Connection)))
+  (signature close (-> Connection (Effect Unit)))
+  (signature query (-> Connection String (Effect (List Row) [QueryFailed] []))))
+(service Audit (signature record (-> String (Effect Unit))))
+(service ReportStore (signature save (-> String Int (Effect Unit [QueryFailed] []))))
+(signature connection (-> String (Effect Connection [] [Pool Scope])))
 (define
   connection
   [name]
   (acquire-release (Pool.open name) (fn [opened] (Pool.close opened))))
-(: add-row (-> (Map String Int) Row (Map String Int)))
+(signature add-row (-> (Map String Int) Row (Map String Int)))
 (define
   add-row
   [totals row]
@@ -24,7 +24,7 @@
     totals
     (get row :region)
     (+ (get-or-else (get totals (get row :region)) 0) (get row :amount))))
-(:
+(signature
   regional-totals
   (-> String (Effect (Map String Int) [QueryFailed] [Pool Audit])))
 (define
@@ -45,7 +45,7 @@
         (Audit.record
           (str "read " (count rows) " rows; replica " (get replica :id) " idle"))]
       (succeed (reduce add-row (: {} (Map String Int)) rows)))))
-(: publish (-> String (Effect Int [QueryFailed] [Pool Audit ReportStore])))
+(signature publish (-> String (Effect Int [QueryFailed] [Pool Audit ReportStore])))
 (define
   publish
   [sql]

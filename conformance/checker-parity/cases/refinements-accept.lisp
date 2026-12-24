@@ -8,29 +8,29 @@
 (type Ratio (Float :min 0.0 :max 1.0 :finite true))
 (type Line {:sku Sku :bags Bags :code Code})
 
-(: zero-cents Cents)
+(signature zero-cents Cents)
 (define zero-cents 0)
 
-(: valid-bags Bags)
+(signature valid-bags Bags)
 (define valid-bags (Bags 200))
 
-(: valid-ratio Ratio)
+(signature valid-ratio Ratio)
 (define valid-ratio 0.5)
 
-(: int-as-ratio Ratio)
+(signature int-as-ratio Ratio)
 (define int-as-ratio 1)
 
-(: valid-line Line)
+(signature valid-line Line)
 (define valid-line {:sku "BEAN-1" :bags (Bags 7) :code "AB"})
 
-(: take-cents (-> Cents Int))
+(signature take-cents (-> Cents Int))
 (define take-cents [c] c)
 
-(: used-cents Int)
+(signature used-cents Int)
 (define used-cents (take-cents 42))
 
-(: computed-cents (-> Int Cents))
+(signature computed-cents (-> Int Cents))
 (define computed-cents [n] (+ n 1))
 
-(: computed-bags (-> Int Bags))
+(signature computed-bags (-> Int Bags))
 (define computed-bags [n] (Bags n))

@@ -478,7 +478,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
     if (read.diagnostics.length) return { diagnostics: read.diagnostics };
     if (read.forms.length !== 1) return { diagnostics: [error("repl/expression", "Give exactly one expression.")] };
     const expr = read.forms[0]!;
-    const prefix = (signature: string) => `(: ${ENTRY} ${signature})\n(define ${ENTRY} `;
+    const prefix = (signature: string) => `(signature ${ENTRY} ${signature})\n(define ${ENTRY} `;
     // A synthesized definition; `relocate` maps spans inside the expression back to its cell.
     const at = (signature: string): EffectForm => {
       const text = `${prefix(signature)}${cell.slice(expr.loc.start, expr.loc.end)})`;
@@ -1028,7 +1028,7 @@ export function createRepl(abi: JsonAbi, options: ReplOptions = {}) {
         if (replCmd) docs.push({ kind: "repl-command", ...replCmd });
         docs.push(...coreBundled);
         const keyword = effectKeywordDocs.find(k => k.name === rest);
-        if (keyword) docs.push({ kind: "effect", ...keyword, try: /^\((type|class|error|service|:|define|layer|import)\s/u.test(keyword.example) ? ":effect" : ":infer" });
+        if (keyword) docs.push({ kind: "effect", ...keyword, try: /^\((type|class|error|service|signature|:|define|layer|import)\s/u.test(keyword.example) ? ":effect" : ":infer" });
         const declared = state.effect.filter(f => f.key.endsWith(` ${rest}`));
         if (declared.length) docs.push({ kind: "effect-program", source: declared.map(f => f.cell.slice(f.start, f.end)).join("\n") });
         let type: string | undefined;

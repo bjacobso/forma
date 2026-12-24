@@ -14,7 +14,7 @@
 ;; =============================================================================
 ;; Labor Relations Ontology - Actions
 ;; =============================================================================
-(:
+(signature
   create-covered-placement
   (->
     Employer
@@ -65,12 +65,12 @@
         link-id
         (link! placed-in employee-id placement-id {})]
       true)))
-(: sync-employee-cba-attribute (-> Employee {:cbaId String} (Action Bool)))
+(signature sync-employee-cba-attribute (-> Employee {:cbaId String} (Action Bool)))
 (define
   sync-employee-cba-attribute
   [employee input]
   (do! [_ (update! Employee employee.id {:cba-id (get input :cbaId)})] true))
-(:
+(signature
   start-union-authorization-card
   (->
     Employee
@@ -119,9 +119,9 @@
             :unionauthtask/placement (get input :placementId)
             :unionauthtask/cba (get input :cbaId)})]
       true)))
-(: collect-form (-> Employee (Action Bool)))
+(signature collect-form (-> Employee (Action Bool)))
 (define collect-form [employee] (do! [_ (emit! "collect-form")] true))
-(: submit-union-authorization-card (-> Employee Float (Action Bool)))
+(signature submit-union-authorization-card (-> Employee Float (Action Bool)))
 (define
   submit-union-authorization-card
   [employee timestamp]
@@ -144,7 +144,7 @@
             :executeddocument/routing-status "ready"
             :executeddocument/employee employee.id})]
       true)))
-(:
+(signature
   emit-card-completed-webhook
   (-> ExecutedAuthorizationDocument Float (Action Bool)))
 (define
@@ -166,7 +166,7 @@
               "Authorization card completed; PDF and structured data are available for retrieval."
             :integrationevent/document document.id})]
       true)))
-(: mark-document-routed (-> ExecutedAuthorizationDocument (Action Bool)))
+(signature mark-document-routed (-> ExecutedAuthorizationDocument (Action Bool)))
 (define
   mark-document-routed
   [document]
@@ -178,7 +178,7 @@
         document.id
         {:executeddocument/routing-status "routed"})]
     true))
-(: flag-rehire-review (-> Employee (Action Bool)))
+(signature flag-rehire-review (-> Employee (Action Bool)))
 (define
   flag-rehire-review
   [employee]

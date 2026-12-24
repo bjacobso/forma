@@ -33,7 +33,7 @@ test("an infinite type uses local display names", () => {
 test("an annotation is a related location for a mismatch", () => {
   const source = readFileSync(new URL("../../../conformance/diagnostic-repairs/annotated-mismatch.lisp",import.meta.url),"utf8");
   const diagnostic = typecheck({sourceId:"annotation.lisp",source}).diagnostics[0]!;
-  expect(diagnostic.related).toEqual([{message:"Expected type declared here",span:expect.objectContaining({sourceId:"annotation.lisp",startOffset:9,endOffset:14,startLine:1,startColumn:10})}]);
+  expect(diagnostic.related).toEqual([{message:"Expected type declared here",span:expect.objectContaining({sourceId:"annotation.lisp",startOffset:17,endOffset:22,startLine:1,startColumn:18})}]);
 });
 
 test("arity errors point to the function definition", () => {

@@ -14,25 +14,25 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 401,
+                "endOffset": 417,
                 "sourceId": "surfaces/effect-typescript/surface-review",
-                "startOffset": 387
+                "startOffset": 403
               },
               "success": {
                 "kind": "Ref",
                 "name": "Shape",
                 "span": {
-                  "endOffset": 400,
+                  "endOffset": 416,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 395
+                  "startOffset": 411
                 }
               }
             },
             "kind": "Pure",
             "span": {
-              "endOffset": 444,
+              "endOffset": 460,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 418
+              "startOffset": 434
             },
             "value": {
               "items": [
@@ -43,9 +43,9 @@
                     "name": ":"
                   },
                   "span": {
-                    "endOffset": 444,
+                    "endOffset": 460,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 418
+                    "startOffset": 434
                   }
                 },
                 {
@@ -57,9 +57,9 @@
                         "name": ":"
                       },
                       "span": {
-                        "endOffset": 437,
+                        "endOffset": 453,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 421
+                        "startOffset": 437
                       }
                     },
                     {
@@ -72,17 +72,17 @@
                               "name": ":_tag"
                             },
                             "span": {
-                              "endOffset": 437,
+                              "endOffset": 453,
                               "sourceId": "surfaces/effect-typescript/surface-review",
-                              "startOffset": 421
+                              "startOffset": 437
                             }
                           },
                           "value": {
                             "kind": "Literal",
                             "span": {
-                              "endOffset": 437,
+                              "endOffset": 453,
                               "sourceId": "surfaces/effect-typescript/surface-review",
-                              "startOffset": 421
+                              "startOffset": 437
                             },
                             "value": "Circle"
                           }
@@ -95,17 +95,17 @@
                               "name": ":value"
                             },
                             "span": {
-                              "endOffset": 436,
+                              "endOffset": 452,
                               "sourceId": "surfaces/effect-typescript/surface-review",
-                              "startOffset": 435
+                              "startOffset": 451
                             }
                           },
                           "value": {
                             "kind": "Literal",
                             "span": {
-                              "endOffset": 436,
+                              "endOffset": 452,
                               "sourceId": "surfaces/effect-typescript/surface-review",
-                              "startOffset": 435
+                              "startOffset": 451
                             },
                             "value": 7
                           }
@@ -113,43 +113,43 @@
                       ],
                       "kind": "Record",
                       "span": {
-                        "endOffset": 437,
+                        "endOffset": 453,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 421
+                        "startOffset": 437
                       }
                     },
                     {
                       "kind": "Var",
                       "name": "Shape",
                       "span": {
-                        "endOffset": 437,
+                        "endOffset": 453,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 421
+                        "startOffset": 437
                       }
                     }
                   ],
                   "kind": "List",
                   "span": {
-                    "endOffset": 437,
+                    "endOffset": 453,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 421
+                    "startOffset": 437
                   }
                 },
                 {
                   "kind": "Var",
                   "name": "Shape",
                   "span": {
-                    "endOffset": 443,
+                    "endOffset": 459,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 438
+                    "startOffset": 454
                   }
                 }
               ],
               "kind": "List",
               "span": {
-                "endOffset": 444,
+                "endOffset": 460,
                 "sourceId": "surfaces/effect-typescript/surface-review",
-                "startOffset": 418
+                "startOffset": 434
               }
             }
           },
@@ -158,17 +158,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 401,
+              "endOffset": 417,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 387
+              "startOffset": 403
             },
             "success": {
               "kind": "Ref",
               "name": "Shape",
               "span": {
-                "endOffset": 400,
+                "endOffset": 416,
                 "sourceId": "surfaces/effect-typescript/surface-review",
-                "startOffset": 395
+                "startOffset": 411
               }
             }
           },
@@ -179,9 +179,9 @@
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 445,
+          "endOffset": 461,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 403
+          "startOffset": 419
         }
       },
       {
@@ -195,9 +195,9 @@
               "condition": {
                 "kind": "Literal",
                 "span": {
-                  "endOffset": 1168,
+                  "endOffset": 1232,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 1164
+                  "startOffset": 1228
                 },
                 "value": true
               },
@@ -208,17 +208,17 @@
                 "kind": "Effect",
                 "requirements": [],
                 "span": {
-                  "endOffset": 1121,
+                  "endOffset": 1185,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 1092
+                  "startOffset": 1156
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "String",
                   "span": {
-                    "endOffset": 1106,
+                    "endOffset": 1170,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 1100
+                    "startOffset": 1164
                   }
                 }
               },
@@ -230,17 +230,17 @@
                   "kind": "Effect",
                   "requirements": [],
                   "span": {
-                    "endOffset": 1121,
+                    "endOffset": 1185,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 1092
+                    "startOffset": 1156
                   },
                   "success": {
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 1106,
+                      "endOffset": 1170,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1100
+                      "startOffset": 1164
                     }
                   }
                 },
@@ -251,29 +251,29 @@
                     "entries": [],
                     "kind": "Record",
                     "span": {
-                      "endOffset": 1213,
+                      "endOffset": 1277,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1211
+                      "startOffset": 1275
                     }
                   },
                   "span": {
-                    "endOffset": 1214,
+                    "endOffset": 1278,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 1198
+                    "startOffset": 1262
                   }
                 },
                 "kind": "Fail",
                 "span": {
-                  "endOffset": 1215,
+                  "endOffset": 1279,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 1192
+                  "startOffset": 1256
                 }
               },
               "kind": "If",
               "span": {
-                "endOffset": 1216,
+                "endOffset": 1280,
                 "sourceId": "surfaces/effect-typescript/surface-review",
-                "startOffset": 1160
+                "startOffset": 1224
               },
               "then": {
                 "effect": {
@@ -283,17 +283,17 @@
                   "kind": "Effect",
                   "requirements": [],
                   "span": {
-                    "endOffset": 1121,
+                    "endOffset": 1185,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 1092
+                    "startOffset": 1156
                   },
                   "success": {
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 1106,
+                      "endOffset": 1170,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1100
+                      "startOffset": 1164
                     }
                   }
                 },
@@ -304,22 +304,22 @@
                     "entries": [],
                     "kind": "Record",
                     "span": {
-                      "endOffset": 1189,
+                      "endOffset": 1253,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1187
+                      "startOffset": 1251
                     }
                   },
                   "span": {
-                    "endOffset": 1190,
+                    "endOffset": 1254,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 1175
+                    "startOffset": 1239
                   }
                 },
                 "kind": "Fail",
                 "span": {
-                  "endOffset": 1191,
+                  "endOffset": 1255,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 1169
+                  "startOffset": 1233
                 }
               }
             },
@@ -330,17 +330,17 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 1121,
+                "endOffset": 1185,
                 "sourceId": "surfaces/effect-typescript/surface-review",
-                "startOffset": 1092
+                "startOffset": 1156
               },
               "success": {
                 "kind": "Primitive",
                 "name": "String",
                 "span": {
-                  "endOffset": 1106,
+                  "endOffset": 1170,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 1100
+                  "startOffset": 1164
                 }
               }
             },
@@ -356,17 +356,17 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 1121,
+                      "endOffset": 1185,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1092
+                      "startOffset": 1156
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "String",
                       "span": {
-                        "endOffset": 1106,
+                        "endOffset": 1170,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 1100
+                        "startOffset": 1164
                       }
                     }
                   },
@@ -377,28 +377,28 @@
                       "entries": [],
                       "kind": "Record",
                       "span": {
-                        "endOffset": 1261,
+                        "endOffset": 1325,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 1259
+                        "startOffset": 1323
                       }
                     },
                     "span": {
-                      "endOffset": 1262,
+                      "endOffset": 1326,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1246
+                      "startOffset": 1310
                     }
                   },
                   "kind": "Fail",
                   "span": {
-                    "endOffset": 1263,
+                    "endOffset": 1327,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 1240
+                    "startOffset": 1304
                   }
                 },
                 "span": {
-                  "endOffset": 1235,
+                  "endOffset": 1299,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 1221
+                  "startOffset": 1285
                 }
               },
               {
@@ -412,48 +412,48 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 1121,
+                      "endOffset": 1185,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1092
+                      "startOffset": 1156
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "String",
                       "span": {
-                        "endOffset": 1106,
+                        "endOffset": 1170,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 1100
+                        "startOffset": 1164
                       }
                     }
                   },
                   "kind": "Pure",
                   "span": {
-                    "endOffset": 1286,
+                    "endOffset": 1350,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 1276
+                    "startOffset": 1340
                   },
                   "value": {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 1286,
+                      "endOffset": 1350,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1276
+                      "startOffset": 1340
                     },
                     "value": "fallback"
                   }
                 },
                 "span": {
-                  "endOffset": 1271,
+                  "endOffset": 1335,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 1268
+                  "startOffset": 1332
                 }
               }
             ],
             "kind": "CatchTags",
             "span": {
-              "endOffset": 1287,
+              "endOffset": 1351,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 1149
+              "startOffset": 1213
             }
           },
           "effect": {
@@ -463,17 +463,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 1121,
+              "endOffset": 1185,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 1092
+              "startOffset": 1156
             },
             "success": {
               "kind": "Primitive",
               "name": "String",
               "span": {
-                "endOffset": 1106,
+                "endOffset": 1170,
                 "sourceId": "surfaces/effect-typescript/surface-review",
-                "startOffset": 1100
+                "startOffset": 1164
               }
             }
           },
@@ -484,9 +484,9 @@
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 1288,
+          "endOffset": 1352,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 1123
+          "startOffset": 1187
         }
       },
       {
@@ -501,9 +501,9 @@
                 "kind": "Var",
                 "name": "first",
                 "span": {
-                  "endOffset": 970,
+                  "endOffset": 1026,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 965
+                  "startOffset": 1021
                 }
               },
               "effect": {
@@ -511,17 +511,17 @@
                 "kind": "Effect",
                 "requirements": [],
                 "span": {
-                  "endOffset": 917,
+                  "endOffset": 973,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 902
+                  "startOffset": 958
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "String",
                   "span": {
-                    "endOffset": 916,
+                    "endOffset": 972,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 910
+                    "startOffset": 966
                   }
                 }
               },
@@ -531,17 +531,17 @@
                   "kind": "Effect",
                   "requirements": [],
                   "span": {
-                    "endOffset": 917,
+                    "endOffset": 973,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 902
+                    "startOffset": 958
                   },
                   "success": {
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 916,
+                      "endOffset": 972,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 910
+                      "startOffset": 966
                     }
                   }
                 },
@@ -552,29 +552,29 @@
                     "entries": [],
                     "kind": "Record",
                     "span": {
-                      "endOffset": 1015,
+                      "endOffset": 1071,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1013
+                      "startOffset": 1069
                     }
                   },
                   "span": {
-                    "endOffset": 1016,
+                    "endOffset": 1072,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 1000
+                    "startOffset": 1056
                   }
                 },
                 "kind": "Fail",
                 "span": {
-                  "endOffset": 1017,
+                  "endOffset": 1073,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 994
+                  "startOffset": 1050
                 }
               },
               "kind": "If",
               "span": {
-                "endOffset": 1018,
+                "endOffset": 1074,
                 "sourceId": "surfaces/effect-typescript/surface-review",
-                "startOffset": 961
+                "startOffset": 1017
               },
               "then": {
                 "effect": {
@@ -582,17 +582,17 @@
                   "kind": "Effect",
                   "requirements": [],
                   "span": {
-                    "endOffset": 917,
+                    "endOffset": 973,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 902
+                    "startOffset": 958
                   },
                   "success": {
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 916,
+                      "endOffset": 972,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 910
+                      "startOffset": 966
                     }
                   }
                 },
@@ -603,22 +603,22 @@
                     "entries": [],
                     "kind": "Record",
                     "span": {
-                      "endOffset": 991,
+                      "endOffset": 1047,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 989
+                      "startOffset": 1045
                     }
                   },
                   "span": {
-                    "endOffset": 992,
+                    "endOffset": 1048,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 977
+                    "startOffset": 1033
                   }
                 },
                 "kind": "Fail",
                 "span": {
-                  "endOffset": 993,
+                  "endOffset": 1049,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 971
+                  "startOffset": 1027
                 }
               }
             },
@@ -627,17 +627,17 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 917,
+                "endOffset": 973,
                 "sourceId": "surfaces/effect-typescript/surface-review",
-                "startOffset": 902
+                "startOffset": 958
               },
               "success": {
                 "kind": "Primitive",
                 "name": "String",
                 "span": {
-                  "endOffset": 916,
+                  "endOffset": 972,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 910
+                  "startOffset": 966
                 }
               }
             },
@@ -651,40 +651,40 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 917,
+                      "endOffset": 973,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 902
+                      "startOffset": 958
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "String",
                       "span": {
-                        "endOffset": 916,
+                        "endOffset": 972,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 910
+                        "startOffset": 966
                       }
                     }
                   },
                   "kind": "Pure",
                   "span": {
-                    "endOffset": 1049,
+                    "endOffset": 1105,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 1042
+                    "startOffset": 1098
                   },
                   "value": {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 1049,
+                      "endOffset": 1105,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1042
+                      "startOffset": 1098
                     },
                     "value": "first"
                   }
                 },
                 "span": {
-                  "endOffset": 1037,
+                  "endOffset": 1093,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 1023
+                  "startOffset": 1079
                 }
               },
               {
@@ -696,48 +696,48 @@
                     "kind": "Effect",
                     "requirements": [],
                     "span": {
-                      "endOffset": 917,
+                      "endOffset": 973,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 902
+                      "startOffset": 958
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "String",
                       "span": {
-                        "endOffset": 916,
+                        "endOffset": 972,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 910
+                        "startOffset": 966
                       }
                     }
                   },
                   "kind": "Pure",
                   "span": {
-                    "endOffset": 1072,
+                    "endOffset": 1128,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 1062
+                    "startOffset": 1118
                   },
                   "value": {
                     "kind": "Literal",
                     "span": {
-                      "endOffset": 1072,
+                      "endOffset": 1128,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 1062
+                      "startOffset": 1118
                     },
                     "value": "fallback"
                   }
                 },
                 "span": {
-                  "endOffset": 1057,
+                  "endOffset": 1113,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 1054
+                  "startOffset": 1110
                 }
               }
             ],
             "kind": "CatchTags",
             "span": {
-              "endOffset": 1073,
+              "endOffset": 1129,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 950
+              "startOffset": 1006
             }
           },
           "effect": {
@@ -745,17 +745,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 917,
+              "endOffset": 973,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 902
+              "startOffset": 958
             },
             "success": {
               "kind": "Primitive",
               "name": "String",
               "span": {
-                "endOffset": 916,
+                "endOffset": 972,
                 "sourceId": "surfaces/effect-typescript/surface-review",
-                "startOffset": 910
+                "startOffset": 966
               }
             }
           },
@@ -768,9 +768,9 @@
                 "kind": "Primitive",
                 "name": "Bool",
                 "span": {
-                  "endOffset": 901,
+                  "endOffset": 957,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 897
+                  "startOffset": 953
                 }
               }
             }
@@ -778,9 +778,9 @@
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 1074,
+          "endOffset": 1130,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 920
+          "startOffset": 976
         }
       },
       {
@@ -795,9 +795,9 @@
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 858,
+          "endOffset": 906,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 837
+          "startOffset": 885
         }
       },
       {
@@ -812,9 +812,9 @@
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 881,
+          "endOffset": 929,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 859
+          "startOffset": 907
         }
       },
       {
@@ -826,18 +826,18 @@
                 "kind": "Var",
                 "name": "match",
                 "span": {
-                  "endOffset": 605,
+                  "endOffset": 645,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 600
+                  "startOffset": 640
                 }
               },
               {
                 "kind": "Var",
                 "name": "shape",
                 "span": {
-                  "endOffset": 611,
+                  "endOffset": 651,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 606
+                  "startOffset": 646
                 }
               },
               {
@@ -846,26 +846,26 @@
                     "kind": "Var",
                     "name": "Circle",
                     "span": {
-                      "endOffset": 632,
+                      "endOffset": 672,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 612
+                      "startOffset": 652
                     }
                   },
                   {
                     "kind": "Var",
-                    "name": "__pattern_612",
+                    "name": "__pattern_652",
                     "span": {
-                      "endOffset": 632,
+                      "endOffset": 672,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 612
+                      "startOffset": 652
                     }
                   }
                 ],
                 "kind": "List",
                 "span": {
-                  "endOffset": 632,
+                  "endOffset": 672,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 612
+                  "startOffset": 652
                 }
               },
               {
@@ -874,9 +874,9 @@
                     "kind": "Var",
                     "name": "let",
                     "span": {
-                      "endOffset": 638,
+                      "endOffset": 678,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 633
+                      "startOffset": 673
                     }
                   },
                   {
@@ -885,9 +885,9 @@
                         "kind": "Var",
                         "name": "value",
                         "span": {
-                          "endOffset": 631,
+                          "endOffset": 671,
                           "sourceId": "surfaces/effect-typescript/surface-review",
-                          "startOffset": 626
+                          "startOffset": 666
                         }
                       },
                       {
@@ -896,18 +896,18 @@
                             "kind": "Var",
                             "name": "get",
                             "span": {
-                              "endOffset": 632,
+                              "endOffset": 672,
                               "sourceId": "surfaces/effect-typescript/surface-review",
-                              "startOffset": 612
+                              "startOffset": 652
                             }
                           },
                           {
                             "kind": "Var",
-                            "name": "__pattern_612",
+                            "name": "__pattern_652",
                             "span": {
-                              "endOffset": 632,
+                              "endOffset": 672,
                               "sourceId": "surfaces/effect-typescript/surface-review",
-                              "startOffset": 612
+                              "startOffset": 652
                             }
                           },
                           {
@@ -917,68 +917,68 @@
                               "name": ":value"
                             },
                             "span": {
-                              "endOffset": 632,
+                              "endOffset": 672,
                               "sourceId": "surfaces/effect-typescript/surface-review",
-                              "startOffset": 612
+                              "startOffset": 652
                             }
                           }
                         ],
                         "kind": "List",
                         "span": {
-                          "endOffset": 632,
+                          "endOffset": 672,
                           "sourceId": "surfaces/effect-typescript/surface-review",
-                          "startOffset": 612
+                          "startOffset": 652
                         }
                       }
                     ],
                     "kind": "Vector",
                     "span": {
-                      "endOffset": 632,
+                      "endOffset": 672,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 612
+                      "startOffset": 652
                     }
                   },
                   {
                     "kind": "Var",
                     "name": "value",
                     "span": {
-                      "endOffset": 638,
+                      "endOffset": 678,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 633
+                      "startOffset": 673
                     }
                   }
                 ],
                 "kind": "List",
                 "span": {
-                  "endOffset": 638,
+                  "endOffset": 678,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 633
+                  "startOffset": 673
                 }
               },
               {
                 "kind": "Var",
                 "name": "None",
                 "span": {
-                  "endOffset": 649,
+                  "endOffset": 689,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 639
+                  "startOffset": 679
                 }
               },
               {
                 "kind": "Literal",
                 "span": {
-                  "endOffset": 651,
+                  "endOffset": 691,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 650
+                  "startOffset": 690
                 },
                 "value": 0
               }
             ],
             "kind": "List",
             "span": {
-              "endOffset": 652,
+              "endOffset": 692,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 599
+              "startOffset": 639
             }
           },
           "kind": "FunctionDef",
@@ -990,9 +990,9 @@
                 "kind": "Ref",
                 "name": "Shape",
                 "span": {
-                  "endOffset": 569,
+                  "endOffset": 609,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 564
+                  "startOffset": 604
                 }
               }
             }
@@ -1001,17 +1001,17 @@
             "kind": "Primitive",
             "name": "Int",
             "span": {
-              "endOffset": 573,
+              "endOffset": 613,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 570
+              "startOffset": 610
             }
           }
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 653,
+          "endOffset": 693,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 576
+          "startOffset": 616
         }
       },
       {
@@ -1026,9 +1026,9 @@
                     {
                       "name": "base",
                       "span": {
-                        "endOffset": 793,
+                        "endOffset": 841,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 775
+                        "startOffset": 823
                       },
                       "value": {
                         "effect": {
@@ -1038,25 +1038,25 @@
                             "Counter.next"
                           ],
                           "span": {
-                            "endOffset": 691,
+                            "endOffset": 739,
                             "sourceId": "surfaces/effect-typescript/surface-review",
-                            "startOffset": 679
+                            "startOffset": 727
                           },
                           "success": {
                             "kind": "Primitive",
                             "name": "Int",
                             "span": {
-                              "endOffset": 690,
+                              "endOffset": 738,
                               "sourceId": "surfaces/effect-typescript/surface-review",
-                              "startOffset": 687
+                              "startOffset": 735
                             }
                           }
                         },
                         "kind": "Pure",
                         "span": {
-                          "endOffset": 793,
+                          "endOffset": 841,
                           "sourceId": "surfaces/effect-typescript/surface-review",
-                          "startOffset": 775
+                          "startOffset": 823
                         },
                         "value": {
                           "items": [
@@ -1064,35 +1064,35 @@
                               "kind": "Var",
                               "name": "fn",
                               "span": {
-                                "endOffset": 793,
+                                "endOffset": 841,
                                 "sourceId": "surfaces/effect-typescript/surface-review",
-                                "startOffset": 775
+                                "startOffset": 823
                               }
                             },
                             {
                               "items": [],
                               "kind": "Vector",
                               "span": {
-                                "endOffset": 790,
+                                "endOffset": 838,
                                 "sourceId": "surfaces/effect-typescript/surface-review",
-                                "startOffset": 788
+                                "startOffset": 836
                               }
                             },
                             {
                               "kind": "Literal",
                               "span": {
-                                "endOffset": 792,
+                                "endOffset": 840,
                                 "sourceId": "surfaces/effect-typescript/surface-review",
-                                "startOffset": 791
+                                "startOffset": 839
                               },
                               "value": 1
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 793,
+                            "endOffset": 841,
                             "sourceId": "surfaces/effect-typescript/surface-review",
-                            "startOffset": 775
+                            "startOffset": 823
                           }
                         }
                       }
@@ -1106,17 +1106,17 @@
                         "Counter.next"
                       ],
                       "span": {
-                        "endOffset": 691,
+                        "endOffset": 739,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 679
+                        "startOffset": 727
                       },
                       "success": {
                         "kind": "Primitive",
                         "name": "Int",
                         "span": {
-                          "endOffset": 690,
+                          "endOffset": 738,
                           "sourceId": "surfaces/effect-typescript/surface-review",
-                          "startOffset": 687
+                          "startOffset": 735
                         }
                       }
                     },
@@ -1129,25 +1129,25 @@
                             "Counter.next"
                           ],
                           "span": {
-                            "endOffset": 691,
+                            "endOffset": 739,
                             "sourceId": "surfaces/effect-typescript/surface-review",
-                            "startOffset": 679
+                            "startOffset": 727
                           },
                           "success": {
                             "kind": "Primitive",
                             "name": "Int",
                             "span": {
-                              "endOffset": 690,
+                              "endOffset": 738,
                               "sourceId": "surfaces/effect-typescript/surface-review",
-                              "startOffset": 687
+                              "startOffset": 735
                             }
                           }
                         },
                         "kind": "Pure",
                         "span": {
-                          "endOffset": 834,
+                          "endOffset": 882,
                           "sourceId": "surfaces/effect-typescript/surface-review",
-                          "startOffset": 809
+                          "startOffset": 857
                         },
                         "value": {
                           "items": [
@@ -1155,9 +1155,9 @@
                               "kind": "Var",
                               "name": "+",
                               "span": {
-                                "endOffset": 811,
+                                "endOffset": 859,
                                 "sourceId": "surfaces/effect-typescript/surface-review",
-                                "startOffset": 810
+                                "startOffset": 858
                               }
                             },
                             {
@@ -1166,17 +1166,17 @@
                                   "kind": "Var",
                                   "name": "base",
                                   "span": {
-                                    "endOffset": 817,
+                                    "endOffset": 865,
                                     "sourceId": "surfaces/effect-typescript/surface-review",
-                                    "startOffset": 813
+                                    "startOffset": 861
                                   }
                                 }
                               ],
                               "kind": "List",
                               "span": {
-                                "endOffset": 818,
+                                "endOffset": 866,
                                 "sourceId": "surfaces/effect-typescript/surface-review",
-                                "startOffset": 812
+                                "startOffset": 860
                               }
                             },
                             {
@@ -1185,9 +1185,9 @@
                                   "kind": "Var",
                                   "name": "get",
                                   "span": {
-                                    "endOffset": 833,
+                                    "endOffset": 881,
                                     "sourceId": "surfaces/effect-typescript/surface-review",
-                                    "startOffset": 819
+                                    "startOffset": 867
                                   }
                                 },
                                 {
@@ -1196,18 +1196,18 @@
                                       "kind": "Var",
                                       "name": "get",
                                       "span": {
-                                        "endOffset": 833,
+                                        "endOffset": 881,
                                         "sourceId": "surfaces/effect-typescript/surface-review",
-                                        "startOffset": 819
+                                        "startOffset": 867
                                       }
                                     },
                                     {
                                       "kind": "Var",
                                       "name": "cfg",
                                       "span": {
-                                        "endOffset": 833,
+                                        "endOffset": 881,
                                         "sourceId": "surfaces/effect-typescript/surface-review",
-                                        "startOffset": 819
+                                        "startOffset": 867
                                       }
                                     },
                                     {
@@ -1217,17 +1217,17 @@
                                         "name": ":inner"
                                       },
                                       "span": {
-                                        "endOffset": 833,
+                                        "endOffset": 881,
                                         "sourceId": "surfaces/effect-typescript/surface-review",
-                                        "startOffset": 819
+                                        "startOffset": 867
                                       }
                                     }
                                   ],
                                   "kind": "List",
                                   "span": {
-                                    "endOffset": 833,
+                                    "endOffset": 881,
                                     "sourceId": "surfaces/effect-typescript/surface-review",
-                                    "startOffset": 819
+                                    "startOffset": 867
                                   }
                                 },
                                 {
@@ -1237,34 +1237,34 @@
                                     "name": ":port"
                                   },
                                   "span": {
-                                    "endOffset": 833,
+                                    "endOffset": 881,
                                     "sourceId": "surfaces/effect-typescript/surface-review",
-                                    "startOffset": 819
+                                    "startOffset": 867
                                   }
                                 }
                               ],
                               "kind": "List",
                               "span": {
-                                "endOffset": 833,
+                                "endOffset": 881,
                                 "sourceId": "surfaces/effect-typescript/surface-review",
-                                "startOffset": 819
+                                "startOffset": 867
                               }
                             }
                           ],
                           "kind": "List",
                           "span": {
-                            "endOffset": 834,
+                            "endOffset": 882,
                             "sourceId": "surfaces/effect-typescript/surface-review",
-                            "startOffset": 809
+                            "startOffset": 857
                           }
                         }
                       }
                     ],
                     "kind": "Do",
                     "span": {
-                      "endOffset": 835,
+                      "endOffset": 883,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 796
+                      "startOffset": 844
                     }
                   },
                   "effect": {
@@ -1274,33 +1274,33 @@
                       "Counter.next"
                     ],
                     "span": {
-                      "endOffset": 691,
+                      "endOffset": 739,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 679
+                      "startOffset": 727
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "Int",
                       "span": {
-                        "endOffset": 690,
+                        "endOffset": 738,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 687
+                        "startOffset": 735
                       }
                     }
                   },
                   "kind": "Let",
                   "span": {
-                    "endOffset": 835,
+                    "endOffset": 883,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 796
+                    "startOffset": 844
                   }
                 },
                 "name": "next",
                 "params": [],
                 "span": {
-                  "endOffset": 835,
+                  "endOffset": 883,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 796
+                  "startOffset": 844
                 }
               }
             ],
@@ -1309,9 +1309,9 @@
               {
                 "name": "cfg",
                 "span": {
-                  "endOffset": 771,
+                  "endOffset": 819,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 753
+                  "startOffset": 801
                 },
                 "value": {
                   "effect": {
@@ -1325,9 +1325,9 @@
                   },
                   "kind": "Pure",
                   "span": {
-                    "endOffset": 771,
+                    "endOffset": 819,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 753
+                    "startOffset": 801
                   },
                   "value": {
                     "entries": [
@@ -1339,9 +1339,9 @@
                             "name": ":inner"
                           },
                           "span": {
-                            "endOffset": 760,
+                            "endOffset": 808,
                             "sourceId": "surfaces/effect-typescript/surface-review",
-                            "startOffset": 754
+                            "startOffset": 802
                           }
                         },
                         "value": {
@@ -1354,17 +1354,17 @@
                                   "name": ":port"
                                 },
                                 "span": {
-                                  "endOffset": 767,
+                                  "endOffset": 815,
                                   "sourceId": "surfaces/effect-typescript/surface-review",
-                                  "startOffset": 762
+                                  "startOffset": 810
                                 }
                               },
                               "value": {
                                 "kind": "Literal",
                                 "span": {
-                                  "endOffset": 769,
+                                  "endOffset": 817,
                                   "sourceId": "surfaces/effect-typescript/surface-review",
-                                  "startOffset": 768
+                                  "startOffset": 816
                                 },
                                 "value": 8
                               }
@@ -1372,18 +1372,18 @@
                           ],
                           "kind": "Record",
                           "span": {
-                            "endOffset": 770,
+                            "endOffset": 818,
                             "sourceId": "surfaces/effect-typescript/surface-review",
-                            "startOffset": 761
+                            "startOffset": 809
                           }
                         }
                       }
                     ],
                     "kind": "Record",
                     "span": {
-                      "endOffset": 771,
+                      "endOffset": 819,
                       "sourceId": "surfaces/effect-typescript/surface-review",
-                      "startOffset": 753
+                      "startOffset": 801
                     }
                   }
                 }
@@ -1395,9 +1395,9 @@
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 836,
+          "endOffset": 884,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 694
+          "startOffset": 742
         }
       },
       {
@@ -1659,17 +1659,17 @@
                   "Counter.next"
                 ],
                 "span": {
-                  "endOffset": 691,
+                  "endOffset": 739,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 679
+                  "startOffset": 727
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "Int",
                   "span": {
-                    "endOffset": 690,
+                    "endOffset": 738,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 687
+                    "startOffset": 735
                   }
                 }
               },
@@ -1682,9 +1682,9 @@
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 693,
+          "endOffset": 741,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 654
+          "startOffset": 694
         }
       },
       {
@@ -1697,9 +1697,9 @@
               "kind": "Primitive",
               "name": "Int",
               "span": {
-                "endOffset": 518,
+                "endOffset": 550,
                 "sourceId": "surfaces/effect-typescript/surface-review",
-                "startOffset": 515
+                "startOffset": 547
               }
             },
             "kind": "Option"
@@ -1708,17 +1708,17 @@
             "kind": "Var",
             "name": "none",
             "span": {
-              "endOffset": 548,
+              "endOffset": 580,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 537
+              "startOffset": 569
             }
           }
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 549,
+          "endOffset": 581,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 521
+          "startOffset": 553
         }
       },
       {
@@ -1730,9 +1730,9 @@
             "kind": "Ref",
             "name": "Other",
             "span": {
-              "endOffset": 460,
+              "endOffset": 484,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 455
+              "startOffset": 479
             }
           },
           "value": {
@@ -1744,9 +1744,9 @@
                   "name": ":"
                 },
                 "span": {
-                  "endOffset": 494,
+                  "endOffset": 518,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 476
+                  "startOffset": 500
                 }
               },
               {
@@ -1759,17 +1759,17 @@
                         "name": ":_tag"
                       },
                       "span": {
-                        "endOffset": 494,
+                        "endOffset": 518,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 476
+                        "startOffset": 500
                       }
                     },
                     "value": {
                       "kind": "Literal",
                       "span": {
-                        "endOffset": 494,
+                        "endOffset": 518,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 476
+                        "startOffset": 500
                       },
                       "value": "Circle"
                     }
@@ -1782,17 +1782,17 @@
                         "name": ":value"
                       },
                       "span": {
-                        "endOffset": 493,
+                        "endOffset": 517,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 490
+                        "startOffset": 514
                       }
                     },
                     "value": {
                       "kind": "Literal",
                       "span": {
-                        "endOffset": 493,
+                        "endOffset": 517,
                         "sourceId": "surfaces/effect-typescript/surface-review",
-                        "startOffset": 490
+                        "startOffset": 514
                       },
                       "value": "x"
                     }
@@ -1800,34 +1800,34 @@
                 ],
                 "kind": "Record",
                 "span": {
-                  "endOffset": 494,
+                  "endOffset": 518,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 476
+                  "startOffset": 500
                 }
               },
               {
                 "kind": "Var",
                 "name": "Other",
                 "span": {
-                  "endOffset": 494,
+                  "endOffset": 518,
                   "sourceId": "surfaces/effect-typescript/surface-review",
-                  "startOffset": 476
+                  "startOffset": 500
                 }
               }
             ],
             "kind": "List",
             "span": {
-              "endOffset": 494,
+              "endOffset": 518,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 476
+              "startOffset": 500
             }
           }
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 495,
+          "endOffset": 519,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 462
+          "startOffset": 486
         }
       },
       {
@@ -1839,9 +1839,9 @@
             "kind": "Ref",
             "name": "Roles",
             "span": {
-              "endOffset": 349,
+              "endOffset": 357,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 344
+              "startOffset": 352
             }
           },
           "value": {
@@ -1854,17 +1854,17 @@
                     "name": ":admin"
                   },
                   "span": {
-                    "endOffset": 372,
+                    "endOffset": 380,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 366
+                    "startOffset": 374
                   }
                 },
                 "value": {
                   "kind": "Literal",
                   "span": {
-                    "endOffset": 374,
+                    "endOffset": 382,
                     "sourceId": "surfaces/effect-typescript/surface-review",
-                    "startOffset": 373
+                    "startOffset": 381
                   },
                   "value": 1
                 }
@@ -1872,17 +1872,17 @@
             ],
             "kind": "Record",
             "span": {
-              "endOffset": 375,
+              "endOffset": 383,
               "sourceId": "surfaces/effect-typescript/surface-review",
-              "startOffset": 365
+              "startOffset": 373
             }
           }
         },
         "sourceId": "surfaces/effect-typescript/surface-review",
         "span": {
-          "endOffset": 376,
+          "endOffset": 384,
           "sourceId": "surfaces/effect-typescript/surface-review",
-          "startOffset": 351
+          "startOffset": 359
         }
       }
     ]

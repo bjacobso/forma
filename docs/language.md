@@ -46,16 +46,18 @@ Dot access follows lexical bindings: `person.age` reads the `:age` field of
 ## Definitions and signatures
 
 Use `define` for both values and functions. Parameters are patterns; signatures
-are written separately with `:` and may precede or follow a definition in the
-same module.
+are written separately with `signature` and may precede or follow a definition
+in the same module. `(: name Type)` is an older spelling of the same
+declaration and is still accepted; `(: expr Type)` ascribes a type to an
+expression.
 
 ```lisp
-(: increment (-> Int Int))
+(signature increment (-> Int Int))
 (define increment [value] (+ value 1))
 
 (define distance [point]
   (+ point.x point.y))
-(: distance (-> {:x Float :y Float} Float))
+(signature distance (-> {:x Float :y Float} Float))
 ```
 
 `fn` makes an anonymous function. `let` binds values in lexical scope. `if` requires
@@ -97,7 +99,7 @@ coupon in this order reads as `None`.
 (type Order
   {:id OrderId :status Status :total-cents Int :coupon (Optional String)})
 
-(: example Order)
+(signature example Order)
 (define example
   {:id (OrderId "order:1") :status :pending :total-cents 1200})
 ```
@@ -131,7 +133,7 @@ underlying type remain distinct. `(List T)` describes a homogeneous list.
 union of keyword or string literals. Dictionary lookup returns `(Option V)`.
 
 ```lisp
-(: scores (Map String Int))
+(signature scores (Map String Int))
 (define scores {"Ada" 10 "Grace" 12})
 (match (get scores "Ada")
   (Some score) score
@@ -184,7 +186,7 @@ syntax (`{:a Int & r}`) remains distinct from list-form intersections `(& A B)`.
 Function intersections express overloaded signatures:
 
 ```lisp
-(: id-overload (& (-> Int Int) (-> String String)))
+(signature id-overload (& (-> Int Int) (-> String String)))
 ```
 
 Calling an overloaded function selects the matching overload branch from the
@@ -198,7 +200,7 @@ binding patterns.
 
 ```lisp
 (type Shape (Tagged (Circle {:radius Float}) (Square {:side Float}) Point))
-(: area (-> Shape Float))
+(signature area (-> Shape Float))
 (define area [shape]
   (match shape
     (Circle {:radius radius}) (* 3.14159 radius radius)
@@ -241,12 +243,12 @@ constructors such as `(Empty :returns (Vec Zero a))`).
   (Tagged
     (Pay String :returns (Action Draft Paid))))
 
-(: pay (-> (Order Draft) String (Order Paid)))
+(signature pay (-> (Order Draft) String (Order Paid)))
 (define pay [order receipt]
   (match order
     (DraftOrder d) (PaidOrder {:id d.id :total d.total :receipt receipt})))
 
-(: apply (-> (Order from) (Action from to) (Order to)))
+(signature apply (-> (Order from) (Action from to) (Order to)))
 (define apply [order action]
   (match action
     (Pay receipt) (pay order receipt)))
@@ -285,7 +287,7 @@ open and closed polymorphic variants without requiring a prior `type` or
 
 ```lisp
 ;; Open variant type (row tail `e`) and closed variant type
-(: find-user (-> String (Variant (NotFound {:id String}) (Ok {:name String}) & e)))
+(signature find-user (-> String (Variant (NotFound {:id String}) (Ok {:name String}) & e)))
 (define find-user [id]
   (if (= id "0")
     (variant :NotFound {:id id})
@@ -318,7 +320,7 @@ compute the return type (or `Effect` success type) by matching on that parameter
     (Paid      {:id String :total Int :receipt String} :returns (Order :paid))
     (Cancelled {:id String}                            :returns (Order :cancelled))))
 
-(: transition (-> (Order :draft) [action (Union :pay :cancel)]
+(signature transition (-> (Order :draft) [action (Union :pay :cancel)]
   (match action
     :pay (Order :paid)
     :cancel (Order :cancelled))))
@@ -373,10 +375,10 @@ Inside an Effect operation, you can write ordinary **direct-style** Forma
 
 ```lisp
 (error NotFound {:id String})
-(service Users (: find (-> String (Effect {:name String :email String} [NotFound]))))
-(service Mailer (: send (-> String String (Effect Unit))))
+(service Users (signature find (-> String (Effect {:name String :email String} [NotFound]))))
+(service Mailer (signature send (-> String String (Effect Unit))))
 
-(: checkout (-> String (Effect String [NotFound] [Users.find Mailer.send])))
+(signature checkout (-> String (Effect String [NotFound] [Users.find Mailer.send])))
 (define checkout [id]
   (let [user (Users.find id)]
     (Mailer.send user.email "Receipt")
@@ -393,10 +395,10 @@ The unified `handle` form discharges both local service requirements
 
 ```lisp
 (error NotFound {:id String})
-(service Users (: find (-> String (Effect {:name String :email String} [NotFound]))))
-(service Mailer (: send (-> String String (Effect Unit))))
+(service Users (signature find (-> String (Effect {:name String :email String} [NotFound]))))
+(service Mailer (signature send (-> String String (Effect Unit))))
 
-(: checkout-safe (-> String (Effect String)))
+(signature checkout-safe (-> String (Effect String)))
 (define checkout-safe [id]
   (handle
     (let [user (Users.find id)]

@@ -171,7 +171,19 @@ function toList(node: RedNode): T.List {
     }
   }
 
-  return T.List(items, getNodeLoc(node));
+  return T.List(signatureAsColon(items), getNodeLoc(node));
+}
+
+/**
+ * `(signature name Type)` is the declaration spelling of `(: name Type)`.
+ * The head keeps its source location, so spans still cover the author's text.
+ * A keyword in the name position leaves the form to a prelude that defines it.
+ */
+export function signatureAsColon<E extends SExpr>(items: readonly E[]): readonly E[] {
+  const [head, name] = items;
+  if (items.length !== 3 || head?._tag !== "Sym" || head.name !== "signature") return items;
+  if (name?._tag !== "Sym" || name.name.startsWith(":")) return items;
+  return [{ ...head, name: ":" }, ...items.slice(1)];
 }
 
 /**

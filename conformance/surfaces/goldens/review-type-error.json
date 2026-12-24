@@ -8,9 +8,9 @@
           "phase": "typecheck",
           "severity": "error",
           "span": {
-            "endOffset": 24,
+            "endOffset": 32,
             "sourceId": "surfaces/review-type-error",
-            "startOffset": 20
+            "startOffset": 28
           }
         }
       ]

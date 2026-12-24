@@ -160,7 +160,7 @@ function isSignature(text: string, syntax: SyntaxIndex, node: SyntaxNode, name: 
   const [head, subject] = syntax.children(node.id).filter((child) => child.kind !== "Comment");
   return (
     head !== undefined &&
-    text.slice(head.span.start, head.span.end) === ":" &&
+    ["signature", ":"].includes(text.slice(head.span.start, head.span.end)) &&
     subject !== undefined &&
     text.slice(subject.span.start, subject.span.end) === name
   );

@@ -211,7 +211,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 76,
+                "endOffset": 84,
                 "sourceId": "surfaces/row-operations/nested",
                 "startOffset": 75
               },
@@ -220,25 +220,25 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 82,
+                "endOffset": 90,
                 "sourceId": "surfaces/row-operations/nested",
-                "startOffset": 77
+                "startOffset": 85
               },
               "value": "small"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 88,
+                "endOffset": 96,
                 "sourceId": "surfaces/row-operations/nested",
-                "startOffset": 83
+                "startOffset": 91
               },
               "value": "Small"
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 89,
+            "endOffset": 97,
             "sourceId": "surfaces/row-operations/nested",
             "startOffset": 74
           }
@@ -248,18 +248,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 97,
+                "endOffset": 105,
                 "sourceId": "surfaces/row-operations/nested",
-                "startOffset": 91
+                "startOffset": 99
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 103,
+                "endOffset": 111,
                 "sourceId": "surfaces/row-operations/nested",
-                "startOffset": 98
+                "startOffset": 106
               },
               "value": "small"
             },
@@ -269,18 +269,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 107,
+                      "endOffset": 115,
                       "sourceId": "surfaces/row-operations/nested",
-                      "startOffset": 105
+                      "startOffset": 113
                     },
                     "value": ":b"
                   },
                   "value": {
                     "kind": "string",
                     "span": {
-                      "endOffset": 112,
+                      "endOffset": 120,
                       "sourceId": "surfaces/row-operations/nested",
-                      "startOffset": 108
+                      "startOffset": 116
                     },
                     "value": "ok"
                   }
@@ -288,25 +288,25 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 113,
+                "endOffset": 121,
                 "sourceId": "surfaces/row-operations/nested",
-                "startOffset": 104
+                "startOffset": 112
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 114,
+            "endOffset": 122,
             "sourceId": "surfaces/row-operations/nested",
-            "startOffset": 90
+            "startOffset": 98
           }
         },
         {
           "kind": "symbol",
           "span": {
-            "endOffset": 120,
+            "endOffset": 128,
             "sourceId": "surfaces/row-operations/nested",
-            "startOffset": 115
+            "startOffset": 123
           },
           "value": "small"
         }

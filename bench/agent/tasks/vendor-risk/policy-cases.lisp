@@ -7,32 +7,32 @@
 
 (define today 1000)
 
-(: soc2-review Review)
+(signature soc2-review Review)
 (define soc2-review {:completed-on 900 :questionnaire-complete true :soc2-type2-issued-on (Some 800) :exception None})
 
-(: ciso-ex Exception)
+(signature ciso-ex Exception)
 (define ciso-ex {:approved-by :ciso :reason "SOC 2 audit in progress" :approved-on 950})
 
-(: base Vendor)
+(signature base Vendor)
 (define base {:name "Acme Analytics" :touches-customer-data true
               :processes-customer-personal-data false :dpa-on-file false
               :review (Some soc2-review)})
 
-(: v (-> Bool Bool Bool (Option Review) Vendor))
+(signature v (-> Bool Bool Bool (Option Review) Vendor))
 (define v [touches personal dpa review]
   {:name "Synthetic Vendor" :touches-customer-data touches
    :processes-customer-personal-data personal :dpa-on-file dpa :review review})
 
-(: r (-> Int Bool (Option Int) (Option Exception) Review))
+(signature r (-> Int Bool (Option Int) (Option Exception) Review))
 (define r [completed q soc2 ex]
   {:completed-on completed :questionnaire-complete q :soc2-type2-issued-on soc2 :exception ex})
 
-(: ex (-> Role String Int Exception))
+(signature ex (-> Role String Int Exception))
 (define ex [who why on] {:approved-by who :reason why :approved-on on})
 
 (type Case {:name String :ok Bool})
 ;; One generic helper, instantiated at Bool and at (List String) below.
-(: is (-> String a a Case))
+(signature is (-> String a a Case))
 (define is [name actual expected] {:name name :ok (= actual expected)})
 
 (define cases

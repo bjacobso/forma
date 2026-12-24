@@ -5,17 +5,17 @@
 (type Role (Union :admin :member))
 (type Roles (Map Role Int))
 (type MaybeName (Option String))
-(: roles Roles)
+(signature roles Roles)
 (define roles {:admin 1})
-(: circle (Effect Shape))
+(signature circle (Effect Shape))
 (define circle (: (Shape.Circle 7) Shape))
-(: other Other)
+(signature other Other)
 (define other (Other.Circle "x"))
-(: missing (Option Int))
+(signature missing (Option Int))
 (define missing Option.None)
-(: radius (-> Shape Int))
+(signature radius (-> Shape Int))
 (define radius [shape] (match shape (Shape.Circle value) value Shape.None 0))
-(service Counter (: next (Effect Int)))
+(service Counter (signature next (Effect Int)))
 (layer
   CounterLive
   :provides
@@ -26,7 +26,7 @@
   (define next (+ (base) cfg.inner.port)))
 (error FirstError {})
 (error SecondError {})
-(: recover (-> Bool (Effect String)))
+(signature recover (-> Bool (Effect String)))
 (define
   recover
   [first]
@@ -36,7 +36,7 @@
     "first"
     err
     "fallback"))
-(: handler-error (Effect String [SecondError]))
+(signature handler-error (Effect String [SecondError]))
 (define
   handler-error
   (catch

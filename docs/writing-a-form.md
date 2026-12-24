@@ -567,7 +567,7 @@ Effect.map(Queue.unbounded(), (q) => (q))
   also accept `{ imports }` and merge referenced declarative imports with
   built-in `"effect"` imports without duplicates.
 
-Actions use the same type syntax: `(: hire (-> Candidate (Action (Id Employee))))`.
+Actions use the same type syntax: `(signature hire (-> Candidate (Action (Id Employee))))`.
 Their effect bodies use `do!`, `create!`, `update!`, and the other ontology
 operations. Generated Effect TypeScript exposes these operations through the
 `OntologyRuntime` service, so a host supplies their persistence behavior.

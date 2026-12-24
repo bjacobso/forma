@@ -3,7 +3,7 @@
 (import "./ids.lisp" :as ids)
 (import "./log.lisp" [log Console])
 (export main)
-(: main (Effect String [] [Console.print]))
+(signature main (Effect String [] [Console.print]))
 (define main
   (log (ids/make-customer (ids/CustomerId (identity "1")) (state/label (state/Status.Ready {:message (identity "Ada")})))))
 

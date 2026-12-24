@@ -1,7 +1,7 @@
 ;; Patterns must name real cases, bind only payloads, and stay reachable.
 (type Shape (Tagged :tag kind (Circle {:radius Float}) (Square {:side Float})))
 
-(: describe (-> Shape (Effect String [] [])))
+(signature describe (-> Shape (Effect String [] [])))
 (define describe [shape]
   (match shape
     (Circle c) (succeed "round")
@@ -9,7 +9,7 @@
     _ (succeed "other")
     (Square s) (succeed "boxy")))
 
-(: maybe-name (-> (Option String) (Effect String [] [])))
+(signature maybe-name (-> (Option String) (Effect String [] [])))
 (define maybe-name [name]
   (match name
     (Some n) (succeed n)
@@ -18,13 +18,13 @@
 (type Point {:x Int
  :y Int})
 
-(: quadrant (-> Point (Effect String [] [])))
+(signature quadrant (-> Point (Effect String [] [])))
 (define quadrant [point]
   (match point
     origin (succeed "origin")
     _ (succeed "elsewhere")))
 
-(: parity (-> Int (Effect String [] [])))
+(signature parity (-> Int (Effect String [] [])))
 (define parity [n]
   (match n
     0 (succeed "zero")

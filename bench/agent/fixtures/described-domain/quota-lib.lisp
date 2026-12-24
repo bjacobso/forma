@@ -4,21 +4,21 @@
 (type Region (Union "us" "eu" "ap"))
 (type QuotaTierIR {:kind "QuotaTier" :name Symbol :plan Plan :max-rpm Int :ceiling Int})
 
-(: plan-ceiling (-> Plan Int))
+(signature plan-ceiling (-> Plan Int))
 (define plan-ceiling [plan]
   (match plan
     "free" 60
     "pro" 600
     "enterprise" 6000))
 
-(: valid-region? (-> Plan Region Bool))
+(signature valid-region? (-> Plan Region Bool))
 (define valid-region? [plan region]
   (match plan
     "free" (= region "us")
     "pro" (if (= region "us") true (= region "eu"))
     "enterprise" true))
 
-(: effective-burst (-> Int Int Int))
+(signature effective-burst (-> Int Int Int))
 (define effective-burst [rpm burst]
   (let [capped (if (> burst rpm) rpm burst)]
     (+ rpm (if (< capped 0) 0 capped))))

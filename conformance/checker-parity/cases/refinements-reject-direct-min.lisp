@@ -1,5 +1,5 @@
 ;; Shared contract: direct annotation rejects a literal below :min.
 (type Cents (Int :min 0))
 
-(: refund Cents)
+(signature refund Cents)
 (define refund -5)

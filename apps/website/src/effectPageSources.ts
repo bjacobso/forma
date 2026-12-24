@@ -17,13 +17,13 @@ export const ordersSource = `(type OrderId (Brand String))
 (error PaymentDeclined {:reason String})
 
 (service Orders
-  (: find (-> OrderId (Effect (Option Order) [] [])))
-  (: save (-> Order (Effect Unit [] []))))
+  (signature find (-> OrderId (Effect (Option Order) [] [])))
+  (signature save (-> Order (Effect Unit [] []))))
 
 (service Payments
-  (: charge (-> Int (Effect String [PaymentDeclined] []))))
+  (signature charge (-> Int (Effect String [PaymentDeclined] []))))
 
-(: pay (-> OrderId (Effect Order [OrderNotFound PaymentDeclined] [Orders Payments.charge])))
+(signature pay (-> OrderId (Effect Order [OrderNotFound PaymentDeclined] [Orders Payments.charge])))
 (define pay [id]
   (do! [found (Orders.find id)]
     (match found
@@ -44,14 +44,14 @@ export const ordersUndeclaredSource = ordersSource.replace(
 export const strictSource = `(type Money {:amount Int
  :currency String})
 
-(: same-price? (-> Money Money Bool))
+(signature same-price? (-> Money Money Bool))
 (define same-price?  [a b] (= a b))
 
-(: label (-> Money String))
+(signature label (-> Money String))
 (define label  [price] (str "price: " price))
 
-(: half (-> Int Int))
+(signature half (-> Int Int))
 (define half  [n] (/ n 2))
 
-(: describe (-> Int String))
+(signature describe (-> Int String))
 (define describe  [count] (if count "some" "none"))`;

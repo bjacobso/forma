@@ -2,7 +2,7 @@ import { normalizeCoreProgram, retiredSpellingError } from "../surface/core.js";
 import { coerceNumericBranches } from "../surface/coerce.js";
 import { Effect } from "effect";
 import type { SExpr, Loc } from "../reader/index.js";
-import { parseManyToSExpr } from "../reader/index.js";
+import { parseManyToSExpr, signatureAsColon } from "../reader/index.js";
 import { Env } from "../Env.js";
 import { ArityError, KernelTypeError, StepLimitExceeded, withKernelSourceTrace } from "../diagnostic/errors.js";
 import { authorNames } from "../diagnostic/diagnostic.js";
@@ -312,6 +312,13 @@ function expandExpr(
 
       const retired = retiredSpellingError(expr);
       if (retired !== undefined) throw retired;
+
+      // A macro can build `(signature name Type)` from parts the reader never saw together.
+      const declared = signatureAsColon(expr.items);
+      if (declared !== expr.items) {
+        head = copySourceTrace(head, declared[0] as typeof head);
+        expr = copySourceTrace(expr, { ...expr, items: [head, ...expr.items.slice(1)] });
+      }
 
       switch (head.name) {
         case "quote":

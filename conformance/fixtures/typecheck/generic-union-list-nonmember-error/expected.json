@@ -5,8 +5,8 @@
         "code": "typecheck/type-mismatch",
         "message": "Expected Union<\"manager\", \"finance\">, found \"intruder\"",
         "span": {
-          "start": 156,
-          "end": 166
+          "start": 172,
+          "end": 182
         }
       }
     ]
@@ -18,8 +18,8 @@
       "code": "typecheck/type-mismatch",
       "message": "Expected Union<\"manager\", \"finance\">, found \"intruder\"",
       "span": {
-        "start": 156,
-        "end": 166
+        "start": 172,
+        "end": 182
       }
     }
   }

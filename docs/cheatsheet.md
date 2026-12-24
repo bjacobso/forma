@@ -32,8 +32,9 @@ inferred from use. Nil is not an absent Option value.
 
 ## Types, annotations, and functions
 
-Use `(: name Type)` before a definition. Function types list arguments followed
-by the result. `define` creates a binding; a parameter vector creates a function.
+Use `(signature name Type)` before a definition; `(: name Type)` is an older
+spelling that is still accepted. `(: expr Type)` ascribes a type to an
+expression. Function types list arguments followed by the result. `define` creates a binding; a parameter vector creates a function.
 `fn` makes an anonymous function; `let` creates local bindings. `if` requires a
 Bool condition and compatible branch results.
 
@@ -41,7 +42,7 @@ Write `?` or `?name` for an unfinished expression: checking reports its expected
 type and up to ten fitting bindings; programs with holes cannot run.
 
 ```lisp
-(: greet (-> String String))
+(signature greet (-> String String))
 (define greet [name] (str "Hello, " name))
 (define twice (fn [n] (+ n n)))
 (let [name "Ada" amount (twice 21)]
@@ -56,7 +57,7 @@ and `Num` are retired spellings.
 
 ```lisp
 (type UserId (Brand String))
-(: identity (-> a a))
+(signature identity (-> a a))
 (define identity [value] value)
 (identity (UserId "user-1"))
 ```
@@ -68,7 +69,7 @@ record shape; extra fields and open rows follow the checked function's contract.
 
 ```lisp
 (type Person {:name String :age Int})
-(: label (-> Person String))
+(signature label (-> Person String))
 (define label [person] (str person.name ": " person.age))
 (label {:name "Ada" :age 36})
 ```
@@ -80,7 +81,7 @@ expressions and must cover every possible case. Payload patterns bind names.
 
 ```lisp
 (type Status (Tagged (Ready {:message String}) Empty))
-(: status-label (-> Status String))
+(signature status-label (-> Status String))
 (define status-label [status]
   (match status
     (Status.Ready payload) payload.message
@@ -93,7 +94,7 @@ must contain `None` or `(Some text)`. Use `(Optional String)` to allow an omitte
 and `(Nullable String)` to allow a required key with a null value.
 
 ```lisp
-(: display (-> (Option String) String))
+(signature display (-> (Option String) String))
 (define display [value]
   (match value (Some text) text None "Unknown"))
 [(display (Some "Ada")) (display None)]
@@ -108,7 +109,7 @@ does not publish its bindings. The following two fences are checked together.
 
 ```lisp file=helpers.lisp
 (export double)
-(: double (-> Int Int))
+(signature double (-> Int Int))
 (define double [value] (* value 2))
 ```
 
@@ -156,7 +157,7 @@ Effect programs are checked and generated as TypeScript for the Effect runtime.
 a successful effect; `do!` sequences effects and binds their successful values.
 
 ```lisp
-(: main (Effect Int [] []))
+(signature main (Effect Int [] []))
 (define main
   (do! [value (succeed 41)]
     (succeed (+ value 1))))

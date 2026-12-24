@@ -20,7 +20,7 @@
     :tags (List String :max-length 3)
     :visible-when (Optional Rule)})
 (error InvalidProperty {:message String})
-(: total (-> Tree Int))
+(signature total (-> Tree Int))
 (define
   total
   [tree]
@@ -30,9 +30,9 @@
     (get leaf :value)
     (Branch branch)
     (sum (map total (get branch :children)))))
-(: both (-> Rule Rule Rule))
+(signature both (-> Rule Rule Rule))
 (define both [left right] {:kind "all" :rules [left right]})
-(: parse-property (-> Json (Effect Property [InvalidProperty] [])))
+(signature parse-property (-> Json (Effect Property [InvalidProperty] [])))
 (define
   parse-property
   [input]

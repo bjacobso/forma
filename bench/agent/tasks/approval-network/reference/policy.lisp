@@ -1,7 +1,7 @@
 (import "./types.lisp" [Facts Decision])
 (import "./calendar.lisp" [current? due])
 (export decide)
-(: decide (-> Facts Decision))
+(signature decide (-> Facts Decision))
 (define decide [f]
  (let [why (if (< f.amount 0) "negative"
             (if (= (trim f.reason) "") "reason"

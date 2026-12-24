@@ -12,9 +12,9 @@
 (type AdmissionResult {:allowed Bool :cost Int :remaining-after Int})
 
 (service QuotaMeter
-  (: consume (-> UsageCharge (Effect Bool [MeterUnavailable]))))
+  (signature consume (-> UsageCharge (Effect Bool [MeterUnavailable]))))
 
-(: admit-request (-> Int Int Int Bool (Effect AdmissionResult [TenantSuspended InvalidCost BurstLimitExceeded QuotaExhausted MeterUnavailable] [QuotaMeter.consume])))
+(signature admit-request (-> Int Int Int Bool (Effect AdmissionResult [TenantSuspended InvalidCost BurstLimitExceeded QuotaExhausted MeterUnavailable] [QuotaMeter.consume])))
 (define admit-request [remaining burstLimit cost suspended]
   (let [code (deny-code remaining burstLimit cost suspended)]
     (if (= code 1)

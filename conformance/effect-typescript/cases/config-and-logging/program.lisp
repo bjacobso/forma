@@ -2,7 +2,7 @@
 ;; required value fails with ConfigError, and progress is logged.
 (type ServerSettings {:host String :port Int :debug Bool :ratio Float})
 (error Misconfigured {:reason String})
-(: settings (Effect ServerSettings [ConfigError] []))
+(signature settings (Effect ServerSettings [ConfigError] []))
 (define
   settings
   (do!
@@ -18,7 +18,7 @@
       _
       (log "loaded settings for" host)]
     (succeed {:host host :port port :debug debug :ratio ratio})))
-(: validated-settings (Effect ServerSettings [Misconfigured] []))
+(signature validated-settings (Effect ServerSettings [Misconfigured] []))
 (define
   validated-settings
   (do!
@@ -34,7 +34,7 @@
       (fail
         (Misconfigured
           {:reason (str "port " (get loaded :port) " is out of range")})))))
-(: base-url (Effect String [Misconfigured] []))
+(signature base-url (Effect String [Misconfigured] []))
 (define
   base-url
   (do!

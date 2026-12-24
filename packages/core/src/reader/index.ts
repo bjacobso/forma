@@ -40,7 +40,7 @@ export {
 } from "./red-tree.js";
 
 // Conversion
-export { toSExpr, toSExprMany } from "./to-sexpr.js";
+export { toSExpr, toSExprMany, signatureAsColon } from "./to-sexpr.js";
 
 // Lexer
 export { tokenize, tokenizeWithTrivia, type Token, type TokenWithTrivia } from "./lexer.js";

@@ -47,7 +47,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 2,
+                "endOffset": 10,
                 "sourceId": "surfaces/row-operations/optional-field",
                 "startOffset": 1
               },
@@ -56,9 +56,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 9,
+                "endOffset": 17,
                 "sourceId": "surfaces/row-operations/optional-field",
-                "startOffset": 3
+                "startOffset": 11
               },
               "value": "person"
             },
@@ -67,9 +67,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 15,
+                    "endOffset": 23,
                     "sourceId": "surfaces/row-operations/optional-field",
-                    "startOffset": 11
+                    "startOffset": 19
                   },
                   "value": "Pick"
                 },
@@ -79,18 +79,18 @@
                       "key": {
                         "kind": "keyword",
                         "span": {
-                          "endOffset": 22,
+                          "endOffset": 30,
                           "sourceId": "surfaces/row-operations/optional-field",
-                          "startOffset": 17
+                          "startOffset": 25
                         },
                         "value": ":name"
                       },
                       "value": {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 29,
+                          "endOffset": 37,
                           "sourceId": "surfaces/row-operations/optional-field",
-                          "startOffset": 23
+                          "startOffset": 31
                         },
                         "value": "String"
                       }
@@ -99,9 +99,9 @@
                       "key": {
                         "kind": "keyword",
                         "span": {
-                          "endOffset": 39,
+                          "endOffset": 47,
                           "sourceId": "surfaces/row-operations/optional-field",
-                          "startOffset": 30
+                          "startOffset": 38
                         },
                         "value": ":nickname"
                       },
@@ -110,36 +110,36 @@
                           {
                             "kind": "symbol",
                             "span": {
-                              "endOffset": 49,
+                              "endOffset": 57,
                               "sourceId": "surfaces/row-operations/optional-field",
-                              "startOffset": 41
+                              "startOffset": 49
                             },
                             "value": "Optional"
                           },
                           {
                             "kind": "symbol",
                             "span": {
-                              "endOffset": 56,
+                              "endOffset": 64,
                               "sourceId": "surfaces/row-operations/optional-field",
-                              "startOffset": 50
+                              "startOffset": 58
                             },
                             "value": "String"
                           }
                         ],
                         "kind": "list",
                         "span": {
-                          "endOffset": 57,
+                          "endOffset": 65,
                           "sourceId": "surfaces/row-operations/optional-field",
-                          "startOffset": 40
+                          "startOffset": 48
                         }
                       }
                     }
                   ],
                   "kind": "map",
                   "span": {
-                    "endOffset": 58,
+                    "endOffset": 66,
                     "sourceId": "surfaces/row-operations/optional-field",
-                    "startOffset": 16
+                    "startOffset": 24
                   }
                 },
                 {
@@ -147,32 +147,32 @@
                     {
                       "kind": "keyword",
                       "span": {
-                        "endOffset": 69,
+                        "endOffset": 77,
                         "sourceId": "surfaces/row-operations/optional-field",
-                        "startOffset": 60
+                        "startOffset": 68
                       },
                       "value": ":nickname"
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 70,
+                    "endOffset": 78,
                     "sourceId": "surfaces/row-operations/optional-field",
-                    "startOffset": 59
+                    "startOffset": 67
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 71,
+                "endOffset": 79,
                 "sourceId": "surfaces/row-operations/optional-field",
-                "startOffset": 10
+                "startOffset": 18
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 72,
+            "endOffset": 80,
             "sourceId": "surfaces/row-operations/optional-field",
             "startOffset": 0
           }
@@ -182,18 +182,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 80,
+                "endOffset": 88,
                 "sourceId": "surfaces/row-operations/optional-field",
-                "startOffset": 74
+                "startOffset": 82
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 87,
+                "endOffset": 95,
                 "sourceId": "surfaces/row-operations/optional-field",
-                "startOffset": 81
+                "startOffset": 89
               },
               "value": "person"
             },
@@ -203,9 +203,9 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 98,
+                      "endOffset": 106,
                       "sourceId": "surfaces/row-operations/optional-field",
-                      "startOffset": 89
+                      "startOffset": 97
                     },
                     "value": ":nickname"
                   },
@@ -214,52 +214,52 @@
                       {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 104,
+                          "endOffset": 112,
                           "sourceId": "surfaces/row-operations/optional-field",
-                          "startOffset": 100
+                          "startOffset": 108
                         },
                         "value": "Some"
                       },
                       {
                         "kind": "string",
                         "span": {
-                          "endOffset": 110,
+                          "endOffset": 118,
                           "sourceId": "surfaces/row-operations/optional-field",
-                          "startOffset": 105
+                          "startOffset": 113
                         },
                         "value": "Ada"
                       }
                     ],
                     "kind": "list",
                     "span": {
-                      "endOffset": 111,
+                      "endOffset": 119,
                       "sourceId": "surfaces/row-operations/optional-field",
-                      "startOffset": 99
+                      "startOffset": 107
                     }
                   }
                 }
               ],
               "kind": "map",
               "span": {
-                "endOffset": 112,
+                "endOffset": 120,
                 "sourceId": "surfaces/row-operations/optional-field",
-                "startOffset": 88
+                "startOffset": 96
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 113,
+            "endOffset": 121,
             "sourceId": "surfaces/row-operations/optional-field",
-            "startOffset": 73
+            "startOffset": 81
           }
         },
         {
           "kind": "symbol",
           "span": {
-            "endOffset": 120,
+            "endOffset": 128,
             "sourceId": "surfaces/row-operations/optional-field",
-            "startOffset": 114
+            "startOffset": 122
           },
           "value": "person"
         }

@@ -56,7 +56,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 2,
+                "endOffset": 10,
                 "sourceId": "surfaces/canonical-dictionary-lookup",
                 "startOffset": 1
               },
@@ -65,9 +65,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 8,
+                "endOffset": 16,
                 "sourceId": "surfaces/canonical-dictionary-lookup",
-                "startOffset": 3
+                "startOffset": 11
               },
               "value": "names"
             },
@@ -76,42 +76,42 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 13,
+                    "endOffset": 21,
                     "sourceId": "surfaces/canonical-dictionary-lookup",
-                    "startOffset": 10
+                    "startOffset": 18
                   },
                   "value": "Map"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 20,
+                    "endOffset": 28,
                     "sourceId": "surfaces/canonical-dictionary-lookup",
-                    "startOffset": 14
+                    "startOffset": 22
                   },
                   "value": "String"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 24,
+                    "endOffset": 32,
                     "sourceId": "surfaces/canonical-dictionary-lookup",
-                    "startOffset": 21
+                    "startOffset": 29
                   },
                   "value": "Int"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 25,
+                "endOffset": 33,
                 "sourceId": "surfaces/canonical-dictionary-lookup",
-                "startOffset": 9
+                "startOffset": 17
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 26,
+            "endOffset": 34,
             "sourceId": "surfaces/canonical-dictionary-lookup",
             "startOffset": 0
           }
@@ -121,18 +121,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 34,
+                "endOffset": 42,
                 "sourceId": "surfaces/canonical-dictionary-lookup",
-                "startOffset": 28
+                "startOffset": 36
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 40,
+                "endOffset": 48,
                 "sourceId": "surfaces/canonical-dictionary-lookup",
-                "startOffset": 35
+                "startOffset": 43
               },
               "value": "names"
             },
@@ -142,18 +142,18 @@
                   "key": {
                     "kind": "string",
                     "span": {
-                      "endOffset": 47,
+                      "endOffset": 55,
                       "sourceId": "surfaces/canonical-dictionary-lookup",
-                      "startOffset": 42
+                      "startOffset": 50
                     },
                     "value": "Ada"
                   },
                   "value": {
                     "kind": "int",
                     "span": {
-                      "endOffset": 49,
+                      "endOffset": 57,
                       "sourceId": "surfaces/canonical-dictionary-lookup",
-                      "startOffset": 48
+                      "startOffset": 56
                     },
                     "value": 1
                   }
@@ -161,17 +161,17 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 50,
+                "endOffset": 58,
                 "sourceId": "surfaces/canonical-dictionary-lookup",
-                "startOffset": 41
+                "startOffset": 49
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 51,
+            "endOffset": 59,
             "sourceId": "surfaces/canonical-dictionary-lookup",
-            "startOffset": 27
+            "startOffset": 35
           }
         },
         {
@@ -181,36 +181,36 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 57,
+                    "endOffset": 65,
                     "sourceId": "surfaces/canonical-dictionary-lookup",
-                    "startOffset": 54
+                    "startOffset": 62
                   },
                   "value": "get"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 63,
+                    "endOffset": 71,
                     "sourceId": "surfaces/canonical-dictionary-lookup",
-                    "startOffset": 58
+                    "startOffset": 66
                   },
                   "value": "names"
                 },
                 {
                   "kind": "string",
                   "span": {
-                    "endOffset": 69,
+                    "endOffset": 77,
                     "sourceId": "surfaces/canonical-dictionary-lookup",
-                    "startOffset": 64
+                    "startOffset": 72
                   },
                   "value": "Ada"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 70,
+                "endOffset": 78,
                 "sourceId": "surfaces/canonical-dictionary-lookup",
-                "startOffset": 53
+                "startOffset": 61
               }
             },
             {
@@ -218,44 +218,44 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 75,
+                    "endOffset": 83,
                     "sourceId": "surfaces/canonical-dictionary-lookup",
-                    "startOffset": 72
+                    "startOffset": 80
                   },
                   "value": "get"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 81,
+                    "endOffset": 89,
                     "sourceId": "surfaces/canonical-dictionary-lookup",
-                    "startOffset": 76
+                    "startOffset": 84
                   },
                   "value": "names"
                 },
                 {
                   "kind": "string",
                   "span": {
-                    "endOffset": 91,
+                    "endOffset": 99,
                     "sourceId": "surfaces/canonical-dictionary-lookup",
-                    "startOffset": 82
+                    "startOffset": 90
                   },
                   "value": "missing"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 92,
+                "endOffset": 100,
                 "sourceId": "surfaces/canonical-dictionary-lookup",
-                "startOffset": 71
+                "startOffset": 79
               }
             }
           ],
           "kind": "vector",
           "span": {
-            "endOffset": 93,
+            "endOffset": 101,
             "sourceId": "surfaces/canonical-dictionary-lookup",
-            "startOffset": 52
+            "startOffset": 60
           }
         }
       ],

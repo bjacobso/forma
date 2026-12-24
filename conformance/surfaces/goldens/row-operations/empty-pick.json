@@ -8,7 +8,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 2,
+                "endOffset": 10,
                 "sourceId": "surfaces/row-operations/empty-pick",
                 "startOffset": 1
               },
@@ -17,9 +17,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 8,
+                "endOffset": 16,
                 "sourceId": "surfaces/row-operations/empty-pick",
-                "startOffset": 3
+                "startOffset": 11
               },
               "value": "empty"
             },
@@ -28,9 +28,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 14,
+                    "endOffset": 22,
                     "sourceId": "surfaces/row-operations/empty-pick",
-                    "startOffset": 10
+                    "startOffset": 18
                   },
                   "value": "Pick"
                 },
@@ -40,18 +40,18 @@
                       "key": {
                         "kind": "keyword",
                         "span": {
-                          "endOffset": 18,
+                          "endOffset": 26,
                           "sourceId": "surfaces/row-operations/empty-pick",
-                          "startOffset": 16
+                          "startOffset": 24
                         },
                         "value": ":a"
                       },
                       "value": {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 22,
+                          "endOffset": 30,
                           "sourceId": "surfaces/row-operations/empty-pick",
-                          "startOffset": 19
+                          "startOffset": 27
                         },
                         "value": "Int"
                       }
@@ -59,32 +59,32 @@
                   ],
                   "kind": "map",
                   "span": {
-                    "endOffset": 23,
+                    "endOffset": 31,
                     "sourceId": "surfaces/row-operations/empty-pick",
-                    "startOffset": 15
+                    "startOffset": 23
                   }
                 },
                 {
                   "items": [],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 26,
+                    "endOffset": 34,
                     "sourceId": "surfaces/row-operations/empty-pick",
-                    "startOffset": 24
+                    "startOffset": 32
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 27,
+                "endOffset": 35,
                 "sourceId": "surfaces/row-operations/empty-pick",
-                "startOffset": 9
+                "startOffset": 17
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 28,
+            "endOffset": 36,
             "sourceId": "surfaces/row-operations/empty-pick",
             "startOffset": 0
           }
@@ -94,18 +94,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 36,
+                "endOffset": 44,
                 "sourceId": "surfaces/row-operations/empty-pick",
-                "startOffset": 30
+                "startOffset": 38
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 42,
+                "endOffset": 50,
                 "sourceId": "surfaces/row-operations/empty-pick",
-                "startOffset": 37
+                "startOffset": 45
               },
               "value": "empty"
             },
@@ -113,25 +113,25 @@
               "entries": [],
               "kind": "map",
               "span": {
-                "endOffset": 45,
+                "endOffset": 53,
                 "sourceId": "surfaces/row-operations/empty-pick",
-                "startOffset": 43
+                "startOffset": 51
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 46,
+            "endOffset": 54,
             "sourceId": "surfaces/row-operations/empty-pick",
-            "startOffset": 29
+            "startOffset": 37
           }
         },
         {
           "kind": "symbol",
           "span": {
-            "endOffset": 52,
+            "endOffset": 60,
             "sourceId": "surfaces/row-operations/empty-pick",
-            "startOffset": 47
+            "startOffset": 55
           },
           "value": "empty"
         }

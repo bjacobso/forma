@@ -5,9 +5,9 @@
  :role Role})
 
 (service Members
-  (: save (-> Member (Effect Unit [] []))))
+  (signature save (-> Member (Effect Unit [] []))))
 
-(: invite (-> String (Effect Unit [] [Members.save])))
+(signature invite (-> String (Effect Unit [] [Members.save])))
 (define invite [name]
   (do! [member (succeed {:name name :role "member"})]
     (Members.save member)))

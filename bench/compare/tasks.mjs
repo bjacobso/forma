@@ -7,7 +7,7 @@ const ledgerStarter = {
   clj: `(defn transfer [a b n same credit]
   (if (or same (<= n 0) (> n a)) (if credit b a)
     (if credit (- (+ b n) 1) (- a n))))`,
-  lisp: `(: transfer (-> Int Int Int Bool Bool Int))
+  lisp: `(signature transfer (-> Int Int Int Bool Bool Int))
 (define transfer [a b n same credit]
   (if same (if credit b a)
     (if (<= n 0) (if credit b a)
@@ -25,7 +25,7 @@ export const tasks = {
     signatures: {
       ts: "export function expense(cents:number, category:number, version:number, self:boolean):number",
       clj: "(defn expense [cents category version self] ...)",
-      lisp: "(: expense (-> Int Int Int Bool Int)) (define expense [cents category version self] ...)",
+      lisp: "(signature expense (-> Int Int Int Bool Int)) (define expense [cents category version self] ...)",
     },
     brief: `Implement expense(cents, category, version, self). Amounts are integer cents 0..1000000. Categories 0..3 are meals, travel, software, equipment. Self approval is always blocked (9). Otherwise above 250000 requires both approvals (3) for all categories. Otherwise only meals require manager (1) when above 7500 for base version 0, above 10000 for A version 1, at or above 10000 for B version 2. Return 0 otherwise.
 Cross categories 0..3 with cents [7499,7500,7501,9999,10000,10001,250000,250001] and self=false. Count changed inputs in order base vs A, base vs B, A vs B, base vs base. Also write answer.json with {"counts":[four integers],"witness":[cents,category]} giving an input where A and B disagree. Preserve finance and self-approval behavior.`,

@@ -2,9 +2,9 @@
 (type Status (Union :active :suspended :closed))
 
 (service Accounts
-  (: status (-> String (Effect (Option Status) [] []))))
+  (signature status (-> String (Effect (Option Status) [] []))))
 
-(: describe-account (-> String (Effect String [] [Accounts.status])))
+(signature describe-account (-> String (Effect String [] [Accounts.status])))
 (define describe-account [id]
   (do! [status (Accounts.status id)]
     (match status

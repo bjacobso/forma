@@ -170,7 +170,7 @@ than storing `undefined`:
 
 ```lisp
 (type OrderNote {:note (Optional String) :revision Int})
-(: copy-note (-> OrderNote OrderNote))
+(signature copy-note (-> OrderNote OrderNote))
 (define copy-note [previous]
   {:note (get previous :note) :revision (+ (get previous :revision) 1)})
 ```
@@ -239,9 +239,9 @@ The workflow needs three things from the outside world. Each is a
 **service**, a set of typed operations:
 
 ```lisp
-(service Cafes (: known (-> CafeId (Effect Bool))))
-(service Catalog (: price (-> Sku (Effect (Option Cents)))))
-(service Mailer (: send (-> Email String (Effect Unit [MailerDown] []))))
+(service Cafes (signature known (-> CafeId (Effect Bool))))
+(service Catalog (signature price (-> Sku (Effect (Option Cents)))))
+(service Mailer (signature send (-> Email String (Effect Unit [MailerDown] []))))
 ```
 
 `Catalog.price` returns `(Option Cents)`: an unknown SKU is `None`, not
@@ -253,7 +253,7 @@ The workflow needs three things from the outside world. Each is a
 Now the whole workflow fits in one signature:
 
 ```lisp
-(: place-order
+(signature place-order
   (-> Json
       (Effect (List OrderEvent)
               [InvalidOrderForm EmptyOrder UnknownCafe UnknownSku]
@@ -286,7 +286,7 @@ translate into a domain error:
 (type Quantity (Brand (Int :min 1 :max 200)))
 (error InvalidQuantity {:requested Int})
 
-(: quantity (-> Int (Effect Quantity [InvalidQuantity])))
+(signature quantity (-> Int (Effect Quantity [InvalidQuantity])))
 (define quantity [n]
   (catch (decode Quantity n)
     (SchemaError _) (fail (InvalidQuantity {:requested n}))))
@@ -323,7 +323,7 @@ SKU patterns, bag counts, the email format, and the delivery tag. It turns a
 `SchemaError` into the domain's `InvalidOrderForm`:
 
 ```lisp
-(: parse-form (-> Json (Effect OrderForm [InvalidOrderForm])))
+(signature parse-form (-> Json (Effect OrderForm [InvalidOrderForm])))
 (define parse-form [input]
   (catch (decode OrderForm input)
     (SchemaError _)
@@ -338,7 +338,7 @@ The schema can't know which cafés have accounts. Validation asks the `Cafes`
 service, and it produces the next state:
 
 ```lisp
-(: validate-order
+(signature validate-order
   (-> OrderForm (Effect ValidatedOrder [EmptyOrder UnknownCafe] [Cafes.known])))
 (define validate-order [form]
   (do! [:let [id (OrderId (get form :order-id))
@@ -362,13 +362,13 @@ two errors this step can raise and the one capability it uses.
 Shipping is a business rule with no I/O, so it is an ordinary function:
 
 ```lisp
-(: shipping-cost (-> Delivery Int Cents))
+(signature shipping-cost (-> Delivery Int Cents))
 (define shipping-cost [delivery bags]
   (match delivery
     (Pickup _) 0
     (Courier _) (if (>= bags 20) 0 (+ 900 (* 50 bags)))))
 
-(: total-bags (-> (List OrderLineForm) Int))
+(signature total-bags (-> (List OrderLineForm) Int))
 (define total-bags [lines] (sum (map (fn [line] (get line :bags)) lines)))
 ```
 
@@ -388,7 +388,7 @@ Pricing a line can fail if the catalog doesn't know the SKU. Pricing an order
 prices every line, adds shipping, and totals:
 
 ```lisp
-(: price-line (-> OrderLineForm (Effect PricedLine [UnknownSku] [Catalog.price])))
+(signature price-line (-> OrderLineForm (Effect PricedLine [UnknownSku] [Catalog.price])))
 (define price-line [line]
   (do! [unit (Catalog.price (get line :sku))]
     (match unit
@@ -397,7 +397,7 @@ prices every line, adds shipping, and totals:
                   :line-total (* cents (get line :bags))})
       None (fail (UnknownSku {:sku (get line :sku)})))))
 
-(: price-order (-> ValidatedOrder (Effect PricedOrder [UnknownSku] [Catalog.price])))
+(signature price-order (-> ValidatedOrder (Effect PricedOrder [UnknownSku] [Catalog.price])))
 (define price-order [order]
   (do! [lines (for-each (get order :lines) price-line)
         :let [shipping (shipping-cost (get order :delivery) (total-bags (get order :lines)))
@@ -421,7 +421,7 @@ The order desk was clear: a failed acknowledgment email is unfortunate, but
 it must not lose the order. Express that by recovering inside the step:
 
 ```lisp
-(: acknowledge (-> PricedOrder (Effect Bool [] [Mailer.send])))
+(signature acknowledge (-> PricedOrder (Effect Bool [] [Mailer.send])))
 (define acknowledge [order]
   (or-else-succeed
     (do! [_ (Mailer.send (get order :email)
@@ -438,7 +438,7 @@ recovery is removed, the checker reports that `acknowledge` can fail with
 ### Announce what happened
 
 ```lisp
-(: events-for (-> PricedOrder Bool (List OrderEvent)))
+(signature events-for (-> PricedOrder Bool (List OrderEvent)))
 (define events-for [order acknowledged]
   (let [placed (OrderEvent.OrderPlaced {:order order})
         billed (OrderEvent.InvoiceRequested
@@ -500,7 +500,7 @@ Domain errors travel as values until something at the edge decides what they
 mean, such as an HTTP status:
 
 ```lisp
-(: respond (-> Json (Effect String [] [Cafes.known Catalog.price Mailer.send])))
+(signature respond (-> Json (Effect String [] [Cafes.known Catalog.price Mailer.send])))
 (define respond [input]
   (catch
     (do! [events (place-order input)]
@@ -552,7 +552,7 @@ The workflow never says *how* cafés are looked up or SKUs priced. A **layer**
 supplies a service's implementation. It can be written in Forma:
 
 ```lisp
-(: wholesale-prices (Map String Cents))
+(signature wholesale-prices (Map String Cents))
 (define wholesale-prices {"BEAN-001" 1800 "BEAN-002" 2100 "GEAR-010" 4500})
 
 (layer CatalogFixed

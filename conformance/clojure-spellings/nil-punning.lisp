@@ -2,6 +2,6 @@
 (import "./clojure.lisp" [defn])
 (export lookup)
 
-(: lookup (-> Int (Option Int)))
+(signature lookup (-> Int (Option Int)))
 (defn lookup [id]
   (if (> id 0) (Some id) nil))

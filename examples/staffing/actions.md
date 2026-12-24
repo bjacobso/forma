@@ -29,7 +29,7 @@
 ;; language. These examples also exercise HM checking over actual (do ...)
 ;; blocks, not just single expressions.
 ;;
-(:
+(signature
   hire-employee
   (->
     Employer
@@ -69,7 +69,7 @@
           employer.id
           {:start-date hire-date :status "active"})]
       true)))
-(: hire-existing-employee (-> Employer Employee Float (Action Bool)))
+(signature hire-existing-employee (-> Employer Employee Float (Action Bool)))
 (define
   hire-existing-employee
   [employer employee timestamp]
@@ -102,7 +102,7 @@
           _
           (update! Employee employee.id {:hire-date hire-date})]
         true))))
-(: generate-onboarding-tasks (-> Employee Employer (Action Bool)))
+(signature generate-onboarding-tasks (-> Employee Employer (Action Bool)))
 (define
   generate-onboarding-tasks
   [employee employer]
@@ -115,7 +115,7 @@
     (and
       (= (get employee :status) "onboarding")
       (= (get employer :status) "active"))))
-(: start-i9 (-> Employee (Action Bool)))
+(signature start-i9 (-> Employee (Action Bool)))
 (define
   start-i9
   [employee]
@@ -139,28 +139,28 @@
             :section-refs ["employee-information"]
             :assignee-role "employee"})]
       true)))
-(: create-bgc-task (-> Employee (Action Bool)))
+(signature create-bgc-task (-> Employee (Action Bool)))
 (define
   create-bgc-task
   [employee]
   (do! [_ (emit! "create-bgc-task")] (= (get employee :status) "onboarding")))
-(: complete-onboarding (-> Employee (Action Bool)))
+(signature complete-onboarding (-> Employee (Action Bool)))
 (define
   complete-onboarding
   [employee]
   (do! [_ (update! Employee employee.id {:status "active"})] true))
-(: collect-form (-> Employee (Action Bool)))
+(signature collect-form (-> Employee (Action Bool)))
 (define collect-form [employee] (do! [_ (emit! "collect-form")] true))
-(: evaluate-condition (-> Employee (Action Bool)))
+(signature evaluate-condition (-> Employee (Action Bool)))
 (define
   evaluate-condition
   [employee]
   (do! [_ (emit! "evaluate-condition")] (= (get employee :status) "active")))
-(: send-notification (-> Employee (Action Bool)))
+(signature send-notification (-> Employee (Action Bool)))
 (define send-notification [employee] (do! [_ (emit! "send-notification")] true))
-(: generate-i9-pdf (-> Employee (Action Bool)))
+(signature generate-i9-pdf (-> Employee (Action Bool)))
 (define generate-i9-pdf [employee] (do! [_ (emit! "generate-i9-pdf")] true))
-(:
+(signature
   start-i9-section-2
   (-> Employee {:__documentInstanceId String} (Action Bool)))
 (define
@@ -184,28 +184,28 @@
             :section-refs ["employer-review"]
             :assignee-role "employer"})]
       true)))
-(: complete-w4-task (-> Employee (Action Bool)))
+(signature complete-w4-task (-> Employee (Action Bool)))
 (define complete-w4-task [employee] (do! [_ (emit! "complete-w4-task")] true))
-(: complete-bgc-task (-> Employee (Action Bool)))
+(signature complete-bgc-task (-> Employee (Action Bool)))
 (define complete-bgc-task [employee] (do! [_ (emit! "complete-bgc-task")] true))
-(: complete-direct-deposit-task (-> Employee (Action Bool)))
+(signature complete-direct-deposit-task (-> Employee (Action Bool)))
 (define
   complete-direct-deposit-task
   [employee]
   (do! [_ (emit! "complete-direct-deposit-task")] true))
-(: complete-handbook-task (-> Employee (Action Bool)))
+(signature complete-handbook-task (-> Employee (Action Bool)))
 (define
   complete-handbook-task
   [employee]
   (do! [_ (emit! "complete-handbook-task")] true))
-(: complete-state-tax-task (-> Employee (Action Bool)))
+(signature complete-state-tax-task (-> Employee (Action Bool)))
 (define
   complete-state-tax-task
   [employee]
   (do! [_ (emit! "complete-state-tax-task")] true))
-(: complete-idv-task (-> Employee (Action Bool)))
+(signature complete-idv-task (-> Employee (Action Bool)))
 (define complete-idv-task [employee] (do! [_ (emit! "complete-idv-task")] true))
-(: mark-compliant (-> Employee (Action Bool)))
+(signature mark-compliant (-> Employee (Action Bool)))
 (define
   mark-compliant
   [employee]

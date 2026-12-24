@@ -35,42 +35,42 @@
    :dpa-on-file Bool
    :review (Optional Review)})
 
-(: review-validity-days Int)
+(signature review-validity-days Int)
 (define review-validity-days 365)
-(: exception-validity-days Int)
+(signature exception-validity-days Int)
 (define exception-validity-days 182)
 
 ;; Processing customer personal data is a way of touching customer data.
-(: requires-review? (-> Vendor Bool))
+(signature requires-review? (-> Vendor Bool))
 (define requires-review? [vendor]
   (or vendor.touches-customer-data vendor.processes-customer-personal-data))
 
-(: high-risk? (-> Vendor Bool))
+(signature high-risk? (-> Vendor Bool))
 (define high-risk? [vendor] vendor.processes-customer-personal-data)
 
 ;; Valid from the completion day up to, not including, completion + 365.
-(: within? (-> Int Int Int Bool))
+(signature within? (-> Int Int Int Bool))
 (define within? [start days today]
   (and (>= today start) (< today (+ start days))))
 
-(: review-current? (-> Review Int Bool))
+(signature review-current? (-> Review Int Bool))
 (define review-current? [review today]
   (within? review.completed-on review-validity-days today))
 
 ;; A SOC 2 Type II report counts as current for 12 months after issue.
-(: soc2-current? (-> Review Int Bool))
+(signature soc2-current? (-> Review Int Bool))
 (define soc2-current? [review today]
   (match review.soc2-type2-issued-on
     (Some issued) (within? issued review-validity-days today)
     None false))
 
-(: exception-valid? (-> Exception Int Bool))
+(signature exception-valid? (-> Exception Int Bool))
 (define exception-valid? [ex today]
   (and (= ex.approved-by :ciso)
        (and (not (= (trim ex.reason) ""))
             (within? ex.approved-on exception-validity-days today))))
 
-(: has-valid-exception? (-> Review Int Bool))
+(signature has-valid-exception? (-> Review Int Bool))
 (define has-valid-exception? [review today]
   (match review.exception
     (Some ex) (exception-valid? ex today)
@@ -78,7 +78,7 @@
 
 (type Check {:failed Bool :reason String})
 
-(: review-blockers (-> Review Int (List String)))
+(signature review-blockers (-> Review Int (List String)))
 (define review-blockers [review today]
   (map (fn [c] c.reason)
        (filter (fn [c] c.failed)
@@ -90,7 +90,7 @@
                                   (has-valid-exception? review today)))
                  :reason "no current SOC 2 Type II report and no valid CISO exception"}])))
 
-(: security-review-complete? (-> Vendor Int Bool))
+(signature security-review-complete? (-> Vendor Int Bool))
 (define security-review-complete? [vendor today]
   (match vendor.review
     (Some review) (empty? (review-blockers review today))
@@ -99,7 +99,7 @@
 ;; Brief: "Procurement must not mark a vendor active while its review is
 ;; incomplete or expired." Returns every reason activation is blocked.
 ;; Each rule is represented by one Check, preserving blocker order.
-(: activation-blockers (-> Vendor Int (List String)))
+(signature activation-blockers (-> Vendor Int (List String)))
 (define activation-blockers [vendor today]
   (if (requires-review? vendor)
       (map (fn [c] c.reason)
@@ -123,10 +123,10 @@
                      :reason "high-risk vendor has no data processing agreement"}]))
       []))
 
-(: can-activate? (-> Vendor Int Bool))
+(signature can-activate? (-> Vendor Int Bool))
 (define can-activate? [vendor today] (empty? (activation-blockers vendor today)))
 
 ;; Brief: "needs a security review before contract signature". Same gate.
-(: can-sign-contract? (-> Vendor Int Bool))
+(signature can-sign-contract? (-> Vendor Int Bool))
 (define can-sign-contract? [vendor today] (can-activate? vendor today))
 

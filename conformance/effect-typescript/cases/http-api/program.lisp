@@ -2,13 +2,13 @@
 (type UserId (Brand String))
 (type User {:id UserId :name String})
 (error UserNotFound {:id UserId} :status 404)
-(service UserRepo (: find (-> UserId (Effect User [UserNotFound]))))
+(service UserRepo (signature find (-> UserId (Effect User [UserNotFound]))))
 
-(: lookup (-> {:params {:id UserId}} (Effect User [UserNotFound] [UserRepo.find])))
+(signature lookup (-> {:params {:id UserId}} (Effect User [UserNotFound] [UserRepo.find])))
 (define lookup [request] (do! [user (UserRepo.find request.params.id)] user))
-(: create-user (-> {:payload User} (Effect User)))
+(signature create-user (-> {:payload User} (Effect User)))
 (define create-user [request] request.payload)
-(: health (-> {} (Effect String)))
+(signature health (-> {} (Effect String)))
 (define health [request] "ok")
 
 (api Shop

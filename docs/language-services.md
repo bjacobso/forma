@@ -375,7 +375,7 @@ is already formatted or does not parse.
   words match their names and documentation, name matches first. A form's
   documentation is its docstring, slot docs, and `:ir` type name; a
   definition's is its docstring or the comment lines directly above it or
-  above its `(: name type)` signature. Results can be limited to forms that
+  above its `(signature name type)` signature. Results can be limited to forms that
   produce an IR type or to entries whose type mentions a type name. The
   language server answers `workspace/symbol` with it, so an author or a model
   can find an existing form before writing a new one.

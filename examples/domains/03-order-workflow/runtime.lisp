@@ -13,9 +13,9 @@
 (type AdvanceResult {:order-id String :from-stage String :to-stage String :sla-breached Bool})
 
 (service OrderStore
-  (: record-transition (-> AdvanceResult (Effect Bool [OrderStoreFailure]))))
+  (signature record-transition (-> AdvanceResult (Effect Bool [OrderStoreFailure]))))
 
-(: advance-order (-> OrderState String Int (Effect AdvanceResult [SameStage InvalidSla OrderStoreFailure] [OrderStore.record-transition])))
+(signature advance-order (-> OrderState String Int (Effect AdvanceResult [SameStage InvalidSla OrderStoreFailure] [OrderStore.record-transition])))
 (define advance-order [order next-stage sla-hours]
   (if (<= sla-hours 0)
     (fail (InvalidSla {:target-hours sla-hours}))

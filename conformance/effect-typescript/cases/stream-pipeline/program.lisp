@@ -4,14 +4,14 @@
 ;; of the effects folded into them.
 (type Reading {:sensor String :celsius Float})
 (error SensorOffline {:sensor String})
-(service Sensors (: read (-> String (Effect Reading [SensorOffline] []))))
-(service Sink (: write (-> String (Effect Unit))))
-(: celsius-values (-> (List Reading) (Stream Float [] [])))
+(service Sensors (signature read (-> String (Effect Reading [SensorOffline] []))))
+(service Sink (signature write (-> String (Effect Unit))))
+(signature celsius-values (-> (List Reading) (Stream Float [] [])))
 (define
   celsius-values
   [readings]
   (stream-map (stream-of readings) (fn [reading] (get reading :celsius))))
-(:
+(signature
   hot-readings
   (->
     (List String)
@@ -27,7 +27,7 @@
         (fn [sensor] (Sensors.read sensor))
         2)
       (fn [reading] (> (get reading :celsius) threshold)))))
-(: sum-of-squares (-> Int (Effect Int)))
+(signature sum-of-squares (-> Int (Effect Int)))
 (define
   sum-of-squares
   [n]
@@ -35,7 +35,7 @@
     (stream-map (stream-range 1 n) (fn [i] (* i i)))
     0
     (fn [total square] (+ total square))))
-(:
+(signature
   export-first
   (-> (List String) Int (Effect Unit [SensorOffline] [Sensors Sink])))
 (define
@@ -50,7 +50,7 @@
     (fn
       [reading]
       (Sink.write (str (get reading :sensor) "=" (get reading :celsius))))))
-(: average (-> (List Reading) (Effect Float)))
+(signature average (-> (List Reading) (Effect Float)))
 (define
   average
   [readings]

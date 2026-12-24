@@ -158,7 +158,7 @@ types declared in the same file and for imported ones:
 
 ```lisp fragment
 (import "./types.lisp" [Vendor])
-(: beacon Vendor)
+(signature beacon Vendor)
 (define beacon {:name "Beacon" :risk :low})   ; :reviewed-on is None
 ```
 
@@ -167,7 +167,7 @@ file modules and `createLanguage` programs using prelude or imported types:
 
 | Literal context | Omitted `(Optional T)` field | Plain field value |
 | --- | --- | --- |
-| Annotated binding, `(: value RecordType)` | `None` | `Some value` |
+| Annotated binding, `(signature name RecordType)` | `None` | `Some value` |
 | Argument to a function with a declared record parameter | `None` | `Some value` |
 | Expression annotation, `(: {...} RecordType)` | `None` | `Some value` |
 | Declared function result, including `if` branches and list elements with a known record type | `None` | `Some value` |
@@ -190,7 +190,7 @@ Top-level definitions are generalized in dependency order, so a generic
 function can be used at different types by later definitions:
 
 ```lisp
-(: same? (-> a a Bool))
+(signature same? (-> a a Bool))
 (define same? [x y] (= x y))
 (define a (same? 1 1))
 (define b (same? "x" "y"))
@@ -201,7 +201,7 @@ function, in either argument order:
 
 ```lisp
 (type ApprovalRole (Union "manager" "finance"))
-(: roles (List ApprovalRole))
+(signature roles (List ApprovalRole))
 (define roles ["manager" "finance"])
 (same? roles ["manager" "finance"])
 ```
@@ -216,7 +216,7 @@ explicit signature when you need it to stay generic.
 Arithmetic on an unannotated parameter infers `Float`, because `Int` widens to
 `Float`. `(define inc [x] (+ x 1))` has type `Float -> Float`, so its result
 does not check against `Int`. Give numeric helpers a signature such as
-`(: inc (-> Int Int))`.
+`(signature inc (-> Int Int))`.
 
 ## Writing tests
 
@@ -363,7 +363,7 @@ a review on day 364 is current and one on day 365 is expired.
 Use `?` or `?name` in expression position while writing a program:
 
 ```lisp fragment
-(: repair (-> Int Int))
+(signature repair (-> Int Int))
 (define repair [amount] ?todo)
 ```
 

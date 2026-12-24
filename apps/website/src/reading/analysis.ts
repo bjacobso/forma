@@ -127,7 +127,7 @@ const DEFINING = new Set(["define", "type", "error", "service", "class", "macro"
 /** Snippets for kernel forms, written without the surrounding parentheses. */
 const KERNEL_SNIPPETS: Readonly<Record<string, string>> = {
   define: "define ${name} [${args}]\n  ${body}",
-  ":": ": ${name} (-> ${In} ${Out})",
+  signature: "signature ${name} (-> ${In} ${Out})",
   let: "let [${name} ${value}]\n  ${body}",
   fn: "fn [${args}] ${body}",
   if: "if ${test}\n  ${then}\n  ${else}",

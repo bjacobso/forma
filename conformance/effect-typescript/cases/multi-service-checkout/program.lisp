@@ -8,26 +8,26 @@
 (error OutOfStock {:sku Sku})
 (error PaymentDeclined {:reason String})
 (error InvalidOrder {:reason String})
-(service Clock (: now (Effect Int)))
-(service Catalog (: price (-> Sku (Effect (Option Int)))))
+(service Clock (signature now (Effect Int)))
+(service Catalog (signature price (-> Sku (Effect (Option Int)))))
 (service
   Inventory
-  (: reserve (-> Sku Int (Effect Unit [OutOfStock] [])))
-  (: release (-> Sku Int (Effect Unit))))
+  (signature reserve (-> Sku Int (Effect Unit [OutOfStock] [])))
+  (signature release (-> Sku Int (Effect Unit))))
 (service
   Payments
-  (: charge (-> String Int (Effect String [PaymentDeclined] []))))
-(service Notifier (: send (-> String String (Effect Unit))))
+  (signature charge (-> String Int (Effect String [PaymentDeclined] []))))
+(service Notifier (signature send (-> String String (Effect Unit))))
 (service
   Checkout
-  (:
+  (signature
     place
     (->
       OrderRequest
       (Effect Receipt [InvalidOrder OutOfStock PaymentDeclined] []))))
-(: line-total (-> OrderLine Int Int))
+(signature line-total (-> OrderLine Int Int))
 (define line-total [line unit-cents] (* (get line :quantity) unit-cents))
-(:
+(signature
   price-lines
   (-> (List OrderLine) (Effect Int [InvalidOrder] [Catalog.price])))
 (define
@@ -50,7 +50,7 @@
               (fail
                 (InvalidOrder {:reason (str "unknown sku " (get line :sku))}))))))]
     (succeed (sum totals))))
-(:
+(signature
   reserve-all
   (-> (List OrderLine) (Effect Unit [OutOfStock] [Inventory.reserve])))
 (define
@@ -63,7 +63,7 @@
         lines
         (fn [line] (Inventory.reserve (get line :sku) (get line :quantity))))]
     (succeed nil)))
-(: release-all (-> (List OrderLine) (Effect Unit [] [Inventory.release])))
+(signature release-all (-> (List OrderLine) (Effect Unit [] [Inventory.release])))
 (define
   release-all
   [lines]
@@ -74,7 +74,7 @@
         lines
         (fn [line] (Inventory.release (get line :sku) (get line :quantity))))]
     (succeed nil)))
-(: price-list (Map String Int))
+(signature price-list (Map String Int))
 (define price-list {"apple" 120 "pear" 90 "fig" 300})
 (layer
   CatalogStatic
@@ -113,11 +113,11 @@
         _
         (Notifier.send (get request :customer) (str "charged " total " cents"))]
       (succeed {:charge-id charge-id :total-cents total :placed-at placed-at}))))
-(: AppLive (Layer [Checkout] [] [Clock Inventory Payments]))
+(signature AppLive (Layer [Checkout] [] [Clock Inventory Payments]))
 (layer
   AppLive
   (layer-provide CheckoutLive (layer-merge CatalogStatic NotifierLog)))
-(:
+(signature
   place-order
   (->
     OrderRequest

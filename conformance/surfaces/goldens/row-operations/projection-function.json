@@ -104,7 +104,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 40,
+                "endOffset": 48,
                 "sourceId": "surfaces/row-operations/projection-function",
                 "startOffset": 39
               },
@@ -113,9 +113,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 52,
+                "endOffset": 60,
                 "sourceId": "surfaces/row-operations/projection-function",
-                "startOffset": 41
+                "startOffset": 49
               },
               "value": "public-name"
             },
@@ -124,18 +124,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 56,
+                    "endOffset": 64,
                     "sourceId": "surfaces/row-operations/projection-function",
-                    "startOffset": 54
+                    "startOffset": 62
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 63,
+                    "endOffset": 71,
                     "sourceId": "surfaces/row-operations/projection-function",
-                    "startOffset": 57
+                    "startOffset": 65
                   },
                   "value": "Person"
                 },
@@ -144,18 +144,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 69,
+                        "endOffset": 77,
                         "sourceId": "surfaces/row-operations/projection-function",
-                        "startOffset": 65
+                        "startOffset": 73
                       },
                       "value": "Pick"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 76,
+                        "endOffset": 84,
                         "sourceId": "surfaces/row-operations/projection-function",
-                        "startOffset": 70
+                        "startOffset": 78
                       },
                       "value": "Person"
                     },
@@ -164,40 +164,40 @@
                         {
                           "kind": "keyword",
                           "span": {
-                            "endOffset": 83,
+                            "endOffset": 91,
                             "sourceId": "surfaces/row-operations/projection-function",
-                            "startOffset": 78
+                            "startOffset": 86
                           },
                           "value": ":name"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 84,
+                        "endOffset": 92,
                         "sourceId": "surfaces/row-operations/projection-function",
-                        "startOffset": 77
+                        "startOffset": 85
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 85,
+                    "endOffset": 93,
                     "sourceId": "surfaces/row-operations/projection-function",
-                    "startOffset": 64
+                    "startOffset": 72
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 86,
+                "endOffset": 94,
                 "sourceId": "surfaces/row-operations/projection-function",
-                "startOffset": 53
+                "startOffset": 61
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 87,
+            "endOffset": 95,
             "sourceId": "surfaces/row-operations/projection-function",
             "startOffset": 38
           }
@@ -207,18 +207,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 95,
+                "endOffset": 103,
                 "sourceId": "surfaces/row-operations/projection-function",
-                "startOffset": 89
+                "startOffset": 97
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 107,
+                "endOffset": 115,
                 "sourceId": "surfaces/row-operations/projection-function",
-                "startOffset": 96
+                "startOffset": 104
               },
               "value": "public-name"
             },
@@ -227,18 +227,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 115,
+                    "endOffset": 123,
                     "sourceId": "surfaces/row-operations/projection-function",
-                    "startOffset": 109
+                    "startOffset": 117
                   },
                   "value": "person"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 116,
+                "endOffset": 124,
                 "sourceId": "surfaces/row-operations/projection-function",
-                "startOffset": 108
+                "startOffset": 116
               }
             },
             {
@@ -246,18 +246,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 129,
+                    "endOffset": 137,
                     "sourceId": "surfaces/row-operations/projection-function",
-                    "startOffset": 118
+                    "startOffset": 126
                   },
                   "value": "select-keys"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 136,
+                    "endOffset": 144,
                     "sourceId": "surfaces/row-operations/projection-function",
-                    "startOffset": 130
+                    "startOffset": 138
                   },
                   "value": "person"
                 },
@@ -266,34 +266,34 @@
                     {
                       "kind": "keyword",
                       "span": {
-                        "endOffset": 143,
+                        "endOffset": 151,
                         "sourceId": "surfaces/row-operations/projection-function",
-                        "startOffset": 138
+                        "startOffset": 146
                       },
                       "value": ":name"
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 144,
+                    "endOffset": 152,
                     "sourceId": "surfaces/row-operations/projection-function",
-                    "startOffset": 137
+                    "startOffset": 145
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 145,
+                "endOffset": 153,
                 "sourceId": "surfaces/row-operations/projection-function",
-                "startOffset": 117
+                "startOffset": 125
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 146,
+            "endOffset": 154,
             "sourceId": "surfaces/row-operations/projection-function",
-            "startOffset": 88
+            "startOffset": 96
           }
         },
         {
@@ -301,9 +301,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 159,
+                "endOffset": 167,
                 "sourceId": "surfaces/row-operations/projection-function",
-                "startOffset": 148
+                "startOffset": 156
               },
               "value": "public-name"
             },
@@ -313,18 +313,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 166,
+                      "endOffset": 174,
                       "sourceId": "surfaces/row-operations/projection-function",
-                      "startOffset": 161
+                      "startOffset": 169
                     },
                     "value": ":name"
                   },
                   "value": {
                     "kind": "string",
                     "span": {
-                      "endOffset": 172,
+                      "endOffset": 180,
                       "sourceId": "surfaces/row-operations/projection-function",
-                      "startOffset": 167
+                      "startOffset": 175
                     },
                     "value": "Ada"
                   }
@@ -333,18 +333,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 177,
+                      "endOffset": 185,
                       "sourceId": "surfaces/row-operations/projection-function",
-                      "startOffset": 173
+                      "startOffset": 181
                     },
                     "value": ":age"
                   },
                   "value": {
                     "kind": "int",
                     "span": {
-                      "endOffset": 180,
+                      "endOffset": 188,
                       "sourceId": "surfaces/row-operations/projection-function",
-                      "startOffset": 178
+                      "startOffset": 186
                     },
                     "value": 37
                   }
@@ -352,17 +352,17 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 181,
+                "endOffset": 189,
                 "sourceId": "surfaces/row-operations/projection-function",
-                "startOffset": 160
+                "startOffset": 168
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 182,
+            "endOffset": 190,
             "sourceId": "surfaces/row-operations/projection-function",
-            "startOffset": 147
+            "startOffset": 155
           }
         }
       ],

@@ -40,7 +40,7 @@ export const defineEntityDescriptor = `(form (entity name fields {:keys [doc rol
 const consoleServiceSource = `(error ConsoleUnavailable {:message String})
 
 (service Console
-  (: print (-> String (Effect Unit [ConsoleUnavailable] []))))
+  (signature print (-> String (Effect Unit [ConsoleUnavailable] []))))
 `;
 
 const logOperationSource = `(define log [message]
@@ -48,15 +48,15 @@ const logOperationSource = `(define log [message]
     (succeed nil)))`;
 
 export const contractSource = `${consoleServiceSource}
-(: log (-> String (Effect Unit [ConsoleUnavailable] [Console.print])))
+(signature log (-> String (Effect Unit [ConsoleUnavailable] [Console.print])))
 ${logOperationSource}`;
 
 export const undeclaredCapabilitySource = `${consoleServiceSource}
-(: log (-> String (Effect Unit [ConsoleUnavailable] [])))
+(signature log (-> String (Effect Unit [ConsoleUnavailable] [])))
 ${logOperationSource}`;
 
 export const undeclaredFailureSource = `${consoleServiceSource}
-(: log (-> String (Effect Unit [] [Console.print])))
+(signature log (-> String (Effect Unit [] [Console.print])))
 ${logOperationSource}`;
 
 /** The checked type the TypeScript engine reports for `contractSource`. */
@@ -79,29 +79,29 @@ const gadtOrderCoreSource = `(type Draft (Tagged Draft))
     (Pay String :returns (Action Draft Paid))
     (Ship String :returns (Action Paid Shipped))))
 
-(: add-item (-> (Order Draft) Int (Order Draft)))
+(signature add-item (-> (Order Draft) Int (Order Draft)))
 (define add-item [order amount]
   (match order
     (DraftOrder d) (DraftOrder {:id d.id :total (+ d.total amount)})))
 
-(: pay (-> (Order Draft) String (Order Paid)))
+(signature pay (-> (Order Draft) String (Order Paid)))
 (define pay [order receipt]
   (match order
     (DraftOrder d) (PaidOrder {:id d.id :total d.total :receipt receipt})))
 
-(: ship (-> (Order Paid) String (Order Shipped)))
+(signature ship (-> (Order Paid) String (Order Shipped)))
 (define ship [order tracking]
   (match order
     (PaidOrder p) (ShippedOrder {:id p.id :receipt p.receipt :tracking tracking})))
 
-(: order-id (-> (Order s) Int))
+(signature order-id (-> (Order s) Int))
 (define order-id [order]
   (match order
     (DraftOrder d) d.id
     (PaidOrder p) p.id
     (ShippedOrder s) s.id))
 
-(: apply (-> (Order from) (Action from to) (Order to)))
+(signature apply (-> (Order from) (Action from to) (Order to)))
 (define apply [order action]
   (match action
     (AddItem amount) (add-item order amount)
@@ -110,7 +110,7 @@ const gadtOrderCoreSource = `(type Draft (Tagged Draft))
 
 export const gadtStateMachineSource = `${gadtOrderCoreSource}
 
-(: fulfill (-> (Order Draft) (Order Shipped)))
+(signature fulfill (-> (Order Draft) (Order Shipped)))
 (define fulfill [o]
   (let [o1 (apply o (AddItem 50))
         o2 (apply o1 (Pay "rcpt_42"))]
@@ -129,7 +129,7 @@ export const gadtExistentialListSource = `${gadtOrderCoreSource}
   (Tagged
     (PackOrder (Order s) :returns SomeOrder)))
 
-(: packed-id (-> SomeOrder Int))
+(signature packed-id (-> SomeOrder Int))
 (define packed-id [item]
   (match item
     (PackOrder o) (order-id o)))

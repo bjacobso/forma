@@ -5,8 +5,8 @@
         "code": "typecheck/type-mismatch",
         "message": "Expected Union<\"manager\", \"finance\">, found String",
         "span": {
-          "start": 178,
-          "end": 182
+          "start": 194,
+          "end": 198
         }
       }
     ]
@@ -18,8 +18,8 @@
       "code": "typecheck/type-mismatch",
       "message": "Expected Union<\"manager\", \"finance\">, found String",
       "span": {
-        "start": 178,
-        "end": 182
+        "start": 194,
+        "end": 198
       }
     }
   }

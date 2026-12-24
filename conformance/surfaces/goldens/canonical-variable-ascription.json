@@ -15,7 +15,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 2,
+                "endOffset": 10,
                 "sourceId": "surfaces/canonical-variable-ascription",
                 "startOffset": 1
               },
@@ -24,9 +24,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 11,
+                "endOffset": 19,
                 "sourceId": "surfaces/canonical-variable-ascription",
-                "startOffset": 3
+                "startOffset": 11
               },
               "value": "identity"
             },
@@ -35,42 +35,42 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 15,
+                    "endOffset": 23,
                     "sourceId": "surfaces/canonical-variable-ascription",
-                    "startOffset": 13
+                    "startOffset": 21
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 19,
+                    "endOffset": 27,
                     "sourceId": "surfaces/canonical-variable-ascription",
-                    "startOffset": 16
+                    "startOffset": 24
                   },
                   "value": "Int"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 23,
+                    "endOffset": 31,
                     "sourceId": "surfaces/canonical-variable-ascription",
-                    "startOffset": 20
+                    "startOffset": 28
                   },
                   "value": "Int"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 24,
+                "endOffset": 32,
                 "sourceId": "surfaces/canonical-variable-ascription",
-                "startOffset": 12
+                "startOffset": 20
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 25,
+            "endOffset": 33,
             "sourceId": "surfaces/canonical-variable-ascription",
             "startOffset": 0
           }
@@ -80,18 +80,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 33,
+                "endOffset": 41,
                 "sourceId": "surfaces/canonical-variable-ascription",
-                "startOffset": 27
+                "startOffset": 35
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 42,
+                "endOffset": 50,
                 "sourceId": "surfaces/canonical-variable-ascription",
-                "startOffset": 34
+                "startOffset": 42
               },
               "value": "identity"
             },
@@ -100,18 +100,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 45,
+                    "endOffset": 53,
                     "sourceId": "surfaces/canonical-variable-ascription",
-                    "startOffset": 44
+                    "startOffset": 52
                   },
                   "value": "x"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 46,
+                "endOffset": 54,
                 "sourceId": "surfaces/canonical-variable-ascription",
-                "startOffset": 43
+                "startOffset": 51
               }
             },
             {
@@ -119,44 +119,44 @@
                 {
                   "kind": "keyword",
                   "span": {
-                    "endOffset": 49,
+                    "endOffset": 57,
                     "sourceId": "surfaces/canonical-variable-ascription",
-                    "startOffset": 48
+                    "startOffset": 56
                   },
                   "value": ":"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 51,
+                    "endOffset": 59,
                     "sourceId": "surfaces/canonical-variable-ascription",
-                    "startOffset": 50
+                    "startOffset": 58
                   },
                   "value": "x"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 55,
+                    "endOffset": 63,
                     "sourceId": "surfaces/canonical-variable-ascription",
-                    "startOffset": 52
+                    "startOffset": 60
                   },
                   "value": "Int"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 56,
+                "endOffset": 64,
                 "sourceId": "surfaces/canonical-variable-ascription",
-                "startOffset": 47
+                "startOffset": 55
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 57,
+            "endOffset": 65,
             "sourceId": "surfaces/canonical-variable-ascription",
-            "startOffset": 26
+            "startOffset": 34
           }
         },
         {
@@ -164,27 +164,27 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 67,
+                "endOffset": 75,
                 "sourceId": "surfaces/canonical-variable-ascription",
-                "startOffset": 59
+                "startOffset": 67
               },
               "value": "identity"
             },
             {
               "kind": "int",
               "span": {
-                "endOffset": 70,
+                "endOffset": 78,
                 "sourceId": "surfaces/canonical-variable-ascription",
-                "startOffset": 68
+                "startOffset": 76
               },
               "value": 42
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 71,
+            "endOffset": 79,
             "sourceId": "surfaces/canonical-variable-ascription",
-            "startOffset": 58
+            "startOffset": 66
           }
         }
       ],

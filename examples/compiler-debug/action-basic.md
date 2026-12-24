@@ -3,7 +3,7 @@
 ```lisp
 (import "./schema.md" [Employee])
 (export mark-active)
-(: mark-active (-> Employee (Action Bool)))
+(signature mark-active (-> Employee (Action Bool)))
 (define
   mark-active
   [employee]

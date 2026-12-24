@@ -129,7 +129,7 @@ function checkCanonicalPublicExpr(expr: SExpr): KernelError | null {
         case "::":
           return new KernelTypeError({
             message: "Legacy public signature form '::' is no longer supported; use ':'",
-            expected: "(: name signature)",
+            expected: "(signature name Type)",
             got: "(:: ...)",
             loc: expr.loc,
           });

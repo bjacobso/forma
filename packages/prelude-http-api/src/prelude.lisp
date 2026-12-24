@@ -18,7 +18,7 @@
 (form (endpoint name method path {:keys [params payload success errors]})
   "An HTTP endpoint with checked request and response schemas."
   :examples
-    [[(: health (-> {} (Effect String)))
+    [[(signature health (-> {} (Effect String)))
       (define health [request] "ok")
       (api Health
         (group system (endpoint health :get "/health" :success String)))
@@ -44,7 +44,7 @@
   "Groups checked endpoint declarations into an Effect HttpApiGroup and
    emits its chained add calls."
   :examples
-    [[(: health (-> {} (Effect String)))
+    [[(signature health (-> {} (Effect String)))
       (define health [request] "ok")
       (api Health
         (group system (endpoint health :get "/health" :success String)))
@@ -60,7 +60,7 @@
   "Groups checked HTTP groups into an Effect HttpApi and emits its chained
    add calls."
   :examples
-    [[(: health (-> {} (Effect String)))
+    [[(signature health (-> {} (Effect String)))
       (define health [request] "ok")
       (api Health
         (group system (endpoint health :get "/health" :success String)))
@@ -78,7 +78,7 @@
   "Links an endpoint name to an ordinary operation. The HTTP linker checks
    the operation against request, success, and error schemas."
   :examples
-    [[(: health (-> {} (Effect String)))
+    [[(signature health (-> {} (Effect String)))
       (define health [request] "ok")
       (api Health
         (group system (endpoint health :get "/health" :success String)))
@@ -94,7 +94,7 @@
   "Registers a group's handlers against a declared Effect HttpApi through
    HttpApiBuilder.group."
   :examples
-    [[(: health (-> {} (Effect String)))
+    [[(signature health (-> {} (Effect String)))
       (define health [request] "ok")
       (api Health
         (group system (endpoint health :get "/health" :success String)))

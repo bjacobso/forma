@@ -9,7 +9,7 @@
 ;   2 = InvalidAmount     (n <= 0)
 ;   3 = InsufficientFunds (n > a)
 
-(: rejection-code (-> Int Int Bool Int))
+(signature rejection-code (-> Int Int Bool Int))
 (define rejection-code [a n s]
   (if s
     1
@@ -19,22 +19,22 @@
         3
         0))))
 
-(: transfer-allowed? (-> Int Int Bool Bool))
+(signature transfer-allowed? (-> Int Int Bool Bool))
 (define transfer-allowed? [a n s]
   (= (rejection-code a n s) 0))
 
-(: debit-delta (-> Int Int Bool Int))
+(signature debit-delta (-> Int Int Bool Int))
 (define debit-delta [a n s]
   (if (transfer-allowed? a n s) (- 0 n) 0))
 
-(: credit-delta (-> Int Int Bool Int))
+(signature credit-delta (-> Int Int Bool Int))
 (define credit-delta [a n s]
   (if (transfer-allowed? a n s) n 0))
 
-(: next-debit (-> Int Int Bool Int))
+(signature next-debit (-> Int Int Bool Int))
 (define next-debit [a n s]
   (+ a (debit-delta a n s)))
 
-(: next-credit (-> Int Int Int Bool Int))
+(signature next-credit (-> Int Int Int Bool Int))
 (define next-credit [a b n s]
   (+ b (credit-delta a n s)))

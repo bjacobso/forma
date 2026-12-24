@@ -10,38 +10,38 @@
 (error Forbidden {:user String})
 (service
   Store
-  (: read (-> String (Effect String [NotFound Forbidden] [])))
-  (: save (-> Member (Effect Unit))))
-(service Clock (: now (Effect Int)))
-(service Greeter (: greet (-> String (Effect String))))
-(: neg-neg (-> Int Int))
+  (signature read (-> String (Effect String [NotFound Forbidden] [])))
+  (signature save (-> Member (Effect Unit))))
+(service Clock (signature now (Effect Int)))
+(service Greeter (signature greet (-> String (Effect String))))
+(signature neg-neg (-> Int Int))
 (define neg-neg [x] (- (- x)))
-(: neg-literal Int)
+(signature neg-literal Int)
 (define neg-literal (- -1))
-(: answer Int)
+(signature answer Int)
 (define answer (neg-neg 42))
-(: price-tag (-> String String))
+(signature price-tag (-> String String))
 (define price-tag [amount] (str "cost: $" "{amount} `" amount "`"))
-(: reset-key (-> (Map String Int) String (Map String Int)))
+(signature reset-key (-> (Map String Int) String (Map String Int)))
 (define reset-key [counts key] (assoc (dissoc counts key) key 0))
-(: lookup (-> (Map String Int) String (Option Int)))
+(signature lookup (-> (Map String Int) String (Option Int)))
 (define lookup [counts key] (get counts key))
-(: rebound (-> Int Int))
+(signature rebound (-> Int Int))
 (define rebound [x] (let [x (+ x 1) x (* x 10)] x))
-(: shout-all (-> (List String) (List String)))
+(signature shout-all (-> (List String) (List String)))
 (define shout-all [names] (map upcase names))
-(: status-text (-> Int String))
+(signature status-text (-> Int String))
 (define status-text [code] (match code 200 "ok" 404 "missing" _ "other"))
-(: yes-no (-> Bool String))
+(signature yes-no (-> Bool String))
 (define yes-no [flag] (match flag true "yes" false "no"))
-(: invite (-> String (Effect Member [] [Store.save])))
+(signature invite (-> String (Effect Member [] [Store.save])))
 (define
   invite
   [name]
   (do!
     [:let [member (Member {:name name :role "member"})] _ (Store.save member)]
     (succeed member)))
-(: explain (-> String (Effect String [] [Store.read])))
+(signature explain (-> String (Effect String [] [Store.read])))
 (define
   explain
   [key]
@@ -55,12 +55,12 @@
         (str "missing " (get missing :key))
         (Forbidden denied)
         (str "denied " (get denied :user))))))
-(: exclaim (-> String (Effect String [NotFound Forbidden] [Store.read])))
+(signature exclaim (-> String (Effect String [NotFound Forbidden] [Store.read])))
 (define
   exclaim
   [key]
   (do! [value (Store.read key) :let [value (str value "!")]] (succeed value)))
-(: stamp (-> String (Effect String [] [Clock])))
+(signature stamp (-> String (Effect String [] [Clock])))
 (define stamp [name] (do! [time Clock.now] (succeed (str name "@" time))))
 (layer ClockFixed :provides Clock (define now [] (succeed 7)))
 (layer
@@ -75,9 +75,9 @@
 (type
   Shape
   (Tagged :tag kind (Circle {:radius Float}) (Square {:side Float})))
-(: default-role (Effect Role))
+(signature default-role (Effect Role))
 (define default-role (succeed "admin"))
-(: circles (-> (List Float) (Effect (List Shape))))
+(signature circles (-> (List Float) (Effect (List Shape))))
 (define
   circles
   [radii]
@@ -89,16 +89,16 @@
         (> r 1)
         (succeed {:kind "Circle" :radius r})
         (succeed {:kind "Square" :side r})))))
-(: pair (Effect (Tuple Shape Role)))
+(signature pair (Effect (Tuple Shape Role)))
 (define pair (all [(succeed {:kind "Circle" :radius 1}) (succeed "member")]))
-(: roles (-> (List Role)))
+(signature roles (-> (List Role)))
 (define roles [] (let [rs (: ["admin" "member"] (List Role))] rs))
-(: by-name (-> (Map String Member) (Map String Member)))
+(signature by-name (-> (Map String Member) (Map String Member)))
 (define
   by-name
   [members]
   (let [next (assoc members "b" {:name "b" :role "member"})] next))
-(: largest (-> (List Float) (Effect Shape)))
+(signature largest (-> (List Float) (Effect Shape)))
 (define
   largest
   [sizes]
@@ -106,11 +106,11 @@
     (stream-of sizes)
     (Shape {:kind "Square" :side 0})
     (fn [acc size] {:kind "Circle" :radius size})))
-(: lower-all (-> (List String) (List String)))
+(signature lower-all (-> (List String) (List String)))
 (define lower-all [names] (let [f downcase] (map f names)))
-(: scaled Int)
+(signature scaled Int)
 (define scaled (scale 3))
-(: scale (-> Int Int))
+(signature scale (-> Int Int))
 (define scale [x] (* x factor))
-(: factor Int)
+(signature factor Int)
 (define factor 2)

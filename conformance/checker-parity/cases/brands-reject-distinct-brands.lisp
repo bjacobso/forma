@@ -2,8 +2,8 @@
 (type UserId (Brand String))
 (type OrderId (Brand String))
 
-(: read-user (-> UserId String))
+(signature read-user (-> UserId String))
 (define read-user [id] id)
 
-(: bad-brand String)
+(signature bad-brand String)
 (define bad-brand (read-user (OrderId "order:1")))

@@ -13,8 +13,8 @@
     "diagnostic": {
       "code": "typecheck/missing-instance",
       "span": {
-        "start": 132,
-        "end": 134
+        "start": 140,
+        "end": 142
       }
     }
   }

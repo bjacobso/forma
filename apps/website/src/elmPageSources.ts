@@ -2,8 +2,8 @@
 export const counterSource = `; TS-engine-only Foldkit prototype: pure update / view, typed command recovery.
 (type Model {:count Int :status (Union :idle :loading :failed) :reason String})
 (error CounterUnavailable {:reason String})
-(service CounterStore (: get (-> (Effect Int [CounterUnavailable]))))
-(: fetch-count (Effect Int [CounterUnavailable] [CounterStore.get]))
+(service CounterStore (signature get (-> (Effect Int [CounterUnavailable]))))
+(signature fetch-count (Effect Int [CounterUnavailable] [CounterStore.get]))
 (define fetch-count (CounterStore.get))
 
 (msg Increment Decrement Load
@@ -49,12 +49,12 @@ export const invalidPayloadSource = counterSource.replace(
  */
 export const elmCommandSource = `(type Model {:count Int :status (Union :idle :loading :failed) :reason String})
 (error CounterUnavailable {:reason String})
-(service CounterStore (: get (-> (Effect Int [CounterUnavailable]))))
-(: fetch-count (Effect Int [CounterUnavailable] [CounterStore.get]))
+(service CounterStore (signature get (-> (Effect Int [CounterUnavailable]))))
+(signature fetch-count (Effect Int [CounterUnavailable] [CounterStore.get]))
 (define fetch-count (CounterStore.get))
 
 (type Msg (Tagged (GotCount {:count Int}) (LoadFailed {:reason String})))
-(: load-message (Effect Msg [] [CounterStore.get]))
+(signature load-message (Effect Msg [] [CounterStore.get]))
 (define load-message
   (catch
     (do! [n fetch-count] (GotCount {:count n}))

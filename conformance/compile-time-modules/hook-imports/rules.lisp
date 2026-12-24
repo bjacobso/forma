@@ -3,6 +3,6 @@
 (import "../../../preludes/modules/kernel.lisp" [or])
 (export limit within-limit? next-day)
 (define limit 100)
-(: next-day (-> Int Int))
+(signature next-day (-> Int Int))
 (define next-day [day] ((fn [d] (+ d 1)) day))
 (define within-limit? [amount] (or (= amount 0) (<= amount limit)))

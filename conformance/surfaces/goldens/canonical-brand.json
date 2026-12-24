@@ -71,7 +71,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 31,
+                "endOffset": 39,
                 "sourceId": "surfaces/canonical-brand",
                 "startOffset": 30
               },
@@ -80,25 +80,25 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 34,
+                "endOffset": 42,
                 "sourceId": "surfaces/canonical-brand",
-                "startOffset": 32
+                "startOffset": 40
               },
               "value": "id"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 41,
+                "endOffset": 49,
                 "sourceId": "surfaces/canonical-brand",
-                "startOffset": 35
+                "startOffset": 43
               },
               "value": "UserId"
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 42,
+            "endOffset": 50,
             "sourceId": "surfaces/canonical-brand",
             "startOffset": 29
           }
@@ -108,18 +108,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 50,
+                "endOffset": 58,
                 "sourceId": "surfaces/canonical-brand",
-                "startOffset": 44
+                "startOffset": 52
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 53,
+                "endOffset": 61,
                 "sourceId": "surfaces/canonical-brand",
-                "startOffset": 51
+                "startOffset": 59
               },
               "value": "id"
             },
@@ -128,43 +128,43 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 61,
+                    "endOffset": 69,
                     "sourceId": "surfaces/canonical-brand",
-                    "startOffset": 55
+                    "startOffset": 63
                   },
                   "value": "UserId"
                 },
                 {
                   "kind": "string",
                   "span": {
-                    "endOffset": 70,
+                    "endOffset": 78,
                     "sourceId": "surfaces/canonical-brand",
-                    "startOffset": 62
+                    "startOffset": 70
                   },
                   "value": "user:1"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 71,
+                "endOffset": 79,
                 "sourceId": "surfaces/canonical-brand",
-                "startOffset": 54
+                "startOffset": 62
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 72,
+            "endOffset": 80,
             "sourceId": "surfaces/canonical-brand",
-            "startOffset": 43
+            "startOffset": 51
           }
         },
         {
           "kind": "symbol",
           "span": {
-            "endOffset": 75,
+            "endOffset": 83,
             "sourceId": "surfaces/canonical-brand",
-            "startOffset": 73
+            "startOffset": 81
           },
           "value": "id"
         }

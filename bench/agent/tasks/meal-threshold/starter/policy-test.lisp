@@ -1,14 +1,14 @@
 (import "./policy.lisp" [Category ApprovalRole Expense required-approvals approvable? valid-details?])
 (type Case {:name String :ok Bool})
-(: is (-> String a a Case))
+(signature is (-> String a a Case))
 (define is [name actual expected] {:name name :ok (= actual expected)})
-(: sample (-> Int Category Expense))
+(signature sample (-> Int Category Expense))
 (define sample [amount category]
   {:employee "alice" :amount amount :category category :date 20768
    :vendor None :asset-tag None})
-(: manager-only (List ApprovalRole))
+(signature manager-only (List ApprovalRole))
 (define manager-only ["manager"])
-(: both-roles (List ApprovalRole))
+(signature both-roles (List ApprovalRole))
 (define both-roles ["manager" "finance"])
 (define cases
   [(is "meal at threshold" (required-approvals (sample 7500 "meals")) [])

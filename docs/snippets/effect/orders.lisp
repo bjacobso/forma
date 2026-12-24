@@ -10,13 +10,13 @@
 (error PaymentDeclined {:reason String})
 
 (service Orders
-  (: find (-> OrderId (Effect (Option Order) [] [])))
-  (: save (-> Order (Effect Unit [] []))))
+  (signature find (-> OrderId (Effect (Option Order) [] [])))
+  (signature save (-> Order (Effect Unit [] []))))
 
 (service Payments
-  (: charge (-> Int (Effect String [PaymentDeclined] []))))
+  (signature charge (-> Int (Effect String [PaymentDeclined] []))))
 
-(: pay (-> OrderId (Effect Order [OrderNotFound PaymentDeclined] [Orders Payments.charge])))
+(signature pay (-> OrderId (Effect Order [OrderNotFound PaymentDeclined] [Orders Payments.charge])))
 (define pay [id]
   (do! [found (Orders.find id)]
     (match found

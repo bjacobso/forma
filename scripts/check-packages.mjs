@@ -145,7 +145,7 @@ try {
       } });
       assert.equal(verification.structuredContent.ok, true);
       const experiment = await semantic.callTool({ name: 'semantic_experiment', arguments: {
-        source: '(let [a (pin [(: inc (-> Int Int)) (define inc [x] (+ x 1)) (export inc)])] [(compare a a "inc" [[1]])])',
+        source: '(let [a (pin [(signature inc (-> Int Int)) (define inc [x] (+ x 1)) (export inc)])] [(compare a a "inc" [[1]])])',
       } });
       const { bundle } = experiment.structuredContent;
       assert.equal(bundle.results[0].report.equal, 1);

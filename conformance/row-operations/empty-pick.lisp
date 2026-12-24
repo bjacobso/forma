@@ -1,3 +1,3 @@
-(: empty (Pick {:a Int} []))
+(signature empty (Pick {:a Int} []))
 (define empty {})
 empty

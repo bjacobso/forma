@@ -101,8 +101,8 @@ Operational effects make authority visible in the type:
 ```lisp
 (error ConsoleUnavailable {:message String})
 (service Console
-  (: print (-> String (Effect Unit [ConsoleUnavailable]))))
-(: log (-> String (Effect Unit [ConsoleUnavailable] [Console.print])))
+  (signature print (-> String (Effect Unit [ConsoleUnavailable]))))
+(signature log (-> String (Effect Unit [ConsoleUnavailable] [Console.print])))
 (define log [message]
   (do! [_ (Console.print message)] nil))
 ```
@@ -223,8 +223,8 @@ service declaration.
                        :lines (List CheckoutLine)})
 (error CheckoutRejected {:reason String})
 (service CartRepo
-  (: load (-> CheckoutRequest (Effect Cart [CheckoutRejected]))))
-(: checkout
+  (signature load (-> CheckoutRequest (Effect Cart [CheckoutRejected]))))
+(signature checkout
   (-> CheckoutRequest
       (Effect CheckoutResult [CheckoutRejected]
         [CartRepo.load Pricing.price Orders.create])))
