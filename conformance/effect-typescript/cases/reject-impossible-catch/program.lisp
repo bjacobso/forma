@@ -3,9 +3,9 @@
 (error NotFound {:id String})
 
 (service Store
-  (: get (-> String (Effect String [NotFound] []))))
+  (signature get (-> String (Effect String [NotFound] []))))
 
-(: fetch (-> String (Effect String [NotFound] [Store.get])))
+(signature fetch (-> String (Effect String [NotFound] [Store.get])))
 (define fetch [id]
   (catch (Store.get id)
     (Timeout error) (succeed "slow")))

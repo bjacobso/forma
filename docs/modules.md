@@ -14,7 +14,7 @@ it does not publish their bindings into a host session.
 ```lisp file=names.lisp
 (export Name label)
 (type Name (Brand String))
-(: label (-> Name String))
+(signature label (-> Name String))
 (define label [name] (str "Hello, " name))
 ```
 

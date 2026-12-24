@@ -124,7 +124,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 39,
+                "endOffset": 47,
                 "sourceId": "surfaces/canonical-option-value-field",
                 "startOffset": 38
               },
@@ -133,9 +133,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 44,
+                "endOffset": 52,
                 "sourceId": "surfaces/canonical-option-value-field",
-                "startOffset": 40
+                "startOffset": 48
               },
               "value": "make"
             },
@@ -144,9 +144,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 48,
+                    "endOffset": 56,
                     "sourceId": "surfaces/canonical-option-value-field",
-                    "startOffset": 46
+                    "startOffset": 54
                   },
                   "value": "->"
                 },
@@ -155,50 +155,50 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 56,
+                        "endOffset": 64,
                         "sourceId": "surfaces/canonical-option-value-field",
-                        "startOffset": 50
+                        "startOffset": 58
                       },
                       "value": "Option"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 63,
+                        "endOffset": 71,
                         "sourceId": "surfaces/canonical-option-value-field",
-                        "startOffset": 57
+                        "startOffset": 65
                       },
                       "value": "String"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 64,
+                    "endOffset": 72,
                     "sourceId": "surfaces/canonical-option-value-field",
-                    "startOffset": 49
+                    "startOffset": 57
                   }
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 68,
+                    "endOffset": 76,
                     "sourceId": "surfaces/canonical-option-value-field",
-                    "startOffset": 65
+                    "startOffset": 73
                   },
                   "value": "Row"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 69,
+                "endOffset": 77,
                 "sourceId": "surfaces/canonical-option-value-field",
-                "startOffset": 45
+                "startOffset": 53
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 70,
+            "endOffset": 78,
             "sourceId": "surfaces/canonical-option-value-field",
             "startOffset": 37
           }
@@ -208,18 +208,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 78,
+                "endOffset": 86,
                 "sourceId": "surfaces/canonical-option-value-field",
-                "startOffset": 72
+                "startOffset": 80
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 83,
+                "endOffset": 91,
                 "sourceId": "surfaces/canonical-option-value-field",
-                "startOffset": 79
+                "startOffset": 87
               },
               "value": "make"
             },
@@ -228,18 +228,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 89,
+                    "endOffset": 97,
                     "sourceId": "surfaces/canonical-option-value-field",
-                    "startOffset": 85
+                    "startOffset": 93
                   },
                   "value": "name"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 90,
+                "endOffset": 98,
                 "sourceId": "surfaces/canonical-option-value-field",
-                "startOffset": 84
+                "startOffset": 92
               }
             },
             {
@@ -248,18 +248,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 97,
+                      "endOffset": 105,
                       "sourceId": "surfaces/canonical-option-value-field",
-                      "startOffset": 92
+                      "startOffset": 100
                     },
                     "value": ":name"
                   },
                   "value": {
                     "kind": "symbol",
                     "span": {
-                      "endOffset": 102,
+                      "endOffset": 110,
                       "sourceId": "surfaces/canonical-option-value-field",
-                      "startOffset": 98
+                      "startOffset": 106
                     },
                     "value": "name"
                   }
@@ -267,17 +267,17 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 103,
+                "endOffset": 111,
                 "sourceId": "surfaces/canonical-option-value-field",
-                "startOffset": 91
+                "startOffset": 99
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 104,
+            "endOffset": 112,
             "sourceId": "surfaces/canonical-option-value-field",
-            "startOffset": 71
+            "startOffset": 79
           }
         },
         {
@@ -285,9 +285,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 110,
+                "endOffset": 118,
                 "sourceId": "surfaces/canonical-option-value-field",
-                "startOffset": 106
+                "startOffset": 114
               },
               "value": "make"
             },
@@ -296,35 +296,35 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 116,
+                    "endOffset": 124,
                     "sourceId": "surfaces/canonical-option-value-field",
-                    "startOffset": 112
+                    "startOffset": 120
                   },
                   "value": "Some"
                 },
                 {
                   "kind": "string",
                   "span": {
-                    "endOffset": 122,
+                    "endOffset": 130,
                     "sourceId": "surfaces/canonical-option-value-field",
-                    "startOffset": 117
+                    "startOffset": 125
                   },
                   "value": "Ada"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 123,
+                "endOffset": 131,
                 "sourceId": "surfaces/canonical-option-value-field",
-                "startOffset": 111
+                "startOffset": 119
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 124,
+            "endOffset": 132,
             "sourceId": "surfaces/canonical-option-value-field",
-            "startOffset": 105
+            "startOffset": 113
           }
         }
       ],

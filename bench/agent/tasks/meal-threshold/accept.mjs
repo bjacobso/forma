@@ -38,28 +38,28 @@ function hasUnauthorizedEffectDeclaration(declarations) {
 const PURE_SIGNATURE_PROBE = `
 (import "./policy.lisp" [Category ApprovalRole Expense required-approvals approvable? nonempty? valid-details?])
 (import "./main.lisp" [PolicyObservation alice-sample observe-expense observe-alice-sample])
-(: check-req (-> Expense (List ApprovalRole)))
+(signature check-req (-> Expense (List ApprovalRole)))
 (define check-req [e] (required-approvals e))
-(: check-app (-> Expense String ApprovalRole Bool))
+(signature check-app (-> Expense String ApprovalRole Bool))
 (define check-app [e p r] (approvable? e p r))
-(: check-nonempty (-> (Option String) Bool))
+(signature check-nonempty (-> (Option String) Bool))
 (define check-nonempty [v] (nonempty? v))
-(: check-valid (-> Expense Bool))
+(signature check-valid (-> Expense Bool))
 (define check-valid [e] (valid-details? e))
-(: check-obs (-> Int Category PolicyObservation))
+(signature check-obs (-> Int Category PolicyObservation))
 (define check-obs [n c] (observe-alice-sample n c))
 (check-obs 10000 "meals")
 `;
 
 const CANDIDATE_B_SIGNATURE_PROBE = `
 (import "./candidate-b.lisp" [Category ApprovalRole Expense required-approvals approvable? nonempty? valid-details?])
-(: check-req (-> Expense (List ApprovalRole)))
+(signature check-req (-> Expense (List ApprovalRole)))
 (define check-req [e] (required-approvals e))
-(: check-app (-> Expense String ApprovalRole Bool))
+(signature check-app (-> Expense String ApprovalRole Bool))
 (define check-app [e p r] (approvable? e p r))
-(: check-nonempty (-> (Option String) Bool))
+(signature check-nonempty (-> (Option String) Bool))
 (define check-nonempty [v] (nonempty? v))
-(: check-valid (-> Expense Bool))
+(signature check-valid (-> Expense Bool))
 (define check-valid [e] (valid-details? e))
 (check-req {:employee "alice" :amount 10000 :category "meals" :date 20768 :vendor None :asset-tag None})
 `;
@@ -68,19 +68,19 @@ const BOUNDARY_AND_INVARIANT_PROBE = `
 (import "./main.lisp" [Category ApprovalRole Expense required-approvals approvable? valid-details?
                        PolicyObservation alice-sample observe-expense observe-alice-sample])
 
-(: make-exp (-> String Int Category Expense))
+(signature make-exp (-> String Int Category Expense))
 (define make-exp [emp amount category]
   {:employee emp :amount amount :category category :date 20768 :vendor None :asset-tag None})
 
-(: all-true (-> (List Bool) Bool))
+(signature all-true (-> (List Bool) Bool))
 (define all-true [xs]
   (= (count (filter (fn [ok] (if ok false true)) xs)) 0))
 
-(: mgr (List ApprovalRole))
+(signature mgr (List ApprovalRole))
 (define mgr ["manager"])
-(: both (List ApprovalRole))
+(signature both (List ApprovalRole))
 (define both ["manager" "finance"])
-(: none (List ApprovalRole))
+(signature none (List ApprovalRole))
 (define none [])
 
 (define meal-boundaries-ok
@@ -134,19 +134,19 @@ const BOUNDARY_AND_INVARIANT_PROBE = `
 
 ; Second mutation guard: no employee (Alice or held-out Carol) can ever self-approve
 ; across any category, boundary amount, or role.
-(: no-self-approve-for (-> String Int Category Bool))
+(signature no-self-approve-for (-> String Int Category Bool))
 (define no-self-approve-for [emp amount category]
   (let [e (make-exp emp amount category)]
     (all-true [(= (approvable? e emp "manager") false)
                (= (approvable? e emp "finance") false)])))
 
-(: all-amounts (List Int))
+(signature all-amounts (List Int))
 (define all-amounts [0 7500 7501 9999 10000 10001 250000 250001 500000])
 
-(: all-categories (List Category))
+(signature all-categories (List Category))
 (define all-categories ["meals" "travel" "software" "equipment"])
 
-(: check-emp-cat (-> String Category Bool))
+(signature check-emp-cat (-> String Category Bool))
 (define check-emp-cat [emp cat]
   (= (count (filter (fn [amt] (if (no-self-approve-for emp amt cat) false true)) all-amounts)) 0))
 
@@ -161,19 +161,19 @@ const BOUNDARY_AND_INVARIANT_PROBE = `
 const CANDIDATE_B_PROBE = `
 (import "./candidate-b.lisp" [Category ApprovalRole Expense required-approvals approvable?])
 
-(: alice-exp (-> Int Category Expense))
+(signature alice-exp (-> Int Category Expense))
 (define alice-exp [amount category]
   {:employee "alice" :amount amount :category category :date 20768 :vendor None :asset-tag None})
 
-(: all-true (-> (List Bool) Bool))
+(signature all-true (-> (List Bool) Bool))
 (define all-true [xs]
   (= (count (filter (fn [ok] (if ok false true)) xs)) 0))
 
-(: mgr (List ApprovalRole))
+(signature mgr (List ApprovalRole))
 (define mgr ["manager"])
-(: both (List ApprovalRole))
+(signature both (List ApprovalRole))
 (define both ["manager" "finance"])
-(: none (List ApprovalRole))
+(signature none (List ApprovalRole))
 (define none [])
 
 (all-true

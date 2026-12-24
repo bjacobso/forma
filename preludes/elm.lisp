@@ -40,7 +40,7 @@
    error message syntax."
   :examples
     [[(type Model {:count Int})
-      (: read-count (Effect Int))
+      (signature read-count (Effect Int))
       (define read-count 1)
       (msg Load (Loaded {:count Int}))
       (command load read-count :ok [n (Loaded {:count n})])

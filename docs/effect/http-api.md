@@ -14,9 +14,9 @@ which has an older `api` form for portable HTTP descriptions.
 (type UserId (Brand String))
 (type User {:id UserId :name String})
 (error UserNotFound {:id UserId} :status 404)
-(service UserRepo (: find (-> UserId (Effect User [UserNotFound]))))
+(service UserRepo (signature find (-> UserId (Effect User [UserNotFound]))))
 
-(: lookup (-> {:params {:id UserId}}
+(signature lookup (-> {:params {:id UserId}}
               (Effect User [UserNotFound] [UserRepo.find])))
 (define lookup [request]
   (do! [user (UserRepo.find request.params.id)] user))

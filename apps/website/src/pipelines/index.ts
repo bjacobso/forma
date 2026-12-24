@@ -77,15 +77,15 @@ const effectTsSource = `(type CartId (Brand String))
 (error CheckoutRejected {:reason String})
 
 (service CartRepo
-  (: load (-> CheckoutRequest (Effect Cart [CheckoutRejected] []))))
+  (signature load (-> CheckoutRequest (Effect Cart [CheckoutRejected] []))))
 
 (service Pricing
-  (: price (-> Cart CheckoutRequest (Effect PricedCart [CheckoutRejected] []))))
+  (signature price (-> Cart CheckoutRequest (Effect PricedCart [CheckoutRejected] []))))
 
 (service Orders
-  (: create (-> PricedCart (Effect CheckoutResult [CheckoutRejected] []))))
+  (signature create (-> PricedCart (Effect CheckoutResult [CheckoutRejected] []))))
 
-(: checkout (-> CheckoutRequest (Effect CheckoutResult [CheckoutRejected] [CartRepo.load Pricing.price Orders.create])))
+(signature checkout (-> CheckoutRequest (Effect CheckoutResult [CheckoutRejected] [CartRepo.load Pricing.price Orders.create])))
 (define checkout [request]
   (do!
     [cart (<- (CartRepo.load request))

@@ -1,5 +1,5 @@
 ;; An explicit generic signature is instantiated afresh at each use.
-(: same (-> a a Bool))
+(signature same (-> a a Bool))
 (define same [x y] (= x y))
 (define a (same 1 1))
 (define b (same "a" "b"))

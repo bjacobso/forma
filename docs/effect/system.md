@@ -24,9 +24,9 @@ extension. The HM checker has no RPC, HTTP, or Cluster cases.
 (type Balance {:id AccountId :balance Int})
 (type Deposit {:key String :amount Amount})
 (error AccountNotFound {:id AccountId} :status 404)
-(service Ledger (: find (-> AccountId (Effect Balance [AccountNotFound]))))
+(service Ledger (signature find (-> AccountId (Effect Balance [AccountNotFound]))))
 
-(: lookup (-> {:params {:id AccountId}} (Effect Balance [AccountNotFound] [Ledger.find])))
+(signature lookup (-> {:params {:id AccountId}} (Effect Balance [AccountNotFound] [Ledger.find])))
 (define lookup [request] (do! [balance (Ledger.find request.params.id)] balance))
 
 (rpc-group LedgerRpc

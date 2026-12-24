@@ -9,11 +9,11 @@ import { resolveModuleGraph, sourceModuleResolver } from "../src/Modules.js";
 const fixture = (name: string) => readFileSync(new URL(`../../../conformance/invalid-source/${name}.lisp`, import.meta.url), "utf8");
 const expressions = (source: string) => toSExprMany(parse(source).redTree);
 
-for (const [name, offset] of [["action-definition", 0], ["action-duplicate-signature", 25]] as const) {
+for (const [name, offset] of [["action-definition", 0], ["action-duplicate-signature", 33]] as const) {
   test(`${name} retains the authored signature span before action lowering`, () => {
     expect(() => lowerProgram(expressions(fixture(name)))).toThrowError(expect.objectContaining({
       _tag: "InferenceError", details: { code: "typecheck/lower" },
-      origin: expect.objectContaining({ span: { start: offset, end: offset + 24 } }),
+      origin: expect.objectContaining({ span: { start: offset, end: offset + 32 } }),
     }));
   });
 }
@@ -39,7 +39,7 @@ test("module declaration collisions describe authored names without internal mar
   expect(() => resolveModuleGraph({ id: "bad.lisp", source: fixture("ontology-collision") }, sourceModuleResolver([]))).toThrowError(expect.objectContaining({
     diagnostic: expect.objectContaining({ code: "module/declaration-name",
       message: "Module declaration E.Id must be an unqualified name.",
-      span: expect.objectContaining({ sourceId: "bad.lisp", startOffset: 68, endOffset: 72 }),
+      span: expect.objectContaining({ sourceId: "bad.lisp", startOffset: 76, endOffset: 80 }),
     }),
   }));
 });

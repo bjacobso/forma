@@ -15,28 +15,28 @@
   (Tagged (Send {:lane EmailLane}) (Defer {:hours Int}) (Skip {:reason String})))
 
 ; Returns a Send decision; delivery happens in the host's checked operation.
-(: send (-> EmailLane EmailDecision))
+(signature send (-> EmailLane EmailDecision))
 (define send [lane] (Send {:lane lane}))
 
 ; Returns a Defer decision measured in hours.
-(: defer (-> Int EmailDecision))
+(signature defer (-> Int EmailDecision))
 (define defer [hours] (Defer {:hours hours}))
 
 ; Returns a Skip decision retaining the author's reason.
-(: skip (-> String EmailDecision))
+(signature skip (-> String EmailDecision))
 (define skip [reason] (Skip {:reason reason}))
 
 ; Predicates take the contact first; rules omit it.
-(: tag? (-> EmailContact String Bool))
+(signature tag? (-> EmailContact String Bool))
 (define tag? [contact tag] (includes? contact.tags tag))
 
 ; Tests the recipient's domain for exact string equality.
-(: domain? (-> EmailContact String Bool))
+(signature domain? (-> EmailContact String Bool))
 (define domain? [contact domain] (= contact.domain domain))
 
 ; Tests whether a known journey is due within the supplied hours; an absent
 ; journey returns false.
-(: due? (-> EmailContact String Int Bool))
+(signature due? (-> EmailContact String Int Bool))
 (define due? [contact journey hours]
   (match (get contact.due-in journey)
     (Some next) (<= next hours)

@@ -190,7 +190,7 @@ import { join } from 'node:path';
 const dir = process.env.FORMA_TASK_DIR;
 const config = JSON.parse(readFileSync(process.env.FORMA_MCP_CONFIG, 'utf8'));
 assert.equal(config.mcpServers.forma.command, process.env.FORMA_MCP_SERVER);
-writeFileSync(join(dir, 'main.lisp'), '(: answer Int)\\n(define answer ?todo)\\n');
+writeFileSync(join(dir, 'main.lisp'), '(signature answer Int)\\n(define answer ?todo)\\n');
 
 const server = spawn(config.mcpServers.forma.command, config.mcpServers.forma.args, { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] });
 let buf = '';
@@ -221,7 +221,7 @@ const described = await rpc('tools/call', { name: 'describe', arguments: { path:
 assert.equal(described.result.structuredContent.ok, true);
 const holeCheck = await rpc('tools/call', { name: 'check', arguments: { path: 'main.lisp' } });
 assert.equal(holeCheck.result.structuredContent.ok, false);
-writeFileSync(join(dir, 'main.lisp'), '(: answer Int)\\n(define answer 42)\\n');
+writeFileSync(join(dir, 'main.lisp'), '(signature answer Int)\\n(define answer 42)\\n');
 const passed = await rpc('tools/call', { name: 'check', arguments: { path: 'main.lisp' } });
 assert.equal(passed.result.structuredContent.ok, true);
 server.stdin.end();

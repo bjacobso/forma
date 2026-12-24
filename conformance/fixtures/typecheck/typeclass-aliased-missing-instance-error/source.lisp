@@ -1,4 +1,4 @@
-(typeclass (Eq a) (: eq (-> a a Bool)))
+(typeclass (Eq a) (signature eq (-> a a Bool)))
 (instance (Eq Float)
   (define eq  [a b] (= a b)))
 (define same eq)

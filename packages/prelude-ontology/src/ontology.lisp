@@ -417,7 +417,7 @@
   :examples
     [[(entity Person {})
       (identity Editor)
-      (: save (Action Unit))
+      (signature save (Action Unit))
       (define save nil)
       (permission CanSave :principal Editor :action save :resource Person)]]
   :types
@@ -1179,7 +1179,7 @@
   "Names the action to invoke on page completion, with an optional entity
    reference."
   :examples
-    [[(: save (Action Unit))
+    [[(signature save (Action Unit))
       (define save nil)
       (document Profile
         (page
@@ -1700,7 +1700,7 @@
    automatic invocation and captured parameter expressions."
   :examples
     [[(entity Person {:age Int})
-      (: fix-age (Action Unit))
+      (signature fix-age (Action Unit))
       (define fix-age nil)
       (constraint Adult
         :entity Person
@@ -2090,7 +2090,7 @@
    declared input and capability scope, then projects inputs, return type,
    and captured body to ActionIR."
   :examples
-    [[(: save (Action Unit))
+    [[(signature save (Action Unit))
       (define save nil)]]
   :types
     {
@@ -2310,7 +2310,7 @@
 
 ; Validates builtin, named, record, and supported composite HTTP schema
 ; syntax.
-(: http/type-check (-> Any (List Any)))
+(signature http/type-check (-> Any (List Any)))
 
 ; Validates builtin, named, record, and supported composite HTTP schema
 ; syntax.

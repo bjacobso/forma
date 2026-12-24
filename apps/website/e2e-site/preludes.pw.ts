@@ -22,7 +22,7 @@ test("generates prelude reference pages from their sources", async ({ page }) =>
   await expect(rule).toContainText("Declares an email rule");
   await expect(rule.locator("div[class*='language-lisp']")).toContainText('(rule "welcome"');
   const tag = page.locator(".fp-entry").filter({ has: page.locator("#fn-tag") });
-  await expect(tag).toContainText("(: tag? (-> EmailContact String Bool))");
+  await expect(tag).toContainText("(signature tag? (-> EmailContact String Bool))");
   await expect(tag).toContainText("Predicates take the contact first; rules omit it.");
 
   const frame = page.frameLocator(".vp-doc iframe").first();

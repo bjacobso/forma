@@ -373,6 +373,20 @@ function restoreComments(source: string, original: readonly SExpr[], rendered: s
   return result.replace(/[ \t]+\n/g,"\n").trimEnd()+"\n";
 }
 
+/** The reader reads `(signature name Type)` as `(: name Type)`. Formatting keeps what the author wrote. */
+function authorSpelling(expr: SExpr, source: string): SExpr {
+  switch (expr._tag) {
+    case "Sym":
+      return expr.name === ":" && source.slice(expr.loc.start, expr.loc.end) === "signature" ? { ...expr, name: "signature" } : expr;
+    case "List": case "Vector": case "Set":
+      return { ...expr, items: expr.items.map(item => authorSpelling(item, source)) };
+    case "Map":
+      return { ...expr, pairs: expr.pairs.map(([key, value]) => [authorSpelling(key, source), authorSpelling(value, source)] as const) };
+    default:
+      return expr;
+  }
+}
+
 /**
  * Parse and pretty-print raw Lisp source.
  */
@@ -381,7 +395,7 @@ export function formatLispSource(
   options?: LispFormatOptions,
 ): Effect.Effect<string, ParseError> {
   return Effect.gen(function* () {
-    const exprs = yield* parseManyToSExpr(source);
+    const exprs = (yield* parseManyToSExpr(source)).map(expr => authorSpelling(expr, source));
     const rendered = formatSExprMany(exprs, options);
     if (!tokenizeWithTrivia(source).some(t=>t.leadingTrivia.some(trivia=>trivia.kind === "line-comment"))) return rendered;
     const formatted = yield* parseManyToSExpr(rendered);

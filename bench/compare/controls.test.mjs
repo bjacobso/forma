@@ -25,7 +25,7 @@ const references = {
     clj: `(defn expense [n c v self]
       (cond self 9 (> n 250000) 3 (not= c 0) 0
         (case v 0 (> n 7500) 1 (> n 10000) 2 (>= n 10000)) 1 :else 0))`,
-    lisp: `(: expense (-> Int Int Int Bool Int))
+    lisp: `(signature expense (-> Int Int Int Bool Int))
       (define expense [n c v self]
         (if self 9 (if (> n 250000) 3
           (if (= c 0)

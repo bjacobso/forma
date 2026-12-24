@@ -1,1 +1,1 @@
-(: sample (Action Unit))
+(signature sample (Action Unit))

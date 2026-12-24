@@ -1,10 +1,10 @@
 import { acceptProgram } from "../../accept-support.mjs";
 const cases = dir => acceptProgram(dir, `(import "./main.lisp" [Member label credit reachable? reconcile])
-(: empty Member)
+(signature empty Member)
 (define empty {:name "Nobody"})
-(: city Member)
+(signature city Member)
 (define city {:name "Ada" :contact {:address {:city " Oslo " :unit " 4 "}} :credits 9})
-(: blank Member)
+(signature blank Member)
 (define blank {:name "Fallback" :contact {:email "  " :address {:city "  "}} :credits -3})
 (= [(= (label empty) "Nobody") (= (label city) "Oslo / 4") (= (label blank) "Fallback")
  (= (label {:name "Inline" :contact (Some {:email (Some " x@y ") :address None}) :credits None}) "x@y")

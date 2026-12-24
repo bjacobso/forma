@@ -80,7 +80,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 33,
+                "endOffset": 41,
                 "sourceId": "surfaces/canonical-literal-union",
                 "startOffset": 32
               },
@@ -89,9 +89,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 40,
+                "endOffset": 48,
                 "sourceId": "surfaces/canonical-literal-union",
-                "startOffset": 34
+                "startOffset": 42
               },
               "value": "choose"
             },
@@ -100,42 +100,42 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 44,
+                    "endOffset": 52,
                     "sourceId": "surfaces/canonical-literal-union",
-                    "startOffset": 42
+                    "startOffset": 50
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 49,
+                    "endOffset": 57,
                     "sourceId": "surfaces/canonical-literal-union",
-                    "startOffset": 45
+                    "startOffset": 53
                   },
                   "value": "Plan"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 54,
+                    "endOffset": 62,
                     "sourceId": "surfaces/canonical-literal-union",
-                    "startOffset": 50
+                    "startOffset": 58
                   },
                   "value": "Plan"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 55,
+                "endOffset": 63,
                 "sourceId": "surfaces/canonical-literal-union",
-                "startOffset": 41
+                "startOffset": 49
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 56,
+            "endOffset": 64,
             "sourceId": "surfaces/canonical-literal-union",
             "startOffset": 31
           }
@@ -145,18 +145,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 64,
+                "endOffset": 72,
                 "sourceId": "surfaces/canonical-literal-union",
-                "startOffset": 58
+                "startOffset": 66
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 71,
+                "endOffset": 79,
                 "sourceId": "surfaces/canonical-literal-union",
-                "startOffset": 65
+                "startOffset": 73
               },
               "value": "choose"
             },
@@ -165,35 +165,35 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 77,
+                    "endOffset": 85,
                     "sourceId": "surfaces/canonical-literal-union",
-                    "startOffset": 73
+                    "startOffset": 81
                   },
                   "value": "plan"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 78,
+                "endOffset": 86,
                 "sourceId": "surfaces/canonical-literal-union",
-                "startOffset": 72
+                "startOffset": 80
               }
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 83,
+                "endOffset": 91,
                 "sourceId": "surfaces/canonical-literal-union",
-                "startOffset": 79
+                "startOffset": 87
               },
               "value": "plan"
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 84,
+            "endOffset": 92,
             "sourceId": "surfaces/canonical-literal-union",
-            "startOffset": 57
+            "startOffset": 65
           }
         },
         {
@@ -201,27 +201,27 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 92,
+                "endOffset": 100,
                 "sourceId": "surfaces/canonical-literal-union",
-                "startOffset": 86
+                "startOffset": 94
               },
               "value": "choose"
             },
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 97,
+                "endOffset": 105,
                 "sourceId": "surfaces/canonical-literal-union",
-                "startOffset": 93
+                "startOffset": 101
               },
               "value": ":pro"
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 98,
+            "endOffset": 106,
             "sourceId": "surfaces/canonical-literal-union",
-            "startOffset": 85
+            "startOffset": 93
           }
         }
       ],

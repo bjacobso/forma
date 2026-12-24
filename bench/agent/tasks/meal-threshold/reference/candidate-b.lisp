@@ -5,7 +5,7 @@
   {:employee String :amount Int :category Category :date Int
    :vendor (Optional String) :asset-tag (Optional String)})
 
-(: required-approvals (-> Expense (List ApprovalRole)))
+(signature required-approvals (-> Expense (List ApprovalRole)))
 (define required-approvals [expense]
   (if (> expense.amount 250000)
     ["manager" "finance"]
@@ -13,17 +13,17 @@
       (if (>= expense.amount 10000) ["manager"] [])
       [])))
 
-(: approvable? (-> Expense String ApprovalRole Bool))
+(signature approvable? (-> Expense String ApprovalRole Bool))
 (define approvable? [expense approver role]
   (if (= expense.employee approver) false
     (> (count (filter (fn [required] (= required role))
                        (required-approvals expense))) 0)))
 
-(: nonempty? (-> (Option String) Bool))
+(signature nonempty? (-> (Option String) Bool))
 (define nonempty? [value]
   (match value (Some text) (!= (trim text) "") None false))
 
-(: valid-details? (-> Expense Bool))
+(signature valid-details? (-> Expense Bool))
 (define valid-details? [expense]
   (if (= expense.category "software") (nonempty? expense.vendor)
     (if (= expense.category "equipment") (nonempty? expense.asset-tag) true)))

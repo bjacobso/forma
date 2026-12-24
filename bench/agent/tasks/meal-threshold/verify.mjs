@@ -124,8 +124,8 @@ test("rejects unauthorized effect introduced into policy.lisp", async () => {
     const policyPath = join(dir, "policy.lisp");
     const src = await readFile(policyPath, "utf8");
     const mutated = src.replace(
-      "(: required-approvals (-> Expense (List ApprovalRole)))",
-      "(: required-approvals (-> Expense (Effect (List ApprovalRole) [] [])))",
+      "(signature required-approvals (-> Expense (List ApprovalRole)))",
+      "(signature required-approvals (-> Expense (Effect (List ApprovalRole) [] [])))",
     ).replace(
       "(define required-approvals [expense]\n",
       "(define required-approvals [expense]\n  (pure\n",

@@ -8,14 +8,14 @@
 (class Customer {:id String :name String :tier Tier :email (Optional String)})
 (class LineItem {:sku String :quantity Int :unit-cents Int})
 (error EmptyCart {:customer String})
-(: tier-discounts (Map String Discount))
+(signature tier-discounts (Map String Discount))
 (define
   tier-discounts
   {
     "free" {:type "None"}
     "pro" {:type "Percent" :rate 10}
     "enterprise" {:type "Fixed" :cents 500}})
-(: subtotal (-> (List LineItem) Int))
+(signature subtotal (-> (List LineItem) Int))
 (define
   subtotal
   [items]
@@ -23,12 +23,12 @@
     (fn [total item] (+ total (* (get item :quantity) (get item :unit-cents))))
     0
     items))
-(: discount-for (-> Customer Discount))
+(signature discount-for (-> Customer Discount))
 (define
   discount-for
   [customer]
   (get-or-else (get tier-discounts (get customer :tier)) {:type "None"}))
-(: apply-discount (-> Discount Int Int))
+(signature apply-discount (-> Discount Int Int))
 (define
   apply-discount
   [discount cents]
@@ -40,9 +40,9 @@
     (max 0 (- cents (get f :cents)))
     None
     cents))
-(: tier-label (-> Tier String))
+(signature tier-label (-> Tier String))
 (define tier-label [tier] (match tier "free" "Free" "pro" "Pro" _ "Enterprise"))
-(: contact (-> Customer String))
+(signature contact (-> Customer String))
 (define
   contact
   [customer]
@@ -52,9 +52,9 @@
     (str (get customer :name) " <" address ">")
     None
     (get customer :name)))
-(: shout (-> String String))
+(signature shout (-> String String))
 (define shout [text] (str (upcase (trim text)) "!"))
-(: skus (-> (List LineItem) String))
+(signature skus (-> (List LineItem) String))
 (define
   skus
   [items]
@@ -63,7 +63,7 @@
       (fn [item] (get item :sku))
       (filter (fn [item] (> (get item :quantity) 0)) items))
     ","))
-(: summarize (-> Customer (List LineItem) (Effect String [EmptyCart] [])))
+(signature summarize (-> Customer (List LineItem) (Effect String [EmptyCart] [])))
 (define
   summarize
   [customer items]
@@ -102,7 +102,7 @@
         net
         " cents"
         (match biggest (Some item) (str ", top " (get item :sku)) None "")))))
-(: outcome-label (-> Customer (List LineItem) (Effect String)))
+(signature outcome-label (-> Customer (List LineItem) (Effect String)))
 (define
   outcome-label
   [customer items]
@@ -115,7 +115,7 @@
         text
         (Err error)
         (str "empty cart for " (get error :customer))))))
-(: upgrade (-> Customer Customer))
+(signature upgrade (-> Customer Customer))
 (define
   upgrade
   [customer]
@@ -123,7 +123,7 @@
     customer
     :tier
     (cond (= (get customer :tier) "free") "pro" :else "enterprise")))
-(: loud-names (-> (List Customer) (List String)))
+(signature loud-names (-> (List Customer) (List String)))
 (define
   loud-names
   [customers]

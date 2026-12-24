@@ -67,17 +67,17 @@ export const clojurePipelineStarter = `; Clojure spellings over Forma semantics 
 (def free-shipping-from 5000)
 (def flat-shipping 700)
 
-(: shipping-for (-> Int Int))
+(signature shipping-for (-> Int Int))
 (defn- shipping-for "Shipping in cents for a subtotal." [subtotal]
   (if-not (>= subtotal free-shipping-from) flat-shipping 0))
 
-(: after-coupon (-> Int (Option Int) Int))
+(signature after-coupon (-> Int (Option Int) Int))
 (defn after-coupon [subtotal coupon]
   (if-let [off coupon]
     (max 0 (- subtotal off))
     subtotal))
 
-(: quote-for (-> Int (Option Int) String))
+(signature quote-for (-> Int (Option Int) String))
 (defn quote-for [subtotal coupon]
   (-> (after-coupon subtotal coupon)
       (+ (shipping-for subtotal))

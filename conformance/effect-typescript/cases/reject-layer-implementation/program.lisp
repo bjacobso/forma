@@ -3,8 +3,8 @@
 (error Corrupt {:key String})
 
 (service Cache
-  (: read (-> String (Effect (Option String) [Unavailable] [])))
-  (: write (-> String String (Effect Unit [Unavailable] []))))
+  (signature read (-> String (Effect (Option String) [Unavailable] [])))
+  (signature write (-> String String (Effect Unit [Unavailable] []))))
 
 (layer CacheBroken :provides Cache
   (define read [key] (if (= key "")

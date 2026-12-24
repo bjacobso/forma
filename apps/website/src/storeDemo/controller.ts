@@ -1,4 +1,5 @@
 import { generateEffectProgram } from "@forma-language/core/mechanics";
+import { parse as read, toSExprMany } from "@forma-language/core/reader";
 import {
   EvidenceCache,
   InMemoryEvidenceBackend,
@@ -107,19 +108,19 @@ export const DEMO_SCENARIOS: readonly DemoScenarioMeta[] = [
   },
 ];
 
-const APPLY_DISCOUNT_SOURCE = `(: apply-discount (-> Int Int Int))
+const APPLY_DISCOUNT_SOURCE = `(signature apply-discount (-> Int Int Int))
 (define apply-discount [subtotal discount-cents]
   (- subtotal discount-cents))`;
 
-const CALCULATE_TAX_SOURCE = `(: calculate-tax (-> Int Int))
+const CALCULATE_TAX_SOURCE = `(signature calculate-tax (-> Int Int))
 (define calculate-tax [amount]
   (* amount 8))`;
 
-const SHIPPING_FEE_SOURCE = `(: shipping-fee (-> Int Int))
+const SHIPPING_FEE_SOURCE = `(signature shipping-fee (-> Int Int))
 (define shipping-fee [cents]
   (if (>= cents 5000) 0 795))`;
 
-const COMPUTE_TOTAL_SOURCE = `(: compute-total (-> Int Int Int))
+const COMPUTE_TOTAL_SOURCE = `(signature compute-total (-> Int Int Int))
 (define compute-total [subtotal discount-cents]
   (+ (apply-discount subtotal discount-cents) (calculate-tax (apply-discount subtotal discount-cents))))`;
 
@@ -151,19 +152,19 @@ const INITIAL_CHECKOUT_TYPES_SOURCE = `(type CartId (Brand String))
 (error CheckoutRejected {:reason String})`;
 
 const CART_REPO_SERVICE_SOURCE = `(service CartRepo
-  (: load (-> CheckoutRequest (Effect Cart [CheckoutRejected] []))))`;
+  (signature load (-> CheckoutRequest (Effect Cart [CheckoutRejected] []))))`;
 
 const PRICING_SERVICE_SOURCE = `(service Pricing
-  (: price (-> Cart CheckoutRequest (Effect PricedCart [CheckoutRejected] []))))`;
+  (signature price (-> Cart CheckoutRequest (Effect PricedCart [CheckoutRejected] []))))`;
 
 const ORDERS_SERVICE_SOURCE = `(service Orders
-  (: create (-> PricedCart (Effect CheckoutResult [CheckoutRejected] []))))`;
+  (signature create (-> PricedCart (Effect CheckoutResult [CheckoutRejected] []))))`;
 
 const CHECKOUT_SIGNATURE =
-  "(: checkout (-> CheckoutRequest (Effect CheckoutResult [CheckoutRejected] [CartRepo.load Pricing.price Orders.create])))";
+  "(signature checkout (-> CheckoutRequest (Effect CheckoutResult [CheckoutRejected] [CartRepo.load Pricing.price Orders.create])))";
 
 const SUBMIT_CHECKOUT_SIGNATURE =
-  "(: submit-checkout (-> CheckoutRequest (Effect CheckoutResult [CheckoutRejected] [CartRepo.load Pricing.price Orders.create])))";
+  "(signature submit-checkout (-> CheckoutRequest (Effect CheckoutResult [CheckoutRejected] [CartRepo.load Pricing.price Orders.create])))";
 
 const CHECKOUT_INITIAL_SOURCE = `${CHECKOUT_SIGNATURE}
 (define checkout [request]
@@ -188,7 +189,7 @@ const CHECKOUT_VARIANT_A = `${CHECKOUT_SIGNATURE}
 
 const CHECKOUT_VARIANT_B = CHECKOUT_INITIAL_SOURCE;
 
-const FORBIDDEN_DOMAIN_SOURCE = `(: fetch-live-discount (-> CheckoutRequest (Effect Cart [CheckoutRejected] [CartRepo.load])))
+const FORBIDDEN_DOMAIN_SOURCE = `(signature fetch-live-discount (-> CheckoutRequest (Effect Cart [CheckoutRejected] [CartRepo.load])))
 (define fetch-live-discount [request]
   (CartRepo.load request))`;
 
@@ -209,6 +210,22 @@ function uniqueSorted(values: Iterable<string>): readonly string[] {
   return [...new Set(values)].sort((a, b) => a.localeCompare(b));
 }
 
+/**
+ * The projection orders definitions by where each was authored, which can put a
+ * type between two functions that name it. The checker resolves a signature
+ * against the types declared so far, so those two functions would disagree on
+ * the type. Declaring types first keeps the generated module order-independent.
+ */
+function typesFirst(source: string): string {
+  const forms = toSExprMany(read(source).redTree).map((form) => ({
+    text: source.slice(form.loc.start, form.loc.end),
+    declaresType: form._tag === "List" && form.items[0]?._tag === "Sym" && ["type", "error"].includes(form.items[0].name),
+  }));
+  return [...forms.filter((form) => form.declaresType), ...forms.filter((form) => !form.declaresType)]
+    .map((form) => form.text)
+    .join("\n\n");
+}
+
 function runEffectCodegen(
   projectedSources: readonly ProjectedModuleSource[],
 ): { readonly code: string; readonly diagnostics: readonly string[] } {
@@ -216,7 +233,7 @@ function runEffectCodegen(
   if (!checkoutMod) {
     return { code: "// No checkout module in current snapshot.", diagnostics: [] };
   }
-  const result = generateEffectProgram(checkoutMod.source, { sourceId: "checkout" });
+  const result = generateEffectProgram(typesFirst(checkoutMod.source), { sourceId: "checkout" });
   const diagnostics = result.diagnostics.map((d) => d.message);
   if (!result.ok || result.code === undefined) {
     return {
@@ -693,7 +710,7 @@ export function createStoreDemoController(): StoreDemoController {
               {
                 kind: "update",
                 qualifiedName: "domain::shipping-fee",
-                source: `(: shipping-fee (-> Int Int))\n(define shipping-fee [cents]\n  (if (>= cents 5000) 0 ${shippingCents}))`,
+                source: `(signature shipping-fee (-> Int Int))\n(define shipping-fee [cents]\n  (if (>= cents 5000) 0 ${shippingCents}))`,
               },
             ],
             message: `Agent A: update shipping-fee threshold (${shippingCents}c)`,
@@ -710,7 +727,7 @@ export function createStoreDemoController(): StoreDemoController {
               {
                 kind: "update",
                 qualifiedName: "domain::calculate-tax",
-                source: `(: calculate-tax (-> Int Int))\n(define calculate-tax [amount]\n  (* amount ${taxRate}))`,
+                source: `(signature calculate-tax (-> Int Int))\n(define calculate-tax [amount]\n  (* amount ${taxRate}))`,
               },
             ],
             message: `Agent B: update calculate-tax factor to ${taxRate} (auto-rebased from stale base)`,
@@ -725,7 +742,7 @@ export function createStoreDemoController(): StoreDemoController {
           casConflictCounter += 1;
           const sharedBase = headSnap.hash;
           const agentABonus = casConflictCounter * 25;
-          const agentBSource = `(: apply-discount (-> Int Int Int))\n(define apply-discount [subtotal discount-cents]\n  (let [raw (- subtotal discount-cents)]\n    (if (< raw 0) 0 raw)))`;
+          const agentBSource = `(signature apply-discount (-> Int Int Int))\n(define apply-discount [subtotal discount-cents]\n  (let [raw (- subtotal discount-cents)]\n    (if (< raw 0) 0 raw)))`;
 
           // Agent A commits first against sharedBase
           executeProposal({
@@ -738,7 +755,7 @@ export function createStoreDemoController(): StoreDemoController {
               {
                 kind: "update",
                 qualifiedName: "domain::apply-discount",
-                source: `(: apply-discount (-> Int Int Int))\n(define apply-discount [subtotal discount-cents]\n  (- subtotal (+ discount-cents ${agentABonus})))`,
+                source: `(signature apply-discount (-> Int Int Int))\n(define apply-discount [subtotal discount-cents]\n  (- subtotal (+ discount-cents ${agentABonus})))`,
               },
             ],
             message: `Agent A: add ${agentABonus}c loyalty bonus in apply-discount`,

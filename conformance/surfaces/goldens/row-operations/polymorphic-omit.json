@@ -143,7 +143,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 59,
+                "endOffset": 67,
                 "sourceId": "surfaces/row-operations/polymorphic-omit",
                 "startOffset": 58
               },
@@ -152,9 +152,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 64,
+                "endOffset": 72,
                 "sourceId": "surfaces/row-operations/polymorphic-omit",
-                "startOffset": 60
+                "startOffset": 68
               },
               "value": "read"
             },
@@ -163,9 +163,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 68,
+                    "endOffset": 76,
                     "sourceId": "surfaces/row-operations/polymorphic-omit",
-                    "startOffset": 66
+                    "startOffset": 74
                   },
                   "value": "->"
                 },
@@ -174,50 +174,50 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 74,
+                        "endOffset": 82,
                         "sourceId": "surfaces/row-operations/polymorphic-omit",
-                        "startOffset": 70
+                        "startOffset": 78
                       },
                       "value": "Kept"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 76,
+                        "endOffset": 84,
                         "sourceId": "surfaces/row-operations/polymorphic-omit",
-                        "startOffset": 75
+                        "startOffset": 83
                       },
                       "value": "a"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 77,
+                    "endOffset": 85,
                     "sourceId": "surfaces/row-operations/polymorphic-omit",
-                    "startOffset": 69
+                    "startOffset": 77
                   }
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 79,
+                    "endOffset": 87,
                     "sourceId": "surfaces/row-operations/polymorphic-omit",
-                    "startOffset": 78
+                    "startOffset": 86
                   },
                   "value": "a"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 80,
+                "endOffset": 88,
                 "sourceId": "surfaces/row-operations/polymorphic-omit",
-                "startOffset": 65
+                "startOffset": 73
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 81,
+            "endOffset": 89,
             "sourceId": "surfaces/row-operations/polymorphic-omit",
             "startOffset": 57
           }
@@ -227,18 +227,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 89,
+                "endOffset": 97,
                 "sourceId": "surfaces/row-operations/polymorphic-omit",
-                "startOffset": 83
+                "startOffset": 91
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 94,
+                "endOffset": 102,
                 "sourceId": "surfaces/row-operations/polymorphic-omit",
-                "startOffset": 90
+                "startOffset": 98
               },
               "value": "read"
             },
@@ -247,35 +247,35 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 102,
+                    "endOffset": 110,
                     "sourceId": "surfaces/row-operations/polymorphic-omit",
-                    "startOffset": 96
+                    "startOffset": 104
                   },
                   "value": "record"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 103,
+                "endOffset": 111,
                 "sourceId": "surfaces/row-operations/polymorphic-omit",
-                "startOffset": 95
+                "startOffset": 103
               }
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 116,
+                "endOffset": 124,
                 "sourceId": "surfaces/row-operations/polymorphic-omit",
-                "startOffset": 104
+                "startOffset": 112
               },
               "value": "record.value"
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 117,
+            "endOffset": 125,
             "sourceId": "surfaces/row-operations/polymorphic-omit",
-            "startOffset": 82
+            "startOffset": 90
           }
         },
         {
@@ -283,9 +283,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 122,
+                "endOffset": 130,
                 "sourceId": "surfaces/row-operations/polymorphic-omit",
-                "startOffset": 119
+                "startOffset": 127
               },
               "value": "let"
             },
@@ -294,9 +294,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 125,
+                    "endOffset": 133,
                     "sourceId": "surfaces/row-operations/polymorphic-omit",
-                    "startOffset": 124
+                    "startOffset": 132
                   },
                   "value": "_"
                 },
@@ -305,9 +305,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 131,
+                        "endOffset": 139,
                         "sourceId": "surfaces/row-operations/polymorphic-omit",
-                        "startOffset": 127
+                        "startOffset": 135
                       },
                       "value": "read"
                     },
@@ -317,18 +317,18 @@
                           "key": {
                             "kind": "keyword",
                             "span": {
-                              "endOffset": 139,
+                              "endOffset": 147,
                               "sourceId": "surfaces/row-operations/polymorphic-omit",
-                              "startOffset": 133
+                              "startOffset": 141
                             },
                             "value": ":value"
                           },
                           "value": {
                             "kind": "bool",
                             "span": {
-                              "endOffset": 144,
+                              "endOffset": 152,
                               "sourceId": "surfaces/row-operations/polymorphic-omit",
-                              "startOffset": 140
+                              "startOffset": 148
                             },
                             "value": true
                           }
@@ -336,25 +336,25 @@
                       ],
                       "kind": "map",
                       "span": {
-                        "endOffset": 145,
+                        "endOffset": 153,
                         "sourceId": "surfaces/row-operations/polymorphic-omit",
-                        "startOffset": 132
+                        "startOffset": 140
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 146,
+                    "endOffset": 154,
                     "sourceId": "surfaces/row-operations/polymorphic-omit",
-                    "startOffset": 126
+                    "startOffset": 134
                   }
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 147,
+                "endOffset": 155,
                 "sourceId": "surfaces/row-operations/polymorphic-omit",
-                "startOffset": 123
+                "startOffset": 131
               }
             },
             {
@@ -362,9 +362,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 153,
+                    "endOffset": 161,
                     "sourceId": "surfaces/row-operations/polymorphic-omit",
-                    "startOffset": 149
+                    "startOffset": 157
                   },
                   "value": "read"
                 },
@@ -374,18 +374,18 @@
                       "key": {
                         "kind": "keyword",
                         "span": {
-                          "endOffset": 161,
+                          "endOffset": 169,
                           "sourceId": "surfaces/row-operations/polymorphic-omit",
-                          "startOffset": 155
+                          "startOffset": 163
                         },
                         "value": ":value"
                       },
                       "value": {
                         "kind": "string",
                         "span": {
-                          "endOffset": 166,
+                          "endOffset": 174,
                           "sourceId": "surfaces/row-operations/polymorphic-omit",
-                          "startOffset": 162
+                          "startOffset": 170
                         },
                         "value": "ok"
                       }
@@ -393,25 +393,25 @@
                   ],
                   "kind": "map",
                   "span": {
-                    "endOffset": 167,
+                    "endOffset": 175,
                     "sourceId": "surfaces/row-operations/polymorphic-omit",
-                    "startOffset": 154
+                    "startOffset": 162
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 168,
+                "endOffset": 176,
                 "sourceId": "surfaces/row-operations/polymorphic-omit",
-                "startOffset": 148
+                "startOffset": 156
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 169,
+            "endOffset": 177,
             "sourceId": "surfaces/row-operations/polymorphic-omit",
-            "startOffset": 118
+            "startOffset": 126
           }
         }
       ],

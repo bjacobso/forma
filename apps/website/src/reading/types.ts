@@ -2,7 +2,7 @@
  * Types as the reader shows them. The checker prints two notations: HM
  * (`String -> Effect<Int, ErrorSet<E>, RequirementSet<>>`) and the Effect
  * checker's Forma syntax (`(-> String (Effect Int [E] []))`). Both parse to
- * one tree, which prints in the syntax authors write in `(: name type)`.
+ * one tree, which prints in the syntax authors write in `(signature name type)`.
  */
 
 export type Ty =

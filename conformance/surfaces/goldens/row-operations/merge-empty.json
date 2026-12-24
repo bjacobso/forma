@@ -8,7 +8,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 2,
+                "endOffset": 10,
                 "sourceId": "surfaces/row-operations/merge-empty",
                 "startOffset": 1
               },
@@ -17,9 +17,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 7,
+                "endOffset": 15,
                 "sourceId": "surfaces/row-operations/merge-empty",
-                "startOffset": 3
+                "startOffset": 11
               },
               "value": "kept"
             },
@@ -28,9 +28,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 14,
+                    "endOffset": 22,
                     "sourceId": "surfaces/row-operations/merge-empty",
-                    "startOffset": 9
+                    "startOffset": 17
                   },
                   "value": "Merge"
                 },
@@ -38,9 +38,9 @@
                   "entries": [],
                   "kind": "map",
                   "span": {
-                    "endOffset": 17,
+                    "endOffset": 25,
                     "sourceId": "surfaces/row-operations/merge-empty",
-                    "startOffset": 15
+                    "startOffset": 23
                   }
                 },
                 {
@@ -48,9 +48,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 24,
+                        "endOffset": 32,
                         "sourceId": "surfaces/row-operations/merge-empty",
-                        "startOffset": 19
+                        "startOffset": 27
                       },
                       "value": "Merge"
                     },
@@ -60,18 +60,18 @@
                           "key": {
                             "kind": "keyword",
                             "span": {
-                              "endOffset": 28,
+                              "endOffset": 36,
                               "sourceId": "surfaces/row-operations/merge-empty",
-                              "startOffset": 26
+                              "startOffset": 34
                             },
                             "value": ":a"
                           },
                           "value": {
                             "kind": "symbol",
                             "span": {
-                              "endOffset": 32,
+                              "endOffset": 40,
                               "sourceId": "surfaces/row-operations/merge-empty",
-                              "startOffset": 29
+                              "startOffset": 37
                             },
                             "value": "Int"
                           }
@@ -79,40 +79,40 @@
                       ],
                       "kind": "map",
                       "span": {
-                        "endOffset": 33,
+                        "endOffset": 41,
                         "sourceId": "surfaces/row-operations/merge-empty",
-                        "startOffset": 25
+                        "startOffset": 33
                       }
                     },
                     {
                       "entries": [],
                       "kind": "map",
                       "span": {
-                        "endOffset": 36,
+                        "endOffset": 44,
                         "sourceId": "surfaces/row-operations/merge-empty",
-                        "startOffset": 34
+                        "startOffset": 42
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 37,
+                    "endOffset": 45,
                     "sourceId": "surfaces/row-operations/merge-empty",
-                    "startOffset": 18
+                    "startOffset": 26
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 38,
+                "endOffset": 46,
                 "sourceId": "surfaces/row-operations/merge-empty",
-                "startOffset": 8
+                "startOffset": 16
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 39,
+            "endOffset": 47,
             "sourceId": "surfaces/row-operations/merge-empty",
             "startOffset": 0
           }
@@ -122,18 +122,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 47,
+                "endOffset": 55,
                 "sourceId": "surfaces/row-operations/merge-empty",
-                "startOffset": 41
+                "startOffset": 49
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 52,
+                "endOffset": 60,
                 "sourceId": "surfaces/row-operations/merge-empty",
-                "startOffset": 48
+                "startOffset": 56
               },
               "value": "kept"
             },
@@ -143,18 +143,18 @@
                   "key": {
                     "kind": "keyword",
                     "span": {
-                      "endOffset": 56,
+                      "endOffset": 64,
                       "sourceId": "surfaces/row-operations/merge-empty",
-                      "startOffset": 54
+                      "startOffset": 62
                     },
                     "value": ":a"
                   },
                   "value": {
                     "kind": "int",
                     "span": {
-                      "endOffset": 58,
+                      "endOffset": 66,
                       "sourceId": "surfaces/row-operations/merge-empty",
-                      "startOffset": 57
+                      "startOffset": 65
                     },
                     "value": 1
                   }
@@ -162,25 +162,25 @@
               ],
               "kind": "map",
               "span": {
-                "endOffset": 59,
+                "endOffset": 67,
                 "sourceId": "surfaces/row-operations/merge-empty",
-                "startOffset": 53
+                "startOffset": 61
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 60,
+            "endOffset": 68,
             "sourceId": "surfaces/row-operations/merge-empty",
-            "startOffset": 40
+            "startOffset": 48
           }
         },
         {
           "kind": "symbol",
           "span": {
-            "endOffset": 65,
+            "endOffset": 73,
             "sourceId": "surfaces/row-operations/merge-empty",
-            "startOffset": 61
+            "startOffset": 69
           },
           "value": "kept"
         }

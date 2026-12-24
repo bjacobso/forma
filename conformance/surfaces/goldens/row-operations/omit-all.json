@@ -8,7 +8,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 2,
+                "endOffset": 10,
                 "sourceId": "surfaces/row-operations/omit-all",
                 "startOffset": 1
               },
@@ -17,9 +17,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 8,
+                "endOffset": 16,
                 "sourceId": "surfaces/row-operations/omit-all",
-                "startOffset": 3
+                "startOffset": 11
               },
               "value": "empty"
             },
@@ -28,9 +28,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 14,
+                    "endOffset": 22,
                     "sourceId": "surfaces/row-operations/omit-all",
-                    "startOffset": 10
+                    "startOffset": 18
                   },
                   "value": "Omit"
                 },
@@ -40,18 +40,18 @@
                       "key": {
                         "kind": "keyword",
                         "span": {
-                          "endOffset": 18,
+                          "endOffset": 26,
                           "sourceId": "surfaces/row-operations/omit-all",
-                          "startOffset": 16
+                          "startOffset": 24
                         },
                         "value": ":a"
                       },
                       "value": {
                         "kind": "symbol",
                         "span": {
-                          "endOffset": 22,
+                          "endOffset": 30,
                           "sourceId": "surfaces/row-operations/omit-all",
-                          "startOffset": 19
+                          "startOffset": 27
                         },
                         "value": "Int"
                       }
@@ -59,9 +59,9 @@
                   ],
                   "kind": "map",
                   "span": {
-                    "endOffset": 23,
+                    "endOffset": 31,
                     "sourceId": "surfaces/row-operations/omit-all",
-                    "startOffset": 15
+                    "startOffset": 23
                   }
                 },
                 {
@@ -69,32 +69,32 @@
                     {
                       "kind": "keyword",
                       "span": {
-                        "endOffset": 27,
+                        "endOffset": 35,
                         "sourceId": "surfaces/row-operations/omit-all",
-                        "startOffset": 25
+                        "startOffset": 33
                       },
                       "value": ":a"
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 28,
+                    "endOffset": 36,
                     "sourceId": "surfaces/row-operations/omit-all",
-                    "startOffset": 24
+                    "startOffset": 32
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 29,
+                "endOffset": 37,
                 "sourceId": "surfaces/row-operations/omit-all",
-                "startOffset": 9
+                "startOffset": 17
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 30,
+            "endOffset": 38,
             "sourceId": "surfaces/row-operations/omit-all",
             "startOffset": 0
           }
@@ -104,18 +104,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 38,
+                "endOffset": 46,
                 "sourceId": "surfaces/row-operations/omit-all",
-                "startOffset": 32
+                "startOffset": 40
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 44,
+                "endOffset": 52,
                 "sourceId": "surfaces/row-operations/omit-all",
-                "startOffset": 39
+                "startOffset": 47
               },
               "value": "empty"
             },
@@ -123,25 +123,25 @@
               "entries": [],
               "kind": "map",
               "span": {
-                "endOffset": 47,
+                "endOffset": 55,
                 "sourceId": "surfaces/row-operations/omit-all",
-                "startOffset": 45
+                "startOffset": 53
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 48,
+            "endOffset": 56,
             "sourceId": "surfaces/row-operations/omit-all",
-            "startOffset": 31
+            "startOffset": 39
           }
         },
         {
           "kind": "symbol",
           "span": {
-            "endOffset": 54,
+            "endOffset": 62,
             "sourceId": "surfaces/row-operations/omit-all",
-            "startOffset": 49
+            "startOffset": 57
           },
           "value": "empty"
         }

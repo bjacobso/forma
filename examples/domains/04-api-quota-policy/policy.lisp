@@ -15,7 +15,7 @@
 ;   3 = BurstLimitExceeded (cost > burstLimit)
 ;   4 = QuotaExhausted     (cost > remaining)
 
-(: deny-code (-> Int Int Int Bool Int))
+(signature deny-code (-> Int Int Int Bool Int))
 (define deny-code [remaining burstLimit cost suspended]
   (if suspended
     1
@@ -27,11 +27,11 @@
           4
           0)))))
 
-(: request-allowed? (-> Int Int Int Bool Bool))
+(signature request-allowed? (-> Int Int Int Bool Bool))
 (define request-allowed? [remaining burstLimit cost suspended]
   (= (deny-code remaining burstLimit cost suspended) 0))
 
-(: next-remaining (-> Int Int Int Bool Int))
+(signature next-remaining (-> Int Int Int Bool Int))
 (define next-remaining [remaining burstLimit cost suspended]
   (if (request-allowed? remaining burstLimit cost suspended)
     (- remaining cost)

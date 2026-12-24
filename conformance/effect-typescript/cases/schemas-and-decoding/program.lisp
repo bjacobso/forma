@@ -23,7 +23,7 @@
     :tags (Map String String)
     :title (String :doc "Human readable title")})
 (error InvalidDrawing {:message String})
-(: make-circle (-> String Float Drawing))
+(signature make-circle (-> String Float Drawing))
 (define
   make-circle
   [id radius]
@@ -33,7 +33,7 @@
     :color "red"
     :tags {}
     :title (str "circle " id)})
-(: area (-> Shape (Effect Float)))
+(signature area (-> Shape (Effect Float)))
 (define
   area
   [shape]
@@ -45,9 +45,9 @@
     (succeed (* (get r :width) (get r :height)))
     (Polygon p)
     (succeed (count (get p :points)))))
-(: warmth (-> Color (Effect String)))
+(signature warmth (-> Color (Effect String)))
 (define warmth [color] (match color "red" (succeed "warm") _ (succeed "cool")))
-(: parse-drawing (-> Json (Effect Drawing [InvalidDrawing] [])))
+(signature parse-drawing (-> Json (Effect Drawing [InvalidDrawing] [])))
 (define
   parse-drawing
   [input]
@@ -55,7 +55,7 @@
     (decode Drawing input)
     (SchemaError _)
     (fail (InvalidDrawing {:message "drawing does not match the schema"}))))
-(: describe-drawing (-> Json (Effect String [InvalidDrawing] [])))
+(signature describe-drawing (-> Json (Effect String [InvalidDrawing] [])))
 (define
   describe-drawing
   [input]

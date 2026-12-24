@@ -1,2 +1,2 @@
-(: value Float)
+(signature value Float)
 (define value "nope")

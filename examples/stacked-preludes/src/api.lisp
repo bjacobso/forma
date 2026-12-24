@@ -1,9 +1,9 @@
 (type CampaignId (Brand String))
 (type Campaign {:id CampaignId :name String :status String})
 (error CampaignNotFound {:id CampaignId} :status 404)
-(service CampaignRepo (: find (-> CampaignId (Effect Campaign [CampaignNotFound]))))
+(service CampaignRepo (signature find (-> CampaignId (Effect Campaign [CampaignNotFound]))))
 
-(: lookup-campaign (-> {:params {:id CampaignId}} (Effect Campaign [CampaignNotFound] [CampaignRepo.find])))
+(signature lookup-campaign (-> {:params {:id CampaignId}} (Effect Campaign [CampaignNotFound] [CampaignRepo.find])))
 (define lookup-campaign [request]
   (do! [campaign (CampaignRepo.find request.params.id)]
     campaign))

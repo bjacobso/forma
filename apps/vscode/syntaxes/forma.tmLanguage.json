@@ -36,7 +36,7 @@
     },
     "special-form": {
       "comment": "A special form or definer in head position.",
-      "match": "(?<=\\()\\s*(define|type|error|class|macro|service|layer|typeclass|instance|fn|let|if|do!?|unless|when|cond|match|quote|entity|attribute|relation|seed|link|query|rule|action|process|form|view|nav|lens|require|import|export|try|catch|throw|loop|recur|set!|and|or|not)(?=[\\s()\\[\\]{}\"]|$)",
+      "match": "(?<=\\()\\s*(define|signature|type|error|class|macro|service|layer|typeclass|instance|fn|let|if|do!?|unless|when|cond|match|quote|entity|attribute|relation|seed|link|query|rule|action|process|form|view|nav|lens|require|import|export|try|catch|throw|loop|recur|set!|and|or|not)(?=[\\s()\\[\\]{}\"]|$)",
       "captures": { "1": { "name": "keyword.control.forma" } }
     },
     "number": {

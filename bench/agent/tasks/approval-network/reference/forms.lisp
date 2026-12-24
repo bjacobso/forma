@@ -4,7 +4,7 @@
 (type Status (Union "draft" "active"))
 (type ApprovalIR {:kind "Approval" :name Symbol :status Status :allowed Bool :due Int :reason String})
 (type Holes {:amount Int :role Role :approved-on Int :as-of Int :reason String :status Status})
-(: decision (-> Holes Decision))
+(signature decision (-> Holes Decision))
 (define decision [h] (decide {:amount h.amount :role h.role :approved-on h.approved-on :as-of h.as-of :reason h.reason}))
 (form (approval name {:keys [amount role approved-on as-of reason status]})
  :types {:name (Declares ApprovalDecl) :amount Int :role Role :approved-on Int :as-of Int :reason String :status Status}

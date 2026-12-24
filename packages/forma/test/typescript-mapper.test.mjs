@@ -188,7 +188,7 @@ test("TypeScript language server resolves a caller to the authored Markdown name
     });
     const expected = [
       [uri, 0, 9, 20], [uri, 4, 77, 88], [uri, 4, 96, 107],
-      [target.uri, 5, 3, 15], [target.uri, 6, 8, 20], [target.uri, 13, 16, 28],
+      [target.uri, 5, 11, 23], [target.uri, 6, 8, 20], [target.uri, 13, 16, 28],
     ];
     for (const hits of [references, reverse]) {
       assert.deepEqual(hits.map(({ uri, range: { start, end } }) =>

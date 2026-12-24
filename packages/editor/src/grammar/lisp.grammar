@@ -34,7 +34,7 @@ atom {
 
 specialForm {
   @specialize<Symbol,
-    "define" | "type" | "error" | "class" | "macro" | "service" | "layer" | "typeclass" | "instance" |
+    "define" | "signature" | "type" | "error" | "class" | "macro" | "service" | "layer" | "typeclass" | "instance" |
     "fn" | "let" | "if" | "do" | "do!" | "unless" | "when" | "cond" | "match" | "quote" |
     "entity" | "attribute" | "relation" | "seed" | "link" | "query" | "rule" |
     "action" | "process" | "form" | "view" | "nav" | "lens" |

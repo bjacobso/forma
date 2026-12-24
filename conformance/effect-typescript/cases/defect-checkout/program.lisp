@@ -12,15 +12,15 @@
 (type CheckoutReceipt {:receipt String :total Int})
 (error CartNotFound {:id CartId})
 (error CardDeclined {:reason String})
-(service Shop (: find-cart (-> CartId (Effect Cart [CartNotFound]))))
-(service Payments (: charge (-> Int (Effect Payment [CardDeclined]))))
-(service Mailer (: send (-> Email String (Effect Unit))))
-(: receipt-message (-> Payment Int String))
+(service Shop (signature find-cart (-> CartId (Effect Cart [CartNotFound]))))
+(service Payments (signature charge (-> Int (Effect Payment [CardDeclined]))))
+(service Mailer (signature send (-> Email String (Effect Unit))))
+(signature receipt-message (-> Payment Int String))
 (define
   receipt-message
   [paid total]
   (str "Receipt " (get paid :receipt-id) " for " total))
-(:
+(signature
   checkout
   (->
     CartId

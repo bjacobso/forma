@@ -28,7 +28,7 @@
 ;; ---------------------------------------------------------------------------
 ;; Client Intake
 ;; ---------------------------------------------------------------------------
-(:
+(signature
   create-client
   (->
     Attorney
@@ -82,7 +82,7 @@
           client-id
           {:since timestamp :role "prospective-lead"})]
       true)))
-(: create-intake-packet (-> Client (Action Bool)))
+(signature create-intake-packet (-> Client (Action Bool)))
 (define
   create-intake-packet
   [client]
@@ -124,7 +124,7 @@
         link2
         (link! conflict-for conflict-id client.id {})]
       true)))
-(: submit-intake-packet (-> Client Float (Action Bool)))
+(signature submit-intake-packet (-> Client Float (Action Bool)))
 (define
   submit-intake-packet
   [client timestamp]
@@ -143,7 +143,7 @@
         link-id
         (link! intake-for packet-id client.id {})]
       true)))
-(: complete-firm-review (-> Client Float (Action Bool)))
+(signature complete-firm-review (-> Client Float (Action Bool)))
 (define
   complete-firm-review
   [client timestamp]
@@ -164,7 +164,7 @@
         link-id
         (link! conflict-for check-id client.id {})]
       true)))
-(: run-conflict-check (-> Client (Action Bool)))
+(signature run-conflict-check (-> Client (Action Bool)))
 (define
   run-conflict-check
   [client]
@@ -183,7 +183,7 @@
         link-id
         (link! conflict-for check-id client.id {})]
       true)))
-(: approve-conflict-check (-> ConflictCheck Float (Action Bool)))
+(signature approve-conflict-check (-> ConflictCheck Float (Action Bool)))
 (define
   approve-conflict-check
   [check timestamp]
@@ -196,7 +196,7 @@
       _
       (update! ConflictCheck check.id {:conflictcheck/reviewed-at timestamp})]
     true))
-(: escalate-conflict-check (-> ConflictCheck (Action Bool)))
+(signature escalate-conflict-check (-> ConflictCheck (Action Bool)))
 (define
   escalate-conflict-check
   [check]
@@ -211,7 +211,7 @@
 ;; ---------------------------------------------------------------------------
 ;; Engagement and Matter Opening
 ;; ---------------------------------------------------------------------------
-(: generate-engagement-letter (-> Matter Float (Action Bool)))
+(signature generate-engagement-letter (-> Matter Float (Action Bool)))
 (define
   generate-engagement-letter
   [matter timestamp]
@@ -245,7 +245,7 @@
         link-id
         (link! engagement-letter-for letter-id matter.id {})]
       true)))
-(: complete-engagement-letter (-> EngagementLetter Float (Action Bool)))
+(signature complete-engagement-letter (-> EngagementLetter Float (Action Bool)))
 (define
   complete-engagement-letter
   [letter timestamp]
@@ -259,7 +259,7 @@
         letter.id
         {:engagementletter/signed-at timestamp})]
     true))
-(:
+(signature
   open-matter
   (->
     Client
@@ -294,7 +294,7 @@
         link-id
         (link! matter-for matter-id client.id {})]
       true)))
-(: activate-matter (-> Matter (Action Bool)))
+(signature activate-matter (-> Matter (Action Bool)))
 (define
   activate-matter
   [matter]
@@ -303,7 +303,7 @@
 ;; ---------------------------------------------------------------------------
 ;; Matter Operations
 ;; ---------------------------------------------------------------------------
-(:
+(signature
   add-case-task
   (->
     Matter
@@ -336,7 +336,7 @@
         link-id
         (link! task-for-matter task-id matter.id {})]
       true)))
-(: complete-case-task (-> CaseTask Float (Action Bool)))
+(signature complete-case-task (-> CaseTask Float (Action Bool)))
 (define
   complete-case-task
   [task timestamp]
@@ -347,7 +347,7 @@
       _
       (update! CaseTask task.id {:casetask/completed-at timestamp})]
     true))
-(:
+(signature
   request-documents
   (->
     Matter
@@ -376,7 +376,7 @@
         link-id
         (link! document-request-for request-id matter.id {})]
       true)))
-(: mark-documents-received (-> DocumentRequest Float (Action Bool)))
+(signature mark-documents-received (-> DocumentRequest Float (Action Bool)))
 (define
   mark-documents-received
   [request timestamp]
@@ -394,7 +394,7 @@
 ;; ---------------------------------------------------------------------------
 ;; Billing and Notifications
 ;; ---------------------------------------------------------------------------
-(: approve-invoice (-> Invoice (Action Bool)))
+(signature approve-invoice (-> Invoice (Action Bool)))
 (define
   approve-invoice
   [invoice]
@@ -405,14 +405,14 @@
       _
       (update! Invoice invoice.id {:status "approved"})]
     true))
-(: flag-client-risk (-> Client {:riskLevel String} (Action Bool)))
+(signature flag-client-risk (-> Client {:riskLevel String} (Action Bool)))
 (define
   flag-client-risk
   [client input]
   (do! [_ (update! Client client.id {:risk-level (get input :riskLevel)})] true))
-(: send-notification (-> Client (Action Bool)))
+(signature send-notification (-> Client (Action Bool)))
 (define send-notification [client] (do! [_ (emit! "send-notification")] true))
-(: escalate-to-attorney (-> Matter (Action Bool)))
+(signature escalate-to-attorney (-> Matter (Action Bool)))
 (define
   escalate-to-attorney
   [matter]

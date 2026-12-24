@@ -201,7 +201,7 @@ For direct MCP calls use the full revision from `semantic_pin` with the same
 MCP session name. The two registries are separate.
 
 ```text
-:pin --as base policy.lisp (: fee (-> Int Int)) (define fee [x] (if (> x 10000) 1 0)) (export fee)
+:pin --as base policy.lisp (signature fee (-> Int Int)) (define fee [x] (if (> x 10000) 1 0)) (export fee)
 :verify base 9999 10001 (prove free :vars {:x Int} :when (<= x 10000) :holds (= (fee x) 0))
 :checkpoint
 ```
@@ -401,10 +401,10 @@ wrap it in `(provide expr Layer)`.
 ```text
 > :effect (type User {:id String :name String})
           (error NotFound {:id String})
-          (service Users (: find (-> String (Effect (Option User)))))
+          (service Users (signature find (-> String (Effect (Option User)))))
 Kept. + declaration User, + declaration NotFound, + declaration Users
 > :effect (import "forma:effect" [do bind pure])
-          (: find-user (-> String (Effect User [] [Users.find])))
+          (signature find-user (-> String (Effect User [] [Users.find])))
           (define find-user [id]
             (do (bind found (Users.find id))
                 (match found (Some u) (pure u) None (fail (NotFound {:id id})))))

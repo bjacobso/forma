@@ -71,8 +71,8 @@
 ;; service — a service of methods and values, in every Effect program
 ;;
 ;; (service Users
-;;   (: find (-> String (Effect (Option String))))
-;;   (: count (Effect Int)))
+;;   (signature find (-> String (Effect (Option String))))
+;;   (signature count (Effect Int)))
 ;;
 ;; A member whose type is (-> P ... R) is a method with parameters arg0,
 ;; arg1, ...; a member of any other type is a service value, written (name R).
@@ -91,7 +91,7 @@
                                                [[] 0] params)]
                              `(~n [~@(first named)] ~(first (reverse ts))))
                            `(~n ~t)))
-                       (syntax-error "surface/invalid-form" "service members require (: name Type)" m))))]
+                       (syntax-error "surface/invalid-form" "service members require (signature name Type)" m))))]
       `(__service ~(first parts) (:methods ~@(map member (rest parts)))))))
 
 ;; error — a tagged error type, in every Effect program
@@ -118,7 +118,7 @@
 
 ;; layer — a service implementation or layer composition, in every Effect program
 ;;
-;; (service Greeting (: hello (Effect String)))
+;; (service Greeting (signature hello (Effect String)))
 ;; (layer GreetingLive :provides Greeting (define hello (succeed "hi")))
 (macro (layer parts ...)
   (if (= (count parts) 0)
@@ -174,9 +174,9 @@
 ;; catch — recover from tagged errors or all typed errors, in every Effect program
 ;;
 ;; (error NotFound {:id String})
-;; (: find (-> String (Effect String [NotFound])))
+;; (signature find (-> String (Effect String [NotFound])))
 ;; (define find [id] (fail (NotFound {:id id})))
-;; (: safe (-> String (Effect String)))
+;; (signature safe (-> String (Effect String)))
 ;; (define safe [id] (catch (find id) (NotFound e) (succeed "guest")))
 (macro (catch parts ...)
   (let [n (count parts)
@@ -213,7 +213,7 @@
 
 ;; Effect — an effect type with optional error and requirement vectors, in every Effect program
 ;;
-;; (service Clock (: now (Effect Int)))
+;; (service Clock (signature now (Effect Int)))
 (macro (Effect parts ...)
   (let [n (count parts)]
     (if (= n 1)
@@ -228,7 +228,7 @@
 ;; Stream — a stream type with optional error and requirement vectors, in every Effect program
 ;;
 ;; (class Feed {:name String})
-;; (: items (-> Feed (Stream String)))
+;; (signature items (-> Feed (Stream String)))
 ;; (define items [feed] (stream-of [(get feed :name)]))
 (macro (Stream parts ...)
   (let [n (count parts)]
@@ -243,7 +243,7 @@
 
 ;; Fiber — a fiber handle type with an optional error vector, in every Effect program
 ;;
-;; (service Jobs (: start (-> String (Effect (Fiber Int)))))
+;; (service Jobs (signature start (-> String (Effect (Fiber Int)))))
 (macro (Fiber parts ...)
   (let [n (count parts)]
     (if (= n 1)
@@ -255,8 +255,8 @@
 
 ;; Layer — a layer type with optional error and requirement vectors, in every Effect program
 ;;
-;; (service Store (: get (-> String (Effect String))))
-;; (: StoreLive (Layer [Store]))
+;; (service Store (signature get (-> String (Effect String))))
+;; (signature StoreLive (Layer [Store]))
 ;; (layer StoreLive :provides Store (define get [k] (succeed k)))
 (macro (Layer parts ...)
   (let [n (count parts)]

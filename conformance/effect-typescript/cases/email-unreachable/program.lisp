@@ -11,9 +11,9 @@
 (error RateLimited {:retry-in-hours Int})
 (error Bounced {:reason String})
 (service Mailer
-  (: deliver (-> EmailLane String (Effect Unit [RateLimited Bounced]))))
+  (signature deliver (-> EmailLane String (Effect Unit [RateLimited Bounced]))))
 
-(: run-warmup (-> EmailContact (Effect EmailDecision [] [Mailer.deliver])))
+(signature run-warmup (-> EmailContact (Effect EmailDecision [] [Mailer.deliver])))
 (define run-warmup [contact]
   (let [decision (launch-warmup-3 contact)]
     (match decision

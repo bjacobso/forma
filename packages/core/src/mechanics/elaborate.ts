@@ -255,7 +255,7 @@ const formUsage: ReadonlyMap<string, string> = new Map([
   ["__schema", "(type Name Type)"],
   ["__error", "(error Name {:field Type ...})"],
   ["__class", "(class Name {:field Type ...})"],
-  ["__service", "(service Name (: method (-> Type (Effect Result))) ...)"],
+  ["__service", "(service Name (signature method (-> Type (Effect Result))) ...)"],
 ]);
 
 function isParseError(error: unknown): error is { readonly message: string; readonly loc?: { readonly start: number; readonly end: number } } {
@@ -283,7 +283,7 @@ export function effectProgramStrayForms(exprs: readonly SExpr[]): readonly { rea
     const name = expr._tag === "List" && expr.items[1]?._tag === "Sym" ? expr.items[1].name : undefined;
     if (head === ":") {
       if (!name || expr._tag !== "List" || expr.items.length !== 3) {
-        stray.push({ expr, message: "A signature is (: name Type)." });
+        stray.push({ expr, message: "A signature is (signature name Type)." });
       } else if (!defined.has(name)) {
         stray.push({ expr, message: `The signature for ${name} has no matching define or layer.` });
       }
@@ -292,7 +292,7 @@ export function effectProgramStrayForms(exprs: readonly SExpr[]): readonly { rea
     if (head === "define") {
       if (!name || !signatures.has(name)) {
         const subject = name ? `define ${name}` : "define";
-        stray.push({ expr, message: `${subject} needs a (: ${name ?? "name"} Type) signature in an Effect program.` });
+        stray.push({ expr, message: `${subject} needs a (signature ${name ?? "name"} Type) declaration in an Effect program.` });
       } else if (expr._tag === "List" && expr.items.length !== 3) {
         stray.push({ expr, message: `define ${name} expects exactly a name and one value.` });
       }
@@ -307,7 +307,7 @@ export function effectProgramStrayForms(exprs: readonly SExpr[]): readonly { rea
     stray.push({
       expr,
       message: head?.startsWith("define")
-        ? `${head} is not an Effect program form; expected type, error, class, service, layer, define, or a (: name Type) signature.`
+        ? `${head} is not an Effect program form; expected type, error, class, service, layer, define, or a (signature name Type) declaration.`
         : "Top-level expressions are not part of an Effect program; put them in a define.",
     });
   }

@@ -26,7 +26,7 @@ export interface KeywordDoc {
 
 const users = `(type User {:id String :name String})
 (error NotFound {:id String})
-(service Users (: find (-> String (Effect (Option User)))))`;
+(service Users (signature find (-> String (Effect (Option User)))))`;
 const refs = "(do! [r (ref-make 0) _ (ref-update r (fn [n] (+ n 1))) _ (ref-set r 5) v (ref-get r)] (succeed v))";
 
 export const effectKeywordDocs: readonly KeywordDoc[] = [
@@ -35,32 +35,34 @@ export const effectKeywordDocs: readonly KeywordDoc[] = [
     options: { ":pattern": "regular expression a String must match", ":min-length": "minimum String or List length", ":max-length": "maximum String or List length", ":min": "minimum Int or Float", ":max": "maximum Int or Float", ":finite": "a Float must be finite" },
     example: "(type UserId (Brand String))\n(type Role (Union :admin :member))\n(type User {:id UserId :name (String :min-length 1) :role Role :nick (Optional String)})" },
   { name: "class", signature: "(class Name {:field Type ...})", summary: "Declares a nominal record class (Schema.Class). Construct it with (Name {...}).",
-    example: "(class Customer {:name String})\n(: ada Customer)\n(define ada (Customer {:name \"Ada\"}))" },
+    example: "(class Customer {:name String})\n(signature ada Customer)\n(define ada (Customer {:name \"Ada\"}))" },
   { name: "error", signature: "(error Name {:field Type ...})", summary: "Declares a tagged error (Schema.TaggedError). Fail with (fail (Name {...})) and recover with catch.",
     example: "(error NotFound {:id String})" },
-  { name: "service", signature: "(service Name (: member Type) ...)", summary: "Declares a service. A member of type (-> P ... (Effect R)) is a method; any other member is a value. Implement it with layer.",
-    example: "(service Users\n  (: find (-> String (Effect (Option String))))\n  (: count (Effect Int)))" },
-  { name: ":", signature: "(: name Type)", summary: "Declares the type of a definition. An Effect type lists success, errors and requirements: (Effect A [Errors] [Requirements]).",
-    example: "(: greet (-> String String))\n(define greet [name] (str \"Hello \" name))" },
-  { name: "define", signature: "(define name [params] body) or (define name value)", summary: "Defines a function or constant; its signature comes from a (: name Type) declaration. A zero-argument effect is a value.",
-    example: "(: ready (Effect Bool))\n(define ready (succeed true))" },
+  { name: "service", signature: "(service Name (signature member Type) ...)", summary: "Declares a service. A member of type (-> P ... (Effect R)) is a method; any other member is a value. Implement it with layer.",
+    example: "(service Users\n  (signature find (-> String (Effect (Option String))))\n  (signature count (Effect Int)))" },
+  { name: "signature", signature: "(signature name Type)", summary: "Declares the type of a definition. (: name Type) is an accepted older spelling. An Effect type lists success, errors and requirements: (Effect A [Errors] [Requirements]).",
+    example: "(signature greet (-> String String))\n(define greet [name] (str \"Hello \" name))" },
+  { name: ":", signature: "(: expr Type)", summary: "Ascribes a type to an expression. Use signature to declare the type of a definition.",
+    example: "(signature empty (Map String Int))\n(define empty (: {} (Map String Int)))" },
+  { name: "define", signature: "(define name [params] body) or (define name value)", summary: "Defines a function or constant; its signature comes from a (signature name Type) declaration. A zero-argument effect is a value.",
+    example: "(signature ready (Effect Bool))\n(define ready (succeed true))" },
   { name: "layer", signature: "(layer Name :provides Service [:setup [name effect ...]] (define method [args] body) ...) or (layer Name layer-expression)", summary: "Implements a service, or composes layers. Every method of the service needs a definition with the service's types.",
     options: { ":provides": "the service this layer implements", ":setup": "effects to run once when the layer is built; their names are in scope in the methods" },
     example: `${users}\n(layer UsersLive :provides Users\n  (define find [id] (succeed (Some {:id id :name "Ada"}))))` },
   { name: "layer-merge", signature: "(layer-merge layer ...)", summary: "Combines layers into one that provides all of their services.",
-    example: "(service A (: a (Effect Int)))\n(service B (: b (Effect Int)))\n(layer ALive :provides A (define a (succeed 1)))\n(layer BLive :provides B (define b (succeed 2)))\n(layer AppLive (layer-merge ALive BLive))" },
+    example: "(service A (signature a (Effect Int)))\n(service B (signature b (Effect Int)))\n(layer ALive :provides A (define a (succeed 1)))\n(layer BLive :provides B (define b (succeed 2)))\n(layer AppLive (layer-merge ALive BLive))" },
   { name: "layer-provide", signature: "(layer-provide layer dependencies)", summary: "Satisfies layer's requirements with the services dependencies provide.",
-    example: "(service Settings (: port (Effect Int)))\n(service Server (: start (Effect Int)))\n(layer SettingsLive :provides Settings (define port (succeed 8080)))\n(layer ServerLive :provides Server (define start Settings.port))\n(layer AppLive (layer-provide ServerLive SettingsLive))" },
+    example: "(service Settings (signature port (Effect Int)))\n(service Server (signature start (Effect Int)))\n(layer SettingsLive :provides Settings (define port (succeed 8080)))\n(layer ServerLive :provides Server (define start Settings.port))\n(layer AppLive (layer-provide ServerLive SettingsLive))" },
   { name: "import", signature: "(import \"forma:effect\" [do bind pure])", summary: "Imports the forma:effect library, which adds do with bind and let steps, and pure.",
-    example: "(import \"forma:effect\" [do bind pure])\n(: total (Effect Int))\n(define total (do (bind n (succeed 2)) (let doubled (* n 2)) (pure doubled)))" },
+    example: "(import \"forma:effect\" [do bind pure])\n(signature total (Effect Int))\n(define total (do (bind n (succeed 2)) (let doubled (* n 2)) (pure doubled)))" },
   // Effect bodies.
   { name: "succeed", signature: "(succeed value)", summary: "An effect that succeeds with value. A plain value in an effect body succeeds too.", example: "(succeed 42)" },
   { name: "fail", signature: "(fail (ErrorName {...}))", summary: "An effect that fails with a declared error. The error must appear in the signature's error list.",
-    example: "(error NotFound {:id String})\n(: find (-> String (Effect Int [NotFound])))\n(define find [id] (fail (NotFound {:id id})))" },
+    example: "(error NotFound {:id String})\n(signature find (-> String (Effect Int [NotFound])))\n(define find [id] (fail (NotFound {:id id})))" },
   { name: "catch", signature: "(catch effect (Tag e) handler ... ) or (catch effect e handler)", summary: "Recovers from failures: by tag, several tags at once, or every error. Handlers may succeed or fail again.",
-    example: "(error NotFound {:id String})\n(: find (-> String (Effect String [NotFound])))\n(define find [id] (fail (NotFound {:id id})))\n(: safe (-> String (Effect String)))\n(define safe [id] (catch (find id) (NotFound e) (succeed \"guest\")))" },
+    example: "(error NotFound {:id String})\n(signature find (-> String (Effect String [NotFound])))\n(define find [id] (fail (NotFound {:id id})))\n(signature safe (-> String (Effect String)))\n(define safe [id] (catch (find id) (NotFound e) (succeed \"guest\")))" },
   { name: "handle", signature: "(handle body (Service.method [args] (resume val)) ... (fail Error [e] recovery) ...)", summary: "Discharges local service requirements and typed failures in one block using tail-resumptive service clauses and fail clauses.",
-    example: "(error NotFound {:id String})\n(service Users (: find (-> String (Effect String [NotFound]))))\n(: safe (-> String (Effect String)))\n(define safe [id]\n  (handle (Users.find id)\n    (Users.find [uid] (resume \"Ada\"))\n    (fail NotFound [e] (str \"missing: \" e.id))))" },
+    example: "(error NotFound {:id String})\n(service Users (signature find (-> String (Effect String [NotFound]))))\n(signature safe (-> String (Effect String)))\n(define safe [id]\n  (handle (Users.find id)\n    (Users.find [uid] (resume \"Ada\"))\n    (fail NotFound [e] (str \"missing: \" e.id))))" },
   { name: "do!", signature: "(do! [name effect _ effect :let [name value] ...] result)", summary: "Runs effects in order, naming each success value; _ discards a value but keeps the effect. :let binds pure values. The last form is the result.",
     example: "(do! [x (succeed 1) _ (log \"x is\" x) :let [y (+ x 1)]] (succeed y))" },
   { name: "<-", signature: "(<- effect)", summary: "Marks a binding in a do! vector as running an effect; do! already runs each bound effect, so it is optional.",
@@ -88,7 +90,7 @@ export const effectKeywordDocs: readonly KeywordDoc[] = [
     options: { ":times": "the most repetitions", ":schedule": "when to repeat: (spaced ms), (fixed ms), (exponential ms), (recurs n), (jittered schedule)" },
     example: "(repeat (log \"tick\") :times 2 :schedule (spaced 100))" },
   { name: "map-error", signature: "(map-error effect (fn [e] new-error))", summary: "Translates the effect's error into another error.",
-    example: "(error Missing {:key String})\n(: port (Effect Int [Missing]))\n(define port (map-error (config Int \"PORT\") (fn [e] (Missing {:key \"PORT\"}))))" },
+    example: "(error Missing {:key String})\n(signature port (Effect Int [Missing]))\n(define port (map-error (config Int \"PORT\") (fn [e] (Missing {:key \"PORT\"}))))" },
   { name: "or-else-succeed", signature: "(or-else-succeed effect value)", summary: "Succeeds with value when the effect fails.", example: "(or-else-succeed (config Int \"PORT\") 8080)" },
   { name: "or-die", signature: "(or-die effect)", summary: "Turns the effect's errors into defects, removing them from its type.", example: "(or-die (config Int \"PORT\"))" },
   { name: "option", signature: "(option effect)", summary: "Succeeds with (Some value), or None when the effect fails.", example: "(option (config Int \"PORT\"))" },
@@ -101,7 +103,7 @@ export const effectKeywordDocs: readonly KeywordDoc[] = [
   { name: "add-finalizer", signature: "(add-finalizer effect)", summary: "Registers an effect to run when the current scope closes.",
     example: "(scoped (do! [_ (add-finalizer (log \"closing\"))] (succeed 1)))" },
   { name: "provide", signature: "(provide effect Layer)", summary: "Satisfies an effect's requirements with a layer. Services used inside are resolved inside the provided effect.",
-    example: `${users}\n(layer UsersLive :provides Users (define find [id] (succeed None)))\n(: lookup (Effect (Option User)))\n(define lookup (provide (Users.find "u-1") UsersLive))` },
+    example: `${users}\n(layer UsersLive :provides Users (define find [id] (succeed None)))\n(signature lookup (Effect (Option User)))\n(define lookup (provide (Users.find "u-1") UsersLive))` },
   { name: "log", signature: "(log message value ...)", summary: "Logs a message and values (Effect.log).", example: "(log \"user\" \"u-1\" 42)" },
   { name: "ref-make", signature: "(ref-make value)", summary: "Creates a mutable reference (Ref.make).", example: refs },
   { name: "ref-get", signature: "(ref-get ref)", summary: "Reads a reference.", example: refs },
@@ -111,7 +113,7 @@ export const effectKeywordDocs: readonly KeywordDoc[] = [
     options: { ":default": "the value to use when the variable is missing" },
     example: "(config Int \"PORT\" :default 8080)" },
   { name: "decode", signature: "(decode Schema value)", summary: "Decodes an unknown value against a schema; fails with SchemaError.",
-    example: "(type User {:id String})\n(: parse (-> (Map String String) (Effect User [SchemaError])))\n(define parse [input] (decode User input))" },
+    example: "(type User {:id String})\n(signature parse (-> (Map String String) (Effect User [SchemaError])))\n(define parse [input] (decode User input))" },
   // Streams.
   { name: "stream-of", signature: "(stream-of [value ...])", summary: "A stream of the given values.", example: "(stream-run-collect (stream-of [1 2 3]))" },
   { name: "stream-range", signature: "(stream-range from to)", summary: "A stream of the integers from from to to, inclusive.", example: "(stream-run-collect (stream-range 1 5))" },
@@ -119,11 +121,11 @@ export const effectKeywordDocs: readonly KeywordDoc[] = [
   { name: "stream-filter", signature: "(stream-filter stream (fn [x] bool))", summary: "Keeps the elements that satisfy a predicate.", example: "(stream-run-collect (stream-filter (stream-range 1 10) (fn [x] (= (mod x 2) 0))))" },
   { name: "stream-take", signature: "(stream-take stream n)", summary: "Keeps the first n elements.", example: "(stream-run-collect (stream-take (stream-range 1 100) 3))" },
   { name: "stream-map-effect", signature: "(stream-map-effect stream (fn [x] (Service.op x)) concurrency?)", summary: "Transforms each element with an operation call, running up to concurrency at once.",
-    example: "(service Sensors (: read (-> String (Effect Int))))\n(: readings (Effect (List Int) [] [Sensors.read]))\n(define readings (stream-run-collect (stream-map-effect (stream-of [\"a\" \"b\"]) (fn [s] (Sensors.read s)) 2)))" },
+    example: "(service Sensors (signature read (-> String (Effect Int))))\n(signature readings (Effect (List Int) [] [Sensors.read]))\n(define readings (stream-run-collect (stream-map-effect (stream-of [\"a\" \"b\"]) (fn [s] (Sensors.read s)) 2)))" },
   { name: "stream-run-collect", signature: "(stream-run-collect stream)", summary: "Runs a stream and collects its elements into a list.", example: "(stream-run-collect (stream-of [1 2 3]))" },
   { name: "stream-run-fold", signature: "(stream-run-fold stream initial (fn [acc x] acc))", summary: "Runs a stream and folds its elements.", example: "(stream-run-fold (stream-range 1 4) 0 (fn [acc x] (+ acc x)))" },
   { name: "stream-run-for-each", signature: "(stream-run-for-each stream (fn [x] (Service.op x)))", summary: "Runs a stream and an operation call for each element.",
-    example: "(service Sink (: write (-> String (Effect Unit))))\n(: drain (Effect Unit [] [Sink.write]))\n(define drain (stream-run-for-each (stream-of [\"a\" \"b\"]) (fn [x] (Sink.write x))))" },
+    example: "(service Sink (signature write (-> String (Effect Unit))))\n(signature drain (Effect Unit [] [Sink.write]))\n(define drain (stream-run-for-each (stream-of [\"a\" \"b\"]) (fn [x] (Sink.write x))))" },
 ];
 
 /** A builtin function: its usage, what it does, and an example that checks in pure Forma, with :infer, or (when it declares a signature) with :effect. */
@@ -142,7 +144,7 @@ export const syntaxDocs: readonly SyntaxDoc[] = [
   {
     name: "define",
     usage: "(define name value) or (define name [param ...] body)",
-    summary: "Binds a top-level value or function in pure Forma (and in Effect programs alongside a (: name Type) signature).",
+    summary: "Binds a top-level value or function in pure Forma (and in Effect programs alongside a (signature name Type) signature).",
     example: "(define double [x] (* x 2))",
   },
   {
@@ -215,7 +217,7 @@ export const builtinDocs: readonly BuiltinDoc[] = [
   builtin("has-key?", "(has-key? map \"key\")", "True when a map has the key. Effect programs only.", "(has-key? {\"a\" 1} \"a\")"),
   builtin("str", "(str value ...)", "Concatenates values into a string.", "(str \"Hello \" \"Ada\" \"!\")"),
   builtin("join", "(join strings separator)", "Joins a list of strings with a separator, in Effect program functions; in an effect body, join waits for a fiber.",
-    "(: csv (-> (List String) String))\n(define csv [xs] (join xs \", \"))"),
+    "(signature csv (-> (List String) String))\n(define csv [xs] (join xs \", \"))"),
   builtin("split", "(split string separator)", "Splits a string on a separator.", "(split \"a,b\" \",\")"),
   builtin("trim", "(trim string)", "Removes surrounding whitespace.", "(trim \"  hi  \")"),
   builtin("upcase", "(upcase string)", "Upper-cases a string.", "(upcase \"ada\")"),

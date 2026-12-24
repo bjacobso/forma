@@ -5,7 +5,7 @@
       "phase": "project",
       "severity": "error",
       "code": "mechanics/top-level-form",
-      "message": "define helper needs a (: helper Type) signature in an Effect program.",
+      "message": "define helper needs a (signature helper Type) declaration in an Effect program.",
       "line": 3,
       "column": 1,
       "endLine": 3,
@@ -15,7 +15,7 @@
       "phase": "project",
       "severity": "error",
       "code": "mechanics/top-level-form",
-      "message": "define-servce is not an Effect program form; expected type, error, class, service, layer, define, or a (: name Type) signature.",
+      "message": "define-servce is not an Effect program form; expected type, error, class, service, layer, define, or a (signature name Type) declaration.",
       "line": 5,
       "column": 1,
       "endLine": 5,
@@ -39,7 +39,7 @@
       "line": 9,
       "column": 1,
       "endLine": 9,
-      "endColumn": 24
+      "endColumn": 32
     }
   ]
 }

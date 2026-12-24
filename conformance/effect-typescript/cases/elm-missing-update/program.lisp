@@ -1,8 +1,8 @@
 ; TS-engine-only Foldkit prototype: pure update / view, typed command recovery.
 (type Model {:count Int :status (Union :idle :loading :failed) :reason String})
 (error CounterUnavailable {:reason String})
-(service CounterStore (: get (-> (Effect Int [CounterUnavailable]))))
-(: fetch-count (Effect Int [CounterUnavailable] [CounterStore.get]))
+(service CounterStore (signature get (-> (Effect Int [CounterUnavailable]))))
+(signature fetch-count (Effect Int [CounterUnavailable] [CounterStore.get]))
 (define fetch-count (CounterStore.get))
 
 (msg Increment Decrement Load

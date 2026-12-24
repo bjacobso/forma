@@ -15,13 +15,13 @@
 
 ;; `defn-` is module-private in Clojure. Forma modules export by name, so it
 ;; is `defn` with a comment.
-(: shipping-for (-> Int Int))
+(signature shipping-for (-> Int Int))
 (defn- shipping-for "Shipping in cents for a subtotal." [subtotal]
   (if (>= subtotal free-shipping-from) 0 flat-shipping))
 
 ;; `if-let` binds the value inside `Some`. There is no truthiness and no nil
 ;; punning: the coupon is an `Option Int`, so the missing case is `None`.
-(: after-coupon (-> Int (Option Int) Int))
+(signature after-coupon (-> Int (Option Int) Int))
 (defn after-coupon [subtotal coupon]
   (if-let [off coupon]
     (max 0 (- subtotal off))
@@ -29,7 +29,7 @@
 
 ;; `->` threads the value first, as in Clojure.
 ;; This is the whole module's job: one receipt line.
-(: quote-for (-> Int (Option Int) String))
+(signature quote-for (-> Int (Option Int) String))
 (defn quote-for [subtotal coupon]
   (-> (after-coupon subtotal coupon)
       (+ (shipping-for subtotal))

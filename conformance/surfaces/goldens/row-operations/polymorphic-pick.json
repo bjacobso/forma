@@ -143,7 +143,7 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 62,
+                "endOffset": 70,
                 "sourceId": "surfaces/row-operations/polymorphic-pick",
                 "startOffset": 61
               },
@@ -152,9 +152,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 67,
+                "endOffset": 75,
                 "sourceId": "surfaces/row-operations/polymorphic-pick",
-                "startOffset": 63
+                "startOffset": 71
               },
               "value": "read"
             },
@@ -163,9 +163,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 71,
+                    "endOffset": 79,
                     "sourceId": "surfaces/row-operations/polymorphic-pick",
-                    "startOffset": 69
+                    "startOffset": 77
                   },
                   "value": "->"
                 },
@@ -174,50 +174,50 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 81,
+                        "endOffset": 89,
                         "sourceId": "surfaces/row-operations/polymorphic-pick",
-                        "startOffset": 73
+                        "startOffset": 81
                       },
                       "value": "Selected"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 83,
+                        "endOffset": 91,
                         "sourceId": "surfaces/row-operations/polymorphic-pick",
-                        "startOffset": 82
+                        "startOffset": 90
                       },
                       "value": "a"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 84,
+                    "endOffset": 92,
                     "sourceId": "surfaces/row-operations/polymorphic-pick",
-                    "startOffset": 72
+                    "startOffset": 80
                   }
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 86,
+                    "endOffset": 94,
                     "sourceId": "surfaces/row-operations/polymorphic-pick",
-                    "startOffset": 85
+                    "startOffset": 93
                   },
                   "value": "a"
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 87,
+                "endOffset": 95,
                 "sourceId": "surfaces/row-operations/polymorphic-pick",
-                "startOffset": 68
+                "startOffset": 76
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 88,
+            "endOffset": 96,
             "sourceId": "surfaces/row-operations/polymorphic-pick",
             "startOffset": 60
           }
@@ -227,18 +227,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 96,
+                "endOffset": 104,
                 "sourceId": "surfaces/row-operations/polymorphic-pick",
-                "startOffset": 90
+                "startOffset": 98
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 101,
+                "endOffset": 109,
                 "sourceId": "surfaces/row-operations/polymorphic-pick",
-                "startOffset": 97
+                "startOffset": 105
               },
               "value": "read"
             },
@@ -247,35 +247,35 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 109,
+                    "endOffset": 117,
                     "sourceId": "surfaces/row-operations/polymorphic-pick",
-                    "startOffset": 103
+                    "startOffset": 111
                   },
                   "value": "record"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 110,
+                "endOffset": 118,
                 "sourceId": "surfaces/row-operations/polymorphic-pick",
-                "startOffset": 102
+                "startOffset": 110
               }
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 123,
+                "endOffset": 131,
                 "sourceId": "surfaces/row-operations/polymorphic-pick",
-                "startOffset": 111
+                "startOffset": 119
               },
               "value": "record.value"
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 124,
+            "endOffset": 132,
             "sourceId": "surfaces/row-operations/polymorphic-pick",
-            "startOffset": 89
+            "startOffset": 97
           }
         },
         {
@@ -283,9 +283,9 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 129,
+                "endOffset": 137,
                 "sourceId": "surfaces/row-operations/polymorphic-pick",
-                "startOffset": 126
+                "startOffset": 134
               },
               "value": "let"
             },
@@ -294,9 +294,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 132,
+                    "endOffset": 140,
                     "sourceId": "surfaces/row-operations/polymorphic-pick",
-                    "startOffset": 131
+                    "startOffset": 139
                   },
                   "value": "_"
                 },
@@ -305,9 +305,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 138,
+                        "endOffset": 146,
                         "sourceId": "surfaces/row-operations/polymorphic-pick",
-                        "startOffset": 134
+                        "startOffset": 142
                       },
                       "value": "read"
                     },
@@ -317,18 +317,18 @@
                           "key": {
                             "kind": "keyword",
                             "span": {
-                              "endOffset": 146,
+                              "endOffset": 154,
                               "sourceId": "surfaces/row-operations/polymorphic-pick",
-                              "startOffset": 140
+                              "startOffset": 148
                             },
                             "value": ":value"
                           },
                           "value": {
                             "kind": "int",
                             "span": {
-                              "endOffset": 148,
+                              "endOffset": 156,
                               "sourceId": "surfaces/row-operations/polymorphic-pick",
-                              "startOffset": 147
+                              "startOffset": 155
                             },
                             "value": 1
                           }
@@ -336,25 +336,25 @@
                       ],
                       "kind": "map",
                       "span": {
-                        "endOffset": 149,
+                        "endOffset": 157,
                         "sourceId": "surfaces/row-operations/polymorphic-pick",
-                        "startOffset": 139
+                        "startOffset": 147
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 150,
+                    "endOffset": 158,
                     "sourceId": "surfaces/row-operations/polymorphic-pick",
-                    "startOffset": 133
+                    "startOffset": 141
                   }
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 151,
+                "endOffset": 159,
                 "sourceId": "surfaces/row-operations/polymorphic-pick",
-                "startOffset": 130
+                "startOffset": 138
               }
             },
             {
@@ -362,9 +362,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 157,
+                    "endOffset": 165,
                     "sourceId": "surfaces/row-operations/polymorphic-pick",
-                    "startOffset": 153
+                    "startOffset": 161
                   },
                   "value": "read"
                 },
@@ -374,18 +374,18 @@
                       "key": {
                         "kind": "keyword",
                         "span": {
-                          "endOffset": 165,
+                          "endOffset": 173,
                           "sourceId": "surfaces/row-operations/polymorphic-pick",
-                          "startOffset": 159
+                          "startOffset": 167
                         },
                         "value": ":value"
                       },
                       "value": {
                         "kind": "string",
                         "span": {
-                          "endOffset": 170,
+                          "endOffset": 178,
                           "sourceId": "surfaces/row-operations/polymorphic-pick",
-                          "startOffset": 166
+                          "startOffset": 174
                         },
                         "value": "ok"
                       }
@@ -393,25 +393,25 @@
                   ],
                   "kind": "map",
                   "span": {
-                    "endOffset": 171,
+                    "endOffset": 179,
                     "sourceId": "surfaces/row-operations/polymorphic-pick",
-                    "startOffset": 158
+                    "startOffset": 166
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 172,
+                "endOffset": 180,
                 "sourceId": "surfaces/row-operations/polymorphic-pick",
-                "startOffset": 152
+                "startOffset": 160
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 173,
+            "endOffset": 181,
             "sourceId": "surfaces/row-operations/polymorphic-pick",
-            "startOffset": 125
+            "startOffset": 133
           }
         }
       ],

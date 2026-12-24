@@ -17,9 +17,9 @@
       "code": "mechanics/unbound-set-variable",
       "message": "Set variable declined appears in the result but in no parameter, so nothing can solve it. Did you mean the error Declined?",
       "line": 9,
-      "column": 36,
+      "column": 44,
       "endLine": 9,
-      "endColumn": 44
+      "endColumn": 52
     },
     {
       "phase": "check",
@@ -27,9 +27,9 @@
       "code": "mechanics/set-variable-kind",
       "message": "e is used as both an error set and a requirement set.",
       "line": 12,
-      "column": 37,
+      "column": 45,
       "endLine": 12,
-      "endColumn": 38
+      "endColumn": 46
     },
     {
       "phase": "check",

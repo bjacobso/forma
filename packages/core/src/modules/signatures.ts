@@ -102,7 +102,7 @@ export function schemeSyntax(scheme: Scheme, e: SExpr, target = true): SExpr {
         if (target && tail._tag !== "REmpty")
           throw Object.assign(
             new Error(
-              `${definedName()} has an inferred open record type, which declarations and generated code cannot represent yet. Give it a signature whose records list every field, such as (: ${definedName()} (-> {:id String} Bool)).`,
+              `${definedName()} has an inferred open record type, which declarations and generated code cannot represent yet. Give it a signature whose records list every field, such as (signature ${definedName()} (-> {:id String} Bool)).`,
             ),
             { loc: e.loc },
           );

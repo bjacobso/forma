@@ -144,7 +144,7 @@
     },
     {
       "id": "canonical-literal-union",
-      "source": "(type Plan (Union :free :pro)) (: choose (-> Plan Plan)) (define choose [plan] plan) (choose :pro)",
+      "source": "(type Plan (Union :free :pro)) (signature choose (-> Plan Plan)) (define choose [plan] plan) (choose :pro)",
       "passes": [
         "parse",
         "typecheck",
@@ -153,7 +153,7 @@
     },
     {
       "id": "canonical-option-record",
-      "source": "(type Person {:name String :nickname (Optional String)}) (: person Person) (define person {:name \"Ada\"}) (match person.nickname (Some nick) nick None person.name)",
+      "source": "(type Person {:name String :nickname (Optional String)}) (signature person Person) (define person {:name \"Ada\"}) (match person.nickname (Some nick) nick None person.name)",
       "passes": [
         "parse",
         "typecheck",
@@ -171,7 +171,7 @@
     },
     {
       "id": "canonical-brand",
-      "source": "(type UserId (Brand String)) (: id UserId) (define id (UserId \"user:1\")) id",
+      "source": "(type UserId (Brand String)) (signature id UserId) (define id (UserId \"user:1\")) id",
       "passes": [
         "parse",
         "typecheck",
@@ -180,7 +180,7 @@
     },
     {
       "id": "canonical-open-row",
-      "source": "(: read (-> {:name String & r} String)) (define read [person] person.name) (read {:name \"Ada\" :age 37})",
+      "source": "(signature read (-> {:name String & r} String)) (define read [person] person.name) (read {:name \"Ada\" :age 37})",
       "passes": [
         "parse",
         "typecheck",
@@ -213,7 +213,7 @@
     },
     {
       "id": "canonical-expected-constructor",
-      "source": "(type A (Tagged Empty)) (type B (Tagged Empty)) (: make (-> Int A)) (define make [n] Empty) (: use (-> B Int)) (define use [b] (match b Empty 7)) (use Empty)",
+      "source": "(type A (Tagged Empty)) (type B (Tagged Empty)) (signature make (-> Int A)) (define make [n] Empty) (signature use (-> B Int)) (define use [b] (match b Empty 7)) (use Empty)",
       "passes": [
         "parse",
         "typecheck",
@@ -222,7 +222,7 @@
     },
     {
       "id": "canonical-variable-ascription",
-      "source": "(: identity (-> Int Int)) (define identity [x] (: x Int)) (identity 42)",
+      "source": "(signature identity (-> Int Int)) (define identity [x] (: x Int)) (identity 42)",
       "passes": [
         "parse",
         "typecheck",
@@ -231,7 +231,7 @@
     },
     {
       "id": "canonical-generic-record-alias",
-      "source": "(type (Box a) {:value a}) (: read (-> (Box Int) Int)) (define read [box] box.value) (read {:value 42})",
+      "source": "(type (Box a) {:value a}) (signature read (-> (Box Int) Int)) (define read [box] box.value) (read {:value 42})",
       "passes": [
         "parse",
         "typecheck",
@@ -240,7 +240,7 @@
     },
     {
       "id": "canonical-dictionary-lookup",
-      "source": "(: names (Map String Int)) (define names {\"Ada\" 1}) [(get names \"Ada\") (get names \"missing\")]",
+      "source": "(signature names (Map String Int)) (define names {\"Ada\" 1}) [(get names \"Ada\") (get names \"missing\")]",
       "passes": [
         "parse",
         "typecheck",
@@ -249,7 +249,7 @@
     },
     {
       "id": "canonical-option-value-field",
-      "source": "(type Row {:name (Optional String)}) (: make (-> (Option String) Row)) (define make [name] {:name name}) (make (Some \"Ada\"))",
+      "source": "(type Row {:name (Optional String)}) (signature make (-> (Option String) Row)) (define make [name] {:name name}) (make (Some \"Ada\"))",
       "passes": [
         "parse",
         "typecheck",
@@ -272,7 +272,7 @@
     },
     {
       "id": "canonical-map-operations",
-      "source": "(: scores (Map String Int)) (define scores {\"Ada\" 4}) (define changed (assoc scores \"Grace\" 9)) (define selected (select-keys changed [\"Grace\"])) {:value (get selected \"Grace\") :count (count (dissoc changed \"Ada\")) :present (contains? selected \"Grace\") :keys (keys selected)}",
+      "source": "(signature scores (Map String Int)) (define scores {\"Ada\" 4}) (define changed (assoc scores \"Grace\" 9)) (define selected (select-keys changed [\"Grace\"])) {:value (get selected \"Grace\") :count (count (dissoc changed \"Ada\")) :present (contains? selected \"Grace\") :keys (keys selected)}",
       "passes": [
         "evaluate",
         "typecheck"
@@ -304,7 +304,7 @@
     },
     {
       "id": "canonical-mixed-dictionary-keys",
-      "source": "(: values (Map (Union :a \"b\") Int)) (define values {:a 1 \"b\" 2}) (count (select-keys values [:a \"b\"]))",
+      "source": "(signature values (Map (Union :a \"b\") Int)) (define values {:a 1 \"b\" 2}) (count (select-keys values [:a \"b\"]))",
       "passes": [
         "typecheck",
         "evaluate"
@@ -389,7 +389,7 @@
     },
     {
       "id": "canonical-signed-action",
-      "source": "(entity Candidate {:name String}) (entity Employee {:name String :active Bool}) (: hire (-> Candidate (Action (Id Employee)))) (define hire [candidate] (create! Employee {:name candidate.name :active true}))",
+      "source": "(entity Candidate {:name String}) (entity Employee {:name String :active Bool}) (signature hire (-> Candidate (Action (Id Employee)))) (define hire [candidate] (create! Employee {:name candidate.name :active true}))",
       "passes": [
         "canonical-ir"
       ],
@@ -461,7 +461,7 @@
     },
     {
       "id": "review-double-option",
-      "source": "(type R {:value (Optional String)}) (: r R) (define r {:value (if true (Some \"x\") None)}) (match r.value (Some x) x None \"absent\")",
+      "source": "(type R {:value (Optional String)}) (signature r R) (define r {:value (if true (Some \"x\") None)}) (match r.value (Some x) x None \"absent\")",
       "passes": [
         "typecheck",
         "evaluate"
@@ -469,7 +469,7 @@
     },
     {
       "id": "review-dictionary-pattern",
-      "source": "(: m (Map String Int)) (define m {\"a\" 1}) (match m {\"a\" x} x _ 0)",
+      "source": "(signature m (Map String Int)) (define m {\"a\" 1}) (match m {\"a\" x} x _ 0)",
       "passes": [
         "typecheck",
         "evaluate"
@@ -498,7 +498,7 @@
     },
     {
       "id": "review-type-error",
-      "source": "(: x Int) (define x \"no\")",
+      "source": "(signature x Int) (define x \"no\")",
       "passes": [
         "typecheck"
       ]
@@ -548,7 +548,7 @@
     },
     {
       "id": "review-string-map-pattern",
-      "source": "(: data (Map String String)) (define data {\":a\" \"text\"}) (match data {\":a\" text} text)",
+      "source": "(signature data (Map String String)) (define data {\":a\" \"text\"}) (match data {\":a\" text} text)",
       "passes": [
         "typecheck",
         "evaluate"
@@ -1411,14 +1411,14 @@
     },
     {
       "id": "numeric-float-annotation",
-      "source": "(: x Float) (define x 2.0) x",
+      "source": "(signature x Float) (define x 2.0) x",
       "passes": [
         "typecheck"
       ]
     },
     {
       "id": "numeric-number-alias",
-      "source": "(: x Number) (define x 2) x",
+      "source": "(signature x Number) (define x 2) x",
       "passes": [
         "parse",
         "typecheck",
@@ -1435,7 +1435,7 @@
     },
     {
       "id": "numeric-num-alias",
-      "source": "(: x Num) (define x 2) x",
+      "source": "(signature x Num) (define x 2) x",
       "passes": [
         "parse",
         "typecheck",

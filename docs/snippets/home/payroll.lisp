@@ -4,9 +4,9 @@
 (error NotCleared {:reason String})
 
 (service Payroll
-  (: enroll (-> String (Effect Unit [PayrollUnavailable] []))))
+  (signature enroll (-> String (Effect Unit [PayrollUnavailable] []))))
 
-(: release-to-payroll
+(signature release-to-payroll
   (-> WorkerId Bool
     (Effect WorkerId [NotCleared PayrollUnavailable] [Payroll.enroll])))
 (define release-to-payroll [worker cleared]

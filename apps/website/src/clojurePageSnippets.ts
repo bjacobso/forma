@@ -112,7 +112,7 @@ const setLiteralSource = [
  */
 export function clojurePageSnippets(): Record<string, string> {
   return {
-    "orders.excerpt.lisp": excerpt("orders.lisp", "(: quote-for", "(define receipt"),
+    "orders.excerpt.lisp": excerpt("orders.lisp", "(signature quote-for", "(define receipt"),
     "orders.checked.txt": checkedInterface("orders.lisp"),
     "truthiness.txt": rejection("truthiness.lisp", fixture("truthiness.lisp")),
     "nil-punning.txt": rejection("nil-punning.lisp", fixture("nil-punning.lisp")),

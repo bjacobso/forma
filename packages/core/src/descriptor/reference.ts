@@ -205,6 +205,7 @@ export function extractPreludeReference(file: string, source: string): { header:
     const base = { line, source: form.text };
 
     switch (head!.text) {
+      case "signature":
       case ":": {
         if (second) signatures.set(second.text, { text: form.text, doc: comments });
         break;
@@ -271,7 +272,7 @@ export function extractPreludeReference(file: string, source: string): { header:
     }
   }
 
-  // Attach `(: name type)` signatures to their definitions.
+  // Attach `(signature name type)` declarations to their definitions.
   return {
     header,
     entries: entries.map((entry) => {

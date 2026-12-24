@@ -60,7 +60,7 @@ function capture(program: CheckedEffectProgram, entry: string, name: string, val
     throw new Error("Only portable Int, Bool, String and named record results can be bound.");
   }
   if (type.kind !== "prim" && type.kind !== "named") throw new Error("Expected a portable result type.");
-  return `(: ${name} ${identifier(type.name)}) (define ${name} ${literal(type, value)})`;
+  return `(signature ${name} ${identifier(type.name)}) (define ${name} ${literal(type, value)})`;
 }
 
 // Reuse Blood's incremental store across edits. Only source and compiler
@@ -194,7 +194,7 @@ export function createTargetSession(abi: JsonAbi, initial: Target) {
     }
     else if (command === ":type") input = `:infer ${rest}`;
     else if (compare) input = `:run ${rest}`;
-    else if (/^\(\s*(?:define|:|service|type|error|layer|import)\s/u.test(line)) input = `:effect ${line}`;
+    else if (/^\(\s*(?:define|signature|:|service|type|error|layer|import)\s/u.test(line)) input = `:effect ${line}`;
     else if (!line.startsWith(":")) input = `:run ${line}`;
     if (!/^:(?:effect|program|infer|run|ts|reset|more)(?:\s|$)/u.test(input)) return help;
     const saved = repl.snapshot();

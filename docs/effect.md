@@ -24,7 +24,7 @@ pageClass: forma-index forma-effect
 <div class="fh-window fh-window--art">
 <div class="fh-window__bar" aria-hidden="true"><span class="fh-window__dots"><i></i><i></i><i></i></span><span>orders.lisp → orders.ts</span></div>
 
-<pre class="fh-ascii" v-pre aria-label="The Forma signature of pay declares that it returns an Order, can fail with OrderNotFound or PaymentDeclined, and requires Orders and the single method Payments.charge. It generates an Effect.Effect type with the same success, error union, and service requirements."><span class="fh-ascii__code">(: pay (-> OrderId
+<pre class="fh-ascii" v-pre aria-label="The Forma signature of pay declares that it returns an Order, can fail with OrderNotFound or PaymentDeclined, and requires Orders and the single method Payments.charge. It generates an Effect.Effect type with the same success, error union, and service requirements."><span class="fh-ascii__code">(signature pay (-> OrderId
   (Effect Order
     [OrderNotFound PaymentDeclined]
     [Orders Payments.charge])))</span>

@@ -46,7 +46,7 @@ Returns only todos that haven't been completed yet.
 Creates a new todo item with the given title and returns its entity id.
 
 ```lisp
-(: add-todo (-> String (Action (Id Todo))))
+(signature add-todo (-> String (Action (Id Todo))))
 (define add-todo [title] (create! Todo {:title title :completed false}))
 ```
 
@@ -55,7 +55,7 @@ Creates a new todo item with the given title and returns its entity id.
 Updates a todo item to mark it as completed.
 
 ```lisp
-(: mark-done (-> (Id Todo) (Action Bool)))
+(signature mark-done (-> (Id Todo) (Action Bool)))
 (define mark-done [todo] (do! [_ (update! Todo todo {:completed true})] true))
 ```
 
@@ -64,7 +64,7 @@ Updates a todo item to mark it as completed.
 Retracts the current todo facts from the system while preserving time-travel history.
 
 ```lisp
-(: delete-todo (-> (Id Todo) (Action Bool)))
+(signature delete-todo (-> (Id Todo) (Action Bool)))
 (define delete-todo [todo] (do! [_ (retract! Todo todo)] true))
 ```
 

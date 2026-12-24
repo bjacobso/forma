@@ -16,17 +16,17 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 275,
+                "endOffset": 291,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 238
+                "startOffset": 254
               },
               "success": {
                 "kind": "Primitive",
                 "name": "Unit",
                 "span": {
-                  "endOffset": 250,
+                  "endOffset": 266,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 246
+                  "startOffset": 262
                 }
               }
             },
@@ -43,40 +43,40 @@
                         "name": ":message"
                       },
                       "span": {
-                        "endOffset": 343,
+                        "endOffset": 359,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 335
+                        "startOffset": 351
                       }
                     },
                     "value": {
                       "kind": "Var",
                       "name": "message",
                       "span": {
-                        "endOffset": 351,
+                        "endOffset": 367,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 344
+                        "startOffset": 360
                       }
                     }
                   }
                 ],
                 "kind": "Record",
                 "span": {
-                  "endOffset": 352,
+                  "endOffset": 368,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 334
+                  "startOffset": 350
                 }
               },
               "span": {
-                "endOffset": 353,
+                "endOffset": 369,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 314
+                "startOffset": 330
               }
             },
             "kind": "Fail",
             "span": {
-              "endOffset": 354,
+              "endOffset": 370,
               "sourceId": "surfaces/effect-typescript/operational-effects",
-              "startOffset": 308
+              "startOffset": 324
             }
           },
           "effect": {
@@ -86,17 +86,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 275,
+              "endOffset": 291,
               "sourceId": "surfaces/effect-typescript/operational-effects",
-              "startOffset": 238
+              "startOffset": 254
             },
             "success": {
               "kind": "Primitive",
               "name": "Unit",
               "span": {
-                "endOffset": 250,
+                "endOffset": 266,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 246
+                "startOffset": 262
               }
             }
           },
@@ -109,9 +109,9 @@
                 "kind": "Primitive",
                 "name": "String",
                 "span": {
-                  "endOffset": 237,
+                  "endOffset": 253,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 231
+                  "startOffset": 247
                 }
               }
             }
@@ -119,9 +119,9 @@
         },
         "sourceId": "surfaces/effect-typescript/operational-effects",
         "span": {
-          "endOffset": 355,
+          "endOffset": 371,
           "sourceId": "surfaces/effect-typescript/operational-effects",
-          "startOffset": 278
+          "startOffset": 294
         }
       },
       {
@@ -137,9 +137,9 @@
               {
                 "name": "_",
                 "span": {
-                  "endOffset": 622,
+                  "endOffset": 654,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 599
+                  "startOffset": 631
                 },
                 "value": {
                   "args": [
@@ -147,9 +147,9 @@
                       "kind": "Var",
                       "name": "message",
                       "span": {
-                        "endOffset": 621,
+                        "endOffset": 653,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 614
+                        "startOffset": 646
                       }
                     }
                   ],
@@ -162,17 +162,17 @@
                       "Console.print"
                     ],
                     "span": {
-                      "endOffset": 208,
+                      "endOffset": 216,
                       "sourceId": "surfaces/effect-typescript/operational-effects",
-                      "startOffset": 171
+                      "startOffset": 179
                     },
                     "success": {
                       "kind": "Primitive",
                       "name": "Unit",
                       "span": {
-                        "endOffset": 183,
+                        "endOffset": 191,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 179
+                        "startOffset": 187
                       }
                     }
                   },
@@ -180,9 +180,9 @@
                   "method": "print",
                   "service": "Console",
                   "span": {
-                    "endOffset": 622,
+                    "endOffset": 654,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 599
+                    "startOffset": 631
                   }
                 }
               }
@@ -197,33 +197,33 @@
                   "Console.print"
                 ],
                 "span": {
-                  "endOffset": 566,
+                  "endOffset": 598,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 516
+                  "startOffset": 548
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "Unit",
                   "span": {
-                    "endOffset": 528,
+                    "endOffset": 560,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 524
+                    "startOffset": 556
                   }
                 }
               },
               "kind": "Succeed",
               "span": {
-                "endOffset": 637,
+                "endOffset": 669,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 624
+                "startOffset": 656
               },
               "value": {
                 "kind": "Var",
                 "name": "nil",
                 "span": {
-                  "endOffset": 636,
+                  "endOffset": 668,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 633
+                  "startOffset": 665
                 }
               }
             },
@@ -236,25 +236,25 @@
                 "Console.print"
               ],
               "span": {
-                "endOffset": 566,
+                "endOffset": 598,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 516
+                "startOffset": 548
               },
               "success": {
                 "kind": "Primitive",
                 "name": "Unit",
                 "span": {
-                  "endOffset": 528,
+                  "endOffset": 560,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 524
+                  "startOffset": 556
                 }
               }
             },
             "kind": "Do",
             "span": {
-              "endOffset": 638,
+              "endOffset": 670,
               "sourceId": "surfaces/effect-typescript/operational-effects",
-              "startOffset": 591
+              "startOffset": 623
             }
           },
           "effect": {
@@ -266,17 +266,17 @@
               "Console.print"
             ],
             "span": {
-              "endOffset": 566,
+              "endOffset": 598,
               "sourceId": "surfaces/effect-typescript/operational-effects",
-              "startOffset": 516
+              "startOffset": 548
             },
             "success": {
               "kind": "Primitive",
               "name": "Unit",
               "span": {
-                "endOffset": 528,
+                "endOffset": 560,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 524
+                "startOffset": 556
               }
             }
           },
@@ -289,9 +289,9 @@
                 "kind": "Primitive",
                 "name": "String",
                 "span": {
-                  "endOffset": 515,
+                  "endOffset": 547,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 509
+                  "startOffset": 541
                 }
               }
             }
@@ -299,9 +299,9 @@
         },
         "sourceId": "surfaces/effect-typescript/operational-effects",
         "span": {
-          "endOffset": 639,
+          "endOffset": 671,
           "sourceId": "surfaces/effect-typescript/operational-effects",
-          "startOffset": 569
+          "startOffset": 601
         }
       },
       {
@@ -318,9 +318,9 @@
                   "kind": "Var",
                   "name": "message",
                   "span": {
-                    "endOffset": 453,
+                    "endOffset": 477,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 446
+                    "startOffset": 470
                   }
                 }
               ],
@@ -331,26 +331,26 @@
                 "kind": "Effect",
                 "requirements": [],
                 "span": {
-                  "endOffset": 275,
+                  "endOffset": 291,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 238
+                  "startOffset": 254
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "Unit",
                   "span": {
-                    "endOffset": 250,
+                    "endOffset": 266,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 246
+                    "startOffset": 262
                   }
                 }
               },
               "kind": "OperationCall",
               "operation": "always-fail",
               "span": {
-                "endOffset": 454,
+                "endOffset": 478,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 433
+                "startOffset": 457
               }
             },
             "effect": {
@@ -358,17 +358,17 @@
               "kind": "Effect",
               "requirements": [],
               "span": {
-                "endOffset": 391,
+                "endOffset": 415,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 378
+                "startOffset": 402
               },
               "success": {
                 "kind": "Primitive",
                 "name": "Unit",
                 "span": {
-                  "endOffset": 390,
+                  "endOffset": 414,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 386
+                  "startOffset": 410
                 }
               }
             },
@@ -379,41 +379,41 @@
                 "kind": "Effect",
                 "requirements": [],
                 "span": {
-                  "endOffset": 391,
+                  "endOffset": 415,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 378
+                  "startOffset": 402
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "Unit",
                   "span": {
-                    "endOffset": 390,
+                    "endOffset": 414,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 386
+                    "startOffset": 410
                   }
                 }
               },
               "kind": "Succeed",
               "span": {
-                "endOffset": 495,
+                "endOffset": 519,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 482
+                "startOffset": 506
               },
               "value": {
                 "kind": "Var",
                 "name": "nil",
                 "span": {
-                  "endOffset": 494,
+                  "endOffset": 518,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 491
+                  "startOffset": 515
                 }
               }
             },
             "kind": "Catch",
             "span": {
-              "endOffset": 496,
+              "endOffset": 520,
               "sourceId": "surfaces/effect-typescript/operational-effects",
-              "startOffset": 426
+              "startOffset": 450
             }
           },
           "effect": {
@@ -421,17 +421,17 @@
             "kind": "Effect",
             "requirements": [],
             "span": {
-              "endOffset": 391,
+              "endOffset": 415,
               "sourceId": "surfaces/effect-typescript/operational-effects",
-              "startOffset": 378
+              "startOffset": 402
             },
             "success": {
               "kind": "Primitive",
               "name": "Unit",
               "span": {
-                "endOffset": 390,
+                "endOffset": 414,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 386
+                "startOffset": 410
               }
             }
           },
@@ -444,9 +444,9 @@
                 "kind": "Primitive",
                 "name": "String",
                 "span": {
-                  "endOffset": 377,
+                  "endOffset": 401,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 371
+                  "startOffset": 395
                 }
               }
             }
@@ -454,9 +454,9 @@
         },
         "sourceId": "surfaces/effect-typescript/operational-effects",
         "span": {
-          "endOffset": 497,
+          "endOffset": 521,
           "sourceId": "surfaces/effect-typescript/operational-effects",
-          "startOffset": 394
+          "startOffset": 418
         }
       },
       {
@@ -509,17 +509,17 @@
                   "Console.print"
                 ],
                 "span": {
-                  "endOffset": 208,
+                  "endOffset": 216,
                   "sourceId": "surfaces/effect-typescript/operational-effects",
-                  "startOffset": 171
+                  "startOffset": 179
                 },
                 "success": {
                   "kind": "Primitive",
                   "name": "Unit",
                   "span": {
-                    "endOffset": 183,
+                    "endOffset": 191,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 179
+                    "startOffset": 187
                   }
                 }
               },
@@ -531,9 +531,9 @@
                     "kind": "Primitive",
                     "name": "String",
                     "span": {
-                      "endOffset": 170,
+                      "endOffset": 178,
                       "sourceId": "surfaces/effect-typescript/operational-effects",
-                      "startOffset": 164
+                      "startOffset": 172
                     }
                   }
                 }
@@ -544,7 +544,7 @@
         },
         "sourceId": "surfaces/effect-typescript/operational-effects",
         "span": {
-          "endOffset": 211,
+          "endOffset": 219,
           "sourceId": "surfaces/effect-typescript/operational-effects",
           "startOffset": 134
         }
@@ -635,7 +635,7 @@
                 {
                   "kind": "keyword",
                   "span": {
-                    "endOffset": 153,
+                    "endOffset": 161,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
                     "startOffset": 152
                   },
@@ -644,9 +644,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 159,
+                    "endOffset": 167,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 154
+                    "startOffset": 162
                   },
                   "value": "print"
                 },
@@ -655,18 +655,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 163,
+                        "endOffset": 171,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 161
+                        "startOffset": 169
                       },
                       "value": "->"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 170,
+                        "endOffset": 178,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 164
+                        "startOffset": 172
                       },
                       "value": "String"
                     },
@@ -675,18 +675,18 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 178,
+                            "endOffset": 186,
                             "sourceId": "surfaces/effect-typescript/operational-effects",
-                            "startOffset": 172
+                            "startOffset": 180
                           },
                           "value": "Effect"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 183,
+                            "endOffset": 191,
                             "sourceId": "surfaces/effect-typescript/operational-effects",
-                            "startOffset": 179
+                            "startOffset": 187
                           },
                           "value": "Unit"
                         },
@@ -695,49 +695,49 @@
                             {
                               "kind": "symbol",
                               "span": {
-                                "endOffset": 203,
+                                "endOffset": 211,
                                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                                "startOffset": 185
+                                "startOffset": 193
                               },
                               "value": "ConsoleUnavailable"
                             }
                           ],
                           "kind": "vector",
                           "span": {
-                            "endOffset": 204,
+                            "endOffset": 212,
                             "sourceId": "surfaces/effect-typescript/operational-effects",
-                            "startOffset": 184
+                            "startOffset": 192
                           }
                         },
                         {
                           "items": [],
                           "kind": "vector",
                           "span": {
-                            "endOffset": 207,
+                            "endOffset": 215,
                             "sourceId": "surfaces/effect-typescript/operational-effects",
-                            "startOffset": 205
+                            "startOffset": 213
                           }
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 208,
+                        "endOffset": 216,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 171
+                        "startOffset": 179
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 209,
+                    "endOffset": 217,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 160
+                    "startOffset": 168
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 210,
+                "endOffset": 218,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
                 "startOffset": 151
               }
@@ -745,7 +745,7 @@
           ],
           "kind": "list",
           "span": {
-            "endOffset": 211,
+            "endOffset": 219,
             "sourceId": "surfaces/effect-typescript/operational-effects",
             "startOffset": 134
           }
@@ -755,18 +755,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 214,
+                "endOffset": 230,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 213
+                "startOffset": 221
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 226,
+                "endOffset": 242,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 215
+                "startOffset": 231
               },
               "value": "always-fail"
             },
@@ -775,18 +775,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 230,
+                    "endOffset": 246,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 228
+                    "startOffset": 244
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 237,
+                    "endOffset": 253,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 231
+                    "startOffset": 247
                   },
                   "value": "String"
                 },
@@ -795,18 +795,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 245,
+                        "endOffset": 261,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 239
+                        "startOffset": 255
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 250,
+                        "endOffset": 266,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 246
+                        "startOffset": 262
                       },
                       "value": "Unit"
                     },
@@ -815,51 +815,51 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 270,
+                            "endOffset": 286,
                             "sourceId": "surfaces/effect-typescript/operational-effects",
-                            "startOffset": 252
+                            "startOffset": 268
                           },
                           "value": "ConsoleUnavailable"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 271,
+                        "endOffset": 287,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 251
+                        "startOffset": 267
                       }
                     },
                     {
                       "items": [],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 274,
+                        "endOffset": 290,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 272
+                        "startOffset": 288
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 275,
+                    "endOffset": 291,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 238
+                    "startOffset": 254
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 276,
+                "endOffset": 292,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 227
+                "startOffset": 243
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 277,
+            "endOffset": 293,
             "sourceId": "surfaces/effect-typescript/operational-effects",
-            "startOffset": 212
+            "startOffset": 220
           }
         },
         {
@@ -867,18 +867,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 285,
+                "endOffset": 301,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 279
+                "startOffset": 295
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 297,
+                "endOffset": 313,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 286
+                "startOffset": 302
               },
               "value": "always-fail"
             },
@@ -887,18 +887,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 306,
+                    "endOffset": 322,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 299
+                    "startOffset": 315
                   },
                   "value": "message"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 307,
+                "endOffset": 323,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 298
+                "startOffset": 314
               }
             },
             {
@@ -906,9 +906,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 313,
+                    "endOffset": 329,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 309
+                    "startOffset": 325
                   },
                   "value": "fail"
                 },
@@ -917,9 +917,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 333,
+                        "endOffset": 349,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 315
+                        "startOffset": 331
                       },
                       "value": "ConsoleUnavailable"
                     },
@@ -929,18 +929,18 @@
                           "key": {
                             "kind": "keyword",
                             "span": {
-                              "endOffset": 343,
+                              "endOffset": 359,
                               "sourceId": "surfaces/effect-typescript/operational-effects",
-                              "startOffset": 335
+                              "startOffset": 351
                             },
                             "value": ":message"
                           },
                           "value": {
                             "kind": "symbol",
                             "span": {
-                              "endOffset": 351,
+                              "endOffset": 367,
                               "sourceId": "surfaces/effect-typescript/operational-effects",
-                              "startOffset": 344
+                              "startOffset": 360
                             },
                             "value": "message"
                           }
@@ -948,33 +948,33 @@
                       ],
                       "kind": "map",
                       "span": {
-                        "endOffset": 352,
+                        "endOffset": 368,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 334
+                        "startOffset": 350
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 353,
+                    "endOffset": 369,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 314
+                    "startOffset": 330
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 354,
+                "endOffset": 370,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 308
+                "startOffset": 324
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 355,
+            "endOffset": 371,
             "sourceId": "surfaces/effect-typescript/operational-effects",
-            "startOffset": 278
+            "startOffset": 294
           }
         },
         {
@@ -982,18 +982,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 358,
+                "endOffset": 382,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 357
+                "startOffset": 373
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 366,
+                "endOffset": 390,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 359
+                "startOffset": 383
               },
               "value": "recover"
             },
@@ -1002,18 +1002,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 370,
+                    "endOffset": 394,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 368
+                    "startOffset": 392
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 377,
+                    "endOffset": 401,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 371
+                    "startOffset": 395
                   },
                   "value": "String"
                 },
@@ -1022,43 +1022,43 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 385,
+                        "endOffset": 409,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 379
+                        "startOffset": 403
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 390,
+                        "endOffset": 414,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 386
+                        "startOffset": 410
                       },
                       "value": "Unit"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 391,
+                    "endOffset": 415,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 378
+                    "startOffset": 402
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 392,
+                "endOffset": 416,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 367
+                "startOffset": 391
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 393,
+            "endOffset": 417,
             "sourceId": "surfaces/effect-typescript/operational-effects",
-            "startOffset": 356
+            "startOffset": 372
           }
         },
         {
@@ -1066,18 +1066,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 401,
+                "endOffset": 425,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 395
+                "startOffset": 419
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 411,
+                "endOffset": 435,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 404
+                "startOffset": 428
               },
               "value": "recover"
             },
@@ -1086,18 +1086,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 422,
+                    "endOffset": 446,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 415
+                    "startOffset": 439
                   },
                   "value": "message"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 423,
+                "endOffset": 447,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 414
+                "startOffset": 438
               }
             },
             {
@@ -1105,9 +1105,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 432,
+                    "endOffset": 456,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 427
+                    "startOffset": 451
                   },
                   "value": "catch"
                 },
@@ -1116,27 +1116,27 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 445,
+                        "endOffset": 469,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 434
+                        "startOffset": 458
                       },
                       "value": "always-fail"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 453,
+                        "endOffset": 477,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 446
+                        "startOffset": 470
                       },
                       "value": "message"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 454,
+                    "endOffset": 478,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 433
+                    "startOffset": 457
                   }
                 },
                 {
@@ -1144,27 +1144,27 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 474,
+                        "endOffset": 498,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 456
+                        "startOffset": 480
                       },
                       "value": "ConsoleUnavailable"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 480,
+                        "endOffset": 504,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 475
+                        "startOffset": 499
                       },
                       "value": "error"
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 481,
+                    "endOffset": 505,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 455
+                    "startOffset": 479
                   }
                 },
                 {
@@ -1172,42 +1172,42 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 490,
+                        "endOffset": 514,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 483
+                        "startOffset": 507
                       },
                       "value": "succeed"
                     },
                     {
                       "kind": "nil",
                       "span": {
-                        "endOffset": 494,
+                        "endOffset": 518,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 491
+                        "startOffset": 515
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 495,
+                    "endOffset": 519,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 482
+                    "startOffset": 506
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 496,
+                "endOffset": 520,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 426
+                "startOffset": 450
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 497,
+            "endOffset": 521,
             "sourceId": "surfaces/effect-typescript/operational-effects",
-            "startOffset": 394
+            "startOffset": 418
           }
         },
         {
@@ -1215,18 +1215,18 @@
             {
               "kind": "keyword",
               "span": {
-                "endOffset": 500,
+                "endOffset": 532,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 499
+                "startOffset": 523
               },
               "value": ":"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 504,
+                "endOffset": 536,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 501
+                "startOffset": 533
               },
               "value": "log"
             },
@@ -1235,18 +1235,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 508,
+                    "endOffset": 540,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 506
+                    "startOffset": 538
                   },
                   "value": "->"
                 },
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 515,
+                    "endOffset": 547,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 509
+                    "startOffset": 541
                   },
                   "value": "String"
                 },
@@ -1255,18 +1255,18 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 523,
+                        "endOffset": 555,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 517
+                        "startOffset": 549
                       },
                       "value": "Effect"
                     },
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 528,
+                        "endOffset": 560,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 524
+                        "startOffset": 556
                       },
                       "value": "Unit"
                     },
@@ -1275,18 +1275,18 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 548,
+                            "endOffset": 580,
                             "sourceId": "surfaces/effect-typescript/operational-effects",
-                            "startOffset": 530
+                            "startOffset": 562
                           },
                           "value": "ConsoleUnavailable"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 549,
+                        "endOffset": 581,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 529
+                        "startOffset": 561
                       }
                     },
                     {
@@ -1294,42 +1294,42 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 564,
+                            "endOffset": 596,
                             "sourceId": "surfaces/effect-typescript/operational-effects",
-                            "startOffset": 551
+                            "startOffset": 583
                           },
                           "value": "Console.print"
                         }
                       ],
                       "kind": "vector",
                       "span": {
-                        "endOffset": 565,
+                        "endOffset": 597,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 550
+                        "startOffset": 582
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 566,
+                    "endOffset": 598,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 516
+                    "startOffset": 548
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 567,
+                "endOffset": 599,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 505
+                "startOffset": 537
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 568,
+            "endOffset": 600,
             "sourceId": "surfaces/effect-typescript/operational-effects",
-            "startOffset": 498
+            "startOffset": 522
           }
         },
         {
@@ -1337,18 +1337,18 @@
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 576,
+                "endOffset": 608,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 570
+                "startOffset": 602
               },
               "value": "define"
             },
             {
               "kind": "symbol",
               "span": {
-                "endOffset": 580,
+                "endOffset": 612,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 577
+                "startOffset": 609
               },
               "value": "log"
             },
@@ -1357,18 +1357,18 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 589,
+                    "endOffset": 621,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 582
+                    "startOffset": 614
                   },
                   "value": "message"
                 }
               ],
               "kind": "vector",
               "span": {
-                "endOffset": 590,
+                "endOffset": 622,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 581
+                "startOffset": 613
               }
             },
             {
@@ -1376,9 +1376,9 @@
                 {
                   "kind": "symbol",
                   "span": {
-                    "endOffset": 595,
+                    "endOffset": 627,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 592
+                    "startOffset": 624
                   },
                   "value": "do!"
                 },
@@ -1387,9 +1387,9 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 598,
+                        "endOffset": 630,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 597
+                        "startOffset": 629
                       },
                       "value": "_"
                     },
@@ -1398,35 +1398,35 @@
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 613,
+                            "endOffset": 645,
                             "sourceId": "surfaces/effect-typescript/operational-effects",
-                            "startOffset": 600
+                            "startOffset": 632
                           },
                           "value": "Console.print"
                         },
                         {
                           "kind": "symbol",
                           "span": {
-                            "endOffset": 621,
+                            "endOffset": 653,
                             "sourceId": "surfaces/effect-typescript/operational-effects",
-                            "startOffset": 614
+                            "startOffset": 646
                           },
                           "value": "message"
                         }
                       ],
                       "kind": "list",
                       "span": {
-                        "endOffset": 622,
+                        "endOffset": 654,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 599
+                        "startOffset": 631
                       }
                     }
                   ],
                   "kind": "vector",
                   "span": {
-                    "endOffset": 623,
+                    "endOffset": 655,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 596
+                    "startOffset": 628
                   }
                 },
                 {
@@ -1434,42 +1434,42 @@
                     {
                       "kind": "symbol",
                       "span": {
-                        "endOffset": 632,
+                        "endOffset": 664,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 625
+                        "startOffset": 657
                       },
                       "value": "succeed"
                     },
                     {
                       "kind": "nil",
                       "span": {
-                        "endOffset": 636,
+                        "endOffset": 668,
                         "sourceId": "surfaces/effect-typescript/operational-effects",
-                        "startOffset": 633
+                        "startOffset": 665
                       }
                     }
                   ],
                   "kind": "list",
                   "span": {
-                    "endOffset": 637,
+                    "endOffset": 669,
                     "sourceId": "surfaces/effect-typescript/operational-effects",
-                    "startOffset": 624
+                    "startOffset": 656
                   }
                 }
               ],
               "kind": "list",
               "span": {
-                "endOffset": 638,
+                "endOffset": 670,
                 "sourceId": "surfaces/effect-typescript/operational-effects",
-                "startOffset": 591
+                "startOffset": 623
               }
             }
           ],
           "kind": "list",
           "span": {
-            "endOffset": 639,
+            "endOffset": 671,
             "sourceId": "surfaces/effect-typescript/operational-effects",
-            "startOffset": 569
+            "startOffset": 601
           }
         }
       ],

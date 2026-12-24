@@ -117,10 +117,10 @@ export const workflowsStarter = `; Typed Stripe refund + Slack notification work
 (error SlackRateLimited {:retry-after Int})
 
 (service Stripe
-  (: refund (-> String Int (Effect RefundReceipt [StripeDeclined]))))
+  (signature refund (-> String Int (Effect RefundReceipt [StripeDeclined]))))
 
 (service Slack
-  (: notify (-> String String (Effect Unit [SlackRateLimited]))))
+  (signature notify (-> String String (Effect Unit [SlackRateLimited]))))
 
 (trigger RefundRequested
   :on :webhook
@@ -147,7 +147,7 @@ export const workflowsStarter = `; Typed Stripe refund + Slack notification work
   :capabilities ["Stripe.refund" "Slack.notify"]
   :on-error "escalate-to-billing-ops")
 
-(: execute-refund (-> RefundRequest (Effect String [StripeDeclined] [Stripe.refund Slack.notify])))
+(signature execute-refund (-> RefundRequest (Effect String [StripeDeclined] [Stripe.refund Slack.notify])))
 (define execute-refund [req]
   (do! [receipt (Stripe.refund req.charge-id req.amount-cents)
         _ (catch

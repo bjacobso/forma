@@ -2,6 +2,6 @@
 (import "./clojure.lisp" [defn])
 (export label)
 
-(: label (-> (Option Int) String))
+(signature label (-> (Option Int) String))
 (defn label [coupon]
   (if coupon "discounted" "full price"))

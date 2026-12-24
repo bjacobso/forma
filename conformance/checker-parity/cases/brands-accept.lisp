@@ -3,20 +3,20 @@
 (type UserId (Brand String))
 (type Count (Brand Int))
 
-(: user-id UserId)
+(signature user-id UserId)
 (define user-id (UserId "user:1"))
 
-(: count Count)
+(signature count Count)
 (define count (Count 3))
 
-(: as-string (-> UserId String))
+(signature as-string (-> UserId String))
 (define as-string [id] id)
 
-(: as-float (-> Count Float))
+(signature as-float (-> Count Float))
 (define as-float [n] n)
 
-(: maybe-string (-> (Option UserId) (Option String)))
+(signature maybe-string (-> (Option UserId) (Option String)))
 (define maybe-string [id] id)
 
-(: label-user String)
+(signature label-user String)
 (define label-user (as-string user-id))

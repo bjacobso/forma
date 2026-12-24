@@ -59,7 +59,7 @@ storage remain native. See [Prelude-defined Cluster entities](../docs/effect/clu
 
 The site's [prelude reference](https://forma-lang.com/preludes/) is generated
 from these files when the docs build: forms and slot types from descriptors,
-signatures from `(: name type)`, and documentation from docstrings and the
+signatures from `(signature name type)`, and documentation from docstrings and the
 comments directly above each definition. Catalog titles and maturity labels
 live in `docs/.vitepress/preludes.ts`; a new file appears as uncatalogued until
 it has an entry there.

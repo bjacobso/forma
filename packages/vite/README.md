@@ -27,7 +27,7 @@ export default defineConfig({ plugins: [forma()] })
 In `src/review.forma.md`, document the rule and add a Forma fence.
 
 ```forma
-(: needs-review (-> Int Bool))
+(signature needs-review (-> Int Bool))
 (define needs-review [amount] (>= amount 10000))
 ```
 

@@ -99,7 +99,7 @@ The library exists because of one small engine change. Forma used to reject `def
 
 Three things in that output are worth naming.
 
-- **The annotations are checked, not decorative.** `(: quote-for (-> Int (Option Int) String))` is verified against the body. Drop it and inference still runs, but unannotated arithmetic widens to `Float`, so the signature you get is `(-> Float (Option Float) String)`.
+- **The annotations are checked, not decorative.** `(signature quote-for (-> Int (Option Int) String))` is verified against the body. Drop it and inference still runs, but unannotated arithmetic widens to `Float`, so the signature you get is `(-> Float (Option Float) String)`.
 - **`receipt` was evaluated while the module was checked.** `"4400 cents"` is a compile-time value in the module's interface, not a test assertion written by hand.
 - **The coupon is an `Option Int`.** `if-let` binds what is inside `Some`. There is no truthy value and no nil to pun on, which is the whole difference between this library and Clojure.
 

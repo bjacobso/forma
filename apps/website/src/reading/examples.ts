@@ -82,10 +82,10 @@ export const readingExamples: readonly ReadingExample[] = [
     label: "Typed hole",
     blurb: "A ?hole reports the type it needs and the names in scope that fit.",
     focus: "(?fill name)",
-    source: `(: greet (-> String String))
+    source: `(signature greet (-> String String))
 (define greet [name] (str "Hello, " name))
 
-(: shout (-> String String))
+(signature shout (-> String String))
 (define shout [name] (?fill name))`,
   }),
 ];

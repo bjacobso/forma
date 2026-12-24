@@ -122,13 +122,13 @@ defined in Forma source. Section 4.2 covers how they work.
 A function definition names a computation:
 
 ```lisp
-(: square (-> Int Int))
+(signature square (-> Int Int))
 (define square [x] (* x x))
 ```
 
 Read this as: "`square` has type `Int` to `Int`. To square something, multiply
 it by itself." The parameter list is in square brackets. The line beginning
-with `:` is a **signature**. It is optional: without it, Forma infers a type.
+with `signature` is a **signature**. It is optional: without it, Forma infers a type.
 Write one when the inferred type is not the one you mean. Here, inference alone
 would choose `Float -> Float`, because arithmetic on otherwise unconstrained
 values defaults to Float.
@@ -136,10 +136,10 @@ values defaults to Float.
 Compound functions are used exactly like primitives, and they compose:
 
 ```lisp
-(: sum-of-squares (-> Int Int Int))
+(signature sum-of-squares (-> Int Int Int))
 (define sum-of-squares [x y] (+ (square x) (square y)))
 
-(: f (-> Int Int))
+(signature f (-> Int Int))
 (define f [a] (sum-of-squares (+ a 1) (* a 2)))
 
 (f 5) ; => 136
@@ -168,7 +168,7 @@ does not drop the model; it marks the places where it no longer applies.
 everything else.
 
 ```lisp
-(: absolute (-> Int Int))
+(signature absolute (-> Int Int))
 (define absolute [x]
   (cond (> x 0) x
         (= x 0) 0
@@ -196,23 +196,23 @@ methods. To compute √x, start with a guess and keep averaging it with
 x / guess until it is good enough:
 
 ```lisp
-(: average (-> Float Float Float))
+(signature average (-> Float Float Float))
 (define average [x y] (/ (+ x y) 2))
 
-(: improve (-> Float Float Float))
+(signature improve (-> Float Float Float))
 (define improve [guess x] (average guess (/ x guess)))
 
-(: good-enough? (-> Float Float Bool))
+(signature good-enough? (-> Float Float Bool))
 (define good-enough? [guess x]
   (< (abs (- (* guess guess) x)) 0.001))
 
-(: sqrt-iter (-> Float Float Float))
+(signature sqrt-iter (-> Float Float Float))
 (define sqrt-iter [guess x]
   (if (good-enough? guess x)
       guess
       (sqrt-iter (improve guess x) x)))
 
-(: square-root (-> Float Float))
+(signature square-root (-> Float Float))
 (define square-root [x] (sqrt-iter 1.0 x))
 
 (square-root 9.0) ; => 3.00009155413138
@@ -247,19 +247,19 @@ cost.
 Two factorials compute the same function and generate different processes:
 
 ```lisp
-(: factorial (-> Int Int))
+(signature factorial (-> Int Int))
 (define factorial [n]
   (if (= n 1)
       1
       (* n (factorial (- n 1)))))
 
-(: fact-iter (-> Int Int Int Int))
+(signature fact-iter (-> Int Int Int Int))
 (define fact-iter [product counter max-count]
   (if (> counter max-count)
       product
       (fact-iter (* counter product) (+ counter 1) max-count)))
 
-(: factorial-iterative (-> Int Int))
+(signature factorial-iterative (-> Int Int))
 (define factorial-iterative [n] (fact-iter 1 1 n))
 
 (factorial 6)           ; => 720
@@ -282,7 +282,7 @@ request), and it keeps runaway programs from hanging an editor or a build.
 #### Tree recursion
 
 ```lisp
-(: fib (-> Int Int))
+(signature fib (-> Int Int))
 (define fib [n]
   (cond (= n 0) 0
         (= n 1) 1
@@ -297,7 +297,7 @@ fit for problems that branch. A classic example: how many ways can you make
 change for a dollar with half-dollars, quarters, dimes, nickels, and pennies?
 
 ```lisp
-(: first-denomination (-> Int Int))
+(signature first-denomination (-> Int Int))
 (define first-denomination [kinds-of-coins]
   (cond (= kinds-of-coins 1) 1
         (= kinds-of-coins 2) 5
@@ -305,7 +305,7 @@ change for a dollar with half-dollars, quarters, dimes, nickels, and pennies?
         (= kinds-of-coins 4) 25
         :else 50))
 
-(: cc (-> Int Int Int))
+(signature cc (-> Int Int Int))
 (define cc [amount kinds-of-coins]
   (cond (= amount 0) 1
         (or (< amount 0) (= kinds-of-coins 0)) 0
@@ -313,7 +313,7 @@ change for a dollar with half-dollars, quarters, dimes, nickels, and pennies?
                  (cc (- amount (first-denomination kinds-of-coins))
                      kinds-of-coins))))
 
-(: count-change (-> Int Int))
+(signature count-change (-> Int Int))
 (define count-change [amount] (cc amount 5))
 
 (count-change 100) ; => 292
@@ -328,7 +328,7 @@ Euclid's algorithm generates an iterative process whose number of steps grows
 logarithmically:
 
 ```lisp
-(: gcd (-> Int Int Int))
+(signature gcd (-> Int Int Int))
 (define gcd [a b]
   (if (= b 0)
       a
@@ -351,25 +351,25 @@ These three sums share a shape: a term to add, and a way to get from one index
 to the next.
 
 ```lisp
-(: sum (-> (-> Int Int) Int (-> Int Int) Int Int))
+(signature sum (-> (-> Int Int) Int (-> Int Int) Int Int))
 (define sum [term a next b]
   (if (> a b)
       0
       (+ (term a) (sum term (next a) next b))))
 
-(: inc (-> Int Int))
+(signature inc (-> Int Int))
 (define inc [n] (+ n 1))
 
-(: cube (-> Int Int))
+(signature cube (-> Int Int))
 (define cube [n] (* n n n))
 
-(: identity (-> Int Int))
+(signature identity (-> Int Int))
 (define identity [n] n)
 
-(: sum-cubes (-> Int Int Int))
+(signature sum-cubes (-> Int Int Int))
 (define sum-cubes [a b] (sum cube a inc b))
 
-(: sum-integers (-> Int Int Int))
+(signature sum-integers (-> Int Int Int))
 (define sum-integers [a b] (sum identity a inc b))
 
 (sum-cubes 1 10)      ; => 3025
@@ -402,13 +402,13 @@ A fixed point of `f` is an `x` where `f(x) = x`. For some functions, you can
 find one by applying `f` repeatedly until the value stops changing:
 
 ```lisp
-(: tolerance Float)
+(signature tolerance Float)
 (define tolerance 0.00001)
 
-(: close-enough? (-> Float Float Bool))
+(signature close-enough? (-> Float Float Bool))
 (define close-enough? [a b] (< (abs (- a b)) tolerance))
 
-(: fixed-point (-> (-> Float Float) Float Float))
+(signature fixed-point (-> (-> Float Float) Float Float))
 (define fixed-point [f guess]
   (let [next (f guess)]
     (if (close-enough? guess next)
@@ -421,10 +421,10 @@ Square roots are fixed points of `y ↦ x / y`, but that search oscillates.
 function and returns a new one:
 
 ```lisp
-(: average-damp (-> (-> Float Float) (-> Float Float)))
+(signature average-damp (-> (-> Float Float) (-> Float Float)))
 (define average-damp [f] (fn [x] (average x (f x))))
 
-(: sqrt-by-fixed-point (-> Float Float))
+(signature sqrt-by-fixed-point (-> Float Float))
 (define sqrt-by-fixed-point [x]
   (fixed-point (average-damp (fn [y] (/ x y))) 1.0))
 
@@ -435,13 +435,13 @@ The derivative is another operator on functions. With it, Newton's method is a
 fixed-point search:
 
 ```lisp
-(: dx Float)
+(signature dx Float)
 (define dx 0.00001)
 
-(: derivative (-> (-> Float Float) (-> Float Float)))
+(signature derivative (-> (-> Float Float) (-> Float Float)))
 (define derivative [g] (fn [x] (/ (- (g (+ x dx)) (g x)) dx)))
 
-(: newtons-method (-> (-> Float Float) Float Float))
+(signature newtons-method (-> (-> Float Float) Float Float))
 (define newtons-method [g guess]
   (fixed-point (fn [x] (- x (/ (g x) ((derivative g) x)))) guess))
 
@@ -482,15 +482,15 @@ named:
 ```lisp
 (type Rat {:numer Int :denom Int})
 
-(: make-rat (-> Int Int Rat))
+(signature make-rat (-> Int Int Rat))
 (define make-rat [n d]
   (let [g (gcd n d)]
     {:numer (quot n g) :denom (quot d g)}))
 
-(: numer (-> Rat Int))
+(signature numer (-> Rat Int))
 (define numer [x] x.numer)
 
-(: denom (-> Rat Int))
+(signature denom (-> Rat Int))
 (define denom [x] x.denom)
 ```
 
@@ -501,20 +501,20 @@ produce a Float.
 Arithmetic is defined only in terms of the constructor and selectors:
 
 ```lisp
-(: add-rat (-> Rat Rat Rat))
+(signature add-rat (-> Rat Rat Rat))
 (define add-rat [x y]
   (make-rat (+ (* (numer x) (denom y)) (* (numer y) (denom x)))
             (* (denom x) (denom y))))
 
-(: mul-rat (-> Rat Rat Rat))
+(signature mul-rat (-> Rat Rat Rat))
 (define mul-rat [x y]
   (make-rat (* (numer x) (numer y)) (* (denom x) (denom y))))
 
-(: equal-rat? (-> Rat Rat Bool))
+(signature equal-rat? (-> Rat Rat Bool))
 (define equal-rat? [x y]
   (= (* (numer x) (denom y)) (* (numer y) (denom x))))
 
-(: show-rat (-> Rat String))
+(signature show-rat (-> Rat String))
 (define show-rat [x] (str (numer x) "/" (denom x)))
 
 (define one-half (make-rat 1 2))
@@ -563,7 +563,7 @@ the rest of the sequence.
     End
     (Link {:first a :rest (Chain a)})))
 
-(: link (-> a (Chain a) (Chain a)))
+(signature link (-> a (Chain a) (Chain a)))
 (define link [x chain] (Chain.Link {:first x :rest chain}))
 ```
 
@@ -573,19 +573,19 @@ their type: `Chain.End`, `Chain.Link`. `match` takes a chain apart by its
 constructors:
 
 ```lisp
-(: enumerate-interval (-> Int Int (Chain Int)))
+(signature enumerate-interval (-> Int Int (Chain Int)))
 (define enumerate-interval [low high]
   (if (> low high)
       Chain.End
       (link low (enumerate-interval (+ low 1) high))))
 
-(: map-chain (-> (-> a b) (Chain a) (Chain b)))
+(signature map-chain (-> (-> a b) (Chain a) (Chain b)))
 (define map-chain [f chain]
   (match chain
     End Chain.End
     (Link {:first x :rest more}) (link (f x) (map-chain f more))))
 
-(: filter-chain (-> (-> a Bool) (Chain a) (Chain a)))
+(signature filter-chain (-> (-> a Bool) (Chain a) (Chain a)))
 (define filter-chain [keep? chain]
   (match chain
     End Chain.End
@@ -594,7 +594,7 @@ constructors:
           (link x (filter-chain keep? more))
           (filter-chain keep? more))))
 
-(: accumulate (-> (-> a b b) b (Chain a) b))
+(signature accumulate (-> (-> a b b) b (Chain a) b))
 (define accumulate [op initial chain]
   (match chain
     End initial
@@ -607,13 +607,13 @@ With these pieces, a program can be organized like a signal-processing
 diagram: enumerate, filter, map, accumulate.
 
 ```lisp
-(: odd? (-> Int Bool))
+(signature odd? (-> Int Bool))
 (define odd? [n] (= (mod n 2) 1))
 
-(: add (-> Int Int Int))
+(signature add (-> Int Int Int))
 (define add [x y] (+ x y))
 
-(: sum-odd-squares (-> Int Int Int))
+(signature sum-odd-squares (-> Int Int Int))
 (define sum-odd-squares [low high]
   (accumulate add 0
     (map-chain square
@@ -674,7 +674,7 @@ selectors `addend` and `multiplicand`, become patterns. The differentiation rule
 read almost exactly as they do in calculus:
 
 ```lisp fragment
-(: deriv (-> Expr Symbol Expr))
+(signature deriv (-> Expr Symbol Expr))
 (define deriv [expr var]
   (match expr
     (Num _) (Expr.Num {:value 0})
@@ -689,7 +689,7 @@ The constructors simplify as they build. A vector pattern matches two values
 at once, and literal patterns pick out zeros and ones:
 
 ```lisp
-(: make-sum (-> Expr Expr Expr))
+(signature make-sum (-> Expr Expr Expr))
 (define make-sum [a b]
   (match [a b]
     [(Num {:value 0}) _] b
@@ -697,7 +697,7 @@ at once, and literal patterns pick out zeros and ones:
     [(Num {:value x}) (Num {:value y})] (Expr.Num {:value (+ x y)})
     _ (Expr.Sum {:left a :right b})))
 
-(: make-product (-> Expr Expr Expr))
+(signature make-product (-> Expr Expr Expr))
 (define make-product [a b]
   (match [a b]
     [(Num {:value 0}) _] (Expr.Num {:value 0})
@@ -707,7 +707,7 @@ at once, and literal patterns pick out zeros and ones:
     [(Num {:value x}) (Num {:value y})] (Expr.Num {:value (* x y)})
     _ (Expr.Product {:left a :right b})))
 
-(: show (-> Expr String))
+(signature show (-> Expr String))
 (define show [expr]
   (match expr
     (Num {:value value}) (str value)
@@ -746,7 +746,7 @@ is a **generic operation**: it dispatches on the tag.
     (Circle {:radius Float})
     (Rect {:width Float :height Float})))
 
-(: area (-> Shape Float))
+(signature area (-> Shape Float))
 (define area [shape]
   (match shape
     (Circle {:radius r}) (* 3.14159 r r)
@@ -809,7 +809,7 @@ written inside an effect, and the refusal is a typed error:
 ```lisp
 (error InsufficientFunds {:balance Int :requested Int})
 
-(: withdraw (-> (Ref Int) Int (Effect Int [InsufficientFunds])))
+(signature withdraw (-> (Ref Int) Int (Effect Int [InsufficientFunds])))
 (define withdraw [account amount]
   (do! [balance (ref-get account)
         _ (when (> amount balance)
@@ -817,7 +817,7 @@ written inside an effect, and the refusal is a typed error:
         _ (ref-set account (- balance amount))]
     (- balance amount)))
 
-(: demo (Effect (List Int) [InsufficientFunds]))
+(signature demo (Effect (List Int) [InsufficientFunds]))
 (define demo
   (do! [account (ref-make 100)
         a (withdraw account 25)
@@ -866,9 +866,9 @@ environments. Forma names that dependency as a **service**, and an operation
 that uses one lists it in its requirements:
 
 ```lisp
-(service Clock (: now (Effect Int)))
+(service Clock (signature now (Effect Int)))
 
-(: seconds-until (-> Int (Effect Int [] [Clock.now])))
+(signature seconds-until (-> Int (Effect Int [] [Clock.now])))
 (define seconds-until [deadline]
   (do! [now Clock.now]
     (max 0 (- deadline now))))
@@ -894,11 +894,11 @@ A stream is a head and a function that produces the rest:
 ```lisp
 (type (Flow a) (Tagged (Cell {:head a :tail (-> Unit (Flow a))})))
 
-(: stream-first (-> (Flow a) a))
+(signature stream-first (-> (Flow a) a))
 (define stream-first [stream]
   (match stream (Cell {:head head}) head))
 
-(: stream-rest (-> (Flow a) (Flow a)))
+(signature stream-rest (-> (Flow a) (Flow a)))
 (define stream-rest [stream]
   (match stream (Cell {:tail tail}) (tail nil)))
 ```
@@ -913,11 +913,11 @@ fixing all three.
 Now try the obvious constructor:
 
 ```lisp fragment
-(: cons-stream (-> a (Flow a) (Flow a)))
+(signature cons-stream (-> a (Flow a) (Flow a)))
 (define cons-stream [head tail]
   (Flow.Cell {:head head :tail (fn [_] tail)}))
 
-(: integers-from (-> Int (Flow Int)))
+(signature integers-from (-> Int (Flow Int)))
 (define integers-from [n] (cons-stream n (integers-from (+ n 1))))
 ```
 
@@ -941,26 +941,26 @@ nothing is computed until that function is called. With the macro in place,
 the rest of SICP's stream program runs as written:
 
 ```lisp fragment
-(: integers-from (-> Int (Flow Int)))
+(signature integers-from (-> Int (Flow Int)))
 (define integers-from [n] (cons-stream n (integers-from (+ n 1))))
 
-(: stream-filter (-> (-> a Bool) (Flow a) (Flow a)))
+(signature stream-filter (-> (-> a Bool) (Flow a) (Flow a)))
 (define stream-filter [keep? stream]
   (let [x (stream-first stream)]
     (if (keep? x)
         (cons-stream x (stream-filter keep? (stream-rest stream)))
         (stream-filter keep? (stream-rest stream)))))
 
-(: stream-ref (-> (Flow a) Int a))
+(signature stream-ref (-> (Flow a) Int a))
 (define stream-ref [stream n]
   (if (= n 0)
       (stream-first stream)
       (stream-ref (stream-rest stream) (- n 1))))
 
-(: divisible? (-> Int Int Bool))
+(signature divisible? (-> Int Int Bool))
 (define divisible? [x y] (= (mod x y) 0))
 
-(: sieve (-> (Flow Int) (Flow Int)))
+(signature sieve (-> (Flow Int) (Flow Int)))
 (define sieve [stream]
   (let [p (stream-first stream)]
     (cons-stream p (sieve (stream-filter (fn [x] (not (divisible? x p)))
@@ -1008,7 +1008,7 @@ so the evaluator has to say what an unbound variable means. Here, evaluation
 returns a `Result`: `(Ok value)` or `(Err message)`.
 
 ```lisp fragment
-(: combine (-> (-> Int Int Int) (Result Int String) (Result Int String)
+(signature combine (-> (-> Int Int Int) (Result Int String) (Result Int String)
                (Result Int String)))
 (define combine [op left right]
   (match left
@@ -1017,7 +1017,7 @@ returns a `Result`: `(Ok value)` or `(Err message)`.
              (Err message) (Err message)
              (Ok b) (Ok (op a b)))))
 
-(: interpret (-> Expr Env (Result Int String)))
+(signature interpret (-> Expr Env (Result Int String)))
 (define interpret [expr env]
   (match expr
     (Lit {:value value}) (Ok value)

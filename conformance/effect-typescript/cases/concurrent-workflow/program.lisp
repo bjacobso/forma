@@ -7,11 +7,11 @@
 (error Unavailable {:service String})
 (service
   Profiles
-  (: fetch (-> String (Effect Profile [Unavailable] [])))
-  (: cached (-> String (Effect Profile [Unavailable] []))))
-(service Activities (: fetch (-> String (Effect Activity [Unavailable] []))))
-(service Metrics (: track (-> String Int (Effect Unit))))
-(:
+  (signature fetch (-> String (Effect Profile [Unavailable] [])))
+  (signature cached (-> String (Effect Profile [Unavailable] []))))
+(service Activities (signature fetch (-> String (Effect Activity [Unavailable] []))))
+(service Metrics (signature track (-> String Int (Effect Unit))))
+(signature
   dashboard
   (-> String (Effect Dashboard [Unavailable] [Profiles.fetch Activities.fetch])))
 (define
@@ -37,15 +37,15 @@
         :profile (get parts :profile)
         :activity (get parts :activity)
         :score (* 10 (get (get parts :activity) :events))})))
-(:
+(signature
   dashboards
   (->
     (List String)
     (Effect (List Dashboard) [Unavailable] [Profiles.fetch Activities.fetch])))
 (define dashboards [ids] (for-each ids (fn [id] (dashboard id)) :concurrency 2))
-(: fastest-profile (-> String (Effect Profile [Unavailable] [Profiles])))
+(signature fastest-profile (-> String (Effect Profile [Unavailable] [Profiles])))
 (define fastest-profile [id] (race (Profiles.fetch id) (Profiles.cached id)))
-(:
+(signature
   dashboard-within
   (->
     String
@@ -58,7 +58,7 @@
     (do! [board (timeout (dashboard id) millis)] (succeed (Some board)))
     (TimeoutError _)
     (succeed None)))
-(:
+(signature
   compare-activity
   (->
     String
@@ -68,7 +68,7 @@
   compare-activity
   [left right]
   (all [(Activities.fetch left) (Activities.fetch right)] :concurrency 2))
-(: track-all (-> (List String) (Effect Int [] [Metrics])))
+(signature track-all (-> (List String) (Effect Int [] [Metrics])))
 (define
   track-all
   [names]
@@ -91,7 +91,7 @@
       total
       (ref-get counter)]
     (succeed total)))
-(: heartbeat (-> Int (Effect Unit [] [Metrics.track])))
+(signature heartbeat (-> Int (Effect Unit [] [Metrics.track])))
 (define
   heartbeat
   [beats]

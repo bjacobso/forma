@@ -1,5 +1,5 @@
 ;; Refs, fibers, and collections keep their element types.
-(: count-up (-> (List String) (Effect Int [] [])))
+(signature count-up (-> (List String) (Effect Int [] [])))
 (define count-up [names]
   (do! [counter (ref-make 0)
         _ (ref-set counter "one")
@@ -7,11 +7,11 @@
         total (ref-get counter)]
     (succeed total)))
 
-(: wait-for (-> Int (Effect Int [] [])))
+(signature wait-for (-> Int (Effect Int [] [])))
 (define wait-for [n]
   (do! [result (join n)]
     (succeed result)))
 
-(: each-letter (-> String (Effect (List String) [] [])))
+(signature each-letter (-> String (Effect (List String) [] [])))
 (define each-letter [word]
   (for-each word (fn [letter] (succeed letter))))

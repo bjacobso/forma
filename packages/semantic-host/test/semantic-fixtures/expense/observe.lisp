@@ -5,7 +5,7 @@
    :bob-can-approve Bool
    :alice-can-approve Bool})
 
-(: alice-sample (-> Int Category Expense))
+(signature alice-sample (-> Int Category Expense))
 (define alice-sample [amount category]
   {:employee "alice"
    :amount amount
@@ -14,13 +14,13 @@
    :vendor None
    :asset-tag None})
 
-(: observe-expense (-> Expense PolicyObservation))
+(signature observe-expense (-> Expense PolicyObservation))
 (define observe-expense [expense]
   {:required-approvals (required-approvals expense)
    :bob-can-approve (approvable? expense "bob" "manager")
    :alice-can-approve (approvable? expense "alice" "manager")})
 
-(: observe-alice-sample (-> Int Category PolicyObservation))
+(signature observe-alice-sample (-> Int Category PolicyObservation))
 (define observe-alice-sample [amount category]
   (observe-expense (alice-sample amount category)))
 

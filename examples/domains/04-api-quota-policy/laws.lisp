@@ -6,7 +6,7 @@
 ;   0 <= burstLimit <= 10000
 ;   -10000 <= cost  <= 10000
 
-(: in-domain? (-> Int Int Int Bool))
+(signature in-domain? (-> Int Int Int Bool))
 (define in-domain? [remaining burstLimit cost]
   (and (>= remaining 0)
        (<= remaining 100000)
