@@ -3,6 +3,7 @@ import { Env } from "../Env.js";
 import { defaultBuiltins } from "../builtins/index.js";
 import { KernelTypeError } from "../diagnostic/errors.js";
 import { evaluateCompileTimeExprs } from "../evaluator/eval.js";
+import { elaborationStepLimit } from "../evaluator/elaboration-limit.js";
 import { expandKernelExprsSync } from "../evaluator/frontend.js";
 import { kValueToSExpr } from "../evaluator/quasiquote.js";
 import {
@@ -259,7 +260,7 @@ export function emitFormExpression(
     builtins,
   }).expanded;
   const result = Effect.runSync(
-    evaluateCompileTimeExprs(expanded, { env, builtins, stepLimit: 100_000 }),
+    evaluateCompileTimeExprs(expanded, { env, builtins, stepLimit: elaborationStepLimit() }),
   );
   return kValueToSExpr(result.value);
 }
