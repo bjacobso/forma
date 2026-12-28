@@ -13,8 +13,7 @@ pnpm check
 ```
 
 The root frozen install is the complete setup; no sibling checkout, link hook,
-or manifest rewriting is needed. Forma has no Foldworks dependencies. The
-structural workbench lives in Foldworks; this repository keeps the language,
+or manifest rewriting is needed. This repository keeps the language,
 UI-free language service, source editor integrations, and browser playground.
 `.context/` contains local artifacts.
 

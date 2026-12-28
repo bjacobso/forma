@@ -1,9 +1,7 @@
 # Live workbench embeds
 
 The homepage and [Effect page](/effect) mount a source-first workbench. It runs
-Forma in a Web Worker and uses the real compiler's output. The full
-<a href="/workbench/demo/" target="_self">structural workbench in Foldworks</a> is a separate app for
-outline editing, modules, the REPL, proposal review, and capability approvals.
+Forma in a Web Worker and uses the real compiler's output.
 
 ## The authoring loop
 
@@ -48,8 +46,6 @@ the owning parent frame. Each frame reports its content height so the docs can
 stack the source and output on narrow screens without clipping diagnostics.
 Changing the theme reconfigures the editor without recreating it, losing focus,
 or clearing its undo history. Source drafts do not persist across reloads.
-
-The outline workbench is owned by Foldworks and uses its themes.
 
 ## What should come next
 

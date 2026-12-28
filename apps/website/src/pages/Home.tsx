@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Dfn } from "../components/Dfn";
+import { ExampleList } from "../components/ExampleList";
 import { LiveWorkbench } from "../components/LiveWorkbench";
-import { PipelineGrid } from "../components/PipelineGrid";
 import { useDocumentMeta } from "../lib/documentMeta";
 import { playgroundDescription } from "../lib/siteCopy";
 
@@ -12,45 +12,33 @@ export function Home() {
   });
 
   return (
-    <main>
-      <section className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow">Forma playground</span>
-          <h1>Forma playground</h1>
-          <p>
-            Forma is a programmable type system for Lisp: preludes define domain keywords, and one
-            checker decides what a well-typed program means. Each example takes one program through
-            the compiler and shows every pass, from source text to typed output.
-          </p>
-          <div className="hero-actions">
-            <Link className="primary-action" to="/demo/entities">
-              Start with entities
-            </Link>
-            <Link className="secondary-action" to="/demo">
-              Browse examples
-            </Link>
-          </div>
-        </div>
-
-      </section>
+    <main className="prose-page">
+      <header className="prose-intro">
+        <h1>Playground</h1>
+        <p>
+          Forma is a programmable type system for Lisp: preludes define domain keywords, and one
+          checker decides what a well-typed program means. Edit the program below and the checker
+          answers as you type.
+        </p>
+        <p>
+          New here? <Link to="/demo/entities">Start with entities</Link>,{" "}
+          <Link to="/demo">browse the examples</Link>, or{" "}
+          <Link to="/custom">write your own language</Link>.
+        </p>
+      </header>
 
       <LiveWorkbench />
 
-      <section className="claim-row">
-        <Link to="/demo/entities">Keywords are library code</Link>
-        <Link to="/demo/contracts">The type says what code can do</Link>
-        <Link to="/demo/effect-ts">Contracts generate Effect TypeScript</Link>
+      <section className="prose-section">
+        <h2>Examples</h2>
+        <p>
+          Each example takes one program through the compiler and shows every pass, from source
+          text to typed output.
+        </p>
+        <ExampleList />
       </section>
 
-      <section className="gallery gallery-compact">
-        <div className="section-heading">
-          <span>Examples</span>
-          <h2>Start with a program. Follow the evidence.</h2>
-        </div>
-        <PipelineGrid />
-      </section>
-
-      <section className="story-band">
+      <section className="prose-section">
         <h2>What you are looking at</h2>
         <p>
           Each example is one source program and the passes it goes through: read,{" "}
@@ -67,8 +55,6 @@ export function Home() {
         </p>
         <p>Forma is pre-alpha. APIs, syntax, and artifact formats will change.</p>
       </section>
-
-
     </main>
   );
 }

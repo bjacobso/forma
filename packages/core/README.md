@@ -290,6 +290,5 @@ host prelude loading. Its expectations are recorded in
 
 `@forma-language/core/authoring` supplies UI-free capability reachability, scratch
 REPL declaration merging/filtering, descriptor source-span masking, and
-outline/source coordinate mapping. These helpers moved from the structural
-workbench when that app moved to Foldworks. Forma's language service has no
-Foldworks dependency; applications own presentation, sessions, and approvals.
+outline/source coordinate mapping. Applications own presentation, sessions,
+and approvals.

@@ -2,7 +2,7 @@
 
 This note covers consumer-visible changes from `1317204` through the merged
 RPC work in PR #145 and FX1. It is a source-upgrade guide, not a claim that
-these pending changesets have been published. WorldVM's repository was not
+these pending changesets have been published. No consumer repository was
 changed or used as a test fixture.
 
 ## Diagnostics: replace message matching
@@ -59,7 +59,7 @@ are retained. The source-built CLI adds `forma explain <code>`.
   author locations and identify the hook/check context. Diagnostics include
   lines/columns and author names rather than resolved internal identities.
 - **`concat` checks lists only** in HM and Effect generation (PR #132).
-  Replace string concatenation with `str`; audit WorldVM's reported 18 uses
+  Replace string concatenation with `str`; audit each use of `concat` on strings
   rather than changing list concatenation. Runtime variadic extensions do
   not imply a checked contract.
 - **Incomplete kernel matches are errors** (PR #141), matching the Effect

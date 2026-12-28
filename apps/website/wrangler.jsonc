@@ -26,8 +26,6 @@
       "/elm/*",
       "/demo",
       "/demo/*",
-      "/workbench/demo",
-      "/workbench/demo/",
       "/mcp",
       "/mcp/"
     ]

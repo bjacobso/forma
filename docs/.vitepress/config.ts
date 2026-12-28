@@ -33,14 +33,26 @@ const preludeSidebar: DefaultTheme.SidebarItem[] = [
 // Dated posts are the Atom feed's entries; they are the site's only articles.
 const postPaths = new Set(loadPosts().map(post => post.path));
 
-const blogSidebar: DefaultTheme.SidebarItem[] = [{
-  text: "Blog",
-  items: [
-    { text: "All posts", link: "/blog/" },
-    { text: "From Lists to Languages", link: "/blog/in-the-beginning/" },
-    ...loadPosts().map(post => ({ text: `${post.date} · ${post.title}`, link: post.path })),
-  ],
-}];
+// The series reads in order, so its parts are numbered; other posts list by title, newest first.
+const seriesPath = "/blog/in-the-beginning/";
+const seriesParts = loadPosts().filter(post => post.path.startsWith(seriesPath)).sort((left, right) => left.path.localeCompare(right.path));
+
+const blogSidebar: DefaultTheme.SidebarItem[] = [
+  {
+    text: "Blog",
+    items: [
+      { text: "All posts", link: "/blog/" },
+      ...loadPosts().filter(post => !post.path.startsWith(seriesPath)).map(post => ({ text: post.title, link: post.path })),
+    ],
+  },
+  {
+    text: "From Lists to Languages",
+    items: [
+      { text: "About the series", link: seriesPath },
+      ...seriesParts.map((post, index) => ({ text: `${index + 1}. ${post.title}`, link: post.path })),
+    ],
+  },
+];
 
 // The guide sidebar runs from first steps to project records. Labels are short
 // and plain; the page keeps its fuller title.
@@ -100,8 +112,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: "For agents", link: "/agents" },
       { text: "Embedding", link: "/embedding" },
       { text: "Language services", link: "/language-services" },
-      { text: "Workbench", link: "/workbench" },
-      { text: "Workbench embeds", link: "/workbench-embeds" },
+      { text: "Live embeds", link: "/workbench-embeds" },
     ],
   },
   {
@@ -113,7 +124,6 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
       { text: "Architecture", link: "/architecture" },
       { text: "Design decisions", link: "/design-decisions" },
       { text: "Technical specification", link: "/spec" },
-      { text: "Workbench vision", link: "/workbench-vision" },
       { text: "Publishing", link: "/publishing" },
       { text: "Retiring the OCaml engine", link: "/engine-consolidation" },
       { text: "Consumer upgrade notes", link: "/consumer-upgrade-1317204" },

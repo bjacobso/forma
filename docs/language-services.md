@@ -439,14 +439,14 @@ The regressions and properties live in `language-service-regressions.test.ts`;
 ## UI-free authoring helpers
 
 The engine's internal authoring module (not a public subpath of
-`@forma-language/forma`) preserves reusable language logic from the structural
-workbench, which is now owned by Foldworks. It exports capability reachability
+`@forma-language/forma`) preserves reusable language logic for structural
+editors. It exports capability reachability
 (`requirementsFor`), declaration replay preparation (`mergeReplSource` and
 `replDefinitions`), outline/source coordinate mapping (`rowLayouts`, `nodeAt`,
 `rowContaining`, `rangeInRow`), and descriptor-span masking (`descriptorForms`
 and `blank`). These functions consume Forma syntax identities and plain source
 facts; they import no UI library. Hosts still own sessions, permissions, and
-presentation. See the [workbench boundary](./workbench.md).
+presentation.
 
 ## Data schema build step
 

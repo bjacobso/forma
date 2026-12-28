@@ -40,7 +40,6 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/examples/**",
-        "$TURBO_ROOT$/rollout/**",
         "$TURBO_ROOT$/conformance/**",
         "$TURBO_ROOT$/preludes/**"
       ],

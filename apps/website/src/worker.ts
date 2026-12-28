@@ -1,6 +1,5 @@
 import { galleryDescription, plainText, playgroundDescription, revisionMeta } from "./lib/siteCopy";
 import { getPipeline } from "./pipelines";
-import { FORMA_WORKBENCH_URL } from "./lib/workbenchLocation";
 import { loadPlayground, playgroundApi, type PlaygroundEnv } from "./playgroundStore";
 import { handleMcp, isMcpRequest, type McpEnv } from "./mcp";
 
@@ -52,11 +51,6 @@ export default {
       const destination = new URL("/effect-ui/reference", url);
       destination.search = url.search;
       return Response.redirect(destination.toString(), 301);
-    }
-    if (url.pathname === "/workbench/demo" || url.pathname === "/workbench/demo/") {
-      const destination = new URL(FORMA_WORKBENCH_URL);
-      destination.search = url.search;
-      return Response.redirect(destination.toString(), 302);
     }
     if (url.pathname === "/demo" || url.pathname.startsWith("/demo/")) {
       url.pathname = `/playground${url.pathname}`;
