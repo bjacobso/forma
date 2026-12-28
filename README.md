@@ -479,8 +479,7 @@ trusted-publisher setup are described in [Publishing](docs/publishing.md).
 The docs homepage and compiler explorer at `/playground` deploy to
 https://forma-lang.com with Alchemy and Cloudflare Workers. After CI succeeds
 for a push to `main`, the Deploy workflow builds and deploys that validated
-revision, then checks the docs, playground, and legacy workbench redirect.
-The structural workbench is deployed by Foldworks. Same-repository pull requests
+revision, then checks the docs and playground. Same-repository pull requests
 deploy a `pr-<number>` preview on `workers.dev`, with its URL in one updated PR
 comment. Closing the PR destroys its stage and marks the comment as removed.
 Forks never deploy. Deploy and cleanup runs serialize per PR so closing a PR
@@ -518,5 +517,3 @@ remains available for `pnpm website:dry-run` in CI.
 ## License
 
 [MIT](LICENSE)
-
-Part of the [WorldVM](https://worldvm.com) family of experiments.

@@ -62,8 +62,8 @@ UI-free language-service workspace (`AnalysisWorkspace`).
 experimental too. Prefer selecting libraries by importing `forma:effect/*`
 modules.
 
-WorldVM's required imports remain public, with these exact symbols (including
-its legacy mechanics consumer):
+These imports remain public for downstream consumers, with these exact symbols
+(including the legacy mechanics consumer):
 
 | Subpath | Symbols |
 | --- | --- |
@@ -73,8 +73,8 @@ its legacy mechanics consumer):
 | `/preludes` | `preludeSource` |
 | `/mechanics` | `isMechanicsArtifactForm`, `mechanicsPackageableDeclarations` |
 
-WorldVM must change the package prefix from `@formalang/ts` to
-`@forma-language/forma`. Its convergence script still vendors the private engine;
+Consumers on the old name must change the package prefix from `@formalang/ts` to
+`@forma-language/forma`. One consumer's convergence script still vendors the private engine;
 `pnpm --filter @forma-language/core pack` remains supported during this transition.
 
 Checking, evaluation, the ordinary CLI commands and UI-free `/editor` need only

@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import family from "../../../rollout/family.json" with { type: "json" };
 import navigation from "../../../docs/.vitepress/navigation.json" with { type: "json" };
 
 test("discovery endpoints are real assets with the right media types", async ({ request }) => {
@@ -22,11 +21,7 @@ test("discovery endpoints are real assets with the right media types", async ({ 
 test("docs and playground share their shell, branding, metadata and theme", async ({ page }) => {
   for (const path of ["/", "/language", "/blog/", "/playground", "/playground/demo", "/playground/custom"]) {
     await page.goto(path);
-    const strip = page.getByRole("complementary", { name: "WorldVM family" });
-    await expect(strip.getByRole("link")).toHaveCount(family.length);
-    for (const project of family) {
-      await expect(strip.getByRole("link", { name: `${project.name} ${project.pitch}`, exact: true })).toHaveAttribute("href", project.site);
-    }
+    await expect(page.locator("body")).not.toContainText("WorldVM");
     const header = page.getByRole("navigation", { name: /^Main navigation$/i });
     for (const item of navigation) {
       await expect(header.getByRole("link", { name: item.text, exact: true })).toHaveAttribute("href", item.link);
@@ -50,7 +45,7 @@ test("docs and playground share their shell, branding, metadata and theme", asyn
   await page.evaluate(() => localStorage.setItem("forma-theme", "dark"));
   await page.goto("/playground");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await page.getByRole("switch", { name: "Switch to light theme" }).click();
   await page.goto("/language");
   await expect(page.locator("html")).not.toHaveClass(/dark/);
 });

@@ -146,7 +146,7 @@ This page is itself a Forma document. Here is the Markdown behind section 1:
 
 ## Other domains, same mechanism {#beyond-onboarding}
 
-Nothing in the compiler knows about staffing. The [prelude catalog](/preludes/) has larger vocabularies built the same way: [email rules](/preludes/email), [HTTP APIs](/preludes/http-api), [Effect UI](/preludes/elm), [ontologies](/preludes/ontology), and [the kernel](/preludes/kernel). [WorldVM's language for game worlds is a Forma prelude](https://worldvm.com).
+Nothing in the compiler knows about staffing. The [prelude catalog](/preludes/) has larger vocabularies built the same way: [email rules](/preludes/email), [HTTP APIs](/preludes/http-api), [Effect UI](/preludes/elm), [ontologies](/preludes/ontology), and [the kernel](/preludes/kernel).
 
 Forma checks structure, types, references, and effects. It cannot tell you whether a rule is fair or legally sufficient, and a person still owns that call.
 

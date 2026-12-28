@@ -52,7 +52,7 @@ test("switching the site theme preserves the document and undo history", async (
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("\n; my draft");
   const dark = await page.locator("html").getAttribute("data-theme") === "dark";
-  await page.getByRole("button", { name: /Switch to (dark|light) mode/ }).click();
+  await page.getByRole("switch", { name: /Switch to (dark|light) theme/ }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", dark ? "light" : "dark");
   await expect(editor(page)).toContainText("; my draft");
   await editor(page).click();

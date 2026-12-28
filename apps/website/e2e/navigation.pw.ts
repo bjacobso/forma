@@ -21,5 +21,5 @@ test("full pipeline target stays live and example links keep the playground base
   await expect(page).toHaveURL(/\/playground\/demo\/types/);
   await page.getByRole("link", { name: "Examples", exact: true }).first().click();
   await expect(page).toHaveURL(/\/playground\/demo$/);
-  await expect(page.getByRole("heading", { name: "Choose a program to inspect." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Examples", level: 1 })).toBeVisible();
 });
