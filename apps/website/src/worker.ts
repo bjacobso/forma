@@ -1,4 +1,4 @@
-import { galleryDescription, plainText, playgroundDescription, revisionMeta } from "./lib/siteCopy";
+import { galleryDescription, plainText, playgroundDescription, revisionMeta, storeMeta } from "./lib/siteCopy";
 import { getPipeline } from "./pipelines";
 import { loadPlayground, playgroundApi, type PlaygroundEnv } from "./playgroundStore";
 import { handleMcp, isMcpRequest, type McpEnv } from "./mcp";
@@ -88,6 +88,7 @@ export default {
 
 function metaForPath(pathname: string): RouteMeta | null {
   if (pathname === "/revisions") return { ...revisionMeta, path: pathname };
+  if (pathname === "/store") return { ...storeMeta, path: pathname };
   if (pathname === "/read") {
     return { title: "Reading Forma", description: "Read Forma code with its types, effects, and prelude forms.", path: pathname };
   }
