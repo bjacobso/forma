@@ -415,7 +415,7 @@ For TypeScript imports of Forma files, also configure the experimental
   and tooling.
 - [Language guide](docs/language.md) introduces execution, types, effects, and
   elaboration.
-- [Authoring your own program](docs/authoring.md) shows how to check, run, and
+- [Getting started](docs/authoring.md) shows how to check, run, and
   elaborate your own files with the `forma` CLI, and lists the builtins.
 - [Design decisions](docs/design-decisions.md) records the constraints behind
   the current architecture.

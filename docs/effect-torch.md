@@ -1,10 +1,8 @@
 ---
-layout: home
 title: Forma for Effect Torch
 description: Declarative tensor and model graphs in a typed Lisp prelude targeting @effect-torch/core. Check shapes, dtypes, and canonical IR before a training run starts.
-sidebar: false
 aside: false
-pageClass: forma-index forma-effect-torch
+pageClass: forma-landing forma-effect-torch
 ---
 
 <div class="forma-home">

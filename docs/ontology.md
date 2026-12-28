@@ -1,10 +1,8 @@
 ---
-layout: home
 title: Forma for Ontology
 description: Pure-IR domain modeling with preludes/ontology.lisp. Declare entities, relations, seeds, links, and typed queries with content-addressed payload contracts and zero TypeScript codegen required.
-sidebar: false
 aside: false
-pageClass: forma-index forma-ontology
+pageClass: forma-landing forma-ontology
 ---
 
 <div class="forma-home">

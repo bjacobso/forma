@@ -1,10 +1,8 @@
 ---
-layout: home
 title: Forma for Effect UI
 description: The Elm Architecture on Effect, checked from the database to the DOM. A prelude-defined Forma prototype generates Effect UI TypeScript (targeting Foldkit, now merged into Effect), with exhaustive update, checked command recovery, and pure views.
-sidebar: false
 aside: false
-pageClass: forma-index forma-effect-ui
+pageClass: forma-landing forma-effect-ui
 ---
 
 <div class="forma-home">

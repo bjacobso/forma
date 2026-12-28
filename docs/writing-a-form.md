@@ -105,7 +105,7 @@ and a typed helper that compares a parameter with `nil` infers that parameter
 as `Unit`. A check may call helpers defined in the form's module and helpers
 that module imports. If a hook fails while running, the module reports
 `elaborate/hook-failed` at the form application, and every failing application
-is reported in one run. See [Authoring your own program](./authoring.md) for
+is reported in one run. See [Getting started](./authoring.md) for
 the file commands that elaborate forms and list their IR.
 
 ```lisp fragment

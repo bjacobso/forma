@@ -10,7 +10,7 @@ export function SiteHeader() {
         <span>forma</span>
       </a>
       <nav aria-label="Main navigation" className="site-nav">
-        {navigation.map(item => <a key={item.text} href={item.link}>{item.text}</a>)}
+        {navigation.map((item, index) => <a key={item.text} className={index === navigation.length - 1 ? "site-nav-cta" : undefined} href={item.link}>{item.text}</a>)}
       </nav>
       <ThemeToggle />
     </header>

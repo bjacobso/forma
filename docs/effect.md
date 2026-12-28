@@ -1,10 +1,8 @@
 ---
-layout: home
 title: Forma for Effect
 description: Author Effect programs in a typed Lisp that already knows what services, typed errors, and layers are. Forma checks the contracts and generates the Effect TypeScript you would write by hand. What you gain, and what you give up.
-sidebar: false
 aside: false
-pageClass: forma-index forma-effect
+pageClass: forma-landing forma-effect
 ---
 
 <div class="forma-home">

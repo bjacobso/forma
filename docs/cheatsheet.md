@@ -255,4 +255,4 @@ messages contain the problem itself.
 
 `pnpm check:cheatsheet` checks every Lisp fence, the generated builtin table,
 the diagnostic codes, and the 2,500-word budget. See [Embedding](./embedding.md)
-for typed host capabilities and [Authoring](./authoring.md) for CLI setup.
+for typed host capabilities and [Getting started](./authoring.md) for CLI setup.
