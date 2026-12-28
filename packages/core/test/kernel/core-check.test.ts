@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
 import {
+  KERNEL_BUILTINS,
   KERNEL_PROFILE,
   KERNEL_VERSION,
   KApp,
@@ -8,6 +12,7 @@ import {
   KCon,
   KEffect,
   KFloat,
+  KForall,
   KFun,
   KInt,
   KList,
@@ -15,12 +20,18 @@ import {
   KString,
   KUnit,
   KVar,
+  KVariant,
   checkKernelModule,
   checkKernelTerm,
   elaborateToKernelModule,
   emptyKernelEnv,
+  hmTypeToKernelType,
+  isBuiltinInstance,
   kernelTrustAccount,
+  kernelTypesEqual,
+  substituteKernelType,
   type KernelModule,
+  type KernelType,
 } from "../../src/kernel/index.js";
 import {
   EVIDENCE_FORMAT_VERSION,
@@ -30,7 +41,9 @@ import {
   type TypecheckEvidencePayload,
 } from "../../src/store/evidence-cache.js";
 import { computeInputDigest, computeToolchainDigest } from "../../src/store/toolchain-digest.js";
-import { CoreExpr, Reader, Type } from "../../src/index.js";
+import { Builtins, CoreExpr, Reader, Type } from "../../src/index.js";
+import { checkLoweredProgram } from "../../src/type/checked-program.js";
+import { unifiedFormProvider } from "../../src/type/unified-form-provider.js";
 
 // ---------------------------------------------------------------------------
 // 1. Valid pure, Effect (checkout), and GADT (Order/Action/apply) modules
@@ -917,5 +930,289 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
     expect(cached?.trust.producer).toBe("forma-core-kernel");
     expect(cached?.trust.version).toBe(KERNEL_VERSION);
     expect(cached?.payload.ok).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // 7. Fail-closed kernel invariants: builtins parity, variants, empty match,
+  //    unknown errors, zonking, and kernel/type isolation
+  // -------------------------------------------------------------------------
+
+  test("KERNEL_BUILTINS agrees with Type.builtinScheme and Builtins.builtinContracts", () => {
+    // Every builtin in builtinContracts with an HM scheme must be in KERNEL_BUILTINS.
+    for (const [name, contract] of Builtins.builtinContracts) {
+      if (contract.scheme) {
+        expect(
+          KERNEL_BUILTINS.has(name),
+          `Builtin '${name}' has an HM scheme in builtinContracts but is missing from KERNEL_BUILTINS`,
+        ).toBe(true);
+      }
+    }
+
+    // Every builtin-scheme entry in KERNEL_BUILTINS must match Type.builtinScheme(name).
+    const forgedType = KCon("ForgedType");
+    for (const [name, entry] of KERNEL_BUILTINS) {
+      if (entry.source !== "builtin-scheme") continue;
+      const scheme = Type.builtinScheme(name);
+      expect(
+        scheme,
+        `KERNEL_BUILTINS entry '${name}' has source 'builtin-scheme' but Type.builtinScheme('${name}') is undefined`,
+      ).toBeDefined();
+
+      const numericVarIds = new Set(
+        scheme!.constraints
+          .filter((c) => c.className === "$Numeric")
+          .flatMap((c) =>
+            c.args
+              .filter((arg): arg is Extract<typeof arg, { _tag: "TVar" }> => arg._tag === "TVar")
+              .map((arg) => arg.id),
+          ),
+      );
+
+      if (scheme!.type._tag === "TVariadic") {
+        // Variadic builtins (str, format) accept any arity/arg types and must return String.
+        const ret = hmTypeToKernelType(scheme!.type.res);
+        expect(isBuiltinInstance(entry, KFun([], ret)), `${name} 0-ary`).toBe(true);
+        expect(isBuiltinInstance(entry, KFun([KInt, KString], ret)), `${name} 2-ary`).toBe(true);
+        expect(isBuiltinInstance(entry, KFun([KInt], forgedType)), `${name} forged ret`).toBe(false);
+        continue;
+      }
+
+      if (scheme!.type._tag === "TFun" && scheme!.type.rest !== undefined) {
+        // Fixed-rest variadic builtin (keyword).
+        const param = hmTypeToKernelType(scheme!.type.arg);
+        const ret = hmTypeToKernelType(scheme!.type.res);
+        expect(isBuiltinInstance(entry, KFun([param], ret)), `${name} 1-ary`).toBe(true);
+        expect(isBuiltinInstance(entry, KFun([param, param], ret)), `${name} 2-ary`).toBe(true);
+        expect(isBuiltinInstance(entry, KFun([], ret)), `${name} 0-ary rejected`).toBe(false);
+        expect(isBuiltinInstance(entry, KFun([KInt], ret)), `${name} forged param`).toBe(false);
+        expect(isBuiltinInstance(entry, KFun([param], forgedType)), `${name} forged ret`).toBe(false);
+        continue;
+      }
+
+      const template = hmTypeToKernelType(scheme!.type);
+      const makeInst = (numChoice: KernelType, otherChoice: KernelType): KernelType => {
+        const sub = new Map<string, KernelType>();
+        for (const v of scheme!.tvars) {
+          sub.set(v, numericVarIds.has(v) ? numChoice : otherChoice);
+        }
+        return substituteKernelType(template, sub);
+      };
+
+      expect(isBuiltinInstance(entry, makeInst(KInt, KString)), `${name} Int/String inst`).toBe(true);
+      expect(isBuiltinInstance(entry, makeInst(KFloat, KBool)), `${name} Float/Bool inst`).toBe(true);
+
+      // Numeric constraints must reject non-numeric instantiations and uninstantiated vars.
+      if (numericVarIds.size > 0) {
+        expect(isBuiltinInstance(entry, makeInst(KString, KString)), `${name} String rejected`).toBe(false);
+        expect(isBuiltinInstance(entry, makeInst(KVar("t0"), KString)), `${name} KVar rejected`).toBe(false);
+        expect(
+          isBuiltinInstance(entry, KForall(["x"], makeInst(KVar("x"), KString))),
+          `${name} KForall rejected`,
+        ).toBe(false);
+      }
+
+      // Forging the return type (or constant type) must always be rejected.
+      const inst = makeInst(KInt, KString);
+      const corrupted =
+        inst._tag === "KFun" ? KFun(inst.params, forgedType) : forgedType;
+      expect(isBuiltinInstance(entry, corrupted), `${name} forged return rejected`).toBe(false);
+    }
+
+    // Strict Unknown: meta/attribute-type cannot be instantiated to arbitrary concrete types.
+    expect(
+      isBuiltinInstance(
+        KERNEL_BUILTINS.get("meta")!,
+        KFun([KInt, KInt, KInt], KString),
+      ),
+    ).toBe(false);
+    expect(
+      isBuiltinInstance(
+        KERNEL_BUILTINS.get("meta")!,
+        KFun([KCon("Unknown"), KCon("Unknown"), KCon("Unknown")], KCon("Unknown")),
+      ),
+    ).toBe(true);
+  });
+
+  test("KVariant compares tags, payloads, and open/closed row tails", () => {
+    const okInt = KVariant([{ tag: "Ok", payload: KInt }]);
+    const errInt = KVariant([{ tag: "Err", payload: KInt }]);
+    const okOpenE = KVariant([{ tag: "Ok", payload: KInt }], "e");
+    const okOpenF = KVariant([{ tag: "Ok", payload: KInt }], "f");
+    const ab = KVariant([
+      { tag: "A", payload: KInt },
+      { tag: "B", payload: KString },
+    ]);
+    const ba = KVariant([
+      { tag: "B", payload: KString },
+      { tag: "A", payload: KInt },
+    ]);
+
+    expect(kernelTypesEqual(ab, ba)).toBe(true);
+    expect(kernelTypesEqual(okInt, errInt)).toBe(false);
+    expect(kernelTypesEqual(okInt, okOpenE)).toBe(false);
+    expect(kernelTypesEqual(okOpenE, okOpenE)).toBe(true);
+    expect(kernelTypesEqual(okOpenE, okOpenF)).toBe(false);
+  });
+
+  test("empty match is accepted only when scrutinee is provably uninhabited in kernel terms", () => {
+    const tDraft = KCon("Draft");
+    const tCancelled = KCon("Cancelled");
+    const baseDecls: KernelModule["decls"] = [
+      { _tag: "KTypeDecl", name: "Void", typeParams: [], constructors: [] },
+      {
+        _tag: "KTypeDecl",
+        name: "Order",
+        typeParams: ["s"],
+        constructors: [
+          { name: "DraftOrder", fields: [KInt], returnType: KApp("Order", [tDraft]) },
+        ],
+      },
+    ];
+
+    // Accepted uninhabited cases: closed empty Variant, empty declared ADT, impossible GADT index.
+    const validEmptyMatchMod: KernelModule = {
+      name: "empty-match/uninhabited",
+      decls: [
+        ...baseDecls,
+        {
+          _tag: "KValueDecl",
+          name: "absurd-variant",
+          type: KFun([KVariant([])], KString),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "v", type: KVariant([]) }],
+            body: { _tag: "Match", scrutinee: { _tag: "Var", name: "v" }, resultType: KString, arms: [] },
+          },
+        },
+        {
+          _tag: "KValueDecl",
+          name: "absurd-void",
+          type: KFun([KCon("Void")], KString),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "v", type: KCon("Void") }],
+            body: { _tag: "Match", scrutinee: { _tag: "Var", name: "v" }, resultType: KString, arms: [] },
+          },
+        },
+        {
+          _tag: "KValueDecl",
+          name: "absurd-gadt",
+          type: KFun([KApp("Order", [tCancelled])], KString),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "o", type: KApp("Order", [tCancelled]) }],
+            body: { _tag: "Match", scrutinee: { _tag: "Var", name: "o" }, resultType: KString, arms: [] },
+          },
+        },
+      ],
+    };
+    expect(checkKernelModule(validEmptyMatchMod).diagnostics).toEqual([]);
+    expect(checkKernelModule(validEmptyMatchMod).ok).toBe(true);
+
+    // Rejected inhabited or unknown cases: Int, open empty Variant, undeclared Opaque, inhabited Order<Draft>.
+    const rejectedCases: ReadonlyArray<[string, KernelType]> = [
+      ["int", KInt],
+      ["open-variant", KVariant([], "e")],
+      ["undeclared-opaque", KCon("Opaque")],
+      ["inhabited-gadt", KApp("Order", [tDraft])],
+    ];
+    for (const [label, scrutType] of rejectedCases) {
+      const badMod: KernelModule = {
+        name: `empty-match/reject-${label}`,
+        decls: [
+          ...baseDecls,
+          {
+            _tag: "KValueDecl",
+            name: "bogus",
+            type: KFun([scrutType], KString),
+            body: {
+              _tag: "Lam",
+              params: [{ name: "x", type: scrutType }],
+              body: { _tag: "Match", scrutinee: { _tag: "Var", name: "x" }, resultType: KString, arms: [] },
+            },
+          },
+        ],
+      };
+      const res = checkKernelModule(badMod);
+      expect(res.ok, `expected empty match on ${label} to fail`).toBe(false);
+      expect(
+        res.diagnostics.some((d) => d.code === "kernel/empty-match"),
+        `expected kernel/empty-match for ${label}`,
+      ).toBe(true);
+    }
+  });
+
+  test("rejects Catch referencing an error absent from module.errors (kernel/unknown-error)", () => {
+    const mod: KernelModule = {
+      name: "catch/unknown-error",
+      decls: [
+        {
+          _tag: "KServiceDecl",
+          name: "Repo",
+          ops: [{ name: "load", params: [KInt], result: KEffect(KString, ["NotFound"], ["Repo.load"]) }],
+        },
+        {
+          _tag: "KValueDecl",
+          name: "load-safe",
+          type: KFun([KInt], KEffect(KString, [], ["Repo.load"])),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "id", type: KInt }],
+            body: {
+              _tag: "Catch",
+              body: { _tag: "Perform", service: "Repo", op: "load", args: [{ _tag: "Var", name: "id" }] },
+              errorName: "NotFound",
+              binder: "err",
+              binderType: KInt,
+              handler: { _tag: "Pure", value: { _tag: "String", value: "fallback" } },
+            },
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(mod);
+    expect(result.ok).toBe(false);
+    expect(
+      result.diagnostics.some((d) => d.code === "kernel/unknown-error" && d.entry === "NotFound"),
+    ).toBe(true);
+  });
+
+  test("elaborateToKernelModule zonks nodeTypes when checkLoweredProgram subst is supplied", () => {
+    const source = `
+      (define fact [n]
+        (if (<= n 1)
+          1
+          (* n (fact (- n 1)))))
+      (fact 5)
+    `;
+    const exprs = Effect.runSync(Reader.parseManyToSExpr(source));
+    const dslProvider = unifiedFormProvider(source, exprs, undefined);
+    CoreExpr.resetNodeIds();
+    const core = Type.lowerProgram(exprs, dslProvider, {});
+    const checked = Effect.runSync(checkLoweredProgram(core, exprs, dslProvider, { sourceText: source }));
+
+    // Without subst, early-recorded metavariables remain unresolved in nodeTypes.
+    const unzonked = elaborateToKernelModule(checked.core, { nodeTypes: checked.nodeTypes }, { moduleName: "fact/unzonked" });
+    expect(checkKernelModule(unzonked).ok).toBe(false);
+
+    // With final subst supplied, all solved metavariables resolve before kernel checking.
+    const zonked = elaborateToKernelModule(checked.core, checked, { moduleName: "fact/zonked" });
+    const result = checkKernelModule(zonked);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.ok).toBe(true);
+  });
+
+  test("trusted kernel implementation files have zero imports from ../type/* and trust account reflects closed externals", () => {
+    const kernelDir = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/kernel");
+    for (const file of ["types.ts", "builtins.ts", "core-check.ts"]) {
+      const content = readFileSync(resolve(kernelDir, file), "utf8");
+      expect(content, `src/kernel/${file} must not import from ../type/`).not.toMatch(
+        /from\s+["']\.\.\/type\//,
+      );
+    }
+    const trust = kernelTrustAccount();
+    expect((trust.assumptions ?? []).some((a) => a.includes("fixed builtin signature table"))).toBe(true);
+    expect((trust.assumptions ?? []).some((a) => a.includes("trusted as declared"))).toBe(false);
   });
 });

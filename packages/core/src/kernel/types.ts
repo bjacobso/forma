@@ -55,6 +55,12 @@ export type KernelType =
   | { readonly _tag: "KList"; readonly elem: KernelType }
   /** Closed record type with explicit field types. */
   | { readonly _tag: "KRecord"; readonly fields: readonly KernelRecordFieldType[] }
+  /** Structural variant type with explicit case tags, payloads, and optional open row tail. */
+  | {
+      readonly _tag: "KVariant";
+      readonly cases: readonly KernelVariantCaseType[];
+      readonly tail?: string | undefined;
+    }
   /** Explicit multi-parameter function type. */
   | { readonly _tag: "KFun"; readonly params: readonly KernelType[]; readonly ret: KernelType }
   /** Explicit universal quantification (instantiated explicitly, never inferred). */
@@ -65,11 +71,22 @@ export type KernelType =
       readonly success: KernelType;
       readonly errors: readonly string[];
       readonly requirements: readonly string[];
+    }
+  /** Marker for a type outside the kernel's verified core fragment (always rejected). */
+  | {
+      readonly _tag: "KUnsupported";
+      readonly construct: string;
+      readonly reason?: string | undefined;
     };
 
 export interface KernelRecordFieldType {
   readonly label: string;
   readonly type: KernelType;
+}
+
+export interface KernelVariantCaseType {
+  readonly tag: string;
+  readonly payload: KernelType;
 }
 
 // Type constructors
@@ -100,6 +117,21 @@ export const KList = (elem: KernelType): KernelType => ({ _tag: "KList", elem })
 export const KRecord = (fields: readonly KernelRecordFieldType[]): KernelType => ({
   _tag: "KRecord",
   fields,
+});
+
+export const KVariant = (
+  cases: readonly KernelVariantCaseType[],
+  tail?: string,
+): KernelType => ({
+  _tag: "KVariant",
+  cases: [...cases].sort((a, b) => a.tag.localeCompare(b.tag)),
+  ...(tail !== undefined ? { tail } : {}),
+});
+
+export const KUnsupported = (construct: string, reason?: string): KernelType => ({
+  _tag: "KUnsupported",
+  construct,
+  ...(reason !== undefined ? { reason } : {}),
 });
 
 export const KFun = (params: readonly KernelType[], ret: KernelType): KernelType => ({
@@ -150,7 +182,13 @@ export type KernelPattern =
       readonly existentials?: readonly string[] | undefined;
       readonly binders: readonly KernelPatternBinder[];
     }
-  | { readonly _tag: "PWild" };
+  | { readonly _tag: "PWild" }
+  | {
+      readonly _tag: "PUnsupported";
+      readonly construct: string;
+      readonly reason?: string | undefined;
+      readonly span?: KernelSpan | undefined;
+    };
 
 export interface KernelTypeEquation {
   readonly lhs: KernelType;
@@ -300,6 +338,12 @@ export type KernelTerm =
       readonly steps: readonly KernelDoStep[];
       readonly body: KernelTerm;
       readonly span?: KernelSpan | undefined;
+    }
+  | {
+      readonly _tag: "Unsupported";
+      readonly construct: string;
+      readonly reason?: string | undefined;
+      readonly span?: KernelSpan | undefined;
     };
 
 // ---------------------------------------------------------------------------
@@ -349,7 +393,19 @@ export interface KernelValueDecl {
   readonly span?: KernelSpan | undefined;
 }
 
-export type KernelDecl = KernelTypeDecl | KernelServiceDecl | KernelValueDecl;
+export interface KernelUnsupportedDecl {
+  readonly _tag: "KUnsupportedDecl";
+  readonly construct: string;
+  readonly name?: string | undefined;
+  readonly reason?: string | undefined;
+  readonly span?: KernelSpan | undefined;
+}
+
+export type KernelDecl =
+  | KernelTypeDecl
+  | KernelServiceDecl
+  | KernelValueDecl
+  | KernelUnsupportedDecl;
 
 export interface KernelModule {
   readonly name: string;
@@ -373,6 +429,10 @@ export type KernelDiagnosticCode =
   | "kernel/unbound-var"
   | "kernel/unknown-ctor"
   | "kernel/unknown-service-op"
+  | "kernel/unknown-external"
+  | "kernel/external-signature-mismatch"
+  | "kernel/unknown-error"
+  | "kernel/empty-match"
   | "kernel/arity-mismatch"
   | "kernel/missing-field"
   | "kernel/unsupported-construct"
