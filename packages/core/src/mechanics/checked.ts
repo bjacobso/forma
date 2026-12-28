@@ -912,7 +912,9 @@ class IrProjector {
     const arithOp = builtinArithmeticOperators.get(name);
     if (arithOp) {
       this.info.calls.set(node, { kind: "arithmetic", operator: arithOp });
-      const fnType = this.hmType(node) ?? expected;
+      // A numeric-polymorphic binding such as `(define plus +)` keeps its declared
+      // type: the node's own inferred type may have been defaulted to Int.
+      const fnType = expected?.kind === "function" && hasTypeVar(expected) ? expected : this.hmType(node) ?? expected;
       return fnType?.kind === "function" ? fnType : { kind: "function", params: [tNumber, tNumber], result: tNumber };
     }
     const overloads = builtinEmissions.get(name);
@@ -1096,7 +1098,8 @@ class IrProjector {
     if (name === "reduce" && args.length === 3 && isRecord(args[0]) && args[0]["kind"] === "Var" && builtinArithmeticOperators.has(String(args[0]["name"]))) {
       const seed = widenLiteral(this.value(args[1], scope, tNumber)), list = resolve(this.value(args[2], scope), this.env);
       const item = list.kind === "array" ? widenLiteral(list.item) : tNumber;
-      const result = hmRes && !hasTypeVar(hmRes) ? hmRes : (args[0]["name"] === "/" || (seed.kind === "prim" && seed.name === "Float") ? tNumber : item);
+      const valueHmRes = hmRes?.kind === "effect" ? hmRes.success : hmRes;
+      const result = valueHmRes && !hasTypeVar(valueHmRes) ? valueHmRes : (args[0]["name"] === "/" || (seed.kind === "prim" && seed.name === "Float") ? tNumber : item);
       this.value(args[0], scope, { kind: "function", params: [result, item], result });
       resolveAs({ kind: "builtin", name, overload: builtinEmissions.get(name)![0]! });
       return result;
@@ -1110,7 +1113,8 @@ class IrProjector {
         if (type.kind === "var" && type.numeric) numericVar = type;
         else if (!isIntType(type)) allInt = false;
       }
-      return hmRes ?? (name !== "/" && numericVar && allInt ? numericVar : name === "/" ? tNumber : allInt ? tInt : tNumber);
+      const valueHmRes = hmRes?.kind === "effect" ? hmRes.success : hmRes;
+      return valueHmRes ?? (name !== "/" && numericVar && allInt ? numericVar : name === "/" ? tNumber : allInt ? tInt : tNumber);
     }
     const overloads = builtinEmissions.get(name);
     if (overloads) return this.projectBuiltinCall(node, name, overloads, args, scope, expected, hmRes);
@@ -1174,8 +1178,9 @@ class IrProjector {
     const a1 = argTypes[1] ? resolve(argTypes[1], this.env) : undefined;
     const a2 = argTypes[2] ? resolve(argTypes[2], this.env) : undefined;
     let chosen = overloads.find((o) => o.params.length === args.length) ?? overloads[0]!;
+    const pureHmRes = hmRes?.kind === "effect" ? hmRes.success : hmRes;
     if (name === "abs" || name === "sum") {
-      const intRes = hmRes ? isIntType(hmRes) : (name === "abs" ? a0 !== undefined && isIntType(a0) : a0?.kind === "array" && isIntType(a0.item));
+      const intRes = pureHmRes ? isIntType(pureHmRes) : (name === "abs" ? a0 !== undefined && isIntType(a0) : a0?.kind === "array" && isIntType(a0.item));
       chosen = overloads.find((o) => isIntType(o.result) === intRes) ?? chosen;
     }
     const localExpectedForArg = (i: number): MType | undefined => {
@@ -1210,7 +1215,9 @@ class IrProjector {
       if (name === "dissoc") return argTypes[0] ?? tUnknown;
       return expected ?? chosen.result;
     };
-    const resultType = this.mergeHmValue(hmRes, fallbackResult());
+    const fallback = fallbackResult();
+    const effectiveHmRes = hmRes?.kind === "effect" && fallback.kind !== "effect" ? hmRes.success : hmRes;
+    const resultType = this.mergeHmValue(effectiveHmRes, fallback);
     this.info.calls.set(node, { kind: "builtin", name, overload: { ...chosen, result: resultType } });
     return resultType;
   }

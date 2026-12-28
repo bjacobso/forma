@@ -1,0 +1,35 @@
+{
+  "divergences": [
+    {
+      "case": "cases/decode-01-refinement-failure.lisp",
+      "category": "decode.validation",
+      "status": "known bug, not fixed here",
+      "location": "packages/core/src/mechanics/effect-runner.ts:1006-1009",
+      "reason": "The in-process interpreter returns the raw input from (decode ...) without schema validation, whereas Effect TypeScript runs Schema.decodeUnknownEffect and fails with SchemaError.",
+      "interpreter": {
+        "exit": "success",
+        "value": {
+          "n": -1
+        }
+      },
+      "effectTypeScript": {
+        "exit": "failure",
+        "errorTag": "SchemaError"
+      }
+    },
+    {
+      "case": "cases/rec-depth-05-mutual.lisp",
+      "category": "recursion.depth",
+      "status": "undecided semantics",
+      "reason": "Neither backend eliminates tail calls for Effect-mode pure functions, and the tree-walking interpreter exhausts the JS call stack (~700 frames) before generated Effect TypeScript (~9,000 frames).",
+      "interpreter": {
+        "exit": "crash",
+        "kind": "stack-overflow"
+      },
+      "effectTypeScript": {
+        "exit": "success",
+        "value": true
+      }
+    }
+  ]
+}

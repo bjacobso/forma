@@ -1,0 +1,7 @@
+; Sound checker: REJECT — mapping the Public sink over a list containing PII applies publish to ssn.
+(lattice Sensitivity [Public < Internal < PII])
+(: ssn (Classified String PII))
+(define ssn "000-00-0000")
+(: publish (-> (Classified String Public) String))
+(define publish [s] s)
+(first (map publish [ssn]))

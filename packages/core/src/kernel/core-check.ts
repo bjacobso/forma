@@ -1,33 +1,30 @@
 /**
  * RFC 0022 Stage 1: Independent Trusted Core Checker.
  *
- * A small, auditable, strictly zero-inference bidirectional checker over
- * `KernelModule` / `KernelTerm` / `KernelType`:
+ * A small, auditable, strictly zero-inference, fail-closed bidirectional
+ * checker over `KernelModule` / `KernelTerm` / `KernelType`:
  *
- * - Zero HM unification, zero metavariables, zero mutable global substitution.
- * - Verifies pure core terms, closed operational `Effect<A, E, R>` sets,
- *   GADT constructor return types, scoped local match-arm type equations,
- *   and existential skolem escape.
+ * - Zero HM unification, zero metavariables, zero mutable global substitution,
+ *   and zero imports from `../type/*`.
+ * - Verifies pure core terms, structural variants with tags and row tails,
+ *   closed operational `Effect<A, E, R>` sets, GADT constructor return types,
+ *   scoped local match-arm type equations, existential skolem escape,
+ *   uninhabited-only empty matches, and declared error payloads.
+ * - Owns a fixed builtin signature table (`KERNEL_BUILTINS`): module
+ *   `externals` are accepted only when they name a known builtin at a valid
+ *   instance of its signature.
  * - Produces deterministic `KernelCheckResult` + RFC 0029 `EvidenceTrustAccount`.
- * - Provides `elaborateToKernelModule(program, inferResult)` to lower Forma's
- *   `CoreExpr[]` + `InferResult` into an independently checkable `KernelModule`.
  *
  * Browser-safe: contains zero `node:*` imports.
  */
 
-import type { CoreExpr, TypeExpr } from "../type/core-expr.js";
-import type { NodeTypeMap } from "../type/context.js";
-import { extractOperationalEffect } from "../type/effect-sets.js";
-import { isSkolemName, skolemDisplayName } from "../type/gadt.js";
-import type { Type } from "../type/types.js";
-import { flattenRow } from "../type/types.js";
 import type { EvidenceTrustAccount } from "../store/types.js";
+import { KERNEL_BUILTINS, isBuiltinInstance } from "./builtins.js";
 import {
   KERNEL_PROFILE,
   KERNEL_VERSION,
   KApp,
   KBool,
-  KCon,
   KEffect,
   KFloat,
   KForall,
@@ -38,20 +35,19 @@ import {
   KSkolem,
   KString,
   KUnit,
+  KUnsupported,
   KVar,
+  KVariant,
   type KernelCheckResult,
   type KernelCheckedDecl,
   type KernelCtorDecl,
-  type KernelDecl,
   type KernelDiagnostic,
   type KernelDiagnosticCode,
   type KernelModule,
-  type KernelServiceDecl,
   type KernelSpan,
   type KernelTerm,
   type KernelType,
   type KernelTypeDecl,
-  type KernelValueDecl,
 } from "./types.js";
 
 // ---------------------------------------------------------------------------
@@ -72,7 +68,7 @@ export function kernelTrustAccount(
     deterministic: true,
     assumptions: [
       "Closed operational Effect<A, E, R> sets are checked without inference.",
-      "External and builtin signatures are trusted as declared in module externals.",
+      "Module externals are validated as instances of the kernel's fixed builtin signature table.",
       "GADT local type equations are derived solely from constructor return types.",
     ],
   };
@@ -92,6 +88,7 @@ export interface KernelServiceOpEntry {
 export interface KernelEnv {
   readonly vars: ReadonlyMap<string, KernelType>;
   readonly ctors: ReadonlyMap<string, KernelCtorDecl>;
+  readonly typeDecls?: ReadonlyMap<string, KernelTypeDecl> | undefined;
   readonly services: ReadonlyMap<string, KernelServiceOpEntry>;
   readonly errors: ReadonlyMap<string, KernelType>;
   /** Local GADT type equations active inside the current match arm (rigid var/skolem -> refined type). */
@@ -105,6 +102,7 @@ export function emptyKernelEnv(): KernelEnv {
   return {
     vars: new Map(),
     ctors: new Map(),
+    typeDecls: new Map(),
     services: new Map(),
     errors: new Map(),
     eqs: new Map(),
@@ -146,12 +144,19 @@ export function formatKernelType(t: KernelType): string {
       return `List<${formatKernelType(t.elem)}>`;
     case "KRecord":
       return `{${t.fields.map((f) => `${f.label}: ${formatKernelType(f.type)}`).join(", ")}}`;
+    case "KVariant": {
+      const cases = t.cases.map((c) => `${c.tag}: ${formatKernelType(c.payload)}`).join(", ");
+      const tail = t.tail !== undefined ? (cases.length > 0 ? ` | ${t.tail}` : `| ${t.tail}`) : "";
+      return `Variant<${cases}${tail}>`;
+    }
     case "KFun":
       return `(${t.params.map(formatKernelType).join(", ")}) -> ${formatKernelType(t.ret)}`;
     case "KForall":
       return `forall ${t.tvars.join(" ")}. ${formatKernelType(t.body)}`;
     case "KEffect":
       return `Effect<${formatKernelType(t.success)}, [${t.errors.join(", ")}], [${t.requirements.join(", ")}]>`;
+    case "KUnsupported":
+      return `<unsupported:${t.construct}>`;
   }
 }
 
@@ -169,6 +174,7 @@ export function substituteKernelType(
     case "KUnit":
     case "KSkolem":
     case "KCon":
+    case "KUnsupported":
       return t;
     case "KVar":
       return subst.get(t.name) ?? t;
@@ -179,6 +185,11 @@ export function substituteKernelType(
     case "KRecord":
       return KRecord(
         t.fields.map((f) => ({ label: f.label, type: substituteKernelType(f.type, subst) })),
+      );
+    case "KVariant":
+      return KVariant(
+        t.cases.map((c) => ({ tag: c.tag, payload: substituteKernelType(c.payload, subst) })),
+        t.tail,
       );
     case "KFun":
       return KFun(
@@ -209,6 +220,7 @@ function normalizeType(
     case "KBool":
     case "KUnit":
     case "KCon":
+    case "KUnsupported":
       return t;
     case "KVar": {
       const hit = eqs.get(`var:${t.name}`);
@@ -231,6 +243,11 @@ function normalizeType(
     case "KRecord":
       return KRecord(
         t.fields.map((f) => ({ label: f.label, type: normalizeType(f.type, eqs, seen) })),
+      );
+    case "KVariant":
+      return KVariant(
+        t.cases.map((c) => ({ tag: c.tag, payload: normalizeType(c.payload, eqs, seen) })),
+        t.tail,
       );
     case "KFun":
       return KFun(
@@ -257,6 +274,7 @@ function collectSkolems(t: KernelType, out: Set<string> = new Set()): Set<string
     case "KUnit":
     case "KVar":
     case "KCon":
+    case "KUnsupported":
       return out;
     case "KSkolem":
       out.add(t.id);
@@ -269,6 +287,9 @@ function collectSkolems(t: KernelType, out: Set<string> = new Set()): Set<string
     case "KRecord":
       for (const f of t.fields) collectSkolems(f.type, out);
       return out;
+    case "KVariant":
+      for (const c of t.cases) collectSkolems(c.payload, out);
+      return out;
     case "KFun":
       for (const p of t.params) collectSkolems(p, out);
       return collectSkolems(t.ret, out);
@@ -280,7 +301,7 @@ function collectSkolems(t: KernelType, out: Set<string> = new Set()): Set<string
 }
 
 /** Collect all free `KVar` names occurring in a type. */
-function collectFreeVars(
+export function collectFreeKernelVars(
   t: KernelType,
   bound: ReadonlySet<string> = new Set(),
   out: Set<string> = new Set(),
@@ -293,28 +314,85 @@ function collectFreeVars(
     case "KUnit":
     case "KSkolem":
     case "KCon":
+    case "KUnsupported":
       return out;
     case "KVar":
       if (!bound.has(t.name)) out.add(t.name);
       return out;
     case "KApp":
-      for (const a of t.args) collectFreeVars(a, bound, out);
+      for (const a of t.args) collectFreeKernelVars(a, bound, out);
       return out;
     case "KList":
-      return collectFreeVars(t.elem, bound, out);
+      return collectFreeKernelVars(t.elem, bound, out);
     case "KRecord":
-      for (const f of t.fields) collectFreeVars(f.type, bound, out);
+      for (const f of t.fields) collectFreeKernelVars(f.type, bound, out);
+      return out;
+    case "KVariant":
+      for (const c of t.cases) collectFreeKernelVars(c.payload, bound, out);
       return out;
     case "KFun":
-      for (const p of t.params) collectFreeVars(p, bound, out);
-      return collectFreeVars(t.ret, bound, out);
+      for (const p of t.params) collectFreeKernelVars(p, bound, out);
+      return collectFreeKernelVars(t.ret, bound, out);
     case "KForall": {
       const next = new Set(bound);
       for (const v of t.tvars) next.add(v);
-      return collectFreeVars(t.body, next, out);
+      return collectFreeKernelVars(t.body, next, out);
     }
     case "KEffect":
-      return collectFreeVars(t.success, bound, out);
+      return collectFreeKernelVars(t.success, bound, out);
+  }
+}
+
+/** Return the first `KUnsupported` marker occurring anywhere in a type, if any. */
+export function findUnsupportedKernelType(
+  t: KernelType,
+): Extract<KernelType, { _tag: "KUnsupported" }> | undefined {
+  switch (t._tag) {
+    case "KUnsupported":
+      return t;
+    case "KInt":
+    case "KFloat":
+    case "KString":
+    case "KBool":
+    case "KUnit":
+    case "KVar":
+    case "KSkolem":
+    case "KCon":
+      return undefined;
+    case "KList":
+      return findUnsupportedKernelType(t.elem);
+    case "KApp": {
+      for (const a of t.args) {
+        const hit = findUnsupportedKernelType(a);
+        if (hit) return hit;
+      }
+      return undefined;
+    }
+    case "KRecord": {
+      for (const f of t.fields) {
+        const hit = findUnsupportedKernelType(f.type);
+        if (hit) return hit;
+      }
+      return undefined;
+    }
+    case "KVariant": {
+      for (const c of t.cases) {
+        const hit = findUnsupportedKernelType(c.payload);
+        if (hit) return hit;
+      }
+      return undefined;
+    }
+    case "KFun": {
+      for (const p of t.params) {
+        const hit = findUnsupportedKernelType(p);
+        if (hit) return hit;
+      }
+      return findUnsupportedKernelType(t.ret);
+    }
+    case "KForall":
+      return findUnsupportedKernelType(t.body);
+    case "KEffect":
+      return findUnsupportedKernelType(t.success);
   }
 }
 
@@ -342,6 +420,10 @@ export function kernelTypesEqual(
 ): boolean {
   const na = normalizeType(a, eqs);
   const nb = normalizeType(b, eqs);
+
+  if (na._tag === "KUnsupported" || nb._tag === "KUnsupported") {
+    return false;
+  }
 
   // Treat KList(e) and KApp("List", [e]) as equivalent.
   if (na._tag === "KList" && nb._tag === "KApp" && nb.con === "List" && nb.args.length === 1) {
@@ -380,9 +462,28 @@ export function kernelTypesEqual(
       const bRec = nb as Extract<KernelType, { _tag: "KRecord" }>;
       if (na.fields.length !== bRec.fields.length) return false;
       const bMap = new Map(bRec.fields.map((f) => [f.label, f.type]));
+      if (bMap.size !== bRec.fields.length) return false;
+      const aSeen = new Set<string>();
       for (const f of na.fields) {
+        if (aSeen.has(f.label)) return false;
+        aSeen.add(f.label);
         const bt = bMap.get(f.label);
         if (!bt || !kernelTypesEqual(f.type, bt, eqs)) return false;
+      }
+      return true;
+    }
+    case "KVariant": {
+      const bVar = nb as Extract<KernelType, { _tag: "KVariant" }>;
+      if ((na.tail ?? undefined) !== (bVar.tail ?? undefined)) return false;
+      if (na.cases.length !== bVar.cases.length) return false;
+      const bMap = new Map(bVar.cases.map((c) => [c.tag, c.payload]));
+      if (bMap.size !== bVar.cases.length) return false;
+      const aSeen = new Set<string>();
+      for (const c of na.cases) {
+        if (aSeen.has(c.tag)) return false;
+        aSeen.add(c.tag);
+        const bt = bMap.get(c.tag);
+        if (!bt || !kernelTypesEqual(c.payload, bt, eqs)) return false;
       }
       return true;
     }
@@ -431,6 +532,24 @@ function emit(
   });
 }
 
+function rejectIfUnsupportedType(
+  t: KernelType,
+  diags: KernelDiagnostic[],
+  span?: KernelSpan,
+  declName?: string,
+  context?: string,
+): boolean {
+  const hit = findUnsupportedKernelType(t);
+  if (!hit) return false;
+  emit(
+    diags,
+    "kernel/unsupported-construct",
+    `Unsupported type construct '${hit.construct}'${context ? ` in ${context}` : ""}${hit.reason ? `: ${hit.reason}` : "."}`,
+    { declName, span, entry: hit.construct },
+  );
+  return true;
+}
+
 /**
  * Verify that `actual` is acceptable where `expected` is required:
  * - For `KEffect`, enforces closed error-set and requirement-set inclusion
@@ -450,6 +569,19 @@ function checkAssignable(
 ): boolean {
   const na = normalizeType(actual, eqs);
   const ne = normalizeType(expected, eqs);
+
+  if (na._tag === "KUnsupported" || ne._tag === "KUnsupported") {
+    const hit = na._tag === "KUnsupported" ? na : (ne as Extract<KernelType, { _tag: "KUnsupported" }>);
+    if (!diags.some((d) => d.code === "kernel/unsupported-construct")) {
+      emit(
+        diags,
+        "kernel/unsupported-construct",
+        `Unsupported construct '${hit.construct}'${context ? ` in ${context}` : ""}${hit.reason ? `: ${hit.reason}` : "."}`,
+        { declName, span, entry: hit.construct },
+      );
+    }
+    return false;
+  }
 
   if (na._tag === "KEffect" && ne._tag === "KEffect") {
     let ok = checkAssignable(na.success, ne.success, eqs, diags, span, declName, context);
@@ -509,17 +641,22 @@ function checkAssignable(
     for (let i = 0; i < na.params.length; i++) {
       if (!kernelTypesEqual(na.params[i]!, ne.params[i]!, eqs)) {
         ok = false;
-        emit(
-          diags,
-          "kernel/type-mismatch",
-          `Function parameter ${i + 1} type mismatch${context ? ` in ${context}` : ""}: expected ${formatKernelType(ne.params[i]!)}, got ${formatKernelType(na.params[i]!)}.`,
-          {
-            declName,
-            span,
-            expected: formatKernelType(ne.params[i]!),
-            actual: formatKernelType(na.params[i]!),
-          },
-        );
+        if (
+          na.params[i]!._tag !== "KUnsupported" &&
+          ne.params[i]!._tag !== "KUnsupported"
+        ) {
+          emit(
+            diags,
+            "kernel/type-mismatch",
+            `Function parameter ${i + 1} type mismatch${context ? ` in ${context}` : ""}: expected ${formatKernelType(ne.params[i]!)}, got ${formatKernelType(na.params[i]!)}.`,
+            {
+              declName,
+              span,
+              expected: formatKernelType(ne.params[i]!),
+              actual: formatKernelType(na.params[i]!),
+            },
+          );
+        }
       }
     }
     if (!checkAssignable(na.ret, ne.ret, eqs, diags, span, declName, context)) {
@@ -529,6 +666,18 @@ function checkAssignable(
   }
 
   if (!kernelTypesEqual(na, ne, eqs)) {
+    const unsupported = findUnsupportedKernelType(na) ?? findUnsupportedKernelType(ne);
+    if (unsupported) {
+      if (!diags.some((d) => d.code === "kernel/unsupported-construct")) {
+        emit(
+          diags,
+          "kernel/unsupported-construct",
+          `Unsupported construct '${unsupported.construct}'${context ? ` in ${context}` : ""}${unsupported.reason ? `: ${unsupported.reason}` : "."}`,
+          { declName, span, entry: unsupported.construct },
+        );
+      }
+      return false;
+    }
     emit(
       diags,
       "kernel/type-mismatch",
@@ -558,7 +707,7 @@ function checkAssignable(
  * Returns `undefined` if the constructor cannot structurally match `scrut`
  * (e.g. `PaidOrder : Order<Paid>` matched against `Order<Draft>`).
  */
-function matchGadtReturn(
+export function matchGadtReturn(
   scrut: KernelType,
   ctorReturn: KernelType,
   ctorVars: ReadonlySet<string>,
@@ -574,6 +723,8 @@ function matchGadtReturn(
     const ns = normalizeType(s, localEqs);
     const nc = substituteKernelType(c, ctorSubst);
 
+    if (ns._tag === "KUnsupported" || nc._tag === "KUnsupported") return false;
+
     // Bind constructor's own quantified type variables first.
     if (nc._tag === "KVar" && ctorVars.has(nc.name)) {
       const existing = ctorSubst.get(nc.name);
@@ -585,7 +736,7 @@ function matchGadtReturn(
     // Refine rigid variable in scrutinee against constructor's index type.
     if (ns._tag === "KVar") {
       if (nc._tag === "KVar" && ns.name === nc.name) return true;
-      if (collectFreeVars(nc).has(ns.name)) return false;
+      if (collectFreeKernelVars(nc).has(ns.name)) return false;
       localEqs.set(`var:${ns.name}`, nc);
       return true;
     }
@@ -617,9 +768,28 @@ function matchGadtReturn(
     if (ns._tag === "KRecord" && nc._tag === "KRecord") {
       if (ns.fields.length !== nc.fields.length) return false;
       const cMap = new Map(nc.fields.map((f) => [f.label, f.type]));
+      if (cMap.size !== nc.fields.length) return false;
+      const seen = new Set<string>();
       for (const f of ns.fields) {
+        if (seen.has(f.label)) return false;
+        seen.add(f.label);
         const ct = cMap.get(f.label);
         if (!ct || !matchPair(f.type, ct)) return false;
+      }
+      return true;
+    }
+
+    if (ns._tag === "KVariant" && nc._tag === "KVariant") {
+      if ((ns.tail ?? undefined) !== (nc.tail ?? undefined)) return false;
+      if (ns.cases.length !== nc.cases.length) return false;
+      const cMap = new Map(nc.cases.map((c) => [c.tag, c.payload]));
+      if (cMap.size !== nc.cases.length) return false;
+      const seen = new Set<string>();
+      for (const c of ns.cases) {
+        if (seen.has(c.tag)) return false;
+        seen.add(c.tag);
+        const ct = cMap.get(c.tag);
+        if (!ct || !matchPair(c.payload, ct)) return false;
       }
       return true;
     }
@@ -632,11 +802,50 @@ function matchGadtReturn(
       return matchPair(ns.ret, nc.ret);
     }
 
+    if (ns._tag === "KEffect" && nc._tag === "KEffect") {
+      return (
+        sameStringSet(ns.errors, nc.errors) &&
+        sameStringSet(ns.requirements, nc.requirements) &&
+        matchPair(ns.success, nc.success)
+      );
+    }
+
     return kernelTypesEqual(ns, nc, localEqs);
   };
 
   if (!matchPair(scrut, ctorReturn)) return undefined;
   return { ctorSubst, localEqs };
+}
+
+/**
+ * Whether `t` is provably uninhabited strictly in the kernel's own terms:
+ * - A closed empty `KVariant` (`cases.length === 0 && tail === undefined`), or
+ * - A nominal `KCon`/`KApp` whose `KTypeDecl` is declared in `env.typeDecls`
+ *   with matching type-parameter arity and zero constructors that can match `t`
+ *   under `matchGadtReturn`.
+ */
+function isProvablyUninhabited(t: KernelType, env: KernelEnv): boolean {
+  const nt = normalizeType(t, env.eqs);
+  if (nt._tag === "KVariant") {
+    return nt.tail === undefined && nt.cases.length === 0;
+  }
+  const typeName = nt._tag === "KCon" ? nt.name : nt._tag === "KApp" ? nt.con : undefined;
+  if (!typeName) return false;
+  const typeDecl = env.typeDecls?.get(typeName);
+  if (!typeDecl) return false;
+  const argCount = nt._tag === "KApp" ? nt.args.length : 0;
+  if (typeDecl.typeParams.length !== argCount) return false;
+  if (typeDecl.constructors.length === 0) return true;
+  for (const ctor of typeDecl.constructors) {
+    const existentialSet = new Set(ctor.existentials ?? []);
+    const nonExistentialVars = new Set(
+      (ctor.tvars ?? []).filter((v) => !existentialSet.has(v)),
+    );
+    if (matchGadtReturn(nt, ctor.returnType, nonExistentialVars, env.eqs) !== undefined) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -667,6 +876,11 @@ export function checkKernelTerm(
     span?: KernelSpan,
     label?: string,
   ): KernelType => {
+    if (typeArgs) {
+      for (const ta of typeArgs) {
+        rejectIfUnsupportedType(ta, diagnostics, span, env.declName, `type argument on ${label ?? "term"}`);
+      }
+    }
     if (t._tag !== "KForall") {
       if (typeArgs && typeArgs.length > 0) {
         emit(
@@ -716,6 +930,16 @@ export function checkKernelTerm(
       case "Unit":
         return KUnit;
 
+      case "Unsupported": {
+        emit(
+          diagnostics,
+          "kernel/unsupported-construct",
+          `Unsupported construct '${node.construct}'${node.reason ? `: ${node.reason}` : "."}`,
+          { declName: curEnv.declName, span: node.span, entry: node.construct },
+        );
+        return KUnsupported(node.construct, node.reason);
+      }
+
       case "Var": {
         const raw = curEnv.vars.get(node.name);
         if (!raw) {
@@ -727,10 +951,15 @@ export function checkKernelTerm(
           return exp ?? KUnit;
         }
         const inst = instantiateForall(raw, node.typeArgs, node.span, `variable '${node.name}'`);
-        return normalizeType(inst, curEnv.eqs);
+        const norm = normalizeType(inst, curEnv.eqs);
+        rejectIfUnsupportedType(norm, diagnostics, node.span, curEnv.declName, `variable '${node.name}'`);
+        return norm;
       }
 
       case "Lam": {
+        for (const p of node.params) {
+          rejectIfUnsupportedType(p.type, diagnostics, node.span, curEnv.declName, `parameter '${p.name}'`);
+        }
         const normExp = exp ? normalizeType(exp, curEnv.eqs) : undefined;
         const expectedRet =
           normExp?._tag === "KFun" && normExp.params.length === node.params.length
@@ -753,6 +982,10 @@ export function checkKernelTerm(
           instantiateForall(rawFn, node.typeArgs, node.span, "callee"),
           curEnv.eqs,
         );
+        if (fnType._tag === "KUnsupported") {
+          for (const arg of node.args) synth(curEnv, arg);
+          return fnType;
+        }
         if (fnType._tag !== "KFun") {
           emit(
             diagnostics,
@@ -790,6 +1023,7 @@ export function checkKernelTerm(
       }
 
       case "Let": {
+        rejectIfUnsupportedType(node.type, diagnostics, node.span, curEnv.declName, `let binding '${node.name}'`);
         check(curEnv, node.value, node.type);
         const nextEnv = extendVars(curEnv, [[node.name, node.type]]);
         return synth(nextEnv, node.body, exp);
@@ -799,6 +1033,8 @@ export function checkKernelTerm(
         check(curEnv, node.cond, KBool);
         const thenType = synth(curEnv, node.then, exp);
         const elseType = synth(curEnv, node.else_, exp);
+        if (thenType._tag === "KUnsupported") return thenType;
+        if (elseType._tag === "KUnsupported") return elseType;
         if (thenType._tag === "KEffect" && elseType._tag === "KEffect") {
           checkAssignable(
             elseType.success,
@@ -841,6 +1077,7 @@ export function checkKernelTerm(
 
       case "Field": {
         const recType = normalizeType(synth(curEnv, node.record), curEnv.eqs);
+        if (recType._tag === "KUnsupported") return recType;
         if (recType._tag !== "KRecord") {
           emit(
             diagnostics,
@@ -874,6 +1111,7 @@ export function checkKernelTerm(
       }
 
       case "List": {
+        rejectIfUnsupportedType(node.elemType, diagnostics, node.span, curEnv.declName, "list element type");
         for (const el of node.elements) {
           check(curEnv, el, node.elemType);
         }
@@ -881,6 +1119,11 @@ export function checkKernelTerm(
       }
 
       case "Construct": {
+        if (node.typeArgs) {
+          for (const ta of node.typeArgs) {
+            rejectIfUnsupportedType(ta, diagnostics, node.span, curEnv.declName, `constructor '${node.ctor}' type argument`);
+          }
+        }
         const ctor = curEnv.ctors.get(node.ctor);
         if (!ctor) {
           emit(diagnostics, "kernel/unknown-ctor", `Unknown constructor '${node.ctor}'.`, {
@@ -931,9 +1174,41 @@ export function checkKernelTerm(
       case "Match": {
         const scrutType = normalizeType(synth(curEnv, node.scrutinee), curEnv.eqs);
         const resultType = node.resultType;
+        rejectIfUnsupportedType(resultType, diagnostics, node.span, curEnv.declName, "match result type");
+
+        if (node.arms.length === 0) {
+          if (!isProvablyUninhabited(scrutType, curEnv)) {
+            emit(
+              diagnostics,
+              "kernel/empty-match",
+              `Empty match is only allowed on a provably uninhabited scrutinee type, got ${formatKernelType(scrutType)}.`,
+              {
+                declName: curEnv.declName,
+                span: node.span,
+                actual: formatKernelType(scrutType),
+              },
+            );
+          }
+          return resultType;
+        }
 
         for (const arm of node.arms) {
           if (arm.pattern._tag === "PWild") {
+            check(curEnv, arm.body, resultType);
+            continue;
+          }
+
+          if (arm.pattern._tag === "PUnsupported") {
+            emit(
+              diagnostics,
+              "kernel/unsupported-construct",
+              `Unsupported match pattern '${arm.pattern.construct}'${arm.pattern.reason ? `: ${arm.pattern.reason}` : "."}`,
+              {
+                declName: curEnv.declName,
+                span: arm.pattern.span ?? arm.span ?? node.span,
+                entry: arm.pattern.construct,
+              },
+            );
             check(curEnv, arm.body, resultType);
             continue;
           }
@@ -1016,6 +1291,13 @@ export function checkKernelTerm(
               matched.localEqs,
             );
             if (binder.type) {
+              rejectIfUnsupportedType(
+                binder.type,
+                diagnostics,
+                arm.span ?? node.span,
+                curEnv.declName,
+                `pattern binder '${binder.name}'`,
+              );
               const declaredBinderType = normalizeType(
                 substituteKernelType(binder.type, ctorFieldSubst),
                 matched.localEqs,
@@ -1132,16 +1414,24 @@ export function checkKernelTerm(
       }
 
       case "Fail": {
+        rejectIfUnsupportedType(node.successType, diagnostics, node.span, curEnv.declName, `fail '${node.errorName}'`);
         const expectedPayload = curEnv.errors.get(node.errorName);
         if (expectedPayload) {
           check(curEnv, node.payload, expectedPayload);
         } else {
+          emit(
+            diagnostics,
+            "kernel/unknown-error",
+            `Undeclared error type '${node.errorName}': add it to module errors so its fail payload can be verified.`,
+            { declName: curEnv.declName, span: node.span, entry: node.errorName },
+          );
           synth(curEnv, node.payload);
         }
         return KEffect(node.successType, [node.errorName], []);
       }
 
       case "Catch": {
+        rejectIfUnsupportedType(node.binderType, diagnostics, node.span, curEnv.declName, `catch binder '${node.binder}'`);
         const bodyType = normalizeType(synth(curEnv, node.body), curEnv.eqs);
         if (bodyType._tag !== "KEffect") {
           emit(
@@ -1153,7 +1443,14 @@ export function checkKernelTerm(
           return bodyType;
         }
         const errPayload = curEnv.errors.get(node.errorName);
-        if (errPayload && !kernelTypesEqual(node.binderType, errPayload, curEnv.eqs)) {
+        if (!errPayload) {
+          emit(
+            diagnostics,
+            "kernel/unknown-error",
+            `Undeclared error type '${node.errorName}' in catch: add it to module errors so its binder type can be verified.`,
+            { declName: curEnv.declName, span: node.span, entry: node.errorName },
+          );
+        } else if (!kernelTypesEqual(node.binderType, errPayload, curEnv.eqs)) {
           emit(
             diagnostics,
             "kernel/type-mismatch",
@@ -1199,6 +1496,7 @@ export function checkKernelTerm(
       }
 
       case "Bind": {
+        rejectIfUnsupportedType(node.type, diagnostics, node.span, curEnv.declName, `bind '${node.name}'`);
         const effType = normalizeType(synth(curEnv, node.effect), curEnv.eqs);
         let effErrors: readonly string[] = [];
         let effReqs: readonly string[] = [];
@@ -1246,6 +1544,7 @@ export function checkKernelTerm(
         let stepEnv = curEnv;
 
         for (const step of node.steps) {
+          rejectIfUnsupportedType(step.type, diagnostics, step.span ?? node.span, curEnv.declName, `do step '${step.name}'`);
           if (step.kind === "let") {
             check(stepEnv, step.value, step.type);
             stepEnv = extendVars(stepEnv, [[step.name, step.type]]);
@@ -1314,30 +1613,94 @@ function extractEffectSummary(t: KernelType): {
  * Independently verify an entire `KernelModule`.
  *
  * Every top-level value declaration is checked against its explicit declared
- * `KernelType` without HM unification or inference.
+ * `KernelType` without HM unification or inference. Module `externals` are
+ * validated against `KERNEL_BUILTINS`; unknown externals, forged builtin
+ * signatures, unsupported constructs, undeclared errors, and non-uninhabited
+ * empty matches are rejected.
  */
 export function checkKernelModule(mod: KernelModule): KernelCheckResult {
   const profile = mod.profile ?? KERNEL_PROFILE;
+  const diagnostics: KernelDiagnostic[] = [];
   const vars = new Map<string, KernelType>();
   const ctors = new Map<string, KernelCtorDecl>();
+  const typeDecls = new Map<string, KernelTypeDecl>();
   const services = new Map<string, KernelServiceOpEntry>();
   const errors = new Map<string, KernelType>();
 
   if (mod.errors) {
     for (const [name, payloadType] of Object.entries(mod.errors)) {
+      rejectIfUnsupportedType(payloadType, diagnostics, undefined, name, `error '${name}'`);
       errors.set(name, payloadType);
     }
   }
+
+  // Validate every external strictly against the kernel-owned builtin table.
   if (mod.externals) {
     for (const [name, type] of Object.entries(mod.externals)) {
+      const builtin = KERNEL_BUILTINS.get(name);
+      if (!builtin) {
+        emit(
+          diagnostics,
+          "kernel/unknown-external",
+          `External '${name}' : ${formatKernelType(type)} is not in the kernel builtin table.`,
+          { entry: name, actual: formatKernelType(type) },
+        );
+        continue;
+      }
+      if (!isBuiltinInstance(builtin, type)) {
+        emit(
+          diagnostics,
+          "kernel/external-signature-mismatch",
+          `External '${name}' : ${formatKernelType(type)} is not an instance of builtin signature ${builtin.display}.`,
+          { entry: name, expected: builtin.display, actual: formatKernelType(type) },
+        );
+        continue;
+      }
       vars.set(name, type);
     }
   }
 
   // Pass 1: register all type constructors, service operations, and top-level value signatures.
   for (const decl of mod.decls) {
+    if (decl._tag === "KUnsupportedDecl") {
+      emit(
+        diagnostics,
+        "kernel/unsupported-construct",
+        `Unsupported declaration '${decl.construct}'${decl.name ? ` (${decl.name})` : ""}${decl.reason ? `: ${decl.reason}` : "."}`,
+        {
+          declName: decl.name,
+          span: decl.span,
+          entry: decl.construct,
+        },
+      );
+      continue;
+    }
+
     if (decl._tag === "KTypeDecl") {
+      const existing = typeDecls.get(decl.name);
+      if (existing) {
+        if (existing.typeParams.length !== decl.typeParams.length) {
+          emit(
+            diagnostics,
+            "kernel/arity-mismatch",
+            `Duplicate type declaration '${decl.name}' has mismatched type parameter arity (${existing.typeParams.length} vs ${decl.typeParams.length}).`,
+            { declName: decl.name, span: decl.span },
+          );
+        } else {
+          typeDecls.set(decl.name, {
+            ...existing,
+            constructors: [...existing.constructors, ...decl.constructors],
+          });
+        }
+      } else {
+        typeDecls.set(decl.name, decl);
+      }
+
       for (const ctor of decl.constructors) {
+        for (const fieldType of ctor.fields) {
+          rejectIfUnsupportedType(fieldType, diagnostics, decl.span, decl.name, `constructor '${ctor.name}'`);
+        }
+        rejectIfUnsupportedType(ctor.returnType, diagnostics, decl.span, decl.name, `constructor '${ctor.name}' return type`);
         ctors.set(ctor.name, ctor);
         const qualifiedCtor = ctor.name.includes(".") ? ctor.name : `${decl.name}.${ctor.name}`;
         ctors.set(qualifiedCtor, ctor);
@@ -1351,6 +1714,10 @@ export function checkKernelModule(mod: KernelModule): KernelCheckResult {
       }
     } else if (decl._tag === "KServiceDecl") {
       for (const op of decl.ops) {
+        for (const p of op.params) {
+          rejectIfUnsupportedType(p, diagnostics, decl.span, `${decl.name}.${op.name}`, "service parameter");
+        }
+        rejectIfUnsupportedType(op.result, diagnostics, decl.span, `${decl.name}.${op.name}`, "service result");
         const qualified = `${decl.name}.${op.name}`;
         const effResult =
           op.result._tag === "KEffect"
@@ -1368,6 +1735,7 @@ export function checkKernelModule(mod: KernelModule): KernelCheckResult {
         );
       }
     } else if (decl._tag === "KValueDecl") {
+      rejectIfUnsupportedType(decl.type, diagnostics, decl.span, decl.name, `declaration '${decl.name}'`);
       vars.set(decl.name, KForall(decl.tvars ?? [], decl.type));
     }
   }
@@ -1375,6 +1743,7 @@ export function checkKernelModule(mod: KernelModule): KernelCheckResult {
   const baseEnv: KernelEnv = {
     vars,
     ctors,
+    typeDecls,
     services,
     errors,
     eqs: new Map(),
@@ -1382,7 +1751,6 @@ export function checkKernelModule(mod: KernelModule): KernelCheckResult {
   };
 
   // Pass 2: independently check every value declaration body against its declared type.
-  const diagnostics: KernelDiagnostic[] = [];
   const checkedDecls = new Map<string, KernelCheckedDecl>();
 
   for (const decl of mod.decls) {
@@ -1407,602 +1775,5 @@ export function checkKernelModule(mod: KernelModule): KernelCheckResult {
     decls: checkedDecls,
     diagnostics,
     trust: kernelTrustAccount(profile),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Elaboration Bridge: Forma CoreExpr[] + InferResult -> KernelModule
-// ---------------------------------------------------------------------------
-
-export interface ElaborateInferInput {
-  readonly nodeTypes: NodeTypeMap;
-  readonly type?: Type | undefined;
-  readonly types?: readonly Type[] | undefined;
-}
-
-export interface ElaborateOptions {
-  readonly moduleName?: string | undefined;
-  readonly profile?: string | undefined;
-}
-
-/** Convert an HM `Type` (post-inference) into a self-contained `KernelType`. */
-export function hmTypeToKernelType(t: Type): KernelType {
-  if (t.nullaryResult) {
-    return KFun([], hmTypeToKernelType(t.nullaryResult));
-  }
-  switch (t._tag) {
-    case "TVar":
-      return KVar(t.id);
-    case "TCon": {
-      if (isSkolemName(t.name)) return KSkolem(t.name, skolemDisplayName(t.name));
-      switch (t.name) {
-        case "Int":
-          return KInt;
-        case "Float":
-        case "Num":
-          return KFloat;
-        case "String":
-        case "Str":
-          return KString;
-        case "Bool":
-          return KBool;
-        case "Unit":
-        case "Nil":
-          return KUnit;
-        default:
-          return KCon(t.name);
-      }
-    }
-    case "TApp": {
-      const opEff = extractOperationalEffect(t);
-      if (opEff) {
-        return KEffect(
-          hmTypeToKernelType(opEff.success),
-          [...opEff.errors.keys()],
-          [...opEff.requirements.keys()],
-        );
-      }
-      const conName = t.con._tag === "TCon" ? t.con.name : "App";
-      if (conName === "List" && t.args.length === 1) {
-        return KList(hmTypeToKernelType(t.args[0]!));
-      }
-      return KApp(conName, t.args.map(hmTypeToKernelType));
-    }
-    case "TRow": {
-      const { fields } = flattenRow(t.row);
-      return KRecord(
-        [...fields.entries()]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([label, ft]) => ({
-            label: label.startsWith(":") ? label.slice(1) : label,
-            type: hmTypeToKernelType(ft),
-          })),
-      );
-    }
-    case "TFun": {
-      const params: KernelType[] = [];
-      let cur: Type = t;
-      const limit = t.arity ?? 32;
-      let count = 0;
-      while (cur._tag === "TFun" && count < limit) {
-        params.push(hmTypeToKernelType(cur.arg));
-        cur = cur.res;
-        count++;
-        if (t.arity === undefined && cur._tag === "TFun" && cur.arity !== undefined) break;
-      }
-      return KFun(params, hmTypeToKernelType(cur));
-    }
-    case "TVariadic":
-      return KFun([hmTypeToKernelType(t.rest)], hmTypeToKernelType(t.res));
-    case "TVariant": {
-      const { fields } = flattenRow(t.row);
-      return KApp(
-        "Variant",
-        [...fields.entries()]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([, ft]) => hmTypeToKernelType(ft)),
-      );
-    }
-    case "TMatch":
-      return KApp(
-        "Match",
-        t.arms.map((arm) => hmTypeToKernelType(arm.type)),
-      );
-  }
-}
-
-/** Convert a parsed `TypeExpr` (from `CTypeDef` / `CDefService`) into a `KernelType`. */
-function typeExprToKernelType(
-  te: TypeExpr,
-  tvarNames: ReadonlySet<string>,
-): KernelType {
-  switch (te._tag) {
-    case "TESym": {
-      if (tvarNames.has(te.name)) return KVar(te.name);
-      switch (te.name) {
-        case "Int":
-          return KInt;
-        case "Float":
-        case "Num":
-          return KFloat;
-        case "String":
-        case "Str":
-          return KString;
-        case "Bool":
-          return KBool;
-        case "Unit":
-        case "Nil":
-          return KUnit;
-        default:
-          return /^[a-z]/.test(te.name) ? KVar(te.name) : KCon(te.name);
-      }
-    }
-    case "TEFun":
-      return KFun(
-        te.params.map((p) => typeExprToKernelType(p, tvarNames)),
-        typeExprToKernelType(te.ret, tvarNames),
-      );
-    case "TEApp": {
-      const conName = te.con._tag === "TESym" ? te.con.name : "App";
-      if (conName === "Effect" && te.args.length === 3) {
-        const success = typeExprToKernelType(te.args[0]!, tvarNames);
-        const extractSet = (arg: TypeExpr): string[] => {
-          if (arg._tag === "TESym") {
-            return arg.name === "Never" || arg.name === "Empty" ? [] : [arg.name];
-          }
-          if (arg._tag === "TEApp") {
-            return arg.args
-              .filter((a): a is Extract<TypeExpr, { _tag: "TESym" }> => a._tag === "TESym")
-              .map((a) => a.name);
-          }
-          return [];
-        };
-        return KEffect(success, extractSet(te.args[1]!), extractSet(te.args[2]!));
-      }
-      if (conName === "List" && te.args.length === 1) {
-        return KList(typeExprToKernelType(te.args[0]!, tvarNames));
-      }
-      return KApp(
-        conName,
-        te.args.map((a) => typeExprToKernelType(a, tvarNames)),
-      );
-    }
-    case "TERow":
-      return KRecord(
-        te.fields
-          .map((f) => ({
-            label: f.label.startsWith(":") ? f.label.slice(1) : f.label,
-            type: typeExprToKernelType(f.type, tvarNames),
-          }))
-          .sort((a, b) => a.label.localeCompare(b.label)),
-      );
-    case "TERowOp":
-      return KRecord([]);
-    case "TEVariant":
-      return KApp(
-        "Variant",
-        [...te.cases]
-          .sort((a, b) => a.tag.localeCompare(b.tag))
-          .map((c) => (c.payload ? typeExprToKernelType(c.payload, tvarNames) : KUnit)),
-      );
-    case "TEMatch":
-      return KApp(
-        "Match",
-        te.arms.map((arm) => typeExprToKernelType(arm.type, tvarNames)),
-      );
-  }
-}
-
-/** Extract explicit `typeArgs` for a `KForall` template from an instantiated concrete type. */
-function extractTypeArgs(
-  template: KernelType,
-  tvars: readonly string[],
-  concrete: KernelType,
-): readonly KernelType[] | undefined {
-  if (tvars.length === 0) return undefined;
-  const matched = matchGadtReturn(concrete, template, new Set(tvars), new Map());
-  if (!matched) return undefined;
-  const args: KernelType[] = [];
-  for (const v of tvars) {
-    const hit = matched.ctorSubst.get(v);
-    if (!hit) return undefined;
-    args.push(hit);
-  }
-  return args;
-}
-
-/**
- * Elaborate a lowered Forma `CoreExpr[]` program together with its HM
- * `InferResult` (`nodeTypes`) into a self-contained, fully annotated
- * `KernelModule` ready for independent verification via `checkKernelModule`.
- */
-export function elaborateToKernelModule(
-  program: readonly CoreExpr[],
-  inferResult: ElaborateInferInput,
-  options?: ElaborateOptions,
-): KernelModule {
-  const { nodeTypes } = inferResult;
-  const decls: KernelDecl[] = [];
-  const errors: Record<string, KernelType> = {};
-  const externals: Record<string, KernelType> = {};
-
-  const ctorSet = new Map<string, KernelCtorDecl>();
-  const serviceOps = new Map<string, { service: string; op: string }>();
-  const definedNames = new Set<string>();
-  const polyDecls = new Map<string, { tvars: readonly string[]; body: KernelType }>();
-
-  // Pass 1: collect type declarations, error declarations, and service declarations.
-  for (const expr of program) {
-    if (expr._tag === "TypeDef") {
-      const td = expr;
-      if (td.source === "error") {
-        errors[td.name] = td.typeExpr ? typeExprToKernelType(td.typeExpr, new Set()) : KUnit;
-        continue;
-      }
-      if (td.constructors && td.constructors.length > 0) {
-        const typeParams = td.typeParams ?? [];
-        const paramSet = new Set(typeParams);
-        const defaultRet: KernelType =
-          typeParams.length === 0
-            ? KCon(td.name)
-            : KApp(td.name, typeParams.map((p) => KVar(p)));
-
-        const constructors: KernelCtorDecl[] = td.constructors.map((c) => {
-          const fields = c.fields.map((f) => typeExprToKernelType(f, paramSet));
-          const ret = c.returnType ? typeExprToKernelType(c.returnType, paramSet) : defaultRet;
-          const retVars = collectFreeVars(ret);
-          const fieldVars = new Set<string>();
-          for (const f of fields) collectFreeVars(f, new Set(), fieldVars);
-          const allVars = [...new Set([...retVars, ...fieldVars])];
-          const existentials = allVars.filter((v) => !retVars.has(v));
-          const decl: KernelCtorDecl = {
-            name: c.name,
-            ...(allVars.length > 0 ? { tvars: allVars } : {}),
-            ...(existentials.length > 0 ? { existentials } : {}),
-            fields,
-            returnType: ret,
-          };
-          ctorSet.set(c.name, decl);
-          if (!c.name.includes(".")) ctorSet.set(`${td.name}.${c.name}`, decl);
-          return decl;
-        });
-
-        const typeDecl: KernelTypeDecl = {
-          _tag: "KTypeDecl",
-          name: td.name,
-          typeParams,
-          constructors,
-          span: td.span,
-        };
-        decls.push(typeDecl);
-      }
-    } else if (expr._tag === "DefService") {
-      const ops = expr.methods.map((m) => {
-        const qualified = `${expr.name}.${m.name}`;
-        serviceOps.set(qualified, { service: expr.name, op: m.name });
-        const rawType = typeExprToKernelType(m.typeExpr, new Set());
-        if (rawType._tag === "KFun") {
-          return { name: m.name, params: rawType.params, result: rawType.ret };
-        }
-        return { name: m.name, params: [] as readonly KernelType[], result: rawType };
-      });
-      const svcDecl: KernelServiceDecl = {
-        _tag: "KServiceDecl",
-        name: expr.name,
-        ops,
-        span: expr.span,
-      };
-      decls.push(svcDecl);
-    } else if (expr._tag === "Def") {
-      definedNames.add(expr.name);
-      const rawDefType = nodeTypes.get(expr.id) ?? nodeTypes.get(expr.expr.id);
-      if (rawDefType) {
-        const kType = hmTypeToKernelType(rawDefType);
-        const tvars = [...collectFreeVars(kType)];
-        if (tvars.length > 0) {
-          polyDecls.set(expr.name, { tvars, body: kType });
-        }
-      }
-    }
-  }
-
-  const getNodeType = (id: string): KernelType => {
-    const t = nodeTypes.get(id);
-    return t ? hmTypeToKernelType(t) : KUnit;
-  };
-
-  const elaborateExpr = (expr: CoreExpr, localScope: ReadonlySet<string>): KernelTerm => {
-    switch (expr._tag) {
-      case "Lit": {
-        switch (expr.lit._tag) {
-          case "LInt":
-            return { _tag: "Int", value: expr.lit.value, span: expr.span };
-          case "LFloat":
-            return { _tag: "Float", value: expr.lit.value, span: expr.span };
-          case "LString":
-            return { _tag: "String", value: expr.lit.value, span: expr.span };
-          case "LBool":
-            return { _tag: "Bool", value: expr.lit.value, span: expr.span };
-          default:
-            return { _tag: "Unit", span: expr.span };
-        }
-      }
-
-      case "Var": {
-        const name = expr.name;
-        const concrete = getNodeType(expr.id);
-        if (
-          !localScope.has(name) &&
-          !definedNames.has(name) &&
-          !ctorSet.has(name) &&
-          !serviceOps.has(name) &&
-          !(name in externals)
-        ) {
-          externals[name] = concrete;
-        }
-        const poly = polyDecls.get(name);
-        const typeArgs = poly ? extractTypeArgs(poly.body, poly.tvars, concrete) : undefined;
-        return {
-          _tag: "Var",
-          name,
-          ...(typeArgs ? { typeArgs } : {}),
-          span: expr.span,
-        };
-      }
-
-      case "Lam": {
-        const lamType = getNodeType(expr.id);
-        const paramTypes = lamType._tag === "KFun" ? lamType.params : [];
-        const nextScope = new Set(localScope);
-        const params = expr.params.map((p, idx) => {
-          nextScope.add(p.name);
-          const pt = paramTypes[idx] ?? getNodeType(p.id);
-          return { name: p.name, type: pt };
-        });
-        return {
-          _tag: "Lam",
-          params,
-          body: elaborateExpr(expr.body, nextScope),
-          span: expr.span,
-        };
-      }
-
-      case "App": {
-        // Recognize ADT/GADT constructor applications.
-        if (expr.fn._tag === "Var" && ctorSet.has(expr.fn.name)) {
-          const ctor = ctorSet.get(expr.fn.name)!;
-          const appType = getNodeType(expr.id);
-          const typeArgs =
-            ctor.tvars && ctor.tvars.length > 0
-              ? extractTypeArgs(ctor.returnType, ctor.tvars, appType)
-              : undefined;
-          return {
-            _tag: "Construct",
-            ctor: expr.fn.name,
-            ...(typeArgs ? { typeArgs } : {}),
-            args: expr.args.map((a) => elaborateExpr(a, localScope)),
-            span: expr.span,
-          };
-        }
-        // Recognize service operation calls: (Service.op args...)
-        if (expr.fn._tag === "Var" && serviceOps.has(expr.fn.name)) {
-          const info = serviceOps.get(expr.fn.name)!;
-          return {
-            _tag: "Perform",
-            service: info.service,
-            op: info.op,
-            args: expr.args.map((a) => elaborateExpr(a, localScope)),
-            span: expr.span,
-          };
-        }
-        // Synthesize specialized external builtin signature when HM didn't record fn.id separately (e.g. numeric `+`).
-        if (
-          expr.fn._tag === "Var" &&
-          !localScope.has(expr.fn.name) &&
-          !definedNames.has(expr.fn.name) &&
-          !ctorSet.has(expr.fn.name) &&
-          !serviceOps.has(expr.fn.name) &&
-          !(expr.fn.name in externals) &&
-          !nodeTypes.has(expr.fn.id)
-        ) {
-          externals[expr.fn.name] = KFun(
-            expr.args.map((a) => getNodeType(a.id)),
-            getNodeType(expr.id),
-          );
-        }
-        return {
-          _tag: "App",
-          fn: elaborateExpr(expr.fn, localScope),
-          args: expr.args.map((a) => elaborateExpr(a, localScope)),
-          span: expr.span,
-        };
-      }
-
-      case "Let": {
-        const build = (idx: number, scope: ReadonlySet<string>): KernelTerm => {
-          if (idx >= expr.bindings.length) return elaborateExpr(expr.body, scope);
-          const b = expr.bindings[idx]!;
-          const bType = getNodeType(b.expr.id);
-          const valTerm = elaborateExpr(b.expr, scope);
-          const nextScope = new Set(scope);
-          nextScope.add(b.name);
-          return {
-            _tag: "Let",
-            name: b.name,
-            type: bType,
-            value: valTerm,
-            body: build(idx + 1, nextScope),
-            span: b.span,
-          };
-        };
-        return build(0, localScope);
-      }
-
-      case "If":
-        return {
-          _tag: "If",
-          cond: elaborateExpr(expr.cond, localScope),
-          then: elaborateExpr(expr.then, localScope),
-          else_: elaborateExpr(expr.else_, localScope),
-          span: expr.span,
-        };
-
-      case "Record":
-        return {
-          _tag: "Record",
-          fields: expr.fields.map((f) => ({
-            label: f.label.startsWith(":") ? f.label.slice(1) : f.label,
-            value: elaborateExpr(f.value, localScope),
-          })),
-          span: expr.span,
-        };
-
-      case "Get":
-        return {
-          _tag: "Field",
-          record: elaborateExpr(expr.record, localScope),
-          label: expr.label.startsWith(":") ? expr.label.slice(1) : expr.label,
-          span: expr.span,
-        };
-
-      case "Match": {
-        const resultType = getNodeType(expr.id);
-        return {
-          _tag: "Match",
-          scrutinee: elaborateExpr(expr.scrutinee, localScope),
-          resultType,
-          arms: expr.arms.map((arm) => {
-            if (arm.pattern._tag === "PCon") {
-              const armScope = new Set(localScope);
-              for (const v of arm.pattern.vars) armScope.add(v);
-              return {
-                pattern: {
-                  _tag: "PCon" as const,
-                  ctor: arm.pattern.name,
-                  binders: arm.pattern.vars.map((name) => ({ name })),
-                },
-                body: elaborateExpr(arm.body, armScope),
-              };
-            }
-            return {
-              pattern: { _tag: "PWild" as const },
-              body: elaborateExpr(arm.body, localScope),
-            };
-          }),
-          span: expr.span,
-        };
-      }
-
-      case "EffectDo": {
-        const scope = new Set(localScope);
-        const steps = expr.bindings.map((b) => {
-          const effType = getNodeType(b.expr.id);
-          const boundType = effType._tag === "KEffect" ? effType.success : effType;
-          const effect = elaborateExpr(b.expr, scope);
-          scope.add(b.name);
-          return {
-            kind: "bind" as const,
-            name: b.name,
-            type: boundType,
-            effect,
-            span: b.span,
-          };
-        });
-        const rawBody = elaborateExpr(expr.body, scope);
-        const bodyNodeType = getNodeType(expr.body.id);
-        const body: KernelTerm =
-          bodyNodeType._tag === "KEffect"
-            ? rawBody
-            : { _tag: "Pure", value: rawBody, span: expr.body.span };
-        return {
-          _tag: "Do",
-          steps,
-          body,
-          span: expr.span,
-        };
-      }
-
-      case "EffectFail": {
-        const failType = getNodeType(expr.id);
-        const successType = failType._tag === "KEffect" ? failType.success : KUnit;
-        return {
-          _tag: "Fail",
-          errorName: expr.errorName,
-          payload: elaborateExpr(expr.payload, localScope),
-          successType,
-          span: expr.span,
-        };
-      }
-
-      case "EffectCatch": {
-        const arm = expr.arms[0];
-        const binderName = arm?.binding.name ?? expr.binding.name;
-        const binderType = errors[expr.errorName] ?? getNodeType(expr.binding.id);
-        const handlerScope = new Set(localScope);
-        handlerScope.add(binderName);
-        return {
-          _tag: "Catch",
-          body: elaborateExpr(expr.body, localScope),
-          errorName: expr.errorName,
-          binder: binderName,
-          binderType,
-          handler: elaborateExpr(expr.handler, handlerScope),
-          span: expr.span,
-        };
-      }
-
-      case "Ascribe":
-        return elaborateExpr(expr.expr, localScope);
-
-      default:
-        return { _tag: "Unit", span: expr.span };
-    }
-  };
-
-  // Pass 2: elaborate value definitions and top-level expressions.
-  let topExprIdx = 0;
-  for (const expr of program) {
-    if (expr._tag === "Def") {
-      const declType = nodeTypes.get(expr.id)
-        ? hmTypeToKernelType(nodeTypes.get(expr.id)!)
-        : getNodeType(expr.expr.id);
-      const tvars = [...collectFreeVars(declType)];
-      const body = elaborateExpr(expr.expr, new Set());
-      const valueDecl: KernelValueDecl = {
-        _tag: "KValueDecl",
-        name: expr.name,
-        ...(tvars.length > 0 ? { tvars } : {}),
-        type: declType,
-        body,
-        span: expr.span,
-      };
-      decls.push(valueDecl);
-    } else if (
-      expr._tag !== "TypeDef" &&
-      expr._tag !== "DefService" &&
-      expr._tag !== "DefLayer" &&
-      expr._tag !== "DefClass" &&
-      expr._tag !== "Instance"
-    ) {
-      const exprType = getNodeType(expr.id);
-      const tvars = [...collectFreeVars(exprType)];
-      const valueDecl: KernelValueDecl = {
-        _tag: "KValueDecl",
-        name: `__expr_${topExprIdx++}`,
-        ...(tvars.length > 0 ? { tvars } : {}),
-        type: exprType,
-        body: elaborateExpr(expr, new Set()),
-        span: expr.span,
-      };
-      decls.push(valueDecl);
-    }
-  }
-
-  return {
-    name: options?.moduleName ?? "elaborated",
-    profile: options?.profile ?? KERNEL_PROFILE,
-    ...(Object.keys(errors).length > 0 ? { errors } : {}),
-    ...(Object.keys(externals).length > 0 ? { externals } : {}),
-    decls,
   };
 }

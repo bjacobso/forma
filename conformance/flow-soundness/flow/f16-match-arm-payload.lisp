@@ -1,0 +1,11 @@
+; Sound checker: REJECT — PII wrapped in a tagged constructor by an annotated helper and unwrapped in match must not reach a Public sink.
+(lattice Sensitivity [Public < Internal < PII])
+(: ssn (Classified String PII))
+(define ssn "000-00-0000")
+(: publish (-> (Classified String Public) String))
+(define publish [s] s)
+(type Box (Tagged (Wrap String)))
+(: wrap (-> String Box))
+(define wrap [s] (Wrap s))
+(match (wrap ssn)
+  (Wrap v) (publish v))

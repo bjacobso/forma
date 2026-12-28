@@ -102,7 +102,9 @@ simple stateless layers, `provide` and tagged failures. The
 service call. String literal unions and brands are checked by Forma and erased
 to their underlying representation at the Blood boundary. External callers
 must respect those constraints. The emitter checks the whole session. A valid
-Forma definition may still be unsupported or rejected by the Blood compiler.
+Forma definition may still be unsupported or rejected by the Blood compiler;
+machine-readable target manifests and pre-emission capability diagnostics are
+proposed in [RFC 0037](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0037-target-manifests-and-conformance.md).
 Try `:ownership payable-hours` after loading `shift.lisp` to see the generated
 calling convention. Blood parameters borrow by default; record updates with `assoc` clone before
 mutation. There is no Forma borrow checker or transfer of live native handles.
@@ -111,8 +113,21 @@ Inside `scoped`, a `do!` binding with `acquire-release` and a direct unary
 service cleanup lowers to Blood `defer`. The cleanup runs on structured exits,
 including propagated failures. A native trap can bypass it.
 
+Following Stage 1 of [RFC 0037](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0037-target-manifests-and-conformance.md),
+the in-process Effect interpreter (`effect-runner.ts`) and the Effect TypeScript
+backend (`effect-typescript.ts`) are tested against a shared cross-backend
+conformance suite (`conformance/backend-parity/`) covering checked 53-bit `Int`
+range and overflow, negative-zero normalization, `quot`/`mod` by zero, equality,
+`str` on `Unit`, first-class builtins, and nullary boolean operators.
+Remaining known differences between the interpreter and Effect TypeScript (such
+as recursion stack depth — neither JavaScript runtime eliminates tail calls) are
+recorded as declared divergences in `conformance/backend-parity/` rather than
+papered over.
+
 Use Effect TypeScript for richer schemas, streams, general resource scopes and
-concurrency. Blood's `i64` ABI can represent values outside Forma's safe integer
-range; keep inputs within that range. There is no guarantee of identical
-overflow, resource or timing behavior. Native hot reload and Wasm builds are
-future work.
+concurrency; it remains Forma's sole full Effect runtime (see
+[RFC 0036](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0036-direction-one-checked-core.md)).
+Blood is an experimental portable-logic target whose `i64` ABI can represent
+values outside Forma's safe integer range; keep inputs within that range. There
+is no guarantee that all targets agree on overflow, recursion depth, resource,
+or timing behavior. Native hot reload and Wasm builds are future work.

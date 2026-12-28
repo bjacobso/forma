@@ -1,6 +1,11 @@
 /**
  * RFC 0022 Stage 1: Independent Trusted Core Checker barrel export.
  *
+ * The trusted kernel implementation (`types.ts`, `builtins.ts`, `core-check.ts`)
+ * has zero imports from `../type/*`. `elaborateToKernelModule` and
+ * `hmTypeToKernelType` live in `../type/elaborate-kernel.ts` and are
+ * re-exported here to preserve the public `Kernel` namespace surface.
+ *
  * Browser-safe: contains zero `node:*` imports.
  */
 
@@ -20,7 +25,9 @@ export {
   KSkolem,
   KString,
   KUnit,
+  KUnsupported,
   KVar,
+  KVariant,
   type KernelCheckResult,
   type KernelCheckedDecl,
   type KernelCtorDecl,
@@ -43,23 +50,39 @@ export {
   type KernelType,
   type KernelTypeDecl,
   type KernelTypeEquation,
+  type KernelUnsupportedDecl,
   type KernelValueDecl,
+  type KernelVariantCaseType,
 } from "./types.js";
+
+export {
+  KERNEL_BUILTINS,
+  getKernelBuiltin,
+  isBuiltinInstance,
+  type KernelBuiltinRule,
+  type KernelBuiltinSignature,
+} from "./builtins.js";
 
 export {
   checkKernelModule,
   checkKernelTerm,
+  collectFreeKernelVars,
   coversRequirement,
-  elaborateToKernelModule,
   emptyKernelEnv,
+  findUnsupportedKernelType,
   formatKernelType,
-  hmTypeToKernelType,
   kernelTrustAccount,
   kernelTypesEqual,
+  matchGadtReturn,
   substituteKernelType,
   type CheckTermResult,
-  type ElaborateInferInput,
-  type ElaborateOptions,
   type KernelEnv,
   type KernelServiceOpEntry,
 } from "./core-check.js";
+
+export {
+  elaborateToKernelModule,
+  hmTypeToKernelType,
+  type ElaborateInferInput,
+  type ElaborateOptions,
+} from "../type/elaborate-kernel.js";

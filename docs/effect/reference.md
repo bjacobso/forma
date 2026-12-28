@@ -196,8 +196,9 @@ generated. Forma reports them first, against the Forma source. Some checks
 are stricter than TypeScript:
 
 - conditions must be `Bool`, with no JavaScript truthiness;
-- `=` and `includes?` compare only primitives, enums, and brands, because
-  records would be compared by reference;
+- `=` and `includes?` compare records, `Option` values, and lists by structure,
+  in the interpreter and in generated code; `Float` follows IEEE 754, so NaN
+  never equals itself;
 - `str` and `to-string` accept only primitives, not records;
 - `Int` can flow into `Float` (`Number` and `Num` are rejected type names), so `(/ a b)` cannot flow into an `Int` (use
   `quot`);
