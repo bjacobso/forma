@@ -142,7 +142,7 @@ This page is itself a Forma document. Here is the Markdown behind section 1:
 
 <<< @/index.md#read{md}
 
-`forma check` reads a file like this directly and reports errors at their Markdown line, so a rule and its explanation are reviewed as one change. See [Literate Markdown](/literate-markdown). To go further, start with [writing your first form](/writing-a-form), [Authoring](/authoring), or [the MCP server](/mcp).
+`forma check` reads a file like this directly and reports errors at their Markdown line, so a rule and its explanation are reviewed as one change. See [Literate Markdown](/literate-markdown). To go further, start with [Getting started](/authoring), [writing your first form](/writing-a-form), or [the MCP server](/mcp).
 
 ## Other domains, same mechanism {#beyond-onboarding}
 

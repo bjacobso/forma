@@ -1,10 +1,8 @@
 ---
-layout: home
 title: Forma for Workflows
 description: Zapier and Workato-style automations in a typed Lisp prelude. Checked step-to-step dataflow, closed capability and error sets, and reviewable agent-authored workflows.
-sidebar: false
 aside: false
-pageClass: forma-index forma-workflows
+pageClass: forma-landing forma-workflows
 ---
 
 <div class="forma-home">

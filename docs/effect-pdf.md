@@ -1,10 +1,8 @@
 ---
-layout: home
 title: Forma for Effect PDF
 description: Declarative typed documents and invoices in a Forma prelude. Check document, page, section, and table structure with typed data bindings before anything renders.
-sidebar: false
 aside: false
-pageClass: forma-index forma-effect-pdf
+pageClass: forma-landing forma-effect-pdf
 ---
 
 <div class="forma-home">

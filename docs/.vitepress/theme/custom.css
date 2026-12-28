@@ -227,6 +227,7 @@ body {
 }
 
 .forma-home {
+  container: landing / inline-size;
   max-width: var(--fh-max);
   margin: 0 auto;
   padding: 0 clamp(20px, 4vw, 48px);
@@ -258,7 +259,7 @@ body {
 }
 
 .forma-home h1 {
-  font-size: clamp(44px, 5.6vw, 76px);
+  font-size: clamp(40px, 5.6cqi, 76px);
   line-height: 0.98;
   letter-spacing: -0.055em;
 }
@@ -1842,7 +1843,8 @@ body {
   color: var(--vp-c-text-2);
 }
 
-@media (max-width: 1040px) {
+/* Landing pages respond to their own column, which is narrower beside the sidebar. */
+@container landing (max-width: 1040px) {
   .fh-hero,
   .fh-row,
   .fh-kit,
@@ -1871,7 +1873,7 @@ body {
   }
 }
 
-@media (max-width: 760px) {
+@container landing (max-width: 760px) {
   .fh-hero--compact .fh-hero__copy {
     display: flex;
     flex-direction: column;
@@ -1933,9 +1935,20 @@ body {
     min-width: 720px;
   }
 
+}
+
+/* The prelude catalog sits in an ordinary docs column, so it follows the viewport. */
+@media (max-width: 1040px) {
+  .fh-preludes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .fh-preludes,
   .vp-doc .fp-catalog li {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .fh-status { justify-self: start; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2087,3 +2100,10 @@ body {
   margin: 24px 0 24px 50%;
   transform: translateX(-50%);
 }
+
+/* Landing pages inside the docs shell: the sidebar stays, and the page uses the rest of the width. */
+.forma-landing .VPDoc { padding: 0 0 48px; }
+.forma-landing .VPDoc .container,
+.forma-landing .VPDoc .content,
+.forma-landing .VPDoc .content-container { max-width: none; padding: 0; }
+.forma-landing .VPDoc .VPDocFooter { max-width: var(--fh-max); margin: 48px auto 0; padding: 0 clamp(20px, 4vw, 48px); }

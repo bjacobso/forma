@@ -44,8 +44,8 @@ test("docs and playground share their shell, branding, metadata and theme", asyn
     await expect(page.locator("body")).not.toContainText("incubation project");
   }
   await page.goto("/");
-  await page.getByRole("navigation", { name: /^Main navigation$/i }).getByRole("link", { name: "Learn", exact: true }).click();
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://forma-lang.com/language");
+  await page.getByRole("navigation", { name: /^Main navigation$/i }).getByRole("link", { name: "Docs", exact: true }).click();
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://forma-lang.com/authoring");
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("forma-theme", "dark"));
   await page.goto("/playground");

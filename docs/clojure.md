@@ -1,10 +1,8 @@
 ---
-layout: home
 title: Clojure spellings in Forma
 description: preludes/modules/clojure.lisp is an ordinary macro library that gives Forma modules Clojure's spellings — def, defn, defn-, if-let, when-let, if-not, when-not, comment, and threading. It changes spelling, not semantics; types, nil, and numbers stay Forma's.
-sidebar: false
 aside: false
-pageClass: forma-index
+pageClass: forma-landing
 ---
 
 <div class="forma-home">

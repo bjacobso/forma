@@ -21,7 +21,7 @@ const codeTheme = {
 };
 
 const preludeSidebar: DefaultTheme.SidebarItem[] = [
-  { text: "Preludes", items: [{ text: "Catalog", link: "/preludes/" }] },
+  { text: "Preludes", items: [{ text: "Catalog", link: "/preludes/" }, { text: "Writing a form", link: "/writing-a-form" }] },
   ...(Object.keys(groupTitles) as PreludeGroup[]).map((group) => ({
     text: groupTitles[group],
     items: loadPreludes()
@@ -41,6 +41,85 @@ const blogSidebar: DefaultTheme.SidebarItem[] = [{
     ...loadPosts().map(post => ({ text: `${post.date} · ${post.title}`, link: post.path })),
   ],
 }];
+
+// The guide sidebar runs from first steps to project records. Labels are short
+// and plain; the page keeps its fuller title.
+const docsSidebar: DefaultTheme.SidebarItem[] = [
+  {
+    text: "Get started",
+    items: [
+      { text: "Getting started", link: "/authoring" },
+      { text: "Language guide", link: "/language" },
+      { text: "Cheat sheet", link: "/cheatsheet" },
+      { text: "Effect and Blood targets", link: "/targets" },
+    ],
+  },
+  {
+    text: "Guides",
+    collapsed: false,
+    items: [
+      { text: "Writing a form", link: "/writing-a-form" },
+      { text: "Domain modeling", link: "/domain-modeling" },
+      { text: "File modules", link: "/modules" },
+      { text: "Literate Markdown", link: "/literate-markdown" },
+      { text: "Structure and interpretation", link: "/structure-and-interpretation" },
+      { text: "Roots of Lisp", link: "/roots-of-lisp" },
+      { text: "Clojure spellings", link: "/clojure" },
+    ],
+  },
+  {
+    text: "Use cases",
+    collapsed: false,
+    items: [
+      { text: "Effect", link: "/effect" },
+      { text: "Effect UI", link: "/effect-ui" },
+      { text: "Workflows", link: "/workflows" },
+      { text: "Email automation", link: "/email" },
+      { text: "Ontology modeling", link: "/ontology" },
+      { text: "Effect PDF", link: "/effect-pdf" },
+      { text: "Effect Torch", link: "/effect-torch" },
+    ],
+  },
+  {
+    text: "Effect reference",
+    collapsed: true,
+    items: [
+      { text: "Overview", link: "/effect/reference" },
+      { text: "HTTP APIs", link: "/effect/http-api" },
+      { text: "RPC", link: "/effect/rpc" },
+      { text: "Cluster entities", link: "/effect/cluster" },
+      { text: "One Effect system", link: "/effect/system" },
+      { text: "Effect UI reference", link: "/effect-ui/reference" },
+    ],
+  },
+  {
+    text: "Tools",
+    collapsed: false,
+    items: [
+      { text: "MCP server", link: "/mcp" },
+      { text: "For agents", link: "/agents" },
+      { text: "Embedding", link: "/embedding" },
+      { text: "Language services", link: "/language-services" },
+      { text: "Workbench", link: "/workbench" },
+      { text: "Workbench embeds", link: "/workbench-embeds" },
+    ],
+  },
+  {
+    text: "Project",
+    collapsed: true,
+    items: [
+      { text: "Vision", link: "/vision" },
+      { text: "Roadmap", link: "/roadmap" },
+      { text: "Architecture", link: "/architecture" },
+      { text: "Design decisions", link: "/design-decisions" },
+      { text: "Technical specification", link: "/spec" },
+      { text: "Workbench vision", link: "/workbench-vision" },
+      { text: "Publishing", link: "/publishing" },
+      { text: "Retiring the OCaml engine", link: "/engine-consolidation" },
+      { text: "Consumer upgrade notes", link: "/consumer-upgrade-1317204" },
+    ],
+  },
+];
 
 function pageMetadata(pageData: PageData): HeadConfig[] {
   const path = "/" + pageData.relativePath.replace(/index\.md$/, "").replace(/\.md$/, "");
@@ -130,63 +209,7 @@ export default defineConfig({
     sidebar: {
       "/preludes/": preludeSidebar,
       "/blog/": blogSidebar,
-      "/": [
-        {
-          text: "Start",
-          items: [
-            { text: "Preludes", link: "/preludes/" },
-            { text: "Vision", link: "/vision" },
-            { text: "Language", link: "/language" },
-            { text: "Effect and Blood targets", link: "/targets" },
-            { text: "Core cheat sheet", link: "/cheatsheet" },
-            { text: "Authoring your own program", link: "/authoring" },
-            { text: "Structure and interpretation", link: "/structure-and-interpretation" },
-            { text: "Roots of Lisp crib sheet", link: "/roots-of-lisp" },
-            { text: "Domain modeling", link: "/domain-modeling" },
-            { text: "Writing a form", link: "/writing-a-form" },
-            { text: "Forma for Effect", link: "/effect" },
-            { text: "Effect reference", link: "/effect/reference" },
-            { text: "Prelude HTTP API spike", link: "/effect/http-api" },
-            { text: "Prelude-defined RPC", link: "/effect/rpc" },
-            { text: "Prelude-defined Cluster entities", link: "/effect/cluster" },
-            { text: "One Effect system", link: "/effect/system" },
-            { text: "Forma for Effect UI", link: "/effect-ui" },
-            { text: "Effect UI prototype reference", link: "/effect-ui/reference" },
-            { text: "Forma for Effect Torch", link: "/effect-torch" },
-            { text: "Forma for Effect PDF", link: "/effect-pdf" },
-            { text: "Forma for workflows", link: "/workflows" },
-            { text: "Forma for ontology modeling", link: "/ontology" },
-            { text: "Forma for email automation", link: "/email" },
-            { text: "Clojure spellings", link: "/clojure" },
-          ],
-        },
-        {
-          text: "Design",
-          items: [
-            { text: "Technical specification", link: "/spec" },
-            { text: "Architecture", link: "/architecture" },
-            { text: "Design decisions", link: "/design-decisions" },
-            { text: "Retiring the OCaml engine", link: "/engine-consolidation" },
-            { text: "Language services", link: "/language-services" },
-            { text: "Embedding Forma", link: "/embedding" },
-            { text: "File modules", link: "/modules" },
-            { text: "Literate Markdown", link: "/literate-markdown" },
-          ],
-        },
-        {
-          text: "Project",
-          items: [
-            { text: "For agents", link: "/agents" },
-            { text: "MCP server", link: "/mcp" },
-            { text: "Roadmap", link: "/roadmap" },
-            { text: "Publishing", link: "/publishing" },
-            { text: "Consumer upgrade notes", link: "/consumer-upgrade-1317204" },
-            { text: "Workbench", link: "/workbench" },
-            { text: "Workbench embeds", link: "/workbench-embeds" },
-            { text: "Workbench vision", link: "/workbench-vision" },
-          ],
-        },
-      ],
+      "/": docsSidebar,
     },
     search: {
       provider: "local",
@@ -201,7 +224,7 @@ export default defineConfig({
       text: "Edit this page",
     },
     lastUpdated: { text: "Last updated" },
-    docFooter: { prev: "Previous", next: "Continue" },
+    docFooter: { prev: "Previous", next: "Next" },
     externalLinkIcon: true,
 
   },

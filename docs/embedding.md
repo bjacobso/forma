@@ -39,7 +39,7 @@ Invalid preludes reject creation with `LanguageInitializationError`, whose
 
 See the [runnable Node example](https://github.com/bjacobso/forma/tree/main/examples/embed-node)
 for a prelude with a checked form, one granted capability, and `node:test` tests.
-For installation before publication, follow [Authoring](./authoring.md#setup).
+For installation before publication, follow [Getting started](./authoring.md#setup).
 
 ## TypeScript content mapper
 

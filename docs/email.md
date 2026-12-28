@@ -1,10 +1,8 @@
 ---
-layout: home
 title: Forma for email automation
 description: Email and marketing automation rules in a typed Lisp. A small prelude defines lanes, decisions, and predicates; a TypeScript-engine prototype checks each rule and generates Effect TypeScript before anything sends.
-sidebar: false
 aside: false
-pageClass: forma-index forma-email
+pageClass: forma-landing forma-email
 ---
 
 <div class="forma-home">

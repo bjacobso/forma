@@ -2,11 +2,12 @@
 formaBlocks: continued
 ---
 
-# Authoring your own program
+# Getting started
 
-This page is for people writing Forma outside this repository's own tests and
-examples. It shows how to write files, check them, run them, elaborate forms,
-and read the results. Forma is pre-alpha; command behavior and APIs may still change.
+Install Forma, then write, check, and run your first file. The rest of the page
+covers what you need to author your own programs: imports, builtins, tests,
+forms, and how to read diagnostics. Forma is pre-alpha; command behavior and
+APIs may still change.
 
 ## What you can build
 
