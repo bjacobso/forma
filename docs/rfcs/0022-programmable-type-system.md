@@ -531,6 +531,24 @@ its status:
 | 6 | A second dialect adapter (Racket or Scheme). | No kernel changes. Any kernel change it needs is recorded as a defect in stage 1. |
 | 7 | Further profiles and executable backends, each with its own RFC, in the order under "Lisp targets". | A concrete consumer and a conformance target per profile and backend. |
 
+**Stage 1 measurement note (2026-12-28):** An initial kernel checker exists in
+`packages/core/src/kernel/core-check.ts`, but measurement showed it is called
+only by unit tests, accepted 46 of 95 valid corpus fixtures as shipped (63 of
+95 with the final HM substitution applied), and rejected only 7 of 10 planted
+elaborator lies (accepting auto-synthesized `externals`, erased variant tags,
+silent `Unit` fallbacks, empty `match`, unchecked `fail` payloads without an
+error table, and skipped `instance` method bodies).
+[RFC 0038](./0038-fail-closed-kernel.md) amends Stage 1 to make the kernel fail
+closed, isolate it from `packages/core/src/type/`, and define the staged path
+to wiring it into the checking pipeline.
+
+**Stage 5 direction note (2026-12-28):**
+[RFC 0036](./0036-direction-one-checked-core.md) recommends reconsidering
+Stage 5 (typechecking existing Clojure, Common Lisp, or Racket codebases
+through `Dynamic` boundaries) and keeping dialect surfaces over Forma's own
+semantics. This is a recommendation for maintainer decision; Stage 5's status
+here is unchanged.
+
 ## Decisions still required
 
 - Whether core terms carry explicit type applications or a kernel-only

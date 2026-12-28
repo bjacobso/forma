@@ -93,3 +93,28 @@ operational-effects section of the [language guide](../docs/language.md).
 `form-extensions/` pins form-local constant metadata, unrelated extension
 namespaces, the named-map prelude macro, and metadata on imported forms. Its
 fixtures run in `packages/core/test/form-extensions.test.ts`.
+
+## Known-gap conformance suites
+
+Three directories record known gaps as checked fixtures rather than skipping
+failing tests silently:
+
+- `backend-parity/` — cross-backend conformance cases comparing the Forma
+  Effect interpreter (`packages/core/src/mechanics/effect-runner.ts`) against
+  the Effect TypeScript emitter (`packages/core/src/mechanics/effect-typescript.ts`),
+  together with a data file of declared divergences
+  ([RFC 0037](../docs/rfcs/0037-target-manifests-and-conformance.md)).
+- `kernel-coverage/` — valid corpus fixtures that the fail-closed kernel
+  (`packages/core/src/kernel/`) currently rejects, grouped by gap category with
+  a per-folder summary
+  ([RFC 0038](../docs/rfcs/0038-fail-closed-kernel.md)).
+- `flow-soundness/` — the adversarial PII information-flow and linearity
+  programs from the 2026-12-28 audit, each recorded with its current observed
+  classification (`sound`, `known-leak`, `over-strict`, or `unclear`)
+  ([RFC 0039](../docs/rfcs/0039-flow-and-linearity-soundness.md)).
+
+**Rule:** A known-failing case is always recorded in data and never silently
+skipped. Every one of these suites runs a **two-directional test**:
+an unexpected failure or newly broken passing case fails CI, and a recorded gap
+that starts passing *also* fails CI until the fix removes or promotes its entry
+in the manifest. That keeps the documented gap lists accurate as fixes land.

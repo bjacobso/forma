@@ -372,9 +372,98 @@ tail-resumptive `handle` surface.
    paired with [RFC 0023](./0023-effect-polymorphism.md) Stages 4 & 6 (`without`
    row subtraction) for reusable `handle` wrappers.
 3. **Zero-overhead evidence-passing JS backend (planned):** Evidence-passing
-   lowering for tail-resumptive handlers on JS runtimes without fiber overhead.
+   lowering for tail-resumptive handlers on JS runtimes without fiber overhead
+   (see [Measurement (2026-12-28)](#measurement-2026-12-28) below).
 4. **Perceus-FBIP native / Wasm backend (planned):** Native and WebAssembly
-   lowering with Perceus reference counting and FBIP reuse.
+   lowering with Perceus reference counting and FBIP reuse (see
+   [RFC 0036](./0036-direction-one-checked-core.md) for a recommendation to
+   defer this stage).
+
+### Measurement (2026-12-28)
+
+To evaluate Stage 3, a standalone 639-line evidence-passing plain-JS prototype
+(not included in the repository) was benchmarked against Forma's generated
+Effect 4 TypeScript (`effect@4.1.1`), hand-written idiomatic Effect 4
+(`effect-hand`), and hand-written plain JS (`hand` unchecked, `hand-checked`
+with Forma's safe-integer `$int`/`$mod` checks) on an Apple M2 Max across
+Node `24.13.0` (V8), Bun `1.4.0` (JSC), and Deno `2.8.1` (V8) (3 fresh
+processes × 15 samples = 45 samples per row). The prototype passes a
+fixed-shape plain object `ev` (`{ Service: impl, ... }`), hoists closed static
+`provide` chains into module constants, lowers self-tail-recursion to loops
+(`tailLoops: true`), and tests four typed-failure encodings (`ev-throw` plain
+class, `ev-throw-error` subclassing `Error`, `ev-result` unboxed `$Failure`
+sentinel, and `ev-result-boxed` `new $Result`).
+
+- **Correctness:** **90 / 90** inputs across 9 programs (including `stock.lisp`,
+  `shift.lisp`, multi-error and combined service+error `handle`, `retry`, and
+  lexical `scoped`/`acquire-release`) matched identically across the Forma
+  interpreter, Effect 4 TypeScript, and all 6 evidence-JS variants.
+- **Synchronous service loop `(b)` (1,000 calls inside one effect, median ns/op):**
+  - **Node 24:** generated Effect `1,179`, hand-written Effect `44.1`,
+    `ev-throw` `2.10` (**562x** vs. generated Effect, **21.0x** vs.
+    `effect-hand`, **1.85x** vs. unchecked `hand` at `1.13`), `ev-result`
+    `2.21` (**534x**, **1.95x** vs. `hand`), `ev-result-boxed` `2.32`
+    (**509x**, **2.05x** vs. `hand`), `ev-throw-rec` without tail-loop lowering
+    `8.45` (**140x**).
+  - **Bun 1.4:** generated Effect `896`, hand-written Effect `31.6`, `ev-throw`
+    `3.88` (**231x** vs. generated Effect, **8.16x** vs. `effect-hand`,
+    **5.20x** vs. unchecked `hand` at `0.75`), `ev-result` `3.90` (**230x**,
+    **5.23x** vs. `hand`), `ev-result-boxed` `7.99` (**112x**, **10.7x** vs.
+    `hand`).
+  - **Deno 2.8:** generated Effect `1,141`, hand-written Effect `33.4`,
+    `ev-throw` `1.92` (**594x** vs. generated Effect, **17.4x** vs.
+    `effect-hand`, **1.73x** vs. unchecked `hand` at `1.11`), `ev-result`
+    `2.10` (**544x**, **1.89x** vs. `hand`), `ev-result-boxed` `2.11`
+    (**542x**, **1.89x** vs. `hand`).
+- **Handler-depth scaling (0 to 10 unrelated provided services):** flat O(1)
+  across all runtimes (`+0.4%` Node, `+0.6%` Bun, `+0.1%` Deno on `ev-throw`;
+  `+0.7%`, `+3.6%`, `-0.9%` on `ev-result`; `+0.5%`, `+0.2%`, `-0.8%` on
+  `ev-result-boxed`).
+- **Typed failure encoding `(d)`:** Subclassing JS `Error` (`ev-throw-error`)
+  adds ~1,840–2,220 ns per caught failure on V8 due to stack-trace capture
+  (~30x slower than throwing a plain tagged class). Plain `ev-throw` and
+  unboxed `ev-result` cross over near a ~1% failure rate; at 50% failure,
+  `ev-result` is 7.6x–15x faster than `ev-throw` (`5.09` vs. `38.6` ns on Node;
+  `4.44` vs. `38.1` ns on Deno; `4.85` vs. `72.7` ns on Bun).
+
+**Caveats and boundaries:**
+
+1. **Loop-codegen confound:** The headline 231x–594x speedup combines removing
+   the Effect runtime with a **26.7x–34.2x** inefficiency in Forma's current
+   `effect-typescript.ts` loop codegen (`1,179` vs. `44.1` ns/op on Node,
+   `896` vs. `31.6` on Bun, `1,141` vs. `33.4` on Deno), because the current
+   emitter lowers tail-recursive loops to a fresh `Effect.gen` plus `yield*`
+   service lookup on every iteration and wraps trivial layer methods in
+   `Effect.gen` rather than `Effect.succeed`. Against hand-written Effect 4,
+   the real evidence-passing speedup is **8.16x–21.0x** — and on V8 roughly
+   4x–5x of `(b)` also comes from tail-call-to-loop lowering (`ev-throw` vs.
+   `ev-throw-rec`; pure recursion `(a)` matches 1.00x without tail loops).
+2. **Trivial synchronous handler:** `Stock.available` computes `id % 2 === 1`.
+   When a service call performs real I/O (50 µs–5 ms), ~1.2 µs of Effect
+   dispatch is under 2.5% of total runtime; the win applies specifically to
+   fine-grained synchronous capability calls.
+3. **Not a replacement for Effect's runtime:** Evidence-passing plain JS cannot
+   replace Effect 4 for asynchrony (`sleep`, `timeout`, non-blocking I/O
+   without coloring callers), structured concurrency (`fork`, `join`, `race`,
+   `all :concurrency`, `Queue`, `Deferred`, `Semaphore`), cooperative
+   interruption/cancellation, dynamic escaping resource `Scope`s or managed
+   scoped `Layer`s, observability (`FiberRef`, tracing spans, structured
+   `Cause` trees), or stack-safe mutual recursion and multi-shot handlers. Its
+   role is synchronous pure/capability-injected logic or hybrid compilation of
+   closed synchronous subgraphs inside a larger Effect application.
+4. **Distance to hand-written JS passes on Node and Deno, not Bun:** `ev-throw`
+   and `ev-result` stay within 2x of unchecked hand-written JS on Node 24
+   (`1.85x`, `1.95x`; `ev-result-boxed` narrowly misses at `2.05x`) and Deno
+   2.8 (`1.73x`, `1.89x`, `1.89x`), but miss on Bun 1.4 (`5.20x`, `5.23x`,
+   `10.7x`) because Forma's `Int` safe-integer checks (`$int`/`$mod`) alone
+   cost `4.64x` over unchecked JS in JSC (`hand-checked` is `3.46` ns/op vs.
+   `hand` `0.75` ns/op; `ev-throw` is `1.12x` of `hand-checked`). Bun/JSC also
+   showed a cross-module `instanceof` slow path on primitive booleans for
+   `ev-result` (`15.2–20.5` ns/op in `(b')`/`(e)`), and polymorphic call sites
+   (`b-poly`, alternating 2 layers) slowed `ev-result`/`ev-result-boxed` by
+   1.65x–1.92x on V8 once escape analysis stopped eliminating wrappers;
+   dynamic `provide`/`handle` inside inner loops also pays O(S) shallow-copy
+   allocation per handler installation.
 
 Acceptance coverage includes exactly-once sequencing, conditional evaluation,
 failure short-circuiting, effect propagation, pure-signature rejection, and

@@ -6,9 +6,16 @@
   `0.8.0` (#173; install with `npm install @forma-language/forma effect`). See
   [Publishing](/publishing).
 - One TypeScript engine: lossless reader, formatter, macros, Hindley–Milner
-  inference, descriptor-aware checking, evaluation, and a VM, plus the RFC 0022
-  Stage 1 trusted core kernel (`packages/core/src/kernel/`), linear/affine
-  capability types, and PII information-flow lattice (#210).
+  inference, descriptor-aware checking, evaluation, and a VM. An internal
+  [RFC 0022](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md)
+  Stage 1 kernel module (`packages/core/src/kernel/`, hardened to fail closed in
+  [RFC 0038](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0038-fail-closed-kernel.md)
+  Stage 1) exists in-tree but is not yet called by the
+  production check path and is not yet a trust boundary. Linear/affine
+  capability types (`packages/core/src/type/linearity.ts`) and the PII
+  information-flow lattice (`packages/core/src/type/info-flow.ts`, #210) are
+  **experimental** passes with known soundness and CLI reachability gaps
+  ([RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)).
 - Type-system extensions in the unified HM checker: direct-style algebraic
   effects and unified tail-resumptive `handle` (RFC 0003 Stage 1, #207),
   structural open polymorphic variants (`(Variant ...)` / `(variant :Tag val)`,
@@ -95,15 +102,33 @@ proposed or in-progress work (planned items are not compatibility commitments).
   on top of `forma test` and shipped Effect polymorphism (RFC 0023 stages 1–3
   and 5 are implemented; RFCs 0014 and 0015 remain proposed).
 
-### 2. Independent trusted core checker & live browser store demo
+### 2. Independent fail-closed kernel, backend parity, & live browser store demo
 
-- **Independent trusted core checker**
+- **Direction synthesis**
+  ([RFC 0036](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0036-direction-one-checked-core.md),
+  proposed): defines the three core architectural bets (untrusted elaborators
+  over a small fail-closed kernel, one scoped-label row algebra across records,
+  variants, and effects, and manifest-governed targets with Effect TypeScript
+  as the sole full runtime) plus recommendations for maintainer decisions on
+  deferring or reconsidering earlier proposals.
+- **Independent fail-closed core checker**
   ([RFC 0022: programmable type system, Stage 1](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md),
-  Stage 1 shipped; later stages planned): Stage 1 has shipped in
-  `packages/core/src/kernel/` alongside linear/affine capability types and the
-  PII information-flow lattice (#210), separating core checking trust from the
-  inference/elaboration pipeline. Later stages (the full elaborator protocol and
-  end-to-end kernel verification of all surface/prelude hooks) remain planned.
+  amended by [RFC 0038](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0038-fail-closed-kernel.md),
+  Stage 1 hardening implemented; wiring and later stages planned):
+  an initial kernel module exists in `packages/core/src/kernel/` (#210) and
+  Stage 1 of RFC 0038 hardens it to fail closed (fixed builtin table, labelled
+  variant types, rejection of unsupported constructs, isolation from `type/`).
+  It is **not yet called by `forma check` or the host checking path and is not
+  yet a trust boundary**; zonked elaboration, check-path wiring, higher corpus
+  coverage, an independent second checker, and end-to-end verification of
+  surface/prelude hooks remain planned.
+- **Target manifests and cross-backend conformance**
+  ([RFC 0037](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0037-target-manifests-and-conformance.md),
+  proposed; Stage 1 parity fixes and `conformance/backend-parity/` suite in
+  this change): pins semantic parity between the
+  Effect interpreter and Effect TypeScript, then adds machine-readable target
+  manifests, pre-emission capability diagnostics, and a shared target-neutral
+  core IR.
 - **Live browser store demo** (shipped, #199; ongoing): the browser playground
   includes the Effect Meta-IDE store demo exercising the content-addressed
   transactional store, evidence, and Effect TypeScript compilation directly in
@@ -139,13 +164,28 @@ not authenticate evidence or secure an in-process native host.
 
 ### Trust work in progress
 
-Shared data-type relations, numeric branch-join coercion, VM fallback
-retirement, and the RFC 0022 Stage 1 trusted core kernel (`packages/core/src/kernel/`,
-#210) have landed, while remaining raw throw boundaries, the full elaborator
-protocol, and end-to-end kernel verification of all surface hooks are active or
-planned work. They are not claims of a fully verified language.
+Shared data-type relations, numeric branch-join coercion, and VM fallback
+retirement have landed. An initial Stage 1 kernel module exists in
+`packages/core/src/kernel/` (#210) and was made fail closed in
+[RFC 0038](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0038-fail-closed-kernel.md)
+Stage 1, while check-path wiring, remaining raw throw
+boundaries, the full elaborator protocol, end-to-end kernel verification of all
+surface hooks, and soundness fixes for the experimental linear/affine and PII
+information-flow passes ([RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md))
+remain active or planned work. They are not claims of a fully verified language.
 Cross-file persistent caching remains future work beyond per-document SCC
 memoization; a VS Code extension is on hold.
+
+### Experimental flow and linearity soundness
+
+Linear/affine capability types (`packages/core/src/type/linearity.ts`) and the
+PII information-flow lattice (`packages/core/src/type/info-flow.ts`) are
+**experimental** and must not be treated as security guarantees today. An
+adversarial audit (2026-12-28) found both features unreachable from
+`forma check` and measured 24 leaks across 34 adversarial cases on the library
+`inferSource` path. [RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)
+proposes the reachability and soundness fixes; no implementation changes for
+RFC 0039 land yet.
 
 ### Everyday checker gaps
 
@@ -184,6 +224,98 @@ has a strict golden and headless conformance harness. Command arguments,
 subscriptions, richer views, language-server integration, and shared HttpApi
 server/client declarations remain proposed work. There is no
 production-readiness claim.
+
+## Known gaps
+
+Known failures measured on 2026-12-28 are tracked directly in code and
+conformance data rather than hidden or skipped silently. Where a conformance
+directory exists, its test fails in **both directions** (a new failure fails
+CI, and a recorded gap that starts passing also fails CI until its entry is
+removed).
+
+### Backend parity
+
+Before Stage 1 fixes, an 84-case semantic-trap suite surfaced **23 / 84**
+divergences across nine causes between the shipped Forma Effect interpreter
+(`packages/core/src/mechanics/effect-runner.ts`) and Effect TypeScript emitter
+(`packages/core/src/mechanics/effect-typescript.ts`): `Int` negative zero,
+unchecked `Int` overflow in the interpreter (plus a dropped `__formaInt` on
+direct-style lifted ops in `effect-ts`), `quot` by zero returning `Infinity`,
+structural vs. reference equality on records and `Option`, `Object.is` vs.
+IEEE `===` on `Float`, `str` on `Unit`, first-class builtins crashing the
+interpreter, nullary `(and)` emitting `return ;`, and differing recursion stack
+limits (~700 vs. ~9,000 frames, with no tail-call elimination). Stage 1 fixes
+the concrete parity bugs: on the 80 committed cases the backends agreed on 53
+before and agree on 78 after, with 0 undeclared disagreements. The 2 remaining
+divergences (mutual-recursion depth, and `decode` skipping schema validation in
+the interpreter) are declared in `conformance/backend-parity/` under a
+two-directional test.
+Proposed full fix (machine-readable target manifests, pre-emission checks, and
+shared lowering):
+[RFC 0037](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0037-target-manifests-and-conformance.md).
+
+### Kernel coverage
+
+`packages/core/src/kernel/core-check.ts` is not called outside tests. Before
+Stage 1 fail-closed hardening, only **46 / 95 (48.4%)** of cleanly checking
+corpus fixtures passed `checkKernelModule` as shipped (**63 / 95 = 66.3%** with
+the final HM substitution applied), only **7 / 10** planted core lies
+(**10 / 21** extended) were rejected, and all 72 observed `externals` were
+synthesized by the elaborator. Stage 1 makes the kernel fail closed; valid
+after it, all 21 planted lies are rejected and **47 / 95** valid fixtures are
+accepted with the final substitution applied (38 without), none through an
+external outside the kernel's builtin table. The 48 valid fixtures it still
+rejects (largest categories: typeclass and instance declarations, `DSLForm`s
+with no kernel term, missing node types, keyword literals, unsupported
+patterns) are recorded by gap category with a per-folder summary in
+`conformance/kernel-coverage/` under a two-directional test.
+Proposed fix:
+[RFC 0038](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0038-fail-closed-kernel.md).
+
+### Flow and linearity soundness
+
+The experimental PII information-flow (`packages/core/src/type/info-flow.ts`)
+and linear/affine (`packages/core/src/type/linearity.ts`) passes are
+**unreachable from `forma check`** (the module resolver rejects `Classified`
+and `(type :linear ...)` with `module/private-name`), fail on host `service`
+files (`flow/unknown-level` and constructor lookup failures), and crash
+`forma build --target effect-ts` on `lattice`. On `inferSource`, **25 / 34**
+adversarial programs were accepted (**24 leaks**: 20 unambiguous + 4 depending
+on unlabelled-sink policy, with 13 demonstrated by execution; **1 unclear**;
+**9 sound**; **2 safe twins over-strictly rejected**). All 34 cases, 6 baselines and 2 safe twins are
+recorded with their current classifications in `conformance/flow-soundness/`
+under a two-directional test. No code fix lands in this change;
+proposed fix:
+[RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md).
+
+### Target-neutral IR
+
+`CheckedEffectProgram` couples codegen to TypeScript through duplicate
+value-position vs. effect-position AST shapes, TypeScript-only
+`overload.emit` string closures in `checked-contract.ts`, five non-serializable
+`WeakMap` side-tables (where direct-style lifting mis-tagged pure `List` nodes
+as `effect` and broke `effect-typescript.ts` itself), implicit `Int -> Float`
+widening, expression-nested control flow, and byte-offset inner spans.
+Prototyping Python (273 LOC) and Go (339 LOC) emitters required a **419-line**
+shared normalizer and statement lowerer to bridge those gaps, and `blood.ts`
+still throws mid-codegen on unsupported constructs. Tracked across
+`conformance/backend-parity/` and the Effect/Blood
+suites; proposed fix:
+[RFC 0037](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0037-target-manifests-and-conformance.md)
+Stages 2–3.
+
+### Effect emitter loop codegen
+
+On a 1,000-call synchronous service loop benchmark (2026-12-28), Forma's
+generated Effect 4 TypeScript ran **26.7x–34.2x slower** than hand-written
+idiomatic Effect 4 (`1,179` vs. `44.1` ns/op on Node 24; `896` vs. `31.6` on
+Bun 1.4; `1,141` vs. `33.4` on Deno 2.8) because `effect-typescript.ts` lowers
+tail-recursive loops to a fresh `Effect.gen` plus `yield*` service lookup on
+every iteration and wraps trivial layer methods in `Effect.gen` instead of
+`Effect.succeed`. Recorded in the 2026-12-28 measurement section of
+[RFC 0003](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0003-direct-style-effects.md)
+(which also evaluates the planned Stage 3 evidence-passing JS fast path for
+closed synchronous subgraphs).
 
 ## Deferred sidequests
 
