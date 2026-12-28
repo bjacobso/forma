@@ -21,7 +21,7 @@ const codeTheme = {
 };
 
 const preludeSidebar: DefaultTheme.SidebarItem[] = [
-  { text: "Preludes", items: [{ text: "Catalog", link: "/preludes/" }, { text: "Writing a form", link: "/writing-a-form" }] },
+  { text: "Preludes", items: [{ text: "Catalog", link: "/preludes/" }, { text: "What is a prelude?", link: "/preludes/explained" }, { text: "Writing a form", link: "/writing-a-form" }] },
   ...(Object.keys(groupTitles) as PreludeGroup[]).map((group) => ({
     text: groupTitles[group],
     items: loadPreludes()
@@ -58,6 +58,7 @@ const docsSidebar: DefaultTheme.SidebarItem[] = [
     text: "Guides",
     collapsed: false,
     items: [
+      { text: "What is a prelude?", link: "/preludes/explained" },
       { text: "Writing a form", link: "/writing-a-form" },
       { text: "Domain modeling", link: "/domain-modeling" },
       { text: "File modules", link: "/modules" },

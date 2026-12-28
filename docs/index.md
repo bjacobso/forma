@@ -69,7 +69,7 @@ You can read it without knowing Forma. Each line names a requirement, the docume
 
 ## 2. The library that defines it {#the-library}
 
-`requirement` comes from a 25-line library, which Forma calls a **prelude** because it comes before the programs that use it. Here is all of it.
+`requirement` comes from a 25-line library, which Forma calls a [**prelude**](/preludes/explained) because it comes before the programs that use it. Here is all of it.
 
 <<< @/snippets/home/library.lisp{lisp fragment}
 
