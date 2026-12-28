@@ -14,6 +14,7 @@ import {
   Context,
   Duration,
   Effect,
+  Equal,
   Exit,
   Fiber,
   Layer,
@@ -33,7 +34,7 @@ import {
   type MatchShape,
 } from "./checked-contract.js";
 import { elaborateEffectProgram, type EffectProgramElaboration } from "./elaborate.js";
-import { arrayItems, isRecord, requirementService, stringItems } from "./types.js";
+import { arrayItems, isRecord, requirementService, stringItems, widenLiteral, type MType } from "./types.js";
 
 const DEFAULT_ENTRY = "__repl";
 const DEFAULT_STEP_LIMIT = 100_000;
@@ -1034,7 +1035,7 @@ class EffectInterpreter {
         return source;
       }
       case "Var":
-        return this.evalVar(String(node["name"]), env);
+        return this.evalVarNode(node, env);
       case "Vector":
         return arrayItems(node["items"]).map((item) => this.evalValue(item, env));
       case "Record": {
@@ -1059,6 +1060,27 @@ class EffectInterpreter {
       default:
         throw new RunnerCrash(`Unsupported mechanics value node: '${String(node["kind"])}'.`);
     }
+  }
+
+  private evalVarNode(node: JsonRecord, env: ReadonlyMap<string, unknown>): unknown {
+    const call = this.info.calls.get(node);
+    if (call?.kind === "builtin") {
+      const intResult = isIntMType(call.overload.result);
+      return (...args: readonly unknown[]) => this.evalBuiltin(call.name, args, intResult);
+    }
+    if (call?.kind === "arithmetic") {
+      const fnType = this.info.valueTypes.get(node);
+      const intResult = call.operator !== "/" && fnType?.kind === "function" && isIntMType(fnType.result);
+      return (...args: readonly unknown[]) => this.evalArithmetic(call.operator, args, intResult);
+    }
+    if (call?.kind === "tagged-constructor") {
+      if (call.nullary) return { _tag: call.name };
+      return (payload: unknown) =>
+        payload !== null && typeof payload === "object" && !Array.isArray(payload)
+          ? { _tag: call.name, ...(payload as Record<string, unknown>) }
+          : { _tag: call.name, value: payload };
+    }
+    return this.evalVar(String(node["name"]), env);
   }
 
   private evalVar(name: string, env: ReadonlyMap<string, unknown>): unknown {
@@ -1094,9 +1116,11 @@ class EffectInterpreter {
 
     switch (call.kind) {
       case "builtin":
-        return this.evalBuiltin(call.name, args.map((arg) => this.evalValue(arg, env)));
-      case "arithmetic":
-        return this.evalArithmetic(call.operator, args.map((arg) => this.evalValue(arg, env)));
+        return this.evalBuiltin(call.name, args.map((arg) => this.evalValue(arg, env)), isIntMType(call.overload.result));
+      case "arithmetic": {
+        const intResult = call.operator !== "/" && isIntMType(this.info.valueTypes.get(node));
+        return this.evalArithmetic(call.operator, args.map((arg) => this.evalValue(arg, env)), intResult);
+      }
       case "equality": {
         const left = this.evalValue(args[0], env);
         const right = this.evalValue(args[1], env);
@@ -1232,7 +1256,7 @@ class EffectInterpreter {
         return last;
       }
       case "or": {
-        let last: unknown = false;
+        let last: unknown = undefined;
         for (const item of args) {
           last = this.evalValue(item, env);
           if (isTruthy(last)) return last;
@@ -1270,41 +1294,44 @@ class EffectInterpreter {
     }
   }
 
-  private evalArithmetic(operator: string, args: readonly unknown[]): number {
+  private evalArithmetic(operator: string, args: readonly unknown[], intResult: boolean): number {
     const nums = args as readonly number[];
+    const check = (value: number): number => (intResult ? formaInt(value) : value);
     switch (operator) {
       case "+":
-        return nums.reduce((a, b) => a + b, 0);
+        if (nums.length === 0) return 0;
+        return nums.slice(1).reduce((a, b) => check(a + b), check(nums[0]!));
       case "-":
         if (nums.length === 0) return 0;
-        if (nums.length === 1) return -nums[0]!;
-        return nums.slice(1).reduce((a, b) => a - b, nums[0]!);
+        if (nums.length === 1) return check(-nums[0]!);
+        return nums.slice(1).reduce((a, b) => check(a - b), check(nums[0]!));
       case "*":
-        return nums.reduce((a, b) => a * b, 1);
+        if (nums.length === 0) return 1;
+        return nums.slice(1).reduce((a, b) => check(a * b), check(nums[0]!));
       case "/":
         if (nums.length === 0) return 1;
         return nums.slice(1).reduce((a, b) => a / b, nums[0]!);
       case "max":
-        return Math.max(...nums);
+        return check(Math.max(...nums));
       case "min":
-        return Math.min(...nums);
+        return check(Math.min(...nums));
       default:
         throw new RunnerCrash(`Unsupported arithmetic operator '${operator}'.`);
     }
   }
 
-  private evalBuiltin(name: string, args: readonly unknown[]): unknown {
+  private evalBuiltin(name: string, args: readonly unknown[], intResult: boolean): unknown {
     switch (name) {
       case "mod": {
-        const a = args[0] as number;
-        const b = args[1] as number;
-        if (b === 0) throw new RunnerCrash("Division by zero in mod.");
-        return a % b;
+        const a = formaInt(args[0] as number);
+        const b = formaInt(args[1] as number);
+        if (b === 0) throw new RangeError("mod requires a nonzero divisor");
+        return formaInt(a % b);
       }
       case "/":
         return (args[0] as number) / (args[1] as number);
       case "quot":
-        return Math.trunc((args[0] as number) / (args[1] as number));
+        return formaInt(Math.trunc((args[0] as number) / (args[1] as number)));
       case "<":
         return (args[0] as number) < (args[1] as number);
       case "<=":
@@ -1399,16 +1426,20 @@ class EffectInterpreter {
         return Schedule.jittered(args[0] as Schedule.Schedule<unknown, unknown, unknown>);
       case "to-string":
         return String(args[0]);
-      case "abs":
-        return Math.abs(args[0] as number);
+      case "abs": {
+        const value = Math.abs(args[0] as number);
+        return intResult ? formaInt(value) : value;
+      }
       case "round":
-        return Math.floor((args[0] as number) + 0.5);
+        return formaInt(Math.floor((args[0] as number) + 0.5));
       case "ceil":
-        return Math.ceil(args[0] as number);
+        return formaInt(Math.ceil(args[0] as number));
       case "floor":
-        return Math.floor(args[0] as number);
-      case "sum":
-        return (args[0] as readonly number[]).reduce((a, b) => a + b, 0);
+        return formaInt(Math.floor(args[0] as number));
+      case "sum": {
+        const total = (args[0] as readonly number[]).reduce((a, b) => a + b, 0);
+        return intResult ? formaInt(total) : total;
+      }
       default:
         throw new RunnerCrash(`Unsupported builtin '${name}'.`);
     }
@@ -1534,31 +1565,28 @@ function toDurationInput(value: unknown): Duration.Input {
   return value as Duration.Input;
 }
 
+function formaInt(value: number): number {
+  if (!Number.isSafeInteger(value)) {
+    throw new RangeError("Int outside the safe integer range");
+  }
+  return value === 0 ? 0 : value;
+}
+
+function isIntMType(type: MType | undefined): boolean {
+  if (!type) return false;
+  const unwrapped = type.kind === "effect" ? type.success : type;
+  const widened = widenLiteral(unwrapped);
+  return widened.kind === "prim" && widened.name === "Int";
+}
+
+function hasNaN(value: unknown): boolean {
+  if (typeof value === "number") return Number.isNaN(value);
+  if (typeof value !== "object" || value === null) return false;
+  return Object.values(value).some(hasNaN);
+}
+
 function deepEquals(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length && left.every((v, i) => deepEquals(v, right[i]));
-  }
-  if (
-    left !== null &&
-    right !== null &&
-    typeof left === "object" &&
-    typeof right === "object" &&
-    !Array.isArray(left) &&
-    !Array.isArray(right)
-  ) {
-    const lk = Object.keys(left as Record<string, unknown>);
-    const rk = Object.keys(right as Record<string, unknown>);
-    return (
-      lk.length === rk.length &&
-      lk.every(
-        (k) =>
-          Object.hasOwn(right, k) &&
-          deepEquals((left as Record<string, unknown>)[k], (right as Record<string, unknown>)[k]),
-      )
-    );
-  }
-  return false;
+  return Equal.equals(left, right) && !hasNaN(left);
 }
 
 function formatLogArg(value: unknown): string {

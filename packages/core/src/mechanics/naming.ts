@@ -108,6 +108,7 @@ export const effectModules: readonly string[] = [
   "Context",
   "Duration",
   "Effect",
+  "Equal",
   "Fiber",
   "Layer",
   "Option",

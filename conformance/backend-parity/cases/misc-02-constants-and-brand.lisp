@@ -1,0 +1,10 @@
+; Top-level constants, nominal brand erasure, and `abs`/`max`/`min`.
+(type UserId (Brand String))
+(: limit Int)
+(define limit 10)
+(: root UserId)
+(define root (UserId "u-0"))
+(: clamp (-> Int Int))
+(define clamp [n] (max 0 (min limit (abs n))))
+(: main (Effect String [] []))
+(define main (str root ":" (clamp -4) ":" (clamp 99)))

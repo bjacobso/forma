@@ -93,6 +93,7 @@ type Module =
   | "Context"
   | "Duration"
   | "Effect"
+  | "Equal"
   | "Fiber"
   | "Layer"
   | "Option"
@@ -194,7 +195,7 @@ class Names {
 
 type Mode = "return" | "discard";
 
-const reservedValues = new Set([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod"]);
+const reservedValues = new Set([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaEq", "__formaHasNaN"]);
 
 /** Check the emitted spelling before offering an edit to a top-level value. */
 export function isReservedEffectIdentifier(identifier: string): boolean {
@@ -205,6 +206,7 @@ class Generator {
   private readonly imports = new Set<Module>();
   private needsIntCheck = false;
   private needsMod = false;
+  private needsEq = false;
   private readonly reserved = new Set(reservedValues);
   private serviceVars = new Map<string, string>();
   private contextVar: string | undefined;
@@ -297,6 +299,14 @@ class Generator {
     for (const constant of orderConstants(constants, constantDependencies(this.declarations))) valueSection(constant, this.constantLines(constant));
     for (const layer of orderLayers(layers)) sections.push(this.layerLines(layer));
 
+    if (this.needsEq) sections.unshift([
+      "const __formaHasNaN = <A>(value: A): boolean => {",
+      "  if (typeof value === \"number\") return Number.isNaN(value);",
+      "  if (typeof value !== \"object\" || value === null) return false;",
+      "  return Object.values(value).some(__formaHasNaN);",
+      "};",
+      "const __formaEq = <A>(left: A, right: A): boolean => Equal.equals(left, right) && !__formaHasNaN(left);",
+    ]);
     if (this.needsIntCheck || this.needsMod) sections.unshift([
       "const __formaInt = (value: number): number => {",
       "  if (!Number.isSafeInteger(value)) throw new RangeError(\"Int outside the safe integer range\");",
@@ -1483,6 +1493,90 @@ class Generator {
     return [...services].sort();
   }
 
+  private unwrapEffectType(type: MType | undefined): MType | undefined {
+    return type?.kind === "effect" ? type.success : type;
+  }
+
+  private isScalarEqualityType(type: MType | undefined, seen: ReadonlySet<string> = new Set()): boolean {
+    if (!type) return false;
+    if (type.kind === "named") {
+      if (seen.has(type.name)) return false;
+      const resolved = resolve(type, this.info.env);
+      if (resolved === type) return false;
+      return this.isScalarEqualityType(resolved, new Set([...seen, type.name]));
+    }
+    const widened = widenLiteral(type);
+    switch (widened.kind) {
+      case "prim":
+        return (
+          widened.name === "String" ||
+          widened.name === "Int" ||
+          widened.name === "Float" ||
+          widened.name === "Bool" ||
+          widened.name === "Unit" ||
+          widened.name === "Null"
+        );
+      case "literal":
+      case "never":
+        return true;
+      case "brand":
+        return this.isScalarEqualityType(widened.base, seen);
+      case "union":
+        return widened.members.length > 0 && widened.members.every((member) => this.isScalarEqualityType(member, seen));
+      case "var":
+        return widened.numeric === true;
+      default:
+        return false;
+    }
+  }
+
+  private mayBeFloat(type: MType | undefined, seen: ReadonlySet<string> = new Set()): boolean {
+    if (!type) return true;
+    if (type.kind === "named") {
+      if (seen.has(type.name)) return false;
+      const resolved = resolve(type, this.info.env);
+      if (resolved === type) return false;
+      return this.mayBeFloat(resolved, new Set([...seen, type.name]));
+    }
+    const widened = widenLiteral(type);
+    switch (widened.kind) {
+      case "prim":
+        return widened.name === "Float";
+      case "brand":
+        return this.mayBeFloat(widened.base, seen);
+      case "union":
+        return widened.members.some((member) => this.mayBeFloat(member, seen));
+      case "var":
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private mayBeNullish(type: MType | undefined, seen: ReadonlySet<string> = new Set()): boolean {
+    if (!type) return false;
+    if (type.kind === "named") {
+      if (seen.has(type.name)) return false;
+      const resolved = resolve(type, this.info.env);
+      if (resolved === type) return false;
+      return this.mayBeNullish(resolved, new Set([...seen, type.name]));
+    }
+    switch (type.kind) {
+      case "prim":
+        return type.name === "Unit" || type.name === "Null";
+      case "brand":
+        return this.mayBeNullish(type.base, seen);
+      case "union":
+        return type.members.some((member) => this.mayBeNullish(member, seen));
+      case "unknown":
+        return true;
+      case "var":
+        return type.numeric !== true;
+      default:
+        return false;
+    }
+  }
+
   private isEffectValue(value: JsonValue | undefined): boolean {
     return isRecord(value) && this.info.valueTypes.get(value)?.kind === "effect";
   }
@@ -1516,6 +1610,12 @@ class Generator {
         if (call?.kind === "builtin") return this.builtinFunction(call.name, call.overload, names, contextual);
         if (call?.kind === "arithmetic") {
           const code = ["min", "max"].includes(call.operator) ? `Math.${call.operator}(left, right)` : `left ${call.operator} right`;
+          const fnType = this.info.valueTypes.get(node);
+          const resultType = fnType?.kind === "function" ? this.unwrapEffectType(fnType.result) : undefined;
+          if (call.operator !== "/" && isIntMType(resultType)) {
+            this.needsIntCheck = true;
+            return atom(`(left: number, right: number) => __formaInt(${code})`);
+          }
           return atom(`(left: number, right: number) => ${code}`);
         }
         return atom(this.variable(String(node["name"]), names));
@@ -1567,6 +1667,14 @@ class Generator {
     if (name === "mod") {
       this.needsMod = true;
       body = `__formaMod(${params.join(", ")})`;
+    } else if (name === "includes?" && overload.params[0]) {
+      const receiverType = resolve(overload.params[0], this.info.env);
+      if (receiverType.kind === "array" && (!this.isScalarEqualityType(receiverType.item) || this.mayBeFloat(receiverType.item))) {
+        this.use("Equal");
+        this.needsEq = true;
+        const itemVar = scope.bind("builtin:item", "item");
+        body = `${params[0]!}.some((${itemVar}) => __formaEq(${itemVar}, ${params[1]!}))`;
+      }
     } else if (["abs", "floor", "ceil", "round", "quot", "sum"].includes(name) && overload.result.kind === "prim" && overload.result.name === "Int") {
       this.needsIntCheck = true;
       body = `__formaInt(${body})`;
@@ -1688,6 +1796,18 @@ class Generator {
           this.needsMod = true;
           return atom(`__formaMod(${args.map(arg => this.value(arg, names, indent).code).join(", ")})`);
         }
+        if (call.name === "includes?") {
+          const receiverType = isRecord(args[0]) ? this.unwrapEffectType(this.info.valueTypes.get(args[0])) : undefined;
+          const resolvedReceiver = receiverType ? resolve(receiverType, this.info.env) : undefined;
+          if (resolvedReceiver?.kind === "array" && (!this.isScalarEqualityType(resolvedReceiver.item) || this.mayBeFloat(resolvedReceiver.item))) {
+            this.use("Equal");
+            this.needsEq = true;
+            const itemVar = scope.bind("builtin:item", "item");
+            const receiver = wrap(this.value(args[0], names, indent), Prec.Postfix);
+            const target = this.value(args[1], names, indent).code;
+            return atom(`${receiver}.some((${itemVar}) => __formaEq(${itemVar}, ${target}))`);
+          }
+        }
         if (["abs", "floor", "ceil", "round", "quot", "sum"].includes(call.name) && call.overload.result.kind === "prim" && call.overload.result.name === "Int") {
           this.needsIntCheck = true;
           return atom(`__formaInt(${code})`);
@@ -1695,8 +1815,8 @@ class Generator {
         return { code, prec: call.overload.prec ?? Prec.Postfix };
       }
       case "arithmetic": {
-        const resultType = this.info.valueTypes.get(node);
-        const int = resultType && widenLiteral(resultType).kind === "prim" && (widenLiteral(resultType) as MType & { name: string }).name === "Int";
+        const resultType = this.unwrapEffectType(this.info.valueTypes.get(node));
+        const int = call.operator !== "/" && isIntMType(resultType);
         const checked = (code: string, prec: number): Expr => {
           if (!int) return { code, prec };
           this.needsIntCheck = true;
@@ -1718,11 +1838,20 @@ class Generator {
         }
         return result;
       }
-      case "equality":
+      case "equality": {
+        const leftType = isRecord(args[0]) ? this.unwrapEffectType(this.info.valueTypes.get(args[0])) : undefined;
+        const rightType = isRecord(args[1]) ? this.unwrapEffectType(this.info.valueTypes.get(args[1])) : undefined;
+        if (!this.isScalarEqualityType(leftType) || !this.isScalarEqualityType(rightType)) {
+          this.use("Equal");
+          this.needsEq = true;
+          const eqCall = `__formaEq(${this.value(args[0], names, indent).code}, ${this.value(args[1], names, indent).code})`;
+          return call.operator === "=" ? atom(eqCall) : { code: `!${eqCall}`, prec: Prec.Unary };
+        }
         return {
           code: `${operand(0, Prec.Relational)} ${call.operator === "=" ? "===" : "!=="} ${operand(1, Prec.Relational)}`,
           prec: Prec.Equality,
         };
+      }
       case "special":
         return this.special(call.name, node, args, names, indent, contextual);
       case "get": {
@@ -1824,14 +1953,21 @@ class Generator {
       }
       case "and":
       case "or": {
+        if (args.length === 0) return atom(name === "and" ? "true" : "undefined");
         const prec = name === "and" ? Prec.And : Prec.Or;
         return { code: args.map((item) => wrap(this.value(item, names, indent), prec + 1)).join(name === "and" ? " && " : " || "), prec };
       }
       case "str": {
         const parts = args.map((item) => {
+          if (isUnitLiteral(item)) return "";
           const text = isRecord(item) && item["kind"] === "Literal" && typeof item["value"] === "string" ? item["value"] : keywordName(item);
           if (text !== undefined) return templateText(text);
-          return `\${${this.value(item, names, indent).code}}`;
+          const itemType = isRecord(item) ? this.unwrapEffectType(this.info.valueTypes.get(item)) : undefined;
+          const rendered = this.value(item, names, indent);
+          if (this.mayBeNullish(itemType)) {
+            return `\${${wrap(rendered, Prec.Equality)} ?? ""}`;
+          }
+          return `\${${rendered.code}}`;
         });
         return atom(`\`${parts.join("")}\``);
       }
@@ -2227,6 +2363,12 @@ function configReader(name: string): string {
     default:
       return "String";
   }
+}
+
+function isIntMType(type: MType | undefined): boolean {
+  if (!type) return false;
+  const widened = widenLiteral(type);
+  return widened.kind === "prim" && widened.name === "Int";
 }
 
 function isFnLiteral(node: JsonValue | undefined): boolean {
