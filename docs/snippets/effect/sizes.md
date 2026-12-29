@@ -1,6 +1,6 @@
 | Conformance case | Forma lines | Generated TypeScript lines | Ratio |
 | --- | ---: | ---: | ---: |
-| `builtin-contracts` | 12 | 18 | 1.50× |
+| `builtin-contracts` | 12 | 23 | 1.92× |
 | `checker-parity-records` | 31 | 64 | 2.06× |
 | `cluster-account` | 21 | 56 | 2.67× |
 | `concurrent-workflow` | 95 | 120 | 1.26× |
@@ -19,7 +19,7 @@
 | `named-callbacks` | 16 | 41 | 2.56× |
 | `ontology-actions` | 25 | 52 | 2.08× |
 | `operational-effects` | 11 | 24 | 2.18× |
-| `pure-domain-logic` | 133 | 84 | 0.63× |
+| `pure-domain-logic` | 133 | 89 | 0.67× |
 | `recursive-schemas` | 39 | 52 | 1.33× |
 | `resource-scope` | 69 | 94 | 1.36× |
 | `schemas-and-decoding` | 80 | 78 | 0.97× |
@@ -27,4 +27,4 @@
 | `surface-review` | 45 | 95 | 2.11× |
 | `typed-errors` | 59 | 76 | 1.29× |
 | `verified-ledger` | 48 | 77 | 1.60× |
-| **All cases** | **1336** | **1978** | **1.48×** |
+| **All cases** | **1336** | **1988** | **1.49×** |

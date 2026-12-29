@@ -42,11 +42,7 @@ export const mul = variadicNumeric("*", 0);
 export const sub = variadicNumeric("-", 1);
 export const div = numericBuiltin("/", 1, undefined, (args) => new KFloat(runShared("/", args.map((arg) => asNumber(arg, "/")))));
 export const mod = numericBuiltin("mod", 2, 2, (args) => runShared("mod", [asInt(args[0]!, "mod"), asInt(args[1]!, "mod")], true));
-export const quot = numericBuiltin("quot", 2, 2, (args) => {
-  const left = asInt(args[0]!, "quot"), right = asInt(args[1]!, "quot");
-  if (right === 0) throw new TypeCheckError("quot", "nonzero divisor", "0");
-  return runShared("quot", [left, right], true);
-});
+export const quot = numericBuiltin("quot", 2, 2, (args) => runShared("quot", [asInt(args[0]!, "quot"), asInt(args[1]!, "quot")], true));
 export const sqrt = numericBuiltin("sqrt", 1, 1, (args) => new KFloat(runShared("sqrt", [asNumber(args[0]!, "sqrt")])));
 export const abs = numericBuiltin("abs", 1, 1, (args) => {
   const float = isKFloat(args[0]);

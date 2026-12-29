@@ -4,6 +4,11 @@ const __formaInt = (value: number): number => {
   if (!Number.isSafeInteger(value)) throw new RangeError("Int outside the safe integer range");
   return value === 0 ? 0 : value;
 };
+const __formaQuot = (left: number, right: number): number => {
+  __formaInt(left); __formaInt(right);
+  if (right === 0) throw new RangeError("quot requires a nonzero divisor");
+  return __formaInt(Math.trunc(left / right));
+};
 
 export const Tier = Schema.Literals(["free", "pro", "enterprise"]);
 export type Tier = typeof Tier.Type;
@@ -40,7 +45,7 @@ export const discountFor = (customer: Customer): Discount =>
 
 export const applyDiscount = (discount: Discount, cents: number): number =>
   discount.type === "Percent"
-    ? __formaInt(cents - __formaInt(Math.trunc(__formaInt(cents * discount.rate) / 100)))
+    ? __formaInt(cents - __formaQuot(__formaInt(cents * discount.rate), 100))
     : discount.type === "Fixed"
       ? __formaInt(Math.max(0, __formaInt(cents - discount.cents)))
       : cents;

@@ -16,7 +16,7 @@
 3. **Effect TypeScript emission** (`packages/core/src/mechanics/checked-contract.ts` + `packages/core/src/mechanics/effect-typescript.ts`):
    - `builtinEmissions` (53 entries) with TypeScript-emitting `overload.emit` closures
    - `builtinArithmeticOperators` (6 entries: `+`, `-`, `*`, `/`, `max`, `min`)
-   - Special-cased wrappers/emissions in `effect-typescript.ts`: `__formaMod` (overrides `mod`), `__formaEq` (used for composite `=`, `!=`, and composite/float-array `includes?`/`contains?`), `__formaInt` (wraps Int-typed `+`, `-`, `*`, `min`, `max`, `abs`, `floor`, `ceil`, `round`, `quot`, `sum`), `Object.keys(...).length` / `Object.hasOwn(...)` for `count`/`empty?`/`includes?`/`contains?` on records and Maps, plus dedicated emissions for `=`, `!=`, `get`, `assoc`, `str`, `some`, `none`, `and`, `or`, `stream-*`, and combinators.
+   - Special-cased wrappers/emissions in `effect-typescript.ts`: `__formaMod` (overrides `mod`), `__formaQuot` (overrides `quot`), `__formaEq` (used for composite `=`, `!=`, and composite/float-array `includes?`/`contains?`), `__formaInt` (wraps Int-typed `+`, `-`, `*`, `min`, `max`, `abs`, `floor`, `ceil`, `round`, `sum`), `Object.keys(...).length` / `Object.hasOwn(...)` for `count`/`empty?`/`includes?`/`contains?` on records and Maps, plus dedicated emissions for `=`, `!=`, `get`, `assoc`, `str`, `some`, `none`, `and`, `or`, `stream-*`, and combinators.
 4. **HM type schemes** (`packages/core/src/type/builtin-schemes.ts` — 82 cases): core `builtinScheme`. In addition:
    - `packages/core/src/type/infer-effect.ts` (`effectBuiltinScheme`) adds 24 Effect-mode schemes (`any?`, `assoc`, `contains?`, `dissoc`, `empty?`, `every?`, `exponential`, `find`, `fixed`, `get-or-else`, `has-key?`, `includes?`, `is-none`, `is-some`, `jittered`, `keys`, `millis`, `minutes`, `not`, `recurs`, `seconds`, `spaced`, `to-string`, `vals`), covering every name in `builtinEmissions` + `builtinArithmeticOperators` when combined with `builtinScheme`.
    - `packages/core/src/type/infer-collections.ts` (`collectionOperations`) provides row/dictionary-aware typing for `assoc`, `dissoc`, `select-keys`, `merge`, `keys`, `vals`, `values`, `count`, `empty?`, `contains?`, `includes?`.
@@ -42,15 +42,12 @@
 
 ## Empirically Verified Behavioural Differences (Pure Evaluator/VM vs. Effect Interpreter)
 
-Remaining verified differences between the VM (`Evaluator.evaluateExprs`), compile-time tree evaluator (`Evaluator.evaluateCompileTimeExprs`), and Effect interpreter (`Mechanics.runEffectProgram`). Previously recorded differences for `+` on Float `-0.0`, `count`/`empty?` on records and `Map`s, spelling splits (`upper`/`upcase`, `lower`/`downcase`, `contains?`/`includes?`), missing pure `join`/`sum`, and Effect `decode` schema validation have been fixed.
+Remaining verified differences between the VM (`Evaluator.evaluateExprs`), compile-time tree evaluator (`Evaluator.evaluateCompileTimeExprs`), and Effect interpreter (`Mechanics.runEffectProgram`). Previously recorded differences for `+` on Float `-0.0`, `(quot x 0)` zero-divisor classification, `count`/`empty?` on records and `Map`s, spelling splits (`upper`/`upcase`, `lower`/`downcase`, `contains?`/`includes?`), missing pure `join`/`sum`, and Effect `decode` schema validation have been fixed (0 declared differences remain on the 37 shared builtins).
 
-1. **`(quot 7 0)` — Zero divisor error classification**:
-   - `defaultBuiltins` (`builtins/arithmetic.ts`) checks `if (right === 0) throw new TypeCheckError("quot", "nonzero divisor", "0")` (division-by-zero error).
-   - `effect-runner.ts` evaluates `checkFormaInt(Math.trunc(7 / 0))` = `checkFormaInt(Infinity)`, throwing `RangeError("Int outside the safe integer range")` (`int-range`), matching `effect-typescript.ts` (`__formaInt(Math.trunc(a / b))`) and pinned in `conformance/effect-typescript/cases/{builtin-contracts,pure-domain-logic}/expected.ts` and `test/mechanics/backend-parity.test.ts` (`div-04-quot-by-zero` → `int-range`).
-2. **`first` — Raw value / `nil` vs. `Option`**:
+1. **`first` — Raw value / `nil` vs. `Option`**:
    - `defaultBuiltins`: `(first [10 20])` → `10`; `(first [])` → `null` (`nil`).
    - `effect-runner.ts` (and `checked-contract.ts`): `(first [10 20])` → `Option.some(10)`; `(first [])` → `Option.none()`. (Note: `builtin-schemes.ts` types `first` as `(List a) -> a`, so in Effect mode HM infers `Int` while `effect-runner` returns `Option.some(10)`!)
-3. **`str` formatting on Floats and Keywords**:
+2. **`str` formatting on Floats and Keywords**:
    - `(str 2.0)`: Pure `"2."` vs. Effect `"2"`.
    - `(str -0.0)`: Pure `"-0."` vs. Effect `"0"`.
    - `(str (sqrt -1.0))`: Pure `"nan"` vs. Effect `"NaN"`.
@@ -58,19 +55,19 @@ Remaining verified differences between the VM (`Evaluator.evaluateExprs`), compi
    - `(str (/ -1.0 0.0))`: Pure `"-inf"` vs. Effect `"-Infinity"`.
    - `(str :admin)`: Pure `":admin"` vs. Effect `"admin"`.
    - Both agree on `nil` (`(str "a" nil "b")` → `"ab"`), `Int`, `Bool`, and `String`.
-4. **`keys` on records**:
+3. **`keys` on records**:
    - `defaultBuiltins`: `(keys {:a 1 :b 2})` → `[:a :b]` (`KKeyword` values with `:`).
    - `effect-runner.ts`: `(keys {:a 1 :b 2})` → `["a", "b"]` (bare strings).
    - Both agree on `(Map String V)` (`(keys (: {"a" 1 "b" 2} (Map String Int)))` → `["a", "b"]`).
-5. **`some` — Name collision**:
+4. **`some` — Name collision**:
    - `defaultBuiltins`: `(some pred coll)` returns the first truthy `(pred item)` or `null`.
    - `effect-runner.ts`: `(some x)` constructs `Option.some(x)`.
-6. **`decode` — Name collision**:
+5. **`decode` — Name collision**:
    - `defaultBuiltins`: `(decode runtime-schema value)` validates/transforms against a `:schema/type` map.
-   - `effect-runner.ts`: `(decode SchemaType value)` is an Effect combinator validating against live Effect `Schema` codecs (matching generated Effect TypeScript).
-7. **Variadic arities in unchecked pure runtime vs. fixed arities in checked Effect**:
+   - `effect-runner.ts`: `(decode SchemaType value)` is an Effect combinator validating against live Effect `Schema` codecs built exhaustively over `MECHANICS_SCHEMA_KINDS` / `MECHANICS_SCHEMA_PRIMITIVES` (matching generated Effect TypeScript, crashing loudly on unrecognised schema kinds or primitive names).
+6. **Variadic arities in unchecked pure runtime vs. fixed arities in checked Effect**:
    - `defaultBuiltins` allows variadic `(= 1 1 1)`, `(concat [1] [2] [3])`, `(conj [1] 2 3)`, `(assoc m :a 1 :b 2)`, `(dissoc m :a :b)`, and 3-arg `(get m :k default)`. HM & `effect-runner` accept fixed binary/ternary arities only.
-8. **`not` in unexpanded compile-time eval**:
+7. **`not` in unexpanded compile-time eval**:
    - Pure VM expands `(not x)` via `preludes/kernel.lisp` macro to `(if x false true)`. Unexpanded `evaluateCompileTimeExprs` fails with `Unbound symbol: not`. `effect-runner.ts` implements `not` as a builtin (`!isFormaTruthy(x)`).
 
 ## Complete Builtin Matrix (157 Names)
@@ -189,7 +186,7 @@ Columns:
 | `path` | `data` | — | — | — | — | Pure-only variadic path access. |
 | `pipe` | `control` | — | — | — | — | Pure-only function pipeline. |
 | `pow` | — | — | — | `core` | yes | Legacy HM-only spelling (no runtime). |
-| `quot` | `arithmetic` | `evalBuiltin` | `builtinEmissions` (+`__formaInt`) | `core` | yes | **Differs on zero divisor:** pure throws `nonzero divisor` (`div-zero`); Effect evaluates `formaInt(Math.trunc(a / 0))` → `safe integer range` (`int-range`), pinned in `backend-parity.test.ts`. Agree on all nonzero divisors. |
+| `quot` | `arithmetic` | `evalBuiltin` | `builtinEmissions` (overridden by `__formaQuot`) | `core` | yes | Int-only, nonzero divisor (`ZeroDivisorError` / `RangeError("quot requires a nonzero divisor")`), truncates toward zero, `-0 → 0`. Shared via `sharedBuiltins`. |
 | `recurs` | — | `evalBuiltin` | `builtinEmissions` | `effect` | — | Effect-only (`Schedule.recurs`). |
 | `reduce` | `collections` | `evalBuiltin` | `builtinEmissions` | `core` | yes | Higher-order (`Effect.gen` apply in pure vs sync callback in Effect). Agree on lists. |
 | `replace` | — | — | — | `core` | yes | Legacy HM-only spelling (no runtime). |
