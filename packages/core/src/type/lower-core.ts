@@ -32,7 +32,7 @@ import {
 } from "./core-expr.js";
 import { InferenceError } from "./errors.js";
 import type { DSLTypeProvider } from "./dsl-provider.js";
-import { atMacroCalls, sourceTraceOf } from "../evaluator/source-trace.js";
+import { atMacroCalls, sourceOriginsOf, sourceTraceOf } from "../evaluator/source-trace.js";
 
 // ---------------------------------------------------------------------------
 // Callback type
@@ -60,14 +60,24 @@ export const setInternalBindingCounter = (n: number) => {
 // Utilities
 // ---------------------------------------------------------------------------
 
+const authorSpans = new WeakMap<Span, Span>();
+
+/** Original author span of a lowered `Span` when macro expansion tagged its trace with the call span. */
+export const authorSpanOf = (span: Span): Span | undefined => authorSpans.get(span);
+
 export function spanOf(expr: SExpr): Span {
   const trace = sourceTraceOf(expr);
-  return {
+  const span: Span = {
     ...(trace.loc.sourceId ? {sourceId:trace.loc.sourceId} : {}),
     start: trace.loc.start,
     end: trace.loc.end,
     ...(trace.macroOrigins ? { macroOrigins: trace.macroOrigins } : {}),
   };
+  const loc = [expr.loc, ...sourceOriginsOf(expr).map((o) => o.loc)].find(
+    (l) => l.end > l.start && l.sourceId === span.sourceId && l.start >= span.start && l.end <= span.end && l.end - l.start < span.end - span.start,
+  );
+  if (loc) authorSpans.set(span, { ...(loc.sourceId ? { sourceId: loc.sourceId } : {}), start: loc.start, end: loc.end });
+  return span;
 }
 
 export function freshInternalBinding(prefix: string): string {

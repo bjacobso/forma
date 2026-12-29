@@ -24,6 +24,7 @@ import {
   type NodeTypeMap,
 } from "./context.js";
 import { inferProgram } from "./infer.js";
+import { authorSpanOf } from "./lower-core.js";
 import { lowerProgram } from "./lower.js";
 import { unifiedFormProvider } from "./unified-form-provider.js";
 import type { DSLTypeProvider } from "./dsl-provider.js";
@@ -151,12 +152,18 @@ function collectSpanTypes(
       fallbackOwner.set(bareKey, undefined);
       spanTypes.set(bareKey, type);
     }
+    const author = authorSpanOf(span);
+    if (author) recordSpan(author, type);
   };
 
   const visit = (expr: CoreExpr): void => {
     const resolved = resolveExprType(expr, nodeTypes);
-    if (resolved !== undefined) {
-      recordSpan(expr.span, resolved);
+    if (resolved !== undefined) recordSpan(expr.span, resolved);
+    if (expr._tag === "DefLayer" && expr.body.kind === "provide") {
+      for (const method of expr.body.methods) {
+        const helperType = nodeTypes.get(`${expr.id}:helper:${method.name}`);
+        if (helperType !== undefined) recordSpan(method.span, helperType);
+      }
     }
     for (const child of exprChildren(expr)) {
       visit(child);

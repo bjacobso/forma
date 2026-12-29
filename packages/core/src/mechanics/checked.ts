@@ -18,7 +18,19 @@ import {
   type CheckedOperationSignature, type EffectType, type LayerInfo, type MatchShape, type ResolvedCall, type ServiceMethodSignature,
 } from "./checked-contract.js";
 import { inlineBrands, recursiveSchemaNames, schemaReferences } from "./effect-schema.js";
-import { hmLayerSummaryToLayerType, lookupSpanMType, preserveNamedAliases } from "./hm-projection.js";
+import {
+  hasMTypeVar as hasTypeVar,
+  hmLayerSummaryToLayerType,
+  isIntMType as isIntType,
+  lookupSpanMType,
+  preserveNamedAliases,
+  preserveNumericPolymorphism,
+  projectErrorUnion,
+  projectFailEffect,
+  projectNumericReduceResult,
+  projectPureEffect,
+  unwrapLiftedEffectValue,
+} from "./hm-projection.js";
 import {
   arrayItems, containsLiterals, effectOf, emptySet, isRecord, prim, requirementService, resolve, setOf, showType, stringItems,
   tBool, tInt, tNever, tNumber, tString, tUnit, tUnknown, typeFromJson, unionSets, widenLiteral,
@@ -26,6 +38,38 @@ import {
 } from "./types.js";
 
 export interface MechanicsTypedSpan { readonly span: Span; readonly display: string; readonly exprTag: string }
+
+/** Reason codes for every remaining fallback path in `IrProjector`. */
+export const PROJECTION_FALLBACK_REASONS = [
+  "detached-or-error-ir",
+  "synthesized-span-collision",
+  "partial-handle-reqs",
+] as const;
+
+export type ProjectionFallbackReason = (typeof PROJECTION_FALLBACK_REASONS)[number];
+
+export interface ProjectionFallbackEvent {
+  readonly reason: ProjectionFallbackReason;
+  readonly mode: "checked-ok" | "checked-err" | "detached";
+  readonly nodeKind: string;
+}
+
+let fallbackObserver: ((event: ProjectionFallbackEvent) => void) | undefined;
+
+/** Observe fallback hits during IR projection (used by ratchet tests). */
+export function observeProjectionFallbacks<T>(
+  observer: (event: ProjectionFallbackEvent) => void,
+  run: () => T,
+): T {
+  const prev = fallbackObserver;
+  fallbackObserver = observer;
+  try {
+    return run();
+  } finally {
+    fallbackObserver = prev;
+  }
+}
+
 export interface CheckedMechanicsDeclarations {
   readonly ok: boolean;
   readonly declarations: readonly PackageableDeclaration[];
@@ -145,6 +189,20 @@ function collectTypedSpansAndBindings(declarations: readonly PackageableDeclarat
   return { typedSpans, bindingTypes };
 }
 
+function invariant(node: JsonValue | undefined, detail?: string): Error {
+  const rec = isRecord(node) ? node : undefined;
+  const head = rec && isRecord(arrayItems(rec["items"])[0]) ? (arrayItems(rec["items"])[0] as JsonRecord) : undefined;
+  const kind = rec ? String(rec["kind"] ?? "Record") : typeof node;
+  const tag = detail ?? String(rec?.["name"] ?? rec?.["operation"] ?? head?.["name"] ?? "");
+  const span = rec ? toSpan(rec["span"]) : undefined;
+  return new Error(`Projection invariant (${kind}${tag ? `:${tag}` : ""} at ${span ? `${span.sourceId}:${span.startOffset}-${span.endOffset}` : "no-span"})`);
+}
+
+function req<T>(v: T | undefined, node: JsonValue | undefined): T {
+  if (v === undefined) throw invariant(node);
+  return v;
+}
+
 // ---------------------------------------------------------------------------
 // HM-backed IR Projector
 // ---------------------------------------------------------------------------
@@ -179,6 +237,18 @@ class IrProjector {
       valueTypes: new WeakMap(), effectTypes: new WeakMap(), calls: new WeakMap(), matches: new WeakMap(),
       recordTargets: new WeakMap(), literalTargets: new WeakMap(), contextCalls: new WeakSet(),
     };
+  }
+
+  private fallbackType<T>(reason: ProjectionFallbackReason, node: JsonValue | undefined, compute: () => T): T {
+    if (reason === "detached-or-error-ir" && this.hm?.ok) throw invariant(node, reason);
+    if (fallbackObserver) {
+      fallbackObserver({
+        reason,
+        mode: !this.hm ? "detached" : this.hm.ok ? "checked-ok" : "checked-err",
+        nodeKind: isRecord(node) ? String(node["kind"] ?? "Record") : typeof node,
+      });
+    }
+    return compute();
   }
 
   run(): { readonly info: CheckedEffectInfo; readonly diagnostics: readonly CheckedEffectDiagnostic[] } {
@@ -232,11 +302,12 @@ class IrProjector {
           for (const item of arrayItems(payload["methods"])) {
             if (!isRecord(item) || typeof item["name"] !== "string") continue;
             const eff = typeFromJson(item["effect"], this.env);
+            if (eff.kind !== "effect") throw invariant(item);
             methods.set(item["name"], {
               ...(item["value"] === true ? { value: true } : {}),
               name: item["name"],
               params: this.paramsFromJson(item["params"], this.env),
-              effect: eff.kind === "effect" ? effectOf(eff.success, eff.errors, emptySet) : effectOf(tUnknown),
+              effect: effectOf(eff.success, eff.errors, emptySet),
             });
           }
           this.services.set(name, methods);
@@ -245,7 +316,8 @@ class IrProjector {
         case "EffectDef": {
           this.functionEnv.variables!.clear();
           const eff = typeFromJson(payload["effect"], this.functionEnv);
-          this.operations.set(name, { params: this.paramsFromJson(payload["params"], this.functionEnv), result: eff.kind === "effect" ? eff : effectOf(tUnknown) });
+          if (eff.kind !== "effect") throw invariant(payload);
+          this.operations.set(name, { params: this.paramsFromJson(payload["params"], this.functionEnv), result: eff });
           break;
         }
         case "FunctionDef":
@@ -404,17 +476,24 @@ class IrProjector {
     return t && t.kind !== "unknown" ? t : undefined;
   }
 
-  private hmEffect(node: JsonRecord): EffectType | undefined {
-    const t = this.hmType(node);
-    return t?.kind === "effect" ? t : undefined;
+  private effAlias(hmEff: EffectType, hint: MType): EffectType {
+    return effectOf(preserveNamedAliases(hmEff.success, hint, this.env), hmEff.errors, hmEff.requirements);
   }
 
-  private mergeHmEffect(hmEff: EffectType | undefined, local: EffectType): EffectType {
-    return hmEff ? (preserveNamedAliases(hmEff, local, this.env) as EffectType) : local;
+  private reqEff(hmEff: EffectType | undefined, node: JsonValue | undefined, hint: MType): EffectType {
+    return this.effAlias(req(hmEff, node), hint);
   }
 
-  private mergeHmValue(hmVal: MType | undefined, local: MType): MType {
-    return hmVal ? preserveNamedAliases(hmVal, local, this.env) : local;
+  private alias(hm: MType, hint: MType): MType {
+    return preserveNamedAliases(hm, hint, this.env);
+  }
+
+  private cbExpected(cbNode: JsonValue | undefined, paramTypes: readonly MType[], onMissing: () => MType): MType {
+    const hmCb = isRecord(cbNode) ? this.hmType(cbNode) : undefined;
+    if (hmCb?.kind === "function" && hmCb.params.length === paramTypes.length) {
+      return preserveNamedAliases(hmCb, { kind: "function", params: paramTypes, result: hmCb.result }, this.env);
+    }
+    return { kind: "function", params: paramTypes, result: onMissing() };
   }
 
   private recordContextCall(node: object, reqs: Provenance): void {
@@ -460,7 +539,7 @@ class IrProjector {
     if (!isRecord(impl)) return undefined;
     const hmLayer = this.hm?.bindings.get(name)?.layer;
     if (impl["kind"] === "Compose") {
-      const type = hmLayer ? hmLayerSummaryToLayerType(hmLayer, this.defaultSourceId) : this.layerExpr(impl["layer"]);
+      const type = hmLayer ? hmLayerSummaryToLayerType(hmLayer, this.defaultSourceId) : this.fallbackType("detached-or-error-ir", payload, () => this.layerExpr(impl["layer"]));
       return type ? { type, contextServices: [] } : undefined;
     }
     if (impl["kind"] !== "Service") return undefined;
@@ -489,7 +568,9 @@ class IrProjector {
       if (!isRecord(method) || typeof method["name"] !== "string") continue;
       const sig = serviceMethods?.get(method["name"]);
       const methodScope = new Map(scope);
-      stringItems(method["params"]).forEach((p, i) => methodScope.set(p, sig?.params[i]?.type ?? tUnknown));
+      stringItems(method["params"]).forEach((p, i) => {
+        methodScope.set(p, req(sig?.params[i]?.type, method));
+      });
       addNonScopeReqs(this.effect(method["body"], methodScope, sig?.effect.success).requirements);
     }
     this.layerContext = undefined;
@@ -497,7 +578,7 @@ class IrProjector {
 
     const type = hmLayer
       ? hmLayerSummaryToLayerType(hmLayer, this.defaultSourceId)
-      : { provides: serviceName ? [serviceName] : [], errors, requirements: normalizeServiceReqs(requirements) };
+      : this.fallbackType("detached-or-error-ir", payload, () => ({ provides: serviceName ? [serviceName] : [], errors, requirements: normalizeServiceReqs(requirements) }));
     return { type, contextServices: [...context.contextServices].sort() };
   }
 
@@ -530,28 +611,32 @@ class IrProjector {
   // -------------------------------------------------------------------------
 
   private effect(node: JsonValue | undefined, scope: ValueScope, expectedSuccess?: MType): EffectType {
-    if (!isRecord(node)) return effectOf(tUnknown);
+    if (!isRecord(node)) throw invariant(node);
     const result = this.effectInner(node, scope, expectedSuccess);
     this.info.effectTypes.set(node, result);
     return result;
   }
 
   private effectInner(node: JsonRecord, scope: ValueScope, expectedSuccess?: MType): EffectType {
-    const hmEff = this.hmEffect(node);
+    const hmRaw = this.hmType(node);
+    const hmEff = hmRaw?.kind === "effect" ? hmRaw : undefined;
     switch (node["kind"]) {
-      case "Succeed": { const s = this.value(node["value"], scope, expectedSuccess); return this.mergeHmEffect(hmEff, effectOf(s)); }
+      case "Succeed": {
+        const s = this.value(node["value"], scope, expectedSuccess);
+        return hmEff ? this.effAlias(hmEff, s) : this.fallbackType("synthesized-span-collision", node, () => effectOf(s));
+      }
       case "Pure":
       case "Value": {
         const val = node["value"];
         const type = this.value(val, scope, expectedSuccess);
-        if (type.kind === "effect") { if (isRecord(val)) this.recordContextCall(val, type.requirements); return type; }
-        return this.mergeHmEffect(hmEff, effectOf(type));
+        if (type.kind === "effect" && isRecord(val)) this.recordContextCall(val, type.requirements);
+        return projectPureEffect(type, hmEff, this.env);
       }
       case "Bind": return this.effect(node["value"], scope, expectedSuccess);
       case "Fail": {
         const errNode = node["error"];
         const failEff = (fallbackErrors: Provenance): EffectType =>
-          hmEff ? effectOf(tNever, hmEff.errors, hmEff.requirements) : effectOf(tNever, fallbackErrors);
+          hmEff ? projectFailEffect(hmEff) : this.fallbackType("synthesized-span-collision", node, () => effectOf(tNever, fallbackErrors));
         if (typeof errNode === "string") return failEff(setOf([errNode], node["span"]));
         if (isRecord(errNode) && errNode["kind"] === "Error") {
           const errName = String(errNode["errorType"] ?? "");
@@ -563,19 +648,24 @@ class IrProjector {
       }
       case "ServiceCall": {
         const service = String(node["service"] ?? ""), method = String(node["method"] ?? "");
-        const sig = this.services.get(service)?.get(method);
-        if (sig?.value === true && node["value"] !== true) {
+        const sig = req(this.services.get(service)?.get(method), node);
+        if (sig.value === true && node["value"] !== true) {
           this.error(node["span"], "mechanics/service-member-use", `${service}.${method} is an Effect value, not a function; write ${service}.${method} instead of (${service}.${method}).`);
         }
-        arrayItems(node["args"]).forEach((arg, i) => this.value(arg, scope, sig?.params[i]?.type));
-        return this.mergeHmEffect(hmEff, effectOf(sig?.effect.success ?? tUnknown, sig?.effect.errors ?? emptySet, setOf([`${service}.${method}`], node["span"])));
+        arrayItems(node["args"]).forEach((arg, i) => this.value(arg, scope, sig.params[i]?.type));
+        return hmEff
+          ? this.effAlias(hmEff, sig.effect.success)
+          : this.fallbackType("detached-or-error-ir", node, () => effectOf(sig.effect.success, sig.effect.errors, setOf([`${service}.${method}`], node["span"])));
       }
       case "OperationCall": {
-        const sig = this.operations.get(String(node["operation"] ?? ""));
+        const opName = String(node["operation"] ?? "");
+        const sig = req(this.operations.get(opName), node);
         const args = arrayItems(node["args"]);
-        const res = sig ? this.callArgs(sig.params.map((p) => p.type), sig.result, args, scope, hmEff) : (args.forEach((a) => this.value(a, scope)), effectOf(tUnknown));
-        const concreteSig = sig && !hasTypeVar(sig.result) && !(sig.result.success.kind === "named" && sig.result.success.name === "__Infer");
-        const eff = concreteSig ? sig.result : this.mergeHmEffect(hmEff, res.kind === "effect" ? res : effectOf(res));
+        const res = this.callArgs(sig.params.map((p) => p.type), sig.result, args, scope, hmEff);
+        const concreteSig = !hasTypeVar(sig.result) && !(sig.result.success.kind === "named" && sig.result.success.name === "__Infer");
+        const eff = concreteSig
+          ? sig.result
+          : this.reqEff(hmEff, node, res.kind === "effect" ? res.success : res);
         this.recordContextCall(node, eff.requirements);
         return eff;
       }
@@ -590,7 +680,9 @@ class IrProjector {
         }
         if (node["body"] !== undefined) {
           const body = this.effect(node["body"], inner, expectedSuccess);
-          return this.mergeHmEffect(hmEff, effectOf(body.success, unionSets(errors, body.errors), unionSets(requirements, body.requirements)));
+          return hmEff
+            ? this.effAlias(hmEff, body.success)
+            : this.fallbackType("synthesized-span-collision", node, () => effectOf(body.success, unionSets(errors, body.errors), unionSets(requirements, body.requirements)));
         }
         const forms = arrayItems(node["forms"]);
         let last: EffectType = effectOf(tUnit);
@@ -598,18 +690,25 @@ class IrProjector {
           last = this.effect(form, inner, i === forms.length - 1 ? expectedSuccess : undefined);
           errors = unionSets(errors, last.errors); requirements = unionSets(requirements, last.requirements);
         });
-        return this.mergeHmEffect(hmEff, effectOf(last.success, errors, requirements));
+        return hmEff
+          ? this.effAlias(hmEff, last.success)
+          : this.fallbackType("detached-or-error-ir", node, () => effectOf(last.success, errors, requirements));
       }
       case "If": {
         this.value(node["condition"], scope, tBool);
         const t = this.effect(node["then"], scope, expectedSuccess), e = this.effect(node["else"], scope, expectedSuccess);
-        return this.mergeHmEffect(hmEff, effectOf(combineBranches(t.success, e.success), unionSets(t.errors, e.errors), unionSets(t.requirements, e.requirements)));
+        const success = combineBranches(t.success, e.success);
+        if (hmEff) return this.effAlias(hmEff, success);
+        if (hmRaw && t.errors.size === 0 && e.errors.size === 0 && t.requirements.size === 0 && e.requirements.size === 0) {
+          return this.effAlias(projectPureEffect(hmRaw, undefined, this.env), success);
+        }
+        return this.fallbackType("synthesized-span-collision", node, () => effectOf(success, unionSets(t.errors, e.errors), unionSets(t.requirements, e.requirements)));
       }
       case "When":
       case "Unless": {
         this.value(node["condition"], scope, tBool);
-        const body = this.effect(node["body"], scope);
-        return hmEff ?? effectOf(tUnit, body.errors, body.requirements);
+        this.effect(node["body"], scope);
+        return req(hmEff, node);
       }
       case "Cond": {
         let success: MType = tNever, errors: Provenance = emptySet, requirements: Provenance = emptySet;
@@ -618,7 +717,7 @@ class IrProjector {
           const eff = this.effect(c["body"], scope, expectedSuccess);
           success = combineBranches(success, eff.success); errors = unionSets(errors, eff.errors); requirements = unionSets(requirements, eff.requirements);
         }
-        return this.mergeHmEffect(hmEff, effectOf(success, errors, requirements));
+        return hmEff ? this.effAlias(hmEff, success) : this.fallbackType("detached-or-error-ir", node, () => effectOf(success, errors, requirements));
       }
       case "Match": {
         const subject = this.value(node["value"], scope);
@@ -629,14 +728,14 @@ class IrProjector {
           const eff = this.effect(arm["body"], this.matchArmScope(scope, subject, shape, parsePattern(arm["pattern"], shape.kind)), expectedSuccess);
           success = combineBranches(success, eff.success); errors = unionSets(errors, eff.errors); requirements = unionSets(requirements, eff.requirements);
         }
-        return this.mergeHmEffect(hmEff, effectOf(success, errors, requirements));
+        return hmEff ? this.effAlias(hmEff, success) : this.fallbackType("detached-or-error-ir", node, () => effectOf(success, errors, requirements));
       }
       case "Catch":
       case "CatchTags":
       case "CatchAll": return this.effectCatch(node, scope, expectedSuccess, hmEff);
       case "Handle": return this.effectHandle(node, scope, expectedSuccess, hmEff);
       case "Combinator": return this.combinator(node, scope, expectedSuccess, hmEff);
-      default: return hmEff ?? effectOf(tUnknown);
+      default: return hmEff ?? this.fallbackType("detached-or-error-ir", node, () => effectOf(tUnknown));
     }
   }
 
@@ -653,14 +752,13 @@ class IrProjector {
         remaining.delete(errName);
         if (binding && binding !== "_") handlerScope.set(binding, { kind: "error", name: errName });
       } else {
-        const errUnion = errorsUnionType(body.errors);
         remaining.clear();
-        if (binding && binding !== "_") handlerScope.set(binding, errUnion);
+        if (binding && binding !== "_") handlerScope.set(binding, projectErrorUnion(body.errors));
       }
       const handled = this.effect(h["handler"], handlerScope, expectedSuccess);
       success = combineBranches(success, handled.success); errors = unionSets(errors, handled.errors); requirements = unionSets(requirements, handled.requirements);
     }
-    return this.mergeHmEffect(hmEff, effectOf(success, unionSets(remaining, errors), requirements));
+    return hmEff ? this.effAlias(hmEff, success) : this.fallbackType("detached-or-error-ir", node, () => effectOf(success, unionSets(remaining, errors), requirements));
   }
 
   private effectHandle(node: JsonRecord, scope: ValueScope, expectedSuccess: MType | undefined, hmEff: EffectType | undefined): EffectType {
@@ -670,7 +768,7 @@ class IrProjector {
     this.layerContext = saved;
 
     const handledMethods = new Set<string>(), handledWholeServices = new Set<string>();
-    let handlerErrors: Provenance = emptySet, handlerReqs: Provenance = emptySet;
+    let handlerReqs: Provenance = emptySet;
     for (const svcEntry of arrayItems(node["services"]).filter(isRecord)) {
       const svcName = String(svcEntry["service"] ?? ""), declared = this.services.get(svcName);
       for (const m of arrayItems(svcEntry["methods"]).filter(isRecord)) {
@@ -678,36 +776,30 @@ class IrProjector {
         handledMethods.add(`${svcName}.${mName}`);
         const sig = declared?.get(mName);
         const mScope = new Map(scope);
-        stringItems(m["params"]).forEach((p, i) => mScope.set(p, sig?.params[i]?.type ?? tUnknown));
-        const mEff = this.effect(m["body"], mScope, sig?.effect.success);
-        handlerErrors = unionSets(handlerErrors, mEff.errors); handlerReqs = unionSets(handlerReqs, mEff.requirements);
+        stringItems(m["params"]).forEach((p, i) => mScope.set(p, req(sig?.params[i]?.type, m)));
+        handlerReqs = unionSets(handlerReqs, this.effect(m["body"], mScope, sig?.effect.success).requirements);
       }
       if (declared && [...declared.keys()].every((m) => handledMethods.has(`${svcName}.${m}`))) handledWholeServices.add(svcName);
       else if (svcName) this.partiallyHandledServices.add(svcName);
     }
 
     const remainingReqs = new Map([...body.requirements].filter(([r]) => !handledMethods.has(r) && !handledWholeServices.has(requirementService(r))));
-    const remainingErrors = new Map(unionSets(body.errors, handlerErrors));
-    let success = body.success, errHandlerErrors: Provenance = emptySet;
+    let success = body.success;
     for (const errEntry of arrayItems(node["errors"]).filter(isRecord)) {
       const errName = typeof errEntry["errorType"] === "string" ? errEntry["errorType"] : undefined;
       const binding = typeof errEntry["binding"] === "string" ? errEntry["binding"] : undefined;
       const hScope = new Map(scope);
-      if (errName && errName !== "_") { remainingErrors.delete(errName); if (binding && binding !== "_") hScope.set(binding, { kind: "error", name: errName }); }
-      else { remainingErrors.clear(); if (binding && binding !== "_") hScope.set(binding, tUnknown); }
+      if (errName && errName !== "_") { if (binding && binding !== "_") hScope.set(binding, { kind: "error", name: errName }); }
+      else if (binding && binding !== "_") throw invariant(errEntry);
       const handled = this.effect(errEntry["handler"], hScope, expectedSuccess);
-      success = combineBranches(success, handled.success); errHandlerErrors = unionSets(errHandlerErrors, handled.errors); handlerReqs = unionSets(handlerReqs, handled.requirements);
+      success = combineBranches(success, handled.success);
+      handlerReqs = unionSets(handlerReqs, handled.requirements);
     }
 
-    const combinedReqs = unionSets(remainingReqs, handlerReqs);
-    const localEff = effectOf(success, unionSets(remainingErrors, errHandlerErrors), combinedReqs);
-    const result = hmEff && this.partiallyHandledServices.size === 0
-      ? this.mergeHmEffect(hmEff, localEff)
-      : effectOf(
-          hmEff ? preserveNamedAliases(hmEff.success, success, this.env) : success,
-          hmEff?.errors ?? unionSets(remainingErrors, errHandlerErrors),
-          combinedReqs,
-        );
+    const eff = req(hmEff, node);
+    const result = this.partiallyHandledServices.size === 0
+      ? this.effAlias(eff, success)
+      : this.fallbackType("partial-handle-reqs", node, () => effectOf(preserveNamedAliases(eff.success, success, this.env), eff.errors, unionSets(remainingReqs, handlerReqs)));
     this.recordContextCall(node, result.requirements);
     return result;
   }
@@ -723,100 +815,113 @@ class IrProjector {
         if (p && p !== "_") inner.set(p, paramType);
         return this.effect(cb["body"], inner, expectedRes);
       }
-      const t = this.value(cb, scope, { kind: "function", params: [paramType], result: effectOf(expectedRes ?? tUnknown) });
-      return t.kind === "function" && t.result.kind === "effect" ? t.result : effectOf(tUnknown);
+      const t = this.value(cb, scope, expectedRes ? { kind: "function", params: [paramType], result: effectOf(expectedRes) } : undefined);
+      return t.kind === "function" && t.result.kind === "effect" ? t.result : this.fallbackType("detached-or-error-ir", cb, () => effectOf(tUnknown));
     };
 
     switch (name) {
-      case "scoped": {
-        const inner = this.effect(args[0], scope, expectedSuccess);
-        const reqs = new Map(inner.requirements); reqs.delete("Scope");
-        return this.mergeHmEffect(hmEff, effectOf(inner.success, inner.errors, reqs));
-      }
+      case "scoped":
+        return this.reqEff(hmEff, node, this.effect(args[0], scope, expectedSuccess).success);
       case "acquire-release": {
         const acq = this.effect(args[0], scope, expectedSuccess), rel = effectCb(args[1], acq.success, tUnit);
-        return this.mergeHmEffect(hmEff, effectOf(acq.success, acq.errors, unionSets(acq.requirements, rel.requirements, setOf(["Scope"], node["span"]))));
+        return hmEff
+          ? this.effAlias(hmEff, acq.success)
+          : this.fallbackType("detached-or-error-ir", node, () => effectOf(acq.success, acq.errors, unionSets(acq.requirements, rel.requirements, setOf(["Scope"], node["span"]))));
       }
       case "ensuring": {
-        const body = this.effect(args[0], scope, expectedSuccess), fin = this.effect(args[1], scope, tUnit);
-        return this.mergeHmEffect(hmEff, effectOf(body.success, body.errors, unionSets(body.requirements, fin.requirements)));
+        const body = this.effect(args[0], scope, expectedSuccess);
+        this.effect(args[1], scope, tUnit);
+        return this.reqEff(hmEff, node, body.success);
       }
-      case "add-finalizer": {
-        const fin = this.effect(args[0], scope, tUnit);
-        return hmEff ?? effectOf(tUnit, emptySet, unionSets(fin.requirements, setOf(["Scope"], node["span"])));
-      }
+      case "add-finalizer":
+        this.effect(args[0], scope, tUnit);
+        return req(hmEff, node);
       case "all": {
         const target = args[0];
         if (option("concurrency") !== undefined) this.value(option("concurrency"), scope);
-        let errors: Provenance = emptySet, requirements: Provenance = emptySet;
         if (isRecord(target) && (target["kind"] === "EffectRecord" || target["kind"] === "Record")) {
           const fields: MField[] = [];
           for (const e of arrayItems(target["entries"]).filter(isRecord)) {
             const key = typeof e["key"] === "string" ? e["key"] : recordKey(e["key"]);
             const eff = this.effect(e["value"], scope);
-            errors = unionSets(errors, eff.errors); requirements = unionSets(requirements, eff.requirements);
             if (key !== undefined) fields.push({ name: key, type: eff.success, optional: false });
           }
-          return this.mergeHmEffect(hmEff, effectOf({ kind: "struct", fields }, errors, requirements));
+          return this.reqEff(hmEff, node, { kind: "struct", fields });
         }
         if (isRecord(target) && (target["kind"] === "EffectVector" || target["kind"] === "Vector")) {
           const expTuple = expectedSuccess ? resolve(expectedSuccess, this.env) : undefined;
-          const items = arrayItems(target["items"]).map((item, i) => {
-            const eff = this.effect(item, scope, expTuple?.kind === "tuple" ? expTuple.items[i] : undefined);
-            errors = unionSets(errors, eff.errors); requirements = unionSets(requirements, eff.requirements);
-            return eff.success;
-          });
-          return this.mergeHmEffect(hmEff, effectOf({ kind: "tuple", items }, errors, requirements));
+          const items = arrayItems(target["items"]).map((item, i) =>
+            this.effect(item, scope, expTuple?.kind === "tuple" ? expTuple.items[i] : undefined).success,
+          );
+          return this.reqEff(hmEff, node, { kind: "tuple", items });
         }
-        return hmEff ?? effectOf(tUnknown);
+        throw invariant(node);
       }
       case "for-each": {
         if (option("concurrency") !== undefined) this.value(option("concurrency"), scope);
         const list = resolve(this.value(args[0], scope), this.env);
         const exp = expectedSuccess ? resolve(expectedSuccess, this.env) : undefined;
-        const cb = effectCb(args[1], list.kind === "array" ? list.item : tUnknown, exp?.kind === "array" ? exp.item : undefined);
-        return this.mergeHmEffect(hmEff, effectOf({ kind: "array", item: cb.success }, cb.errors, cb.requirements));
+        const cb = effectCb(args[1], list.kind === "array" ? list.item : this.fallbackType("detached-or-error-ir", node, () => tUnknown), exp?.kind === "array" ? exp.item : undefined);
+        return hmEff
+          ? this.effAlias(hmEff, { kind: "array", item: cb.success })
+          : this.fallbackType("detached-or-error-ir", node, () => effectOf({ kind: "array", item: cb.success }, cb.errors, cb.requirements));
       }
       case "race": {
         const l = this.effect(args[0], scope, expectedSuccess), r = this.effect(args[1], scope, expectedSuccess);
-        return this.mergeHmEffect(hmEff, effectOf(combineBranches(l.success, r.success), unionSets(l.errors, r.errors), unionSets(l.requirements, r.requirements)));
+        return this.reqEff(hmEff, node, combineBranches(l.success, r.success));
       }
-      case "fork": { const i = this.effect(args[0], scope); return this.mergeHmEffect(hmEff, effectOf({ kind: "fiber", success: i.success, errors: i.errors }, emptySet, i.requirements)); }
-      case "join": { const f = resolve(this.value(args[0], scope), this.env); return this.mergeHmEffect(hmEff, f.kind === "fiber" ? effectOf(f.success, f.errors) : effectOf(tUnknown)); }
+      case "fork": {
+        const i = this.effect(args[0], scope);
+        return this.reqEff(hmEff, node, { kind: "fiber", success: i.success, errors: emptySet });
+      }
+      case "join": {
+        const f = resolve(this.value(args[0], scope), this.env);
+        const local = f.kind === "fiber" ? effectOf(f.success, f.errors) : this.fallbackType("detached-or-error-ir", node, () => effectOf(tUnknown));
+        return hmEff ? this.effAlias(hmEff, local.success) : this.fallbackType("detached-or-error-ir", node, () => local);
+      }
       case "interrupt":
       case "sleep":
-      case "log": args.forEach((a) => this.value(a, scope)); return hmEff ?? effectOf(tUnit);
+      case "log":
+        args.forEach((a) => this.value(a, scope));
+        return req(hmEff, node);
       case "timeout": {
         const i = this.effect(args[0], scope, expectedSuccess); this.value(args[1], scope);
-        return this.mergeHmEffect(hmEff, effectOf(i.success, unionSets(i.errors, setOf(["TimeoutError"], node["span"])), i.requirements));
+        return this.reqEff(hmEff, node, i.success);
       }
       case "retry":
       case "repeat": {
         const i = this.effect(args[0], scope, expectedSuccess);
         optionEntries.forEach((e) => this.value(e["value"], scope));
-        return this.mergeHmEffect(hmEff, i);
+        return hmEff ? this.effAlias(hmEff, i.success) : this.fallbackType("detached-or-error-ir", node, () => i);
       }
       case "map-error": {
         const i = this.effect(args[0], scope, expectedSuccess);
-        const cb = this.value(args[1], scope, { kind: "function", params: [errorsUnionType(i.errors)], result: tUnknown });
-        return this.mergeHmEffect(hmEff, effectOf(i.success, cb.kind === "function" && cb.result.kind === "error" ? setOf([cb.result.name], node["span"]) : emptySet, i.requirements));
+        this.value(args[1], scope, this.cbExpected(args[1], [projectErrorUnion(i.errors)], () => { throw invariant(args[1]); }));
+        return this.reqEff(hmEff, node, i.success);
       }
       case "or-else-succeed": {
         const i = this.effect(args[0], scope, expectedSuccess);
         const fb = this.value(args[1], scope, expectedSuccess ?? i.success);
-        return this.mergeHmEffect(hmEff, effectOf(expectedSuccess ?? combineBranches(i.success, fb), emptySet, i.requirements));
+        return this.reqEff(hmEff, node, expectedSuccess ?? combineBranches(i.success, fb));
       }
-      case "or-die": { const i = this.effect(args[0], scope, expectedSuccess); return this.mergeHmEffect(hmEff, effectOf(i.success, emptySet, i.requirements)); }
-      case "option": { const i = this.effect(args[0], scope); return this.mergeHmEffect(hmEff, effectOf({ kind: "option", item: i.success }, emptySet, i.requirements)); }
-      case "result": { const i = this.effect(args[0], scope); return this.mergeHmEffect(hmEff, effectOf({ kind: "result", success: i.success, failure: i.errors.size === 0 ? tNever : errorsUnionType(i.errors) }, emptySet, i.requirements)); }
+      case "or-die":
+        return this.reqEff(hmEff, node, this.effect(args[0], scope, expectedSuccess).success);
+      case "option":
+        return this.reqEff(hmEff, node, { kind: "option", item: this.effect(args[0], scope).success });
+      case "result":
+        return this.reqEff(hmEff, node, { kind: "result", success: this.effect(args[0], scope).success, failure: tNever });
       case "provide": {
         const saved = this.layerContext; this.layerContext = undefined;
         const inner = this.effect(args[0], scope, expectedSuccess);
         this.layerContext = saved;
         const lv = this.value(args[1], scope), layer = lv.kind === "layer" ? lv.layer : undefined;
-        const provided = new Set(layer?.provides ?? []);
-        const remaining = new Map([...inner.requirements].filter(([r]) => !provided.has(requirementService(r))));
-        const result = this.mergeHmEffect(hmEff, effectOf(inner.success, unionSets(inner.errors, layer?.errors ?? emptySet), unionSets(remaining, layer?.requirements ?? emptySet)));
+        const result = hmEff
+          ? this.effAlias(hmEff, inner.success)
+          : this.fallbackType("detached-or-error-ir", node, () => {
+              const provided = new Set(layer?.provides ?? []);
+              const remaining = new Map([...inner.requirements].filter(([r]) => !provided.has(requirementService(r))));
+              return effectOf(inner.success, unionSets(inner.errors, layer?.errors ?? emptySet), unionSets(remaining, layer?.requirements ?? emptySet));
+            });
         this.recordContextCall(node, result.requirements);
         return result;
       }
@@ -825,23 +930,38 @@ class IrProjector {
         const expectedItem = exp?.kind === "ref" ? exp.item : undefined;
         const init = this.value(args[0], scope, expectedItem);
         const item = expectedItem ?? (init.kind !== "unknown" ? widenLiteral(init) : undefined);
-        return item ? effectOf({ kind: "ref", item }) : (hmEff ?? effectOf({ kind: "ref", item: tUnknown }));
+        return item ? effectOf({ kind: "ref", item }) : req(hmEff, node);
       }
-      case "ref-get": { const r = resolve(this.value(args[0], scope), this.env); return this.mergeHmEffect(hmEff, effectOf(r.kind === "ref" ? r.item : tUnknown)); }
-      case "ref-set": { const r = resolve(this.value(args[0], scope), this.env); this.value(args[1], scope, r.kind === "ref" ? r.item : undefined); return hmEff ?? effectOf(tUnit); }
-      case "ref-update": { const r = resolve(this.value(args[0], scope), this.env); const it = r.kind === "ref" ? r.item : tUnknown; this.value(args[1], scope, { kind: "function", params: [it], result: it }); return hmEff ?? effectOf(tUnit); }
+      case "ref-get": {
+        const r = resolve(this.value(args[0], scope), this.env);
+        if (r.kind !== "ref") throw invariant(node);
+        return hmEff ? this.effAlias(hmEff, r.item) : this.fallbackType("synthesized-span-collision", node, () => effectOf(r.item));
+      }
+      case "ref-set": {
+        const r = resolve(this.value(args[0], scope), this.env);
+        this.value(args[1], scope, r.kind === "ref" ? r.item : undefined);
+        return hmEff ?? this.fallbackType("synthesized-span-collision", node, () => effectOf(tUnit));
+      }
+      case "ref-update": {
+        const r = resolve(this.value(args[0], scope), this.env);
+        if (r.kind !== "ref") throw invariant(node);
+        this.value(args[1], scope, { kind: "function", params: [r.item], result: r.item });
+        return hmEff ?? this.fallbackType("detached-or-error-ir", node, () => effectOf(tUnit));
+      }
       case "config": {
-        const t = isRecord(args[0]) ? typeFromJson(args[0]["type"], this.env) : tString;
+        if (!isRecord(args[0])) throw invariant(node);
+        const t = typeFromJson(args[0]["type"], this.env);
         this.value(args[1], scope, tString);
         const def = option("default"); if (def !== undefined) this.value(def, scope, t);
-        return effectOf(t, hmEff?.errors ?? (def !== undefined ? emptySet : setOf(["ConfigError"], node["span"])));
+        return this.reqEff(hmEff, node, t);
       }
       case "decode": {
-        const t = isRecord(args[0]) ? typeFromJson(args[0]["type"], this.env) : tUnknown;
+        if (!isRecord(args[0])) throw invariant(node);
+        const t = typeFromJson(args[0]["type"], this.env);
         this.value(args[1], scope);
-        return effectOf(t, hmEff?.errors ?? setOf(["SchemaError"], node["span"]));
+        return this.reqEff(hmEff, node, t);
       }
-      default: return hmEff ?? effectOf(tUnknown);
+      default: throw invariant(node);
     }
   }
 
@@ -850,7 +970,7 @@ class IrProjector {
   // -------------------------------------------------------------------------
 
   private value(node: JsonValue | undefined, scope: ValueScope, expected?: MType): MType {
-    if (!isRecord(node)) return tUnknown;
+    if (!isRecord(node)) throw invariant(node);
     const type = this.valueInner(node, scope, expected);
     this.info.valueTypes.set(node, type);
     return type;
@@ -868,13 +988,14 @@ class IrProjector {
       case "Expr": {
         const kw = keywordName(node);
         if (kw !== undefined) { if (expected && containsLiterals(expected, this.env)) this.info.literalTargets.set(node, expected); return { kind: "literal", value: kw }; }
-        return isRecord(node["source"]) && node["source"]["kind"] === "Nil" ? tUnit : (this.hmType(node) ?? tUnknown);
+        if (isRecord(node["source"]) && node["source"]["kind"] === "Nil") return tUnit;
+        return req(this.hmType(node), node);
       }
       case "Var": return this.resolveVar(node, String(node["name"] ?? ""), scope, expected);
       case "Record": return this.recordLiteral(node, scope, expected);
       case "Vector": return this.vectorLiteral(node, scope, expected);
       case "List": return this.application(node, scope, expected);
-      default: return this.hmType(node) ?? tUnknown;
+      default: return req(this.hmType(node), node);
     }
   }
 
@@ -888,7 +1009,7 @@ class IrProjector {
     }
     if (name === "none") {
       const resolved = expected ? resolve(expected, this.env) : undefined;
-      return resolved?.kind === "option" ? resolved : (this.hmType(node) ?? { kind: "option", item: tNever });
+      return resolved?.kind === "option" ? resolved : (this.hmType(node) ?? this.fallbackType("detached-or-error-ir", node, () => ({ kind: "option", item: tNever })));
     }
     const tagged = this.findTaggedConstructor(name);
     if (tagged) {
@@ -912,26 +1033,24 @@ class IrProjector {
     const arithOp = builtinArithmeticOperators.get(name);
     if (arithOp) {
       this.info.calls.set(node, { kind: "arithmetic", operator: arithOp });
-      // A numeric-polymorphic binding such as `(define plus +)` keeps its declared
-      // type: the node's own inferred type may have been defaulted to Int.
-      const fnType = expected?.kind === "function" && hasTypeVar(expected) ? expected : this.hmType(node) ?? expected;
-      return fnType?.kind === "function" ? fnType : { kind: "function", params: [tNumber, tNumber], result: tNumber };
+      const fnType = preserveNumericPolymorphism(this.hmType(node), expected);
+      if (fnType?.kind !== "function") throw invariant(node);
+      return fnType;
     }
     const overloads = builtinEmissions.get(name);
     if (overloads) {
-      const targetFn = expected?.kind === "function" ? expected : this.hmType(node);
+      const targetFn = preserveNumericPolymorphism(this.hmType(node), expected) ?? (expected?.kind === "function" ? expected : undefined);
       const arityMatches = targetFn?.kind === "function" ? overloads.filter((o) => o.params.length === targetFn.params.length) : overloads;
       const candidates = arityMatches.length > 0 ? arityMatches : overloads;
       const base = targetFn?.kind === "function" && isIntType(targetFn.result)
         ? (candidates.find((o) => isIntType(o.result)) ?? candidates[0]!)
         : (candidates.find((o) => !isIntType(o.result)) ?? candidates[0]!);
-      const resolved: BuiltinEmission = targetFn?.kind === "function" && targetFn.params.length === base.params.length
-        ? { ...base, params: targetFn.params, result: targetFn.result }
-        : base;
+      if (targetFn?.kind !== "function" || targetFn.params.length !== base.params.length) throw invariant(node);
+      const resolved: BuiltinEmission = { ...base, params: targetFn.params, result: targetFn.result };
       this.info.calls.set(node, { kind: "builtin", name, overload: resolved });
       return { kind: "function", params: resolved.params, result: resolved.result };
     }
-    return this.hmType(node) ?? tUnknown;
+    return req(this.hmType(node), node);
   }
 
   private recordLiteral(node: JsonRecord, scope: ValueScope, expected?: MType): MType {
@@ -953,7 +1072,7 @@ class IrProjector {
     }
     if (expected?.kind === "named") return expected;
     if (resolvedExpected?.kind === "map") return resolvedExpected;
-    return this.hmType(node) ?? { kind: "struct", fields };
+    return this.hmType(node) ?? this.fallbackType("detached-or-error-ir", node, () => ({ kind: "struct", fields }));
   }
 
   private vectorLiteral(node: JsonRecord, scope: ValueScope, expected?: MType): MType {
@@ -964,7 +1083,7 @@ class IrProjector {
     let itemType: MType = tNever;
     for (const item of items) itemType = combineBranches(itemType, this.value(item, scope, expectedItem));
     const fallback: MType = { kind: "array", item: expectedItem ?? (itemType.kind === "never" ? tNever : widenLiteral(itemType)) };
-    return expectedItem ? fallback : (this.hmType(node) ?? fallback);
+    return expectedItem ? fallback : (this.hmType(node) ?? this.fallbackType("detached-or-error-ir", node, () => fallback));
   }
 
   private application(node: JsonRecord, scope: ValueScope, expected?: MType): MType {
@@ -977,7 +1096,7 @@ class IrProjector {
     if (!name) {
       const fnType = this.value(headNode, scope);
       args.forEach((arg, i) => this.value(arg, scope, fnType.kind === "function" ? fnType.params[i] : undefined));
-      return hmRes ?? (fnType.kind === "function" ? fnType.result : tUnknown);
+      return req(hmRes, node);
     }
     const resolveAs = (call: ResolvedCall) => { this.info.calls.set(node, call); };
 
@@ -989,10 +1108,10 @@ class IrProjector {
         const expectedFn = expected ? resolve(expected, this.env) : undefined;
         const fnHint = hmRes?.kind === "function"
           ? (expectedFn?.kind === "function" ? preserveNamedAliases(hmRes, expectedFn, this.env) : hmRes)
-          : expectedFn;
+          : this.fallbackType("detached-or-error-ir", node, () => expectedFn);
         const expectedParams = fnHint?.kind === "function" ? fnHint.params : [];
         const paramTypes = paramNodes.map((p, i) => {
-          const pType = expectedParams[i] ?? tUnknown;
+          const pType = req(expectedParams[i], p);
           fnScope.set(isRecord(p) ? String(p["name"]) : "_", pType);
           return pType;
         });
@@ -1002,7 +1121,8 @@ class IrProjector {
         resolveAs({ kind: "special", name });
         this.value(args[0], scope, tBool);
         const t = this.value(args[1], scope, expected), e = this.value(args[2], scope, expected);
-        return this.mergeHmValue(hmRes, combineBranches(t, e));
+        const local = combineBranches(t, e);
+        return hmRes ? this.alias(hmRes, local) : this.fallbackType("detached-or-error-ir", node, () => local);
       }
       case "cond": {
         resolveAs({ kind: "special", name });
@@ -1011,7 +1131,7 @@ class IrProjector {
           if (!isElseCondition(args[i])) this.value(args[i], scope, tBool);
           result = combineBranches(result, this.value(args[i + 1], scope, expected));
         }
-        return this.mergeHmValue(hmRes, result);
+        return hmRes ? this.alias(hmRes, result) : this.fallbackType("detached-or-error-ir", node, () => result);
       }
       case "let": {
         resolveAs({ kind: "special", name });
@@ -1027,10 +1147,10 @@ class IrProjector {
       case "str": resolveAs({ kind: "special", name }); args.forEach((a) => this.value(a, scope)); return tString;
       case ":": {
         resolveAs({ kind: "special", name });
-        const target = typeFromValueSyntax(args[1], this.env) ?? hmRes ?? expected;
+        const target = req(typeFromValueSyntax(args[1], this.env) ?? hmRes ?? expected, node);
         this.value(args[0], scope, target);
-        if (target && isRecord(args[1])) this.info.valueTypes.set(args[1], target);
-        return target ?? tUnknown;
+        if (isRecord(args[1])) this.info.valueTypes.set(args[1], target);
+        return target;
       }
       case "some": {
         resolveAs({ kind: "special", name });
@@ -1045,7 +1165,7 @@ class IrProjector {
         for (let i = 1; i + 1 < args.length; i += 2) {
           result = combineBranches(result, this.value(args[i + 1], this.matchArmScope(scope, subject, shape, parsePattern(args[i], shape.kind)), expected));
         }
-        return this.mergeHmValue(hmRes, result);
+        return hmRes ? this.alias(hmRes, result) : this.fallbackType("detached-or-error-ir", node, () => result);
       }
       case "=":
       case "!=": resolveAs({ kind: "equality", operator: name }); this.value(args[0], scope); this.value(args[1], scope); return tBool;
@@ -1057,7 +1177,7 @@ class IrProjector {
         const field = fields.find((f) => f.name === key);
         if (field?.optional) { resolveAs({ kind: "get", access: "optional-field" }); return { kind: "option", item: field.type }; }
         resolveAs({ kind: "get", access: "field" });
-        return field?.type ?? hmRes ?? tUnknown;
+        return field?.type ?? hmRes ?? this.fallbackType("detached-or-error-ir", node, () => tUnknown);
       }
       case "assoc": {
         const target = this.value(args[0], scope), resolved = resolve(target, this.env);
@@ -1070,9 +1190,16 @@ class IrProjector {
       }
     }
 
-    if (name.startsWith("stream-")) { resolveAs({ kind: "stream", name }); return this.streamApplication(name, args, scope, expected, hmRes); }
+    if (name.startsWith("stream-")) { resolveAs({ kind: "stream", name }); return this.streamApplication(node, name, args, scope, expected, hmRes); }
     const local = scope.get(name);
-    if (local) { resolveAs({ kind: "local", name }); args.forEach((a, i) => this.value(a, scope, local.kind === "function" ? local.params[i] : undefined)); return this.mergeHmValue(hmRes, local.kind === "function" ? local.result : tUnknown); }
+    if (local) {
+      resolveAs({ kind: "local", name });
+      const hmHead = isRecord(headNode) ? this.hmType(headNode) : undefined;
+      const fn = hmHead?.kind === "function" ? hmHead : local.kind === "function" ? local : undefined;
+      if (!fn) throw invariant(node);
+      args.forEach((a, i) => this.value(a, scope, fn.params[i]));
+      return hmRes ? this.alias(hmRes, fn.result) : this.fallbackType("detached-or-error-ir", node, () => fn.result);
+    }
     if (this.errorNames.has(name)) { resolveAs({ kind: "error", name }); if (args[0]) this.value(args[0], scope, { kind: "struct", fields: this.errorFields.get(name) ?? [] }); return { kind: "error", name }; }
     if (this.classes.has(name)) { resolveAs({ kind: "class", name }); if (args[0]) this.value(args[0], scope, { kind: "struct", fields: this.classes.get(name) ?? [] }); return { kind: "class", name }; }
     const tagged = this.findTaggedConstructor(name);
@@ -1080,26 +1207,38 @@ class IrProjector {
     const schema = this.schemas.get(name);
     if (schema) { resolveAs({ kind: schema.kind === "brand" ? "brand" : "construct", name }); if (args[0]) this.value(args[0], scope, schema.kind === "brand" ? schema.base : { kind: "named", name }); return { kind: "named", name }; }
     const fn = this.functions.get(name);
-    if (fn) { resolveAs({ kind: "function", name }); return this.callArgs(fn.params.map((p) => p.type), fn.result, args, scope, hmRes ?? expected); }
+    if (fn) { resolveAs({ kind: "function", name }); return this.callArgs(fn.params.map((p) => p.type), fn.result, args, scope, hmRes ?? this.fallbackType("synthesized-span-collision", node, () => expected)); }
     const constVal = this.constants.get(name);
-    if (constVal) { const rc = resolve(constVal, this.env); if (rc.kind === "function") { resolveAs({ kind: "function", name }); return this.callArgs(rc.params, rc.result, args, scope, hmRes ?? expected); } }
+    if (constVal) {
+      const rc = resolve(constVal, this.env);
+      if (rc.kind === "function") {
+        resolveAs({ kind: "function", name });
+        return this.callArgs(rc.params, rc.result, args, scope, req(hmRes, node));
+      }
+    }
     const op = this.operations.get(name);
     if (op) {
       resolveAs({ kind: "operation", name });
-      const res = this.callArgs(op.params.map((p) => p.type), op.result, args, scope, hmRes ?? expected);
+      const res = this.callArgs(op.params.map((p) => p.type), op.result, args, scope, req(hmRes, node));
       if (res.kind === "effect") this.recordContextCall(node, res.requirements);
       return res;
     }
     const dot = name.indexOf(".");
     if (dot > 0) {
       const svc = name.slice(0, dot), method = name.slice(dot + 1), sig = this.services.get(svc)?.get(method);
-      if (sig) { resolveAs({ kind: "service", service: svc, method }); args.forEach((a, i) => this.value(a, scope, sig.params[i]?.type)); return this.mergeHmValue(hmRes, effectOf(sig.effect.success, sig.effect.errors, setOf([name], node["span"]))); }
+      if (sig) {
+        resolveAs({ kind: "service", service: svc, method });
+        args.forEach((a, i) => this.value(a, scope, sig.params[i]?.type));
+        return hmRes
+          ? this.alias(hmRes, effectOf(sig.effect.success))
+          : this.fallbackType("detached-or-error-ir", node, () => effectOf(sig.effect.success, sig.effect.errors, setOf([name], node["span"])));
+      }
     }
     if (name === "reduce" && args.length === 3 && isRecord(args[0]) && args[0]["kind"] === "Var" && builtinArithmeticOperators.has(String(args[0]["name"]))) {
       const seed = widenLiteral(this.value(args[1], scope, tNumber)), list = resolve(this.value(args[2], scope), this.env);
-      const item = list.kind === "array" ? widenLiteral(list.item) : tNumber;
-      const valueHmRes = hmRes?.kind === "effect" ? hmRes.success : hmRes;
-      const result = valueHmRes && !hasTypeVar(valueHmRes) ? valueHmRes : (args[0]["name"] === "/" || (seed.kind === "prim" && seed.name === "Float") ? tNumber : item);
+      if (list.kind !== "array") throw invariant(node);
+      const item = widenLiteral(list.item);
+      const result = projectNumericReduceResult(String(args[0]["name"]), req(hmRes, node), seed, item);
       this.value(args[0], scope, { kind: "function", params: [result, item], result });
       resolveAs({ kind: "builtin", name, overload: builtinEmissions.get(name)![0]! });
       return result;
@@ -1113,8 +1252,8 @@ class IrProjector {
         if (type.kind === "var" && type.numeric) numericVar = type;
         else if (!isIntType(type)) allInt = false;
       }
-      const valueHmRes = hmRes?.kind === "effect" ? hmRes.success : hmRes;
-      return valueHmRes ?? (name !== "/" && numericVar && allInt ? numericVar : name === "/" ? tNumber : allInt ? tInt : tNumber);
+      const valueHmRes = unwrapLiftedEffectValue(hmRes);
+      return valueHmRes ?? this.fallbackType("detached-or-error-ir", node, () => (name !== "/" && numericVar && allInt ? numericVar : name === "/" ? tNumber : allInt ? tInt : tNumber));
     }
     const overloads = builtinEmissions.get(name);
     if (overloads) return this.projectBuiltinCall(node, name, overloads, args, scope, expected, hmRes);
@@ -1122,38 +1261,57 @@ class IrProjector {
       this.error(node["span"], "mechanics/effect-in-value", `${name} builds an effect, so it belongs in an effect body (an operation, a layer method, or an effect (fn ...) argument). In a value, call an operation instead.`);
     }
     args.forEach((arg) => this.value(arg, scope));
-    return hmRes ?? tUnknown;
+    return hmRes ?? this.fallbackType("detached-or-error-ir", node, () => tUnknown);
   }
 
-  private streamApplication(name: string, args: readonly JsonValue[], scope: ValueScope, expected: MType | undefined, hmRes: MType | undefined): MType {
-    if (name === "stream-of") { const l = resolve(this.value(args[0], scope), this.env); return this.mergeHmValue(hmRes, { kind: "stream", item: l.kind === "array" ? l.item : tUnknown, errors: emptySet, requirements: emptySet }); }
-    if (name === "stream-range") { this.value(args[0], scope, tInt); this.value(args[1], scope, tInt); return hmRes ?? { kind: "stream", item: tInt, errors: emptySet, requirements: emptySet }; }
+  private streamApplication(node: JsonRecord, name: string, args: readonly JsonValue[], scope: ValueScope, expected: MType | undefined, hmRes: MType | undefined): MType {
+    if (name === "stream-of") {
+      const l = resolve(this.value(args[0], scope), this.env);
+      if (l.kind !== "array") throw invariant(node);
+      const local: MType = { kind: "stream", item: l.item, errors: emptySet, requirements: emptySet };
+      return hmRes ? this.alias(hmRes, local) : this.fallbackType("detached-or-error-ir", node, () => local);
+    }
+    if (name === "stream-range") {
+      this.value(args[0], scope, tInt); this.value(args[1], scope, tInt);
+      return req(hmRes, node);
+    }
     const st = resolve(this.value(args[0], scope), this.env);
-    const item = st.kind === "stream" ? st.item : tUnknown, errs = st.kind === "stream" ? st.errors : emptySet, reqs = st.kind === "stream" ? st.requirements : emptySet;
+    if (st.kind !== "stream") throw invariant(node);
+    const item = st.item;
     switch (name) {
-      case "stream-map": { const cb = this.value(args[1], scope, { kind: "function", params: [item], result: tUnknown }); return this.mergeHmValue(hmRes, { kind: "stream", item: cb.kind === "function" ? cb.result : tUnknown, errors: errs, requirements: reqs }); }
-      case "stream-filter": this.value(args[1], scope, { kind: "function", params: [item], result: tBool }); return this.mergeHmValue(hmRes, st);
-      case "stream-take": this.value(args[1], scope, tInt); return this.mergeHmValue(hmRes, st);
-      case "stream-map-effect": {
-        const cb = this.value(args[1], scope, { kind: "function", params: [item], result: effectOf(tUnknown) });
-        if (args[2] !== undefined) this.value(args[2], scope, tInt);
-        const eff = cb.kind === "function" && cb.result.kind === "effect" ? cb.result : effectOf(tUnknown);
-        return this.mergeHmValue(hmRes, { kind: "stream", item: eff.success, errors: unionSets(errs, eff.errors), requirements: unionSets(reqs, eff.requirements) });
+      case "stream-map": {
+        const cb = this.value(args[1], scope, this.cbExpected(args[1], [item], () => { throw invariant(args[1]); }));
+        if (cb.kind !== "function") throw invariant(node);
+        return this.alias(req(hmRes, node), { kind: "stream", item: cb.result, errors: emptySet, requirements: emptySet });
       }
-      case "stream-run-collect": return this.mergeHmValue(hmRes, effectOf({ kind: "array", item }, errs, reqs));
+      case "stream-filter":
+        this.value(args[1], scope, { kind: "function", params: [item], result: tBool });
+        return this.alias(req(hmRes, node), st);
+      case "stream-take":
+        this.value(args[1], scope, tInt);
+        return this.alias(req(hmRes, node), st);
+      case "stream-map-effect": {
+        const cb = this.value(args[1], scope, this.cbExpected(args[1], [item], () => this.fallbackType("detached-or-error-ir", node, () => effectOf(tUnknown))));
+        if (args[2] !== undefined) this.value(args[2], scope, tInt);
+        if (!(cb.kind === "function" && cb.result.kind === "effect")) throw invariant(node);
+        const eff = cb.result;
+        return hmRes
+          ? this.alias(hmRes, { kind: "stream", item: eff.success, errors: emptySet, requirements: emptySet })
+          : this.fallbackType("detached-or-error-ir", node, () => ({ kind: "stream", item: eff.success, errors: unionSets(st.errors, eff.errors), requirements: unionSets(st.requirements, eff.requirements) }));
+      }
+      case "stream-run-collect":
+        return this.alias(req(hmRes, node), effectOf({ kind: "array", item }));
       case "stream-run-fold": {
         const expAcc = expected?.kind === "effect" ? expected.success : hmRes?.kind === "effect" ? hmRes.success : undefined;
         const init = this.value(args[1], scope, expAcc);
         const acc = expAcc ?? widenLiteral(init);
         const cb = this.value(args[2], scope, { kind: "function", params: [acc, item], result: acc });
-        return this.mergeHmValue(hmRes, effectOf(expAcc ?? (cb.kind === "function" ? cb.result : acc), errs, reqs));
+        return this.alias(req(hmRes, node), effectOf(expAcc ?? (cb.kind === "function" ? cb.result : acc)));
       }
-      case "stream-run-for-each": {
-        const cb = this.value(args[1], scope, { kind: "function", params: [item], result: effectOf(tUnit) });
-        const eff = cb.kind === "function" && cb.result.kind === "effect" ? cb.result : effectOf(tUnit);
-        return hmRes ?? effectOf(tUnit, unionSets(errs, eff.errors), unionSets(reqs, eff.requirements));
-      }
-      default: return hmRes ?? tUnknown;
+      case "stream-run-for-each":
+        this.value(args[1], scope, { kind: "function", params: [item], result: effectOf(tUnit) });
+        return req(hmRes, node);
+      default: throw invariant(node);
     }
   }
 
@@ -1161,8 +1319,8 @@ class IrProjector {
     const deferred: number[] = [];
     args.forEach((arg, i) => { if (isFnNode(arg)) deferred.push(i); else this.value(arg, scope, params[i]); });
     for (const i of deferred) {
-      const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
-      this.value(args[i], scope, hmArg ? preserveNamedAliases(hmArg, params[i], this.env) : params[i]);
+      const hmArg = req(isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined, args[i]);
+      this.value(args[i], scope, preserveNamedAliases(hmArg, params[i], this.env));
     }
     return hmOrExpected && hmOrExpected.kind !== "unknown" && !hasTypeVar(hmOrExpected)
       ? preserveNamedAliases(hmOrExpected, result, this.env)
@@ -1178,9 +1336,11 @@ class IrProjector {
     const a1 = argTypes[1] ? resolve(argTypes[1], this.env) : undefined;
     const a2 = argTypes[2] ? resolve(argTypes[2], this.env) : undefined;
     let chosen = overloads.find((o) => o.params.length === args.length) ?? overloads[0]!;
-    const pureHmRes = hmRes?.kind === "effect" ? hmRes.success : hmRes;
+    const pureHmRes = unwrapLiftedEffectValue(hmRes);
     if (name === "abs" || name === "sum") {
-      const intRes = pureHmRes ? isIntType(pureHmRes) : (name === "abs" ? a0 !== undefined && isIntType(a0) : a0?.kind === "array" && isIntType(a0.item));
+      const intRes = pureHmRes
+        ? isIntType(pureHmRes)
+        : this.fallbackType("detached-or-error-ir", node, () => (name === "abs" ? a0 !== undefined && isIntType(a0) : a0?.kind === "array" && isIntType(a0.item)));
       chosen = overloads.find((o) => isIntType(o.result) === intRes) ?? chosen;
     }
     const localExpectedForArg = (i: number): MType | undefined => {
@@ -1199,7 +1359,7 @@ class IrProjector {
     const expectedForArg = (i: number): MType | undefined => {
       const local = localExpectedForArg(i);
       const hmArg = isRecord(args[i]) ? this.hmType(args[i] as JsonRecord) : undefined;
-      return hmArg ? preserveNamedAliases(hmArg, local, this.env) : local;
+      return hmArg ? preserveNamedAliases(hmArg, local, this.env) : this.fallbackType("detached-or-error-ir", args[i], () => local);
     };
     const contextual = chosen.contextualArgs ?? [];
     for (let i = 0; i < args.length; i++) if (isContextualArg(args[i]) || contextual.includes(i)) argTypes[i] = this.value(args[i], scope, expectedForArg(i));
@@ -1216,8 +1376,7 @@ class IrProjector {
       return expected ?? chosen.result;
     };
     const fallback = fallbackResult();
-    const effectiveHmRes = hmRes?.kind === "effect" && fallback.kind !== "effect" ? hmRes.success : hmRes;
-    const resultType = this.mergeHmValue(effectiveHmRes, fallback);
+    const resultType = pureHmRes ? this.alias(pureHmRes, fallback) : this.fallbackType("detached-or-error-ir", node, () => fallback);
     this.info.calls.set(node, { kind: "builtin", name, overload: { ...chosen, result: resultType } });
     return resultType;
   }
@@ -1303,12 +1462,6 @@ function normalizeServiceReqs(requirements: Provenance): Provenance {
   return out;
 }
 
-function errorsUnionType(errors: Provenance): MType {
-  if (errors.size === 1) return { kind: "error", name: [...errors.keys()][0]! };
-  if (errors.size > 1) return { kind: "union", members: [...errors.keys()].map((n) => ({ kind: "error" as const, name: n })) };
-  return tUnknown;
-}
-
 function combineBranches(a: MType, b: MType): MType {
   if (a.kind === "never" || a.kind === "var") return b;
   if (b.kind === "never" || b.kind === "var") return a;
@@ -1322,21 +1475,6 @@ function combineBranches(a: MType, b: MType): MType {
     if ((wa.name === "Int" && wb.name === "Float") || (wa.name === "Float" && wb.name === "Int")) return tNumber;
   }
   return a;
-}
-
-function isIntType(type: MType): boolean { const w = widenLiteral(type); return w.kind === "prim" && w.name === "Int"; }
-
-function hasTypeVar(type: MType): boolean {
-  switch (type.kind) {
-    case "var": return true;
-    case "array": case "option": case "ref": return hasTypeVar(type.item);
-    case "map": return hasTypeVar(type.value) || (type.key ? hasTypeVar(type.key) : false);
-    case "result": return hasTypeVar(type.success) || hasTypeVar(type.failure);
-    case "tuple": return type.items.some(hasTypeVar);
-    case "function": return type.params.some(hasTypeVar) || hasTypeVar(type.result);
-    case "effect": return hasTypeVar(type.success);
-    default: return false;
-  }
 }
 
 function taggedDiscriminator(members: readonly MType[], env: TypeEnvironment): string | undefined {

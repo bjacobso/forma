@@ -98,7 +98,9 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
       yield* assignType(key, keyTarget, originOf(expr, "map-key"));
       yield* checkExpr(env, field.value, applyType(yield* Ref.get(ctx.subst), target.args[1]!));
     }
-    return applyType(yield* Ref.get(ctx.subst), target);
+    const resolvedMap = applyType(yield* Ref.get(ctx.subst), target);
+    yield* ctx.recordType(expr.id, resolvedMap);
+    return resolvedMap;
   }
   // Each element of a vector literal is checked against the list's item type, so
   // ["warehouse" "office"] can be a List of an enum.
@@ -141,6 +143,8 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
     yield* checkExpr(env,expr.cond,TCon("Bool"));
     yield* checkExpr(env,expr.then,target);
     yield* checkExpr(env,expr.else_,target);
+    const s = yield* Ref.get(ctx.subst);
+    yield* ctx.recordType(expr.id, refineUnknownBranch(applyType(s, target), [expr.then, expr.else_], yield* Ref.get(ctx.nodeTypes), s));
     return target;
   }
   if (expr._tag === "Let" && target._tag !== "TVar") {
@@ -157,7 +161,7 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
       target,
     );
     yield* assignType(matched, target, originOf(expr, "match-check"));
-    yield* ctx.recordType(expr.id, matched);
+    yield* ctx.recordType(expr.id, refineUnknownBranch(matched, expr.arms.map((a) => a.body), yield* Ref.get(ctx.nodeTypes), yield* Ref.get(ctx.subst)));
     return target;
   }
   if (
@@ -292,6 +296,7 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
       }
     }
     yield* assignType(TRow(row),target,originOf(expr,"record-check"));
+    yield* ctx.recordType(expr.id, applyType(yield* Ref.get(ctx.subst), target));
     return target;
   }
   const actual=yield* inferExpr(env,expr);
@@ -318,6 +323,20 @@ export const checkExpr = (env: TypeEnv, expr: CoreExpr, expected: Type): Effect.
   );
   return target;
 });
+
+/** When a branch form was checked against `Unknown`, record the branches' common concrete type if any. */
+function refineUnknownBranch(recorded: Type, branches: readonly CoreExpr[], nt: ReadonlyMap<string, Type>, subst: import("./substitution.js").Subst): Type {
+  if (recorded._tag !== "TCon" || recorded.name !== "Unknown" || branches.length === 0) return recorded;
+  const types = branches.map((b) => {
+    const t = nt.get(b.id);
+    if (t) return applyType(subst, t);
+    const lit = literalType(b);
+    const base = lit?._tag === "TCon" ? literalBase(lit.name) : undefined;
+    return base ? TCon(base) : undefined;
+  });
+  const first = types[0];
+  return first?._tag === "TCon" && types.every((t) => t?._tag === "TCon" && t.name === first.name) ? first : recorded;
+}
 
 /** Attach author-span repair plans for clear literal type mismatches (`nil` -> `None`, integral Float -> Int). */
 function attachLiteralMismatchRepair(error: InferenceError, expr: CoreExpr, target: Type): InferenceError {
