@@ -1,38 +1,22 @@
 /**
  * Linear & Affine Capability Types (`:linear` / `:affine`) + Typestate Checker.
- *
- * Self-contained, 100% browser-safe static analysis pass over lowered `CoreExpr`s
- * (paired with `TypeEnv`, optional `NodeTypeMap`, and raw `SExpr` declarations):
- *
- * - `:linear` types must be consumed **exactly once** on every execution path.
- * - `:affine` types may be consumed **at most once** (dropping is permitted).
- *
- * Diagnostics emitted:
- * - `linear/already-consumed`: use-after-consume of a `:linear` or `:affine` binding.
- * - `linear/unconsumed`: exiting a scope without consuming a `:linear` binding.
- * - `linear/branch-mismatch`: consuming a `:linear` binding in some branches of
- *   `if` / `cond` / `match` but not others.
- * - `linear/closure-capture`: capturing a `:linear` (or `:affine`) binding inside
- *   a multi-shot `fn` closure.
  */
-
-import type { SExpr } from "../reader/types.js";
+import type { SExpr, Sym } from "../reader/types.js";
+import { builtinScheme } from "./builtin-schemes.js";
 import type { CoreExpr, Span, TypeExpr } from "./core-expr.js";
+import { extractOperationalEffect } from "./effect-sets.js";
+import { collectionOperations } from "./infer-collections.js";
 import type { Subst, TypeEnv } from "./substitution.js";
 import { applyType } from "./substitution.js";
 import type { Type } from "./types.js";
 
-// ---------------------------------------------------------------------------
-// Public Types
-// ---------------------------------------------------------------------------
-
 export type LinearityQualifier = "linear" | "affine";
-
 export type LinearityDiagnosticCode =
   | "linear/already-consumed"
   | "linear/unconsumed"
   | "linear/branch-mismatch"
-  | "linear/closure-capture";
+  | "linear/closure-capture"
+  | "linear/unknown-coercion";
 
 export interface LinearityDiagnostic {
   readonly code: LinearityDiagnosticCode;
@@ -51,931 +35,532 @@ export interface LinearityDiagnostic {
 }
 
 export interface CheckLinearityOptions {
-  /** Raw surface SExprs (used to extract `:linear` / `:affine` type qualifiers). */
   readonly rawExprs?: readonly SExpr[] | undefined;
-  /** Explicit map of type name -> qualifier (merged with qualifiers from `rawExprs`). */
   readonly qualifiers?: ReadonlyMap<string, LinearityQualifier> | undefined;
-  /** Inferred node types from `InferContext.nodeTypes`. */
   readonly nodeTypes?: ReadonlyMap<string, Type> | undefined;
-  /** Optional substitution to resolve unification variables in `nodeTypes` / `typeEnv`. */
   readonly subst?: Subst | undefined;
 }
 
-// ---------------------------------------------------------------------------
-// Extracting Qualifiers from Raw Surface SExprs
-// ---------------------------------------------------------------------------
+const isSym = (e?: SExpr): e is Sym => e?._tag === "Sym";
 
-/**
- * Scan raw surface `SExpr`s for `(type :linear Name ...)` / `(type :linear (Name a ...) ...)`
- * and `(type :affine Name ...)` / `(type :affine (Name a ...) ...)` declarations.
- */
-export function extractLinearTypeQualifiers(
-  rawExprs: readonly SExpr[],
-): Map<string, LinearityQualifier> {
-  const qualifiers = new Map<string, LinearityQualifier>();
-  for (const expr of rawExprs) {
-    if (expr._tag !== "List" || expr.items.length !== 4) continue;
-    const head = expr.items[0];
-    const qual = expr.items[1];
-    const target = expr.items[2];
-    if (head?._tag !== "Sym" || head.name !== "type") continue;
-    if (qual?._tag !== "Sym") continue;
-    const qualifier: LinearityQualifier | undefined =
-      qual.name === ":linear" ? "linear" : qual.name === ":affine" ? "affine" : undefined;
-    if (!qualifier || !target) continue;
-
-    if (target._tag === "Sym") {
-      qualifiers.set(target.name, qualifier);
-    } else if (target._tag === "List" && target.items[0]?._tag === "Sym") {
-      qualifiers.set(target.items[0].name, qualifier);
-    }
+export function extractLinearTypeQualifiers(rawExprs: readonly SExpr[]): Map<string, LinearityQualifier> {
+  const out = new Map<string, LinearityQualifier>();
+  for (const e of rawExprs) {
+    if (e._tag !== "List" || e.items.length !== 4) continue;
+    const [h, qual, target] = e.items;
+    if (!isSym(h) || h.name !== "type" || !isSym(qual) || !target) continue;
+    const q: LinearityQualifier | undefined = qual.name === ":linear" ? "linear" : qual.name === ":affine" ? "affine" : undefined;
+    const n = q ? (isSym(target) ? target.name : target._tag === "List" && isSym(target.items[0]) ? target.items[0].name : undefined) : undefined;
+    if (n && q) out.set(n, q);
   }
-  return qualifiers;
+  return out;
 }
 
-// ---------------------------------------------------------------------------
-// Internal Resource Representation & Type Inspection
-// ---------------------------------------------------------------------------
-
-interface ResourceInfo {
-  readonly qualifier: LinearityQualifier;
-  readonly typeName: string;
-}
-
-interface ResourceBinding {
+interface ResourceInfo { readonly qualifier: LinearityQualifier; readonly typeName: string }
+interface ResourceBinding extends ResourceInfo {
   readonly id: number;
   readonly name: string;
-  readonly qualifier: LinearityQualifier;
-  readonly typeName: string;
-  readonly declSpan: Span;
-  readonly closureDepth: number;
+  readonly span: Span;
+  readonly depth: number;
+  readonly fields?: ReadonlyMap<string, ResourceBinding> | undefined;
 }
+interface CtorMeta { readonly typeName: string; readonly params: readonly string[]; readonly fields: readonly TypeExpr[] }
+type State = Map<number, Span | null>;
+type FailMap = Map<string, State[]>;
+type LamExpr = CoreExpr & { readonly _tag: "Lam" };
 
-interface CtorMeta {
-  readonly typeName: string;
-  readonly typeParams: readonly string[];
-  readonly fields: readonly TypeExpr[];
-  readonly returnType?: TypeExpr | undefined;
-}
+const NON_VALUE = new Set("Effect Stream Fiber Layer ErrorSet RequirementSet".split(" "));
+const LINEAR_SAFE = new Set("__vector Some Option.Some None Option.None Ok Result.Ok Err Result.Err reverse concat conj map reduce for-each".split(" "));
 
-/** Map from ResourceBinding.id -> Span of first consumption, or null if not yet consumed. */
-type ConsumptionState = Map<number, Span | null>;
+const normLbl = (s: string) => (s.startsWith(":") ? s : `:${s}`);
+const comb = (a?: ResourceInfo, b?: ResourceInfo): ResourceInfo | undefined =>
+  !a ? b : !b ? a : a.qualifier === "linear" ? a : b.qualifier === "linear" ? b : a;
+const sSpan = (e: SExpr): Span => ({ ...(e.loc.sourceId ? { sourceId: e.loc.sourceId } : {}), start: e.loc.start, end: e.loc.end });
+const sSig = (s: State) => [...s].map(([k, v]) => `${k}:${v ? 1 : 0}`).join(",");
+const copyState = (d: State, s: State) => { d.clear(); for (const [k, v] of s) d.set(k, v); };
+const addFail = (m: FailMap, e: string, st: State) => {
+  const l = m.get(e) ?? (m.set(e, []), m.get(e)!), k = sSig(st);
+  if (!l.some((x) => sSig(x) === k)) l.push(new Map(st));
+};
+const mergeFails = (d: FailMap, s: FailMap) => { for (const [e, ss] of s) for (const x of ss) addFail(d, e, x); };
+const dedupStates = (ss: readonly State[], fb: State) => {
+  const seen = new Set<string>(), out = ss.filter((s) => { const k = sSig(s); return seen.has(k) ? false : (seen.add(k), true); });
+  return out.length ? out : [new Map(fb)];
+};
+const polyVar = (t: Type): string | undefined =>
+  t._tag === "TVar" ? t.id : t._tag === "TCon" && t.name.startsWith("\0skolem:") ? t.name : undefined;
+const unwrapLam = (e: CoreExpr): LamExpr | undefined =>
+  e._tag === "Lam" ? e : e._tag === "Ascribe" && e.expr._tag === "Lam" ? e.expr : undefined;
 
-/** Non-value type constructors whose type arguments do not make the wrapper itself linear. */
-const NON_VALUE_TYPE_CONS = new Set([
-  "Effect",
-  "Stream",
-  "Fiber",
-  "Layer",
-  "ErrorSet",
-  "RequirementSet",
-]);
+export function checkProgramLinearity(exprs: readonly CoreExpr[], typeEnv: TypeEnv, options: CheckLinearityOptions = {}): readonly LinearityDiagnostic[] {
+  const quals = new Map<string, LinearityQualifier>();
+  if (options.rawExprs) for (const [k, v] of extractLinearTypeQualifiers(options.rawExprs)) quals.set(k, v);
+  if (options.qualifiers) for (const [k, v] of options.qualifiers) quals.set(k, v);
+  if (!quals.size) return [];
 
-function combineResource(
-  a: ResourceInfo | undefined,
-  b: ResourceInfo | undefined,
-): ResourceInfo | undefined {
-  if (!a) return b;
-  if (!b) return a;
-  // `:linear` is stricter than `:affine` and dominates in compound types.
-  if (a.qualifier === "linear") return a;
-  if (b.qualifier === "linear") return b;
-  return a;
-}
+  const { nodeTypes, subst } = options;
+  const resT = (t: Type): Type => (subst ? applyType(subst, t) : t);
+  const resOpt = (t?: Type): Type | undefined => (t ? resT(t) : undefined);
 
-function resolveType(t: Type, subst?: Subst): Type {
-  return subst ? applyType(subst, t) : t;
-}
+  let out: LinearityDiagnostic[] = [];
+  let tvarRes: ReadonlyMap<string, ResourceInfo> | undefined;
+  let localLams: ReadonlyMap<string, LamExpr> = new Map();
+  let nextId = 1;
+  const allBindings = new Map<number, ResourceBinding>(), activePoly = new Set<string>();
+  const ctorMap = new Map<string, CtorMeta>(), topLams = new Map<string, LamExpr>();
 
-function resourceOfType(
-  raw: Type | undefined,
-  qualifiers: ReadonlyMap<string, LinearityQualifier>,
-  subst?: Subst,
-): ResourceInfo | undefined {
-  if (!raw) return undefined;
-  const t = resolveType(raw, subst);
-  switch (t._tag) {
-    case "TVar":
-    case "TFun":
-    case "TVariadic":
-      return undefined;
-    case "TCon": {
-      const q = qualifiers.get(t.name);
-      return q ? { qualifier: q, typeName: t.name } : undefined;
+  for (const e of exprs) {
+    if (e._tag === "TypeDef" && e.constructors) for (const c of e.constructors) {
+      const m: CtorMeta = { typeName: e.name, params: e.typeParams ?? [], fields: c.fields };
+      ctorMap.set(c.name, m); ctorMap.set(`${e.name}.${c.name}`, m);
+    } else if (e._tag === "Def") { const l = unwrapLam(e.expr); if (l) topLams.set(e.name, l); }
+  }
+  localLams = topLams;
+
+  const emit = (code: LinearityDiagnosticCode, span: Span, message: string, variable: string, info: ResourceInfo, firstUseSpan?: Span, declarationSpan?: Span) => {
+    out.push({ code, severity: "error", source: "linear", span, message, details: { variable, typeName: info.typeName, qualifier: info.qualifier, ...(firstUseSpan ? { firstUseSpan } : {}), ...(declarationSpan ? { declarationSpan } : {}) } });
+  };
+
+  const rowFields = (raw?: Type): Map<string, Type> | undefined => {
+    const t = resOpt(raw);
+    if (t?._tag !== "TRow") return undefined;
+    const m = new Map<string, Type>();
+    for (let c = t.row; c._tag === "RExtend"; c = c.tail) m.set(normLbl(c.label), resT(c.type));
+    return m.size ? m : undefined;
+  };
+  const appArg = (raw: Type | undefined, name: string, arity?: number): Type | undefined => {
+    const t = resOpt(raw);
+    return t?._tag === "TApp" && t.con._tag === "TCon" && t.con.name === name && (!arity || t.args.length === arity) && t.args[0] ? resT(t.args[0]) : undefined;
+  };
+  const unwrapEffT = (raw?: Type) => appArg(raw, "Effect") ?? resOpt(raw);
+  const listElemT = (raw?: Type) => appArg(raw, "List", 1);
+  const peelRet = (raw: Type | undefined, n: number): Type | undefined => {
+    let c = resOpt(raw);
+    if (!c) return undefined;
+    if (!n && c.nullaryResult) return resT(c.nullaryResult);
+    for (let i = 0; i < n && c; i++) { c = resT(c); c = c._tag === "TFun" ? c.res : c._tag === "TVariadic" ? (i = n, c.res) : undefined; }
+    return resOpt(c);
+  };
+  const paramTypesOf = (raw: Type | undefined, n: number): (Type | undefined)[] => {
+    const ps: (Type | undefined)[] = [];
+    for (let c = resOpt(raw); ps.length < n; ) {
+      if (c?._tag === "TFun") { ps.push(resT(c.arg)); c = resT(c.res); }
+      else if (c?._tag === "TVariadic") ps.push(resT(c.rest));
+      else ps.push(undefined);
     }
-    case "TApp": {
+    return ps;
+  };
+
+  const resOfT = (raw?: Type): ResourceInfo | undefined => {
+    const t = resOpt(raw);
+    if (!t) return undefined;
+    const pv = polyVar(t);
+    if (pv) return tvarRes?.get(pv);
+    if (t._tag === "TCon") { const q = quals.get(t.name); return q ? { qualifier: q, typeName: t.name } : undefined; }
+    if (t._tag === "TApp") {
       if (t.con._tag === "TCon") {
-        if (NON_VALUE_TYPE_CONS.has(t.con.name)) return undefined;
-        if (t.con.name === "Brand" && t.args.length >= 1) {
-          const brandArg = resolveType(t.args[0]!, subst);
-          if (brandArg._tag === "TCon") {
-            const q = qualifiers.get(brandArg.name);
-            if (q) return { qualifier: q, typeName: brandArg.name };
-          }
-          if (t.args.length >= 2) {
-            return resourceOfType(t.args[1], qualifiers, subst);
-          }
-          return undefined;
+        if (NON_VALUE.has(t.con.name)) return undefined;
+        if (t.con.name === "Brand") {
+          const a0 = resOpt(t.args[0]), q = a0?._tag === "TCon" ? quals.get(a0.name) : undefined;
+          return q && a0?._tag === "TCon" ? { qualifier: q, typeName: a0.name } : resOfT(t.args[1]);
         }
-        const conQ = qualifiers.get(t.con.name);
-        if (conQ) return { qualifier: conQ, typeName: t.con.name };
+        const cq = quals.get(t.con.name);
+        if (cq) return { qualifier: cq, typeName: t.con.name };
       }
-      let res = resourceOfType(t.con, qualifiers, subst);
-      for (const arg of t.args) {
-        res = combineResource(res, resourceOfType(arg, qualifiers, subst));
+      return t.args.reduce((r, a) => comb(r, resOfT(a)), resOfT(t.con));
+    }
+    if (t._tag === "TRow" || t._tag === "TVariant") {
+      let r: ResourceInfo | undefined;
+      for (let c = t.row; c._tag === "RExtend"; c = c.tail) r = comb(r, resOfT(c.type));
+      return r;
+    }
+    return t._tag === "TMatch" ? t.arms.reduce<ResourceInfo | undefined>((r, a) => comb(r, resOfT(a.type)), undefined) : undefined;
+  };
+
+  const resOfTe = (te: TypeExpr | undefined, pm?: ReadonlyMap<string, ResourceInfo>): ResourceInfo | undefined => {
+    if (!te) return undefined;
+    if (te._tag === "TESym") { const q = quals.get(te.name); return pm?.get(te.name) ?? (q ? { qualifier: q, typeName: te.name } : undefined); }
+    if (te._tag === "TEApp") {
+      if (te.con._tag === "TESym") { if (NON_VALUE.has(te.con.name)) return undefined; const cq = quals.get(te.con.name); if (cq) return { qualifier: cq, typeName: te.con.name }; }
+      return te.args.reduce((r, a) => comb(r, resOfTe(a, pm)), resOfTe(te.con, pm));
+    }
+    if (te._tag === "TERow") return te.fields.reduce<ResourceInfo | undefined>((r, f) => comb(r, resOfTe(f.type, pm)), undefined);
+    return te._tag === "TERowOp" ? te.operands.reduce<ResourceInfo | undefined>((r, o) => comb(r, resOfTe(o, pm)), undefined) : undefined;
+  };
+
+  const collectPoly = (pRaw: Type | undefined, iRaw: Type | undefined, m: Map<string, ResourceInfo>): void => {
+    const p = resOpt(pRaw), i = resOpt(iRaw);
+    if (!p || !i) return;
+    const pv = polyVar(p);
+    if (pv) { const r = resOfT(i); if (r) m.set(pv, comb(m.get(pv), r)!); }
+    else if (p._tag === "TFun" && i._tag === "TFun") { collectPoly(p.arg, i.arg, m); collectPoly(p.res, i.res, m); }
+    else if (p._tag === "TApp" && i._tag === "TApp" && p.args.length === i.args.length) { collectPoly(p.con, i.con, m); p.args.forEach((a, k) => collectPoly(a, i.args[k], m)); }
+    else if (p._tag === "TRow" && i._tag === "TRow") { const f = rowFields(i); if (f) for (let c = p.row; c._tag === "RExtend"; c = c.tail) collectPoly(c.type, f.get(normLbl(c.label)), m); }
+  };
+
+  const findUnknown = (aRaw?: Type, eRaw?: Type): ResourceInfo | undefined => {
+    const a = resOpt(aRaw), e = resOpt(eRaw);
+    if (!a || !e) return undefined;
+    if (e._tag === "TCon" && e.name === "Unknown") return resOfT(a);
+    if (a._tag === "TApp" && e._tag === "TApp" && a.args.length === e.args.length && !(e.con._tag === "TCon" && (e.con.name === "ErrorSet" || e.con.name === "RequirementSet"))) {
+      for (let i = 0; i < a.args.length; i++) { const f = findUnknown(a.args[i], e.args[i]); if (f) return f; }
+    } else if (a._tag === "TRow" && e._tag === "TRow") {
+      const af = rowFields(a), ef = rowFields(e);
+      if (af && ef) for (const [k, et] of ef) { const f = findUnknown(af.get(k), et); if (f) return f; }
+    } else if (a._tag === "TFun" && e._tag === "TFun") return findUnknown(e.arg, a.arg) ?? findUnknown(a.res, e.res);
+    return undefined;
+  };
+
+  const resOfExpr = (e: CoreExpr, env: ReadonlyMap<string, ResourceBinding>, isEff = false): ResourceInfo | undefined => {
+    const nt = nodeTypes?.get(e.id), fromNt = nt ? resOfT(isEff ? unwrapEffT(nt) : nt) : undefined;
+    if (fromNt) return fromNt;
+    if (e._tag === "Var") return env.get(e.name) ?? resOfT(isEff ? unwrapEffT(typeEnv.get(e.name)?.type) : typeEnv.get(e.name)?.type);
+    if (e._tag === "Get" && e.record._tag === "Var" && e.label) return env.get(e.record.name)?.fields?.get(normLbl(e.label));
+    return e._tag === "Record" ? e.fields.reduce<ResourceInfo | undefined>((r, f) => comb(r, resOfExpr(f.value, env)), undefined) : undefined;
+  };
+
+  const register = (name: string, rawT: Type | undefined, fb: ResourceInfo | undefined, span: Span, depth: number, env: Map<string, ResourceBinding>, state: State, own: ResourceBinding[], rec?: CoreExpr) => {
+    const fRes = new Map<string, ResourceInfo>(), rf = rowFields(rawT);
+    if (rf) for (const [l, ft] of rf) { const r = resOfT(ft); if (r) fRes.set(l, r); }
+    if (!fRes.size && rec?._tag === "Record") for (const f of rec.fields) { const r = resOfExpr(f.value, env); if (r) fRes.set(normLbl(f.label), r); }
+    if (fRes.size) {
+      const fbs = new Map<string, ResourceBinding>(); let sum: ResourceInfo | undefined;
+      for (const [l, info] of fRes) {
+        sum = comb(sum, info);
+        const b: ResourceBinding = { id: nextId++, name: `${name}.${l.replace(/^:/, "")}`, ...info, span, depth };
+        allBindings.set(b.id, b); state.set(b.id, null); own.push(b); fbs.set(l, b);
       }
-      return res;
+      env.set(name, { id: nextId++, name, ...sum!, span, depth, fields: fbs });
+      return;
     }
-    case "TRow": {
-      let res: ResourceInfo | undefined;
-      let cur = t.row;
-      while (cur._tag === "RExtend") {
-        res = combineResource(res, resourceOfType(cur.type, qualifiers, subst));
-        cur = cur.tail;
-      }
-      return res;
-    }
-  }
-}
+    const info = resOfT(rawT) ?? fb;
+    if (info) { const b: ResourceBinding = { id: nextId++, name, ...info, span, depth }; allBindings.set(b.id, b); env.set(name, b); state.set(b.id, null); own.push(b); }
+    else env.delete(name);
+  };
 
-function resourceOfTypeExpr(
-  te: TypeExpr | undefined,
-  qualifiers: ReadonlyMap<string, LinearityQualifier>,
-  typeParamMap?: ReadonlyMap<string, ResourceInfo>,
-): ResourceInfo | undefined {
-  if (!te) return undefined;
-  switch (te._tag) {
-    case "TESym": {
-      const paramRes = typeParamMap?.get(te.name);
-      if (paramRes) return paramRes;
-      const q = qualifiers.get(te.name);
-      return q ? { qualifier: q, typeName: te.name } : undefined;
-    }
-    case "TEFun":
-      return undefined;
-    case "TEApp": {
-      if (te.con._tag === "TESym") {
-        if (NON_VALUE_TYPE_CONS.has(te.con.name)) return undefined;
-        if (te.con.name === "Brand" && te.args.length >= 1) {
-          const brandArg = te.args[0]!;
-          if (brandArg._tag === "TESym") {
-            const q = qualifiers.get(brandArg.name);
-            if (q) return { qualifier: q, typeName: brandArg.name };
-          }
-          if (te.args.length >= 2) {
-            return resourceOfTypeExpr(te.args[1], qualifiers, typeParamMap);
-          }
-          return undefined;
-        }
-        const conQ = qualifiers.get(te.con.name);
-        if (conQ) return { qualifier: conQ, typeName: te.con.name };
-      }
-      let res = resourceOfTypeExpr(te.con, qualifiers, typeParamMap);
-      for (const arg of te.args) {
-        res = combineResource(res, resourceOfTypeExpr(arg, qualifiers, typeParamMap));
-      }
-      return res;
-    }
-    case "TERow": {
-      let res: ResourceInfo | undefined;
-      for (const f of te.fields) {
-        res = combineResource(res, resourceOfTypeExpr(f.type, qualifiers, typeParamMap));
-      }
-      return res;
-    }
-    case "TERowOp": {
-      let res: ResourceInfo | undefined;
-      for (const op of te.operands) {
-        res = combineResource(res, resourceOfTypeExpr(op, qualifiers, typeParamMap));
-      }
-      return res;
-    }
-  }
-}
+  const bindVal = (name: string, e: CoreExpr, isEff: boolean, span: Span, depth: number, env: Map<string, ResourceBinding>, state: State, own: ResourceBinding[]) => {
+    const nt = nodeTypes?.get(e.id);
+    register(name, isEff ? unwrapEffT(nt) : nt, resOfExpr(e, env, isEff), span, depth, env, state, own, isEff ? undefined : e);
+  };
 
-function unwrapEffectType(t: Type | undefined, subst?: Subst): Type | undefined {
-  if (!t) return undefined;
-  const resolved = resolveType(t, subst);
-  if (
-    resolved._tag === "TApp" &&
-    resolved.con._tag === "TCon" &&
-    resolved.con.name === "Effect" &&
-    resolved.args.length >= 1
-  ) {
-    return resolveType(resolved.args[0]!, subst);
-  }
-  return resolved;
-}
+  const recEffErrs = (e: CoreExpr, state: State, inner: FailMap, dest: FailMap, div: boolean) => {
+    mergeFails(dest, inner);
+    if (div) return;
+    const nt = nodeTypes?.get(e.id), eff = nt ? extractOperationalEffect(resT(nt), e.span) : undefined;
+    if (eff) for (const k of eff.errors.keys()) { const err = k.startsWith("$") ? "*" : k; if (!inner.has(err) && !inner.has("*")) addFail(dest, err, state); }
+  };
 
-function unwrapEffectTypeExpr(te: TypeExpr | undefined): TypeExpr | undefined {
-  if (!te) return undefined;
-  if (
-    te._tag === "TEApp" &&
-    te.con._tag === "TESym" &&
-    te.con.name === "Effect" &&
-    te.args.length >= 1
-  ) {
-    return te.args[0];
-  }
-  return te;
-}
-
-function peelFnReturnType(t: Type | undefined, argCount: number, subst?: Subst): Type | undefined {
-  let cur = t ? resolveType(t, subst) : undefined;
-  if (!cur) return undefined;
-  if (argCount === 0 && cur.nullaryResult) return resolveType(cur.nullaryResult, subst);
-  for (let i = 0; i < argCount; i++) {
-    if (!cur) return undefined;
-    cur = resolveType(cur, subst);
-    if (cur._tag === "TFun") {
-      cur = cur.res;
-    } else if (cur._tag === "TVariadic") {
-      cur = cur.res;
-      break;
-    } else {
-      return undefined;
-    }
-  }
-  return cur ? resolveType(cur, subst) : undefined;
-}
-
-function peelFnReturnTypeExpr(te: TypeExpr | undefined, argCount: number): TypeExpr | undefined {
-  if (!te) return undefined;
-  let cur: TypeExpr = te;
-  let remaining = argCount;
-  while (remaining > 0 && cur._tag === "TEFun") {
-    if (remaining >= cur.params.length) {
-      remaining -= cur.params.length;
-      cur = cur.ret;
-    } else {
-      return {
-        _tag: "TEFun",
-        span: cur.span,
-        params: cur.params.slice(remaining),
-        ret: cur.ret,
-      };
-    }
-  }
-  return remaining === 0 ? cur : undefined;
-}
-
-function extractParamTypes(t: Type | undefined, count: number, subst?: Subst): (Type | undefined)[] {
-  const out: (Type | undefined)[] = [];
-  let cur = t ? resolveType(t, subst) : undefined;
-  for (let i = 0; i < count; i++) {
-    if (cur && cur._tag === "TFun") {
-      out.push(resolveType(cur.arg, subst));
-      cur = resolveType(cur.res, subst);
-    } else {
-      out.push(undefined);
-    }
-  }
-  return out;
-}
-
-function extractParamTypeExprs(te: TypeExpr | undefined, count: number): (TypeExpr | undefined)[] {
-  const out: (TypeExpr | undefined)[] = [];
-  let cur = te;
-  while (out.length < count && cur && cur._tag === "TEFun") {
-    for (const p of cur.params) {
-      if (out.length < count) out.push(p);
-    }
-    cur = cur.ret;
-  }
-  while (out.length < count) out.push(undefined);
-  return out;
-}
-
-// ---------------------------------------------------------------------------
-// Main Entry Point
-// ---------------------------------------------------------------------------
-
-/**
- * Check linearity (`:linear`) and affinity (`:affine`) constraints across a
- * lowered Forma program.
- *
- * Returns an array of `LinearityDiagnostic`s (empty when the program is valid
- * or declares no `:linear` / `:affine` types).
- */
-export function checkProgramLinearity(
-  exprs: readonly CoreExpr[],
-  typeEnv: TypeEnv,
-  options: CheckLinearityOptions = {},
-): readonly LinearityDiagnostic[] {
-  const qualifiers = new Map<string, LinearityQualifier>();
-  if (options.rawExprs) {
-    for (const [k, v] of extractLinearTypeQualifiers(options.rawExprs)) {
-      qualifiers.set(k, v);
-    }
-  }
-  if (options.qualifiers) {
-    for (const [k, v] of options.qualifiers) {
-      qualifiers.set(k, v);
-    }
-  }
-
-  // Fast path: no linear or affine types declared.
-  if (qualifiers.size === 0) return [];
-
-  const nodeTypes = options.nodeTypes;
-  const subst = options.subst;
-  const diagnostics: LinearityDiagnostic[] = [];
-
-  // Harvest ADT constructors and top-level type signatures from CoreExprs.
-  const ctorMap = new Map<string, CtorMeta>();
-  const defSignatures = new Map<string, TypeExpr>();
-  for (const expr of exprs) {
-    if (expr._tag === "TypeDef" && expr.constructors) {
-      const typeParams = expr.typeParams ?? [];
-      for (const ctor of expr.constructors) {
-        const meta: CtorMeta = {
-          typeName: expr.name,
-          typeParams,
-          fields: ctor.fields,
-          returnType: ctor.returnType,
-        };
-        ctorMap.set(ctor.name, meta);
-        ctorMap.set(`${expr.name}.${ctor.name}`, meta);
-      }
-    } else if (expr._tag === "Def" && expr.signature) {
-      defSignatures.set(expr.name, expr.signature);
-    }
-  }
-
-  let nextBindingId = 1;
-  const allBindings = new Map<number, ResourceBinding>();
-
-  const registerBinding = (
-    name: string,
-    info: ResourceInfo,
-    declSpan: Span,
-    closureDepth: number,
-    varEnv: Map<string, ResourceBinding>,
-    state: ConsumptionState,
-  ): ResourceBinding => {
-    const binding: ResourceBinding = {
-      id: nextBindingId++,
-      name,
-      qualifier: info.qualifier,
-      typeName: info.typeName,
-      declSpan,
-      closureDepth,
+  const checkExit = (bindings: readonly ResourceBinding[], state: State, fails?: FailMap, div = false) => {
+    const seen = new Set<number>();
+    const drop = (b: ResourceBinding, suf = "") => {
+      if (b.qualifier === "linear" && !seen.has(b.id)) { seen.add(b.id); emit("linear/unconsumed", b.span, `Linear '${b.name}' (${b.typeName}) unconsumed${suf}`, b.name, b, undefined, b.span); }
     };
-    allBindings.set(binding.id, binding);
-    varEnv.set(name, binding);
-    state.set(binding.id, null);
-    return binding;
+    if (!div) for (const b of bindings) if (state.get(b.id) === null) drop(b);
+    if (fails) for (const [err, ss] of fails) for (const s of ss) for (const b of bindings) { if (s.get(b.id) === null) drop(b, ` on '${err}'`); s.delete(b.id); }
+    for (const b of bindings) state.delete(b.id);
   };
 
-  /** Determine the inferred `TypeExpr` (when available from annotations/signatures) of an expression. */
-  const typeExprOfExpr = (expr: CoreExpr): TypeExpr | undefined => {
-    switch (expr._tag) {
-      case "Ascribe":
-        return expr.typeExpr;
-      case "Var":
-        return defSignatures.get(expr.name);
-      case "App":
-        if (expr.fn._tag === "Var") {
-          const sig = defSignatures.get(expr.fn.name);
-          if (sig) return peelFnReturnTypeExpr(sig, expr.args.length);
-        }
-        return undefined;
-      default:
-        return undefined;
+  const joinBranches = (states: readonly State[], before: State, span: Span, emptyDiv = true): boolean => {
+    if (!states.length) return emptyDiv;
+    if (states.length === 1) { copyState(before, states[0]!); return false; }
+    for (const [id, prev] of [...before.entries()]) {
+      if (prev !== null) continue;
+      const b = allBindings.get(id);
+      if (!b) continue;
+      let n = 0, first: Span | null = null;
+      for (const st of states) { const s = st.get(id); if (s) { n++; first ??= s; } }
+      if (n === states.length) before.set(id, first);
+      else if (n > 0) {
+        if (b.qualifier === "linear") emit("linear/branch-mismatch", span, `Linear '${b.name}' (${b.typeName}) consumed inconsistently across branches`, b.name, b, first ?? undefined, b.span);
+        before.set(id, first);
+      }
     }
+    return false;
   };
 
-  /** Determine whether `expr` produces a `:linear` or `:affine` value. */
-  const resourceOfExpr = (
-    expr: CoreExpr,
-    varEnv: ReadonlyMap<string, ResourceBinding>,
-    unwrapEffect = false,
-  ): ResourceInfo | undefined => {
-    // 1. Authored TypeExpr (preserves type alias names such as `(type :affine Token String)`).
-    const te = typeExprOfExpr(expr);
-    if (te) {
-      const targetTe = unwrapEffect ? unwrapEffectTypeExpr(te) : te;
-      const fromTe = resourceOfTypeExpr(targetTe, qualifiers);
-      if (fromTe) return fromTe;
+  const consumeOne = (b: ResourceBinding, span: Span, state: State, depth: number) => {
+    if (b.depth < depth) {
+      emit("linear/closure-capture", span, `Cannot capture ${b.qualifier} '${b.name}' (${b.typeName})`, b.name, b, undefined, b.span);
+      if (state.get(b.id) === null) state.set(b.id, span);
+    } else if (state.get(b.id)) {
+      emit("linear/already-consumed", span, `${b.qualifier} '${b.name}' (${b.typeName}) already consumed`, b.name, b, state.get(b.id)!, b.span);
+    } else state.set(b.id, span);
+  };
+  const consume = (b: ResourceBinding, span: Span, state: State, depth: number) => {
+    if (b.fields) for (const fb of b.fields.values()) consumeOne(fb, span, state, depth);
+    else consumeOne(b, span, state, depth);
+  };
+  const consumeField = (rootName: string, label: string, span: Span, env: ReadonlyMap<string, ResourceBinding>, state: State, depth: number): boolean => {
+    const root = env.get(rootName);
+    if (!root?.fields) return false;
+    const fb = root.fields.get(normLbl(label));
+    if (fb) consumeOne(fb, span, state, depth);
+    return true;
+  };
+
+  const checkPoly = (fn: string, instT: Type | undefined, argTs: readonly (Type | undefined)[], resTy: Type | undefined, span: Span, env: ReadonlyMap<string, ResourceBinding>) => {
+    if (env.has(fn) || ctorMap.has(fn) || LINEAR_SAFE.has(fn)) return;
+    const matchP = (polyT?: Type) => {
+      const m = new Map<string, ResourceInfo>();
+      if (!polyT) return m;
+      collectPoly(polyT, instT, m);
+      paramTypesOf(polyT, argTs.length).forEach((p, i) => collectPoly(p, argTs[i], m));
+      collectPoly(peelRet(polyT, argTs.length), resTy, m);
+      return m;
+    };
+    const lam = localLams.get(fn);
+    if (lam) {
+      const lamT = nodeTypes?.get(lam.id) ?? typeEnv.get(fn)?.type, tvarMap = matchP(lamT);
+      if (!tvarMap.size) return;
+      const key = `${fn}|${[...tvarMap].map(([k, v]) => `${k}:${v.qualifier}:${v.typeName}`).sort().join(",")}`;
+      if (activePoly.has(key)) return;
+      activePoly.add(key);
+      const prevOut = out, prevTvar = tvarRes, subOut: LinearityDiagnostic[] = [];
+      out = subOut; tvarRes = tvarMap;
+      checkExpr(lam, new Map(), new Map(), 0, new Map(), lamT);
+      out = prevOut; tvarRes = prevTvar;
+      activePoly.delete(key);
+      for (const d of subOut) out.push({ ...d, span, message: `Polymorphic '${fn}': ${d.message}`, details: d.details ? { ...d.details, declarationSpan: d.details.declarationSpan ?? d.span } : undefined });
+      return;
+    }
+    const envS = typeEnv.get(fn), bS = builtinScheme(fn), scheme = envS ?? bS;
+    const isDrop = (Boolean(bS) && fn !== "filter") || collectionOperations.has(fn);
+    let r: ResourceInfo | undefined;
+    if (scheme?.tvars.length) for (const v of matchP(scheme.type).values()) r = comb(r, v);
+    else if (isDrop || fn.startsWith("ref-") || fn === "filter") for (const a of argTs) r = comb(r, resOfT(a));
+    if (!r) return;
+    if (isDrop) { if (r.qualifier === "linear") emit("linear/unconsumed", span, `'${fn}' drops linear ${r.typeName}`, fn, r); }
+    else emit(r.qualifier === "linear" && !fn.startsWith("ref-") && fn !== "filter" ? "linear/unconsumed" : "linear/already-consumed", span, `Polymorphic '${fn}' invalid for ${r.qualifier} ${r.typeName}`, fn, r);
+  };
+
+  const bindCtor = (con: string, subPats: readonly SExpr[], rt: Type | undefined, env: Map<string, ResourceBinding>, state: State, own: ResourceBinding[], depth: number, sp?: Span) => {
+    const sh = con.slice(con.lastIndexOf(".") + 1);
+    if (rt?._tag === "TApp" && subPats[0]) {
+      if ((sh === "Some" && rt.args.length === 1) || (sh === "Ok" && rt.args.length === 2)) { bindPat(subPats[0], rt.args[0], undefined, env, state, own, depth, undefined, sp); return; }
+      if (sh === "Err" && rt.args.length === 2) { bindPat(subPats[0], rt.args[1], undefined, env, state, own, depth, undefined, sp); return; }
+    }
+    const ctor = ctorMap.get(con) ?? ctorMap.get(sh);
+    if (!ctor) return;
+    const pm = new Map<string, ResourceInfo>();
+    if (rt?._tag === "TApp" && rt.args.length === ctor.params.length) ctor.params.forEach((tp, i) => { const r = resOfT(rt.args[i]); if (r) pm.set(tp, r); });
+    subPats.forEach((p, i) => bindPat(p, undefined, resOfTe(ctor.fields[i], pm.size ? pm : undefined), env, state, own, depth, undefined, sp));
+  };
+
+  const bindPat = (pat: SExpr, patT: Type | undefined, fb: ResourceInfo | undefined, env: Map<string, ResourceBinding>, state: State, own: ResourceBinding[], depth: number, vecArity?: number, spanOv?: Span) => {
+    const rt = resOpt(patT), pr = resOfT(rt) ?? fb, sp = spanOv ?? sSpan(pat);
+    const dropPat = (r: ResourceInfo | undefined, v = "_") => { if (r?.qualifier === "linear") emit("linear/unconsumed", sp, `Pattern drops linear ${r.typeName}`, v, r); };
+    if (isSym(pat)) {
+      if (pat.name === "_") dropPat(pr);
+      else if (!pat.name.startsWith(":") && !/^[A-Z]/.test(pat.name)) register(pat.name, rt, fb, sp, depth, env, state, own);
+      return;
+    }
+    if (pat._tag === "Vector") {
+      const tuple = rt?._tag === "TApp" && rt.con._tag === "TCon" && rt.con.name === "Tuple" ? rt.args : undefined, elemT = listElemT(rt);
+      let rest = false, fixed = 0;
+      for (let i = 0; i < pat.items.length; i++) {
+        const it = pat.items[i]!;
+        if (isSym(it) && it.name === "&") { rest = true; if (pat.items[i + 1]) bindPat(pat.items[i + 1]!, rt, fb, env, state, own, depth); break; }
+        fixed++;
+        const et = tuple?.[i] ?? elemT;
+        bindPat(it, et, et ? resOfT(et) : fb, env, state, own, depth);
+      }
+      if (!rest && vecArity !== undefined && fixed < vecArity) dropPat(resOfT(elemT) ?? fb);
+      return;
+    }
+    if (pat._tag === "Map") {
+      const fts = rowFields(rt), bound = new Set<string>();
+      let asT: Sym | undefined;
+      for (const [k, v] of pat.pairs) {
+        if (isSym(k) && k.name === ":keys" && v._tag === "Vector") for (const ks of v.items) { if (isSym(ks)) { const l = normLbl(ks.name); bound.add(l); bindPat(ks, fts?.get(l), undefined, env, state, own, depth); } }
+        else if (isSym(k) && k.name === ":as" && isSym(v)) asT = v;
+        else { const rk = isSym(k) ? k.name : k._tag === "Str" ? k.value : undefined; if (rk) { const l = normLbl(rk); bound.add(l); bindPat(v, fts?.get(l), undefined, env, state, own, depth); } }
+      }
+      if (asT) {
+        if ([...bound].some((l) => resOfT(fts?.get(l))) && pr) emit("linear/already-consumed", sSpan(asT), `':as ${asT.name}' duplicates ${pr.typeName}`, asT.name, pr);
+        else bindPat(asT, rt, fb, env, state, own, depth);
+      } else if (fts) for (const [l, ft] of fts) if (!bound.has(l)) dropPat(resOfT(ft), l);
+      return;
+    }
+    if (pat._tag === "List" && isSym(pat.items[0])) bindCtor(pat.items[0].name, pat.items.slice(1), rt, env, state, own, depth);
+  };
+
+  const runEff = (target: CoreExpr, env: ReadonlyMap<string, ResourceBinding>, start: State, depth: number) => {
+    const state = new Map(start), inner: FailMap = new Map(), fails: FailMap = new Map();
+    const div = checkExpr(target, env, state, depth, inner);
+    recEffErrs(target, state, inner, fails, div);
+    return { state, fails, div };
+  };
+
+  const checkExpr = (expr: CoreExpr, env: ReadonlyMap<string, ResourceBinding>, state: State, depth: number, fails: FailMap, expT?: Type, skipPoly = false): boolean => {
+    if (expT && expr._tag !== "Lam" && expr._tag !== "Def") {
+      const er = resT(expT), c = findUnknown(nodeTypes?.get(expr.id), expT) ?? (er._tag === "TCon" && er.name === "Unknown" ? resOfExpr(expr, env) : undefined);
+      if (c) emit("linear/unknown-coercion", expr.span, `Cannot coerce ${c.qualifier} ${c.typeName} to Unknown`, expr._tag === "Var" ? expr.name : c.typeName, c);
     }
 
-    // 2. Exact inferred Type from HM `NodeTypeMap`.
-    const nt = nodeTypes?.get(expr.id);
-    if (nt) {
-      const targetT = unwrapEffect ? unwrapEffectType(nt, subst) : nt;
-      const fromNt = resourceOfType(targetT, qualifiers, subst);
-      if (fromNt) return fromNt;
-    }
-
-    // 3. Structural fallbacks (for standalone callers without `nodeTypes`).
     switch (expr._tag) {
+      case "Lit": case "TypeDef": case "DefClass": case "DefService": return false;
       case "Var": {
-        const local = varEnv.get(expr.name);
-        if (local) return { qualifier: local.qualifier, typeName: local.typeName };
-        const ctor = ctorMap.get(expr.name);
-        if (ctor) {
-          const q = qualifiers.get(ctor.typeName);
-          if (q) return { qualifier: q, typeName: ctor.typeName };
+        const b = env.get(expr.name);
+        if (b) { consume(b, expr.span, state, depth); return false; }
+        const dot = expr.name.indexOf(".");
+        if (dot > 0 && dot < expr.name.length - 1) {
+          const rn = expr.name.slice(0, dot);
+          if (consumeField(rn, expr.name.slice(dot + 1), expr.span, env, state, depth)) return false;
+          const root = env.get(rn); if (root) { consume(root, expr.span, state, depth); return false; }
         }
-        const scheme = typeEnv.get(expr.name);
-        if (scheme) {
-          const targetT = unwrapEffect ? unwrapEffectType(scheme.type, subst) : scheme.type;
-          return resourceOfType(targetT, qualifiers, subst);
-        }
-        return undefined;
+        if (!skipPoly) checkPoly(expr.name, nodeTypes?.get(expr.id), [], undefined, expr.span, env);
+        return false;
       }
-      case "App": {
-        if (expr.fn._tag === "Var") {
-          const ctor = ctorMap.get(expr.fn.name);
-          if (ctor) {
-            const q = qualifiers.get(ctor.typeName);
-            if (q) return { qualifier: q, typeName: ctor.typeName };
-            // Generic container constructor (e.g. Some tx) wrapping a linear/affine argument.
-            let combined: ResourceInfo | undefined;
-            for (const arg of expr.args) {
-              combined = combineResource(combined, resourceOfExpr(arg, varEnv));
-            }
-            if (combined) return combined;
-          }
-          const scheme = typeEnv.get(expr.fn.name);
-          if (scheme) {
-            const ret = peelFnReturnType(scheme.type, expr.args.length, subst);
-            const targetT = unwrapEffect ? unwrapEffectType(ret, subst) : ret;
-            return resourceOfType(targetT, qualifiers, subst);
-          }
-        }
-        return undefined;
-      }
-      case "Record": {
-        let combined: ResourceInfo | undefined;
-        for (const field of expr.fields) {
-          combined = combineResource(combined, resourceOfExpr(field.value, varEnv));
-        }
-        return combined;
-      }
-      case "If":
-        return combineResource(
-          resourceOfExpr(expr.then, varEnv, unwrapEffect),
-          resourceOfExpr(expr.else_, varEnv, unwrapEffect),
-        );
-      case "Match": {
-        let combined: ResourceInfo | undefined;
-        for (const arm of expr.arms) {
-          combined = combineResource(combined, resourceOfExpr(arm.body, varEnv, unwrapEffect));
-        }
-        return combined;
-      }
-      default:
-        return undefined;
-    }
-  };
-
-  /** Compute type-parameter -> ResourceInfo map for a scrutinee's inferred Type (e.g., Option<TxHandle>). */
-  const scrutineeParamResources = (
-    scrutinee: CoreExpr,
-    ctor: CtorMeta,
-  ): ReadonlyMap<string, ResourceInfo> | undefined => {
-    if (ctor.typeParams.length === 0) return undefined;
-    const nt = nodeTypes?.get(scrutinee.id);
-    if (!nt) return undefined;
-    const resolved = resolveType(nt, subst);
-    if (resolved._tag !== "TApp" || resolved.args.length !== ctor.typeParams.length) {
-      return undefined;
-    }
-    const map = new Map<string, ResourceInfo>();
-    for (let i = 0; i < ctor.typeParams.length; i++) {
-      const info = resourceOfType(resolved.args[i], qualifiers, subst);
-      if (info) map.set(ctor.typeParams[i]!, info);
-    }
-    return map.size > 0 ? map : undefined;
-  };
-
-  const checkUnconsumedOnExit = (
-    bindings: readonly ResourceBinding[],
-    state: ConsumptionState,
-  ): void => {
-    for (const b of bindings) {
-      if (b.qualifier === "linear" && state.get(b.id) === null) {
-        diagnostics.push({
-          code: "linear/unconsumed",
-          severity: "error",
-          source: "linear",
-          span: b.declSpan,
-          message: `Linear variable '${b.name}' of type ${b.typeName} is never consumed before exiting scope`,
-          help: `Consume '${b.name}' exactly once before leaving this scope, or declare ${b.typeName} as :affine if dropping it is intentional.`,
-          details: {
-            variable: b.name,
-            typeName: b.typeName,
-            qualifier: b.qualifier,
-            declarationSpan: b.declSpan,
-          },
-        });
-      }
-    }
-  };
-
-  /**
-   * Join branch consumption states back into `beforeState` (mutating `beforeState`).
-   * Only checks bindings that were unconsumed before the branch split.
-   */
-  const joinBranches = (
-    branchStates: readonly ConsumptionState[],
-    beforeState: ConsumptionState,
-    outerBindings: ReadonlyMap<number, ResourceBinding>,
-    branchSpan: Span,
-    branchLabels?: readonly string[],
-  ): void => {
-    if (branchStates.length === 0) return;
-    for (const [id, beforeConsumed] of [...beforeState.entries()]) {
-      if (beforeConsumed !== null) continue;
-      const binding = outerBindings.get(id);
-      if (!binding) continue;
-
-      let consumedCount = 0;
-      let firstConsumedSpan: Span | null = null;
-      const consumedLabels: string[] = [];
-      const unconsumedLabels: string[] = [];
-
-      for (let i = 0; i < branchStates.length; i++) {
-        const s = branchStates[i]!.get(id) ?? null;
-        const label = branchLabels?.[i] ?? `branch ${i + 1}`;
-        if (s !== null) {
-          consumedCount++;
-          if (!firstConsumedSpan) firstConsumedSpan = s;
-          consumedLabels.push(label);
-        } else {
-          unconsumedLabels.push(label);
-        }
-      }
-
-      if (consumedCount === branchStates.length) {
-        beforeState.set(id, firstConsumedSpan);
-      } else if (consumedCount > 0) {
-        if (binding.qualifier === "linear") {
-          diagnostics.push({
-            code: "linear/branch-mismatch",
-            severity: "error",
-            source: "linear",
-            span: branchSpan,
-            message: `Linear variable '${binding.name}' of type ${binding.typeName} is consumed in ${consumedLabels.join(", ")} but not in ${unconsumedLabels.join(", ")}`,
-            help: `Ensure every branch either consumes '${binding.name}' or leaves it unconsumed for later use.`,
-            details: {
-              variable: binding.name,
-              typeName: binding.typeName,
-              qualifier: binding.qualifier,
-              firstUseSpan: firstConsumedSpan ?? undefined,
-              declarationSpan: binding.declSpan,
-            },
-          });
-        }
-        // Mark consumed in the post-branch state:
-        // - For `:affine`, consuming in any branch prevents subsequent uses after the join.
-        // - For `:linear`, prevents cascading `linear/unconsumed` after already reporting `linear/branch-mismatch`.
-        beforeState.set(id, firstConsumedSpan);
-      }
-    }
-  };
-
-  /**
-   * Walk `expr`, updating `state` in place with consumption events and
-   * appending any linearity violations to `diagnostics`.
-   */
-  const checkExpr = (
-    expr: CoreExpr,
-    varEnv: ReadonlyMap<string, ResourceBinding>,
-    state: ConsumptionState,
-    closureDepth: number,
-    expectedType?: Type,
-    expectedTypeExpr?: TypeExpr,
-  ): void => {
-    switch (expr._tag) {
-      case "Lit":
-      case "TypeDef":
-      case "DefClass":
-      case "DefService":
-        return;
-
-      case "Var": {
-        const binding = varEnv.get(expr.name);
-        if (!binding) return;
-
-        // Closure escape check: referencing a linear/affine binding from an enclosing scope.
-        if (binding.closureDepth < closureDepth) {
-          diagnostics.push({
-            code: "linear/closure-capture",
-            severity: "error",
-            source: "linear",
-            span: expr.span,
-            message: `Cannot capture ${binding.qualifier} variable '${binding.name}' of type ${binding.typeName} inside a multi-shot closure`,
-            help: `Pass '${binding.name}' as an explicit parameter instead of capturing it in a closure.`,
-            details: {
-              variable: binding.name,
-              typeName: binding.typeName,
-              qualifier: binding.qualifier,
-              declarationSpan: binding.declSpan,
-            },
-          });
-          // Mark consumed in outer state to avoid cascading `linear/unconsumed`.
-          if (state.get(binding.id) === null) {
-            state.set(binding.id, expr.span);
-          }
-          return;
-        }
-
-        const prev = state.get(binding.id);
-        if (prev !== undefined && prev !== null) {
-          diagnostics.push({
-            code: "linear/already-consumed",
-            severity: "error",
-            source: "linear",
-            span: expr.span,
-            message: `${binding.qualifier === "linear" ? "Linear" : "Affine"} variable '${binding.name}' of type ${binding.typeName} has already been consumed`,
-            help: `A :${binding.qualifier} value can be used at most once on each execution path.`,
-            details: {
-              variable: binding.name,
-              typeName: binding.typeName,
-              qualifier: binding.qualifier,
-              firstUseSpan: prev,
-              declarationSpan: binding.declSpan,
-            },
-          });
-        } else {
-          state.set(binding.id, expr.span);
-        }
-        return;
-      }
-
       case "Lam": {
-        const nextDepth = closureDepth + 1;
-        const lamEnv = new Map(varEnv);
-        const lamType = expectedType ?? nodeTypes?.get(expr.id);
-        const paramTypes = extractParamTypes(lamType, expr.params.length, subst);
-        const paramTypeExprs = extractParamTypeExprs(expectedTypeExpr, expr.params.length);
-        const ownBindings: ResourceBinding[] = [];
-
-        for (let i = 0; i < expr.params.length; i++) {
-          const param = expr.params[i]!;
-          const info =
-            resourceOfTypeExpr(paramTypeExprs[i], qualifiers) ??
-            resourceOfType(paramTypes[i], qualifiers, subst);
-          if (info) {
-            ownBindings.push(
-              registerBinding(param.name, info, param.span, nextDepth, lamEnv, state),
-            );
-          } else {
-            // Non-linear parameter shadows any outer linear variable of the same name.
-            lamEnv.delete(param.name);
-          }
-        }
-        if (expr.restParam) {
-          lamEnv.delete(expr.restParam.name);
-        }
-
-        checkExpr(expr.body, lamEnv, state, nextDepth);
-        checkUnconsumedOnExit(ownBindings, state);
-        for (const b of ownBindings) state.delete(b.id);
-        return;
+        const d = depth + 1, lamEnv = new Map(env), lamT = expT ?? nodeTypes?.get(expr.id), own: ResourceBinding[] = [];
+        paramTypesOf(lamT, expr.params.length).forEach((pt, i) => register(expr.params[i]!.name, pt, undefined, expr.params[i]!.span, d, lamEnv, state, own));
+        if (expr.restParam) lamEnv.delete(expr.restParam.name);
+        const inner: FailMap = new Map(), lamFail: FailMap = new Map();
+        const div = checkExpr(expr.body, lamEnv, state, d, inner, peelRet(lamT, expr.params.length));
+        recEffErrs(expr.body, state, inner, lamFail, div);
+        checkExit(own, state, lamFail, div);
+        return false;
       }
-
       case "App": {
-        checkExpr(expr.fn, varEnv, state, closureDepth);
-        for (const arg of expr.args) {
-          checkExpr(arg, varEnv, state, closureDepth);
+        if (expr.fn._tag === "Var" && !env.has(expr.fn.name)) {
+          const op = expr.fn.name;
+          if (op === "ensuring" && expr.args.length === 2) {
+            const sub = runEff(expr.args[0]!, env, state, depth);
+            if (!sub.div) { checkExpr(expr.args[1]!, env, sub.state, depth, fails); copyState(state, sub.state); }
+            for (const [e, ss] of sub.fails) for (const s of ss) { const fs = new Map(s); checkExpr(expr.args[1]!, env, fs, depth, fails); addFail(fails, e, fs); }
+            return sub.div;
+          }
+          if ((op === "result" || op === "option" || op === "or-else-succeed") && expr.args.length >= 1) {
+            const sub = runEff(expr.args[0]!, env, state, depth), exits: State[] = sub.div ? [] : [sub.state];
+            if (op === "or-else-succeed" && expr.args.length === 2) {
+              for (const st of dedupStates([...sub.fails.values()].flat(), state)) { const fb = new Map(st); if (!checkExpr(expr.args[1]!, env, fb, depth, fails)) exits.push(fb); }
+            } else for (const ss of sub.fails.values()) exits.push(...ss);
+            return joinBranches(exits, state, expr.span);
+          }
+          if (op === "__vector") { const el = listElemT(nodeTypes?.get(expr.id)); for (const a of expr.args) checkExpr(a, env, state, depth, fails, el); return false; }
         }
-        return;
+        const argTs = expr.args.map((a) => nodeTypes?.get(a.id));
+        let cParams: (Type | undefined)[], skipArg = -1;
+        if (expr.fn._tag === "Var") {
+          const fn = expr.fn.name;
+          checkExpr(expr.fn, env, state, depth, fails, undefined, true);
+          checkPoly(fn, nodeTypes?.get(expr.fn.id), argTs, nodeTypes?.get(expr.id), expr.span, env);
+          cParams = paramTypesOf(typeEnv.get(fn)?.type ?? builtinScheme(fn)?.type ?? nodeTypes?.get(expr.fn.id), expr.args.length);
+          if ((fn === "map" || fn === "for-each") && expr.args.length >= 2) {
+            const ci = fn === "map" ? 0 : 1, cb = expr.args[ci]!, el = listElemT(argTs[1 - ci]);
+            if (cb._tag === "Var" && el) { checkPoly(cb.name, nodeTypes?.get(cb.id), [el], undefined, cb.span, env); skipArg = ci; }
+          } else if (fn === "reduce" && expr.args.length >= 3 && expr.args[0]?._tag === "Var") {
+            const el = listElemT(argTs[2]);
+            if (argTs[1] || el) { checkPoly(expr.args[0].name, nodeTypes?.get(expr.args[0].id), [argTs[1], el], argTs[1], expr.args[0].span, env); skipArg = 0; }
+          }
+        } else { checkExpr(expr.fn, env, state, depth, fails); cParams = paramTypesOf(nodeTypes?.get(expr.fn.id), expr.args.length); }
+        expr.args.forEach((a, i) => checkExpr(a, env, state, depth, fails, cParams[i], i === skipArg));
+        return false;
       }
-
       case "Let":
       case "EffectDo": {
-        const unwrapEffect = expr._tag === "EffectDo";
-        const localEnv = new Map(varEnv);
-        const ownBindings: ResourceBinding[] = [];
-
-        for (const binding of expr.bindings) {
-          checkExpr(binding.expr, localEnv, state, closureDepth);
-          const info = resourceOfExpr(binding.expr, localEnv, unwrapEffect);
-          if (info) {
-            ownBindings.push(
-              registerBinding(binding.name, info, binding.span, closureDepth, localEnv, state),
-            );
-          } else {
-            localEnv.delete(binding.name);
-          }
+        const isEff = expr._tag === "EffectDo", localEnv = new Map(env), prevLams = localLams, nextLams = new Map(localLams), own: ResourceBinding[] = [];
+        localLams = nextLams;
+        let div = false;
+        const step = (e: CoreExpr, exp?: Type) => {
+          if (!isEff) return checkExpr(e, localEnv, state, depth, fails, exp);
+          const inner: FailMap = new Map(), d = checkExpr(e, localEnv, state, depth, inner);
+          recEffErrs(e, state, inner, fails, d); return d;
+        };
+        for (const b of expr.bindings) {
+          if (step(b.expr)) { div = true; break; }
+          const lam = !isEff ? unwrapLam(b.expr) : undefined;
+          if (lam) nextLams.set(b.name, lam); else nextLams.delete(b.name);
+          bindVal(b.name, b.expr, isEff, b.span, depth, localEnv, state, own);
         }
-
-        checkExpr(expr.body, localEnv, state, closureDepth);
-        checkUnconsumedOnExit(ownBindings, state);
-        for (const b of ownBindings) state.delete(b.id);
-        return;
+        if (!div) div = step(expr.body, expT);
+        localLams = prevLams;
+        checkExit(own, state, fails, div);
+        return div;
       }
-
       case "If": {
-        checkExpr(expr.cond, varEnv, state, closureDepth);
-        const thenState: ConsumptionState = new Map(state);
-        const elseState: ConsumptionState = new Map(state);
-        checkExpr(expr.then, varEnv, thenState, closureDepth);
-        checkExpr(expr.else_, varEnv, elseState, closureDepth);
-        joinBranches([thenState, elseState], state, allBindings, expr.span, [
-          "the then-branch",
-          "the else-branch",
-        ]);
-        return;
+        if (checkExpr(expr.cond, env, state, depth, fails)) return true;
+        const t = expT ?? nodeTypes?.get(expr.id), tS = new Map(state), eS = new Map(state), exits: State[] = [];
+        if (!checkExpr(expr.then, env, tS, depth, fails, t)) exits.push(tS);
+        if (!checkExpr(expr.else_, env, eS, depth, fails, t)) exits.push(eS);
+        return joinBranches(exits, state, expr.span);
       }
-
       case "Match": {
-        const scrutInfo = resourceOfExpr(expr.scrutinee, varEnv);
-        checkExpr(expr.scrutinee, varEnv, state, closureDepth);
-
-        const armStates: ConsumptionState[] = [];
-        const armLabels: string[] = [];
-
-        for (let i = 0; i < expr.arms.length; i++) {
-          const arm = expr.arms[i]!;
-          const armState: ConsumptionState = new Map(state);
-          const armEnv = new Map(varEnv);
-          const armBindings: ResourceBinding[] = [];
-
-          if (arm.pattern._tag === "PWild") {
-            armLabels.push("wildcard arm `_`");
-            if (scrutInfo && scrutInfo.qualifier === "linear") {
-              diagnostics.push({
-                code: "linear/unconsumed",
-                severity: "error",
-                source: "linear",
-                span: arm.body.span,
-                message: `Wildcard pattern '_' drops linear value of type ${scrutInfo.typeName}`,
-                help: `Match the value's constructors and consume any linear payload instead of discarding with '_'.`,
-                details: {
-                  variable: "_",
-                  typeName: scrutInfo.typeName,
-                  qualifier: "linear",
-                },
-              });
-            }
-          } else if (arm.pattern._tag === "PCon") {
-            armLabels.push(`arm '${arm.pattern.name}'`);
-            const ctor =
-              ctorMap.get(arm.pattern.name) ??
-              ctorMap.get(arm.pattern.name.slice(arm.pattern.name.lastIndexOf(".") + 1));
-            const paramRes = ctor ? scrutineeParamResources(expr.scrutinee, ctor) : undefined;
-
-            for (let vi = 0; vi < arm.pattern.vars.length; vi++) {
-              const varName = arm.pattern.vars[vi]!;
-              const fieldTe = ctor?.fields[vi];
-              const fieldInfo = resourceOfTypeExpr(fieldTe, qualifiers, paramRes);
-              if (fieldInfo) {
-                if (varName === "_") {
-                  if (fieldInfo.qualifier === "linear") {
-                    diagnostics.push({
-                      code: "linear/unconsumed",
-                      severity: "error",
-                      source: "linear",
-                      span: arm.body.span,
-                      message: `Wildcard pattern '_' drops linear payload of type ${fieldInfo.typeName} in '${arm.pattern.name}'`,
-                      help: `Bind and consume the linear payload instead of discarding it with '_'.`,
-                      details: {
-                        variable: "_",
-                        typeName: fieldInfo.typeName,
-                        qualifier: "linear",
-                      },
-                    });
-                  }
-                } else {
-                  armBindings.push(
-                    registerBinding(
-                      varName,
-                      fieldInfo,
-                      arm.body.span,
-                      closureDepth,
-                      armEnv,
-                      armState,
-                    ),
-                  );
-                }
-              } else if (varName !== "_") {
-                armEnv.delete(varName);
-              }
-            }
-          } else {
-            armLabels.push(`arm ${i + 1}`);
-          }
-
-          checkExpr(arm.body, armEnv, armState, closureDepth);
-          checkUnconsumedOnExit(armBindings, armState);
-          for (const b of armBindings) armState.delete(b.id);
-          armStates.push(armState);
-        }
-
-        joinBranches(armStates, state, allBindings, expr.span, armLabels);
-        return;
-      }
-
-      case "Record": {
-        for (const field of expr.fields) {
-          checkExpr(field.value, varEnv, state, closureDepth);
-        }
-        return;
-      }
-
-      case "Get": {
-        checkExpr(expr.record, varEnv, state, closureDepth);
-        if (expr.key) checkExpr(expr.key, varEnv, state, closureDepth);
-        return;
-      }
-
-      case "Ascribe": {
-        checkExpr(
-          expr.expr,
-          varEnv,
-          state,
-          closureDepth,
-          nodeTypes?.get(expr.id),
-          expr.typeExpr,
-        );
-        return;
-      }
-
-      case "EffectFail": {
-        checkExpr(expr.payload, varEnv, state, closureDepth);
-        return;
-      }
-
-      case "EffectCatch": {
-        checkExpr(expr.body, varEnv, state, closureDepth);
-        const armStates: ConsumptionState[] = [];
+        const sInfo = resOfExpr(expr.scrutinee, env), sT = nodeTypes?.get(expr.scrutinee.id);
+        const vecArity = expr.scrutinee._tag === "App" && expr.scrutinee.fn._tag === "Var" && expr.scrutinee.fn.name === "__vector" ? expr.scrutinee.args.length : undefined;
+        if (checkExpr(expr.scrutinee, env, state, depth, fails)) return true;
+        const mT = expT ?? nodeTypes?.get(expr.id), armStates: State[] = [];
         for (const arm of expr.arms) {
-          const armState: ConsumptionState = new Map(state);
-          const armEnv = new Map(varEnv);
-          armEnv.delete(arm.binding.name);
-          checkExpr(arm.handler, armEnv, armState, closureDepth);
-          armStates.push(armState);
+          const armS = new Map(state), armEnv = new Map(env), own: ResourceBinding[] = [], armFail: FailMap = new Map();
+          if (arm.pattern._tag === "PWild") { if (sInfo?.qualifier === "linear") emit("linear/unconsumed", arm.body.span, `Pattern drops linear ${sInfo.typeName}`, "_", sInfo); }
+          else if (arm.pattern._tag === "PCon") {
+            const loc = { start: arm.body.span.start, end: arm.body.span.end, line: 1, col: 1 };
+            bindCtor(arm.pattern.name, arm.pattern.vars.map((v) => ({ _tag: "Sym" as const, name: v, loc })), resOpt(sT), armEnv, armS, own, depth, arm.body.span);
+          } else if (arm.pattern._tag === "PData") bindPat(arm.pattern.syntax, sT, sInfo, armEnv, armS, own, depth, vecArity);
+          else if (arm.pattern._tag === "PVariant" && arm.pattern.payload) {
+            let pT: Type | undefined;
+            const rs = resOpt(sT);
+            if (rs?._tag === "TVariant") for (let c = rs.row; c._tag === "RExtend"; c = c.tail) if (c.label === arm.pattern.tag || c.label === normLbl(arm.pattern.tag)) { pT = c.type; break; }
+            bindPat(arm.pattern.payload, pT, undefined, armEnv, armS, own, depth);
+          }
+          const armD = checkExpr(arm.body, armEnv, armS, depth, armFail, mT);
+          checkExit(own, armS, armFail, armD);
+          mergeFails(fails, armFail);
+          if (!armD) armStates.push(armS);
         }
-        joinBranches(armStates, state, allBindings, expr.span);
-        return;
+        return joinBranches(armStates, state, expr.span, expr.arms.length > 0);
       }
-
-      case "Def": {
-        const expected = typeEnv.get(expr.name)?.type;
-        checkExpr(expr.expr, varEnv, state, closureDepth, expected, expr.signature);
-        return;
+      case "Record": { const ef = rowFields(expT); for (const f of expr.fields) checkExpr(f.value, env, state, depth, fails, ef?.get(normLbl(f.label))); return false; }
+      case "Get": {
+        if (expr.record._tag === "Var" && expr.label && !expr.key && consumeField(expr.record.name, expr.label, expr.span, env, state, depth)) return false;
+        checkExpr(expr.record, env, state, depth, fails);
+        if (expr.key) checkExpr(expr.key, env, state, depth, fails);
+        return false;
       }
-
+      case "Ascribe": return checkExpr(expr.expr, env, state, depth, fails, nodeTypes?.get(expr.id));
+      case "EffectFail": checkExpr(expr.payload, env, state, depth, fails); addFail(fails, expr.errorName || "*", state); return true;
+      case "EffectCatch": {
+        const sub = runEff(expr.body, env, state, depth), exits: State[] = sub.div ? [] : [sub.state], caught = new Set<string>();
+        let all = false;
+        for (const arm of expr.arms) {
+          const snaps: State[] = [];
+          if (arm.errorName === "_") { all = true; for (const [e, s] of sub.fails) if (!caught.has(e)) snaps.push(...s); }
+          else { caught.add(arm.errorName); snaps.push(...(sub.fails.get(arm.errorName) ?? []), ...(sub.fails.get("*") ?? [])); }
+          for (const st of dedupStates(snaps, state)) {
+            const aEnv = new Map(env); aEnv.delete(arm.binding.name);
+            const aSub = runEff(arm.handler, aEnv, st, depth);
+            mergeFails(fails, aSub.fails);
+            if (!aSub.div) exits.push(aSub.state);
+          }
+        }
+        if (!all) for (const [e, ss] of sub.fails) if (!caught.has(e)) for (const s of ss) addFail(fails, e, s);
+        return joinBranches(exits, state, expr.span);
+      }
+      case "Def": checkExpr(expr.expr, env, state, depth, fails, typeEnv.get(expr.name)?.type); return false;
       case "DefLayer": {
-        if (expr.body.kind === "compose") {
-          checkExpr(expr.body.expr, varEnv, state, closureDepth);
-        } else {
-          const setupEnv = new Map(varEnv);
-          const setupBindings: ResourceBinding[] = [];
-          for (const step of expr.body.setup) {
-            checkExpr(step.binding.expr, setupEnv, state, closureDepth);
-            const info = resourceOfExpr(step.binding.expr, setupEnv, step.kind === "bind");
-            if (info) {
-              setupBindings.push(
-                registerBinding(
-                  step.binding.name,
-                  info,
-                  step.binding.span,
-                  closureDepth,
-                  setupEnv,
-                  state,
-                ),
-              );
-            } else {
-              setupEnv.delete(step.binding.name);
-            }
-          }
-          for (const method of expr.body.methods) {
-            const methodEnv = new Map(setupEnv);
-            for (const p of method.params ?? []) methodEnv.delete(p.name);
-            checkExpr(method.body, methodEnv, state, closureDepth + 1);
-          }
-          checkUnconsumedOnExit(setupBindings, state);
-          for (const b of setupBindings) state.delete(b.id);
+        if (expr.body.kind === "compose") { checkExpr(expr.body.expr, env, state, depth, fails); return false; }
+        const sEnv = new Map(env), own: ResourceBinding[] = [], sFail: FailMap = new Map();
+        let div = false;
+        for (const st of expr.body.setup) {
+          const inner: FailMap = new Map(), d = checkExpr(st.binding.expr, sEnv, state, depth, inner);
+          if (st.kind === "bind") recEffErrs(st.binding.expr, state, inner, sFail, d); else mergeFails(sFail, inner);
+          if (d) { div = true; break; }
+          bindVal(st.binding.name, st.binding.expr, st.kind === "bind", st.binding.span, depth, sEnv, state, own);
         }
-        return;
+        for (const m of expr.body.methods) { const mEnv = new Map(sEnv); for (const p of m.params ?? []) mEnv.delete(p.name); checkExpr(m.body, mEnv, state, depth + 1, new Map()); }
+        checkExit(own, state, sFail, div);
+        return false;
       }
-
-      case "Instance": {
-        for (const method of expr.methods) {
-          checkExpr(method.expr, varEnv, state, closureDepth);
-        }
-        return;
-      }
-
-      case "DSLForm": {
-        for (const child of expr.children) {
-          checkExpr(child.expr, varEnv, state, closureDepth);
-        }
-        return;
-      }
+      case "Instance": for (const m of expr.methods) checkExpr(m.expr, env, state, depth, fails); return false;
+      case "DSLForm": for (const c of expr.children) checkExpr(c.expr, env, state, depth, fails); return false;
     }
   };
 
-  const rootEnv = new Map<string, ResourceBinding>();
-  const rootState: ConsumptionState = new Map();
-  for (const expr of exprs) {
-    checkExpr(expr, rootEnv, rootState, 0);
+  const rootEnv = new Map<string, ResourceBinding>(), rootState: State = new Map(), rootOwn: ResourceBinding[] = [], rootFail: FailMap = new Map();
+  for (const e of exprs) {
+    checkExpr(e, rootEnv, rootState, 0, rootFail);
+    if (e._tag === "Def" && !unwrapLam(e.expr)) register(e.name, typeEnv.get(e.name)?.type ?? nodeTypes?.get(e.expr.id), resOfExpr(e.expr, rootEnv), e.span, 0, rootEnv, rootState, rootOwn, e.expr);
   }
-
-  return diagnostics;
+  checkExit(rootOwn, rootState, rootFail, false);
+  return out;
 }

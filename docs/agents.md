@@ -68,9 +68,11 @@ closed HM SCCs per document. An internal Stage 1 kernel module (`packages/core/s
 closed in RFC 0038 Stage 1) exists in-tree but is not
 yet called by the check path and is not yet a trust boundary; experimental
 linear/affine capability types and the PII information-flow lattice are now
-reachable from `forma check` (RFC 0039 Stage 1) but still have known soundness
-gaps (24 leaks across 34 adversarial cases; Stages 2–4 proposed) and are not
-security guarantees.
+reachable from `forma check` (RFC 0039 Stage 1) and close all 20 unambiguous
+adversarial leaks plus both over-strict safe twins (RFC 0039 Stage 2), while 4
+unlabelled-sink leaks and 1 unclear case remain across the original 34
+adversarial cases (Stages 3–4 proposed) and neither pass is a security
+guarantee.
 A fresh clone uses
 `pnpm install --frozen-lockfile` without a sibling checkout or link step.
 
@@ -126,4 +128,4 @@ A fresh clone uses
 - [Direction: one checked core (RFC 0036)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0036-direction-one-checked-core.md): Proposed language direction covering untrusted elaborators over a fail-closed kernel, one scoped-label row algebra, manifest-governed targets with Effect TypeScript as the sole full runtime, and recommendations for maintainer decisions.
 - [Target manifests and conformance (RFC 0037)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0037-target-manifests-and-conformance.md): Proposed machine-readable per-target manifests, pre-emission capability diagnostics, target-neutral core IR, and cross-backend conformance suite (Stage 1 interpreter vs. Effect TS parity fixes implemented).
 - [Fail-closed kernel (RFC 0038)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0038-fail-closed-kernel.md): Amends RFC 0022 Stage 1 to close kernel soundness holes (fixed builtin table, labelled variant types, fail-closed unsupported constructs, isolation from `type/`) before wiring into `forma check` (Stage 1 hardening implemented).
-- [Flow and linearity soundness (RFC 0039)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0039-flow-and-linearity-soundness.md): Reachability and soundness plan for the experimental PII information-flow and linear/affine passes, gated by the 34-case adversarial audit suite (Stage 1 CLI/host/Effect reachability implemented; Stages 2–4 soundness fixes proposed).
+- [Flow and linearity soundness (RFC 0039)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0039-flow-and-linearity-soundness.md): Reachability and soundness plan for the experimental PII information-flow and linear/affine passes, gated by `conformance/flow-soundness/` (Stage 1 CLI/host/Effect reachability and Stage 2 core soundness implemented, reducing known leaks from 24 to 4 unlabelled-sink cases; Stages 3–4 proposed).

@@ -1,31 +1,8 @@
 /**
  * Lattice Information-Flow / PII Taint Type Checker (`lattice` & `Classified`).
- *
- * Self-contained, 100% browser-safe static information-flow analysis pass:
- * - Parses `(lattice Name [L1 < L2 < ...])` declarations (linear chains and
- *   arbitrary partial orders), validates acyclicity (`flow/cyclic-lattice`),
- *   and computes reflexive-transitive reachability (`flowsTo`) and least upper
- *   bound (`join`).
- * - Recognizes `(Classified T Level)` in `type`, `record`, `service`, and `:`
- *   annotations.
- * - Tracks classification levels through variable bindings, record fields
- *   (`nurse.ssn`, `(get nurse :ssn)`, `(:ssn nurse)`), function/service calls,
- *   `let`/`do!` bindings, joins across `if`/`cond`/`match` branches, and
- *   implicit flows (branching on a sensitive condition taints both branch
- *   results and sinks executed inside the branch).
- * - Enforces sink parameter levels (`flow/level-violation`) with source spans
- *   naming both levels and suggesting an explicit declassification service.
- * - Supports explicit tracked declassification via declared service/function
- *   signatures (e.g. `(: redact (-> (Classified String PII) (Effect (Classified String Internal) [] [])))`).
- * - Zero runtime overhead via `stripLatticeFormsForRuntime(exprs)` which
- *   removes `(lattice ...)` forms and erases `(Classified T Level)` -> `T`.
  */
-import type { List, SExpr, SMap, SSet, Vector } from "../reader/types.js";
+import type { List, SExpr, SMap, SSet, Sym, Vector } from "../reader/types.js";
 import type { Span } from "./core-expr.js";
-
-// ---------------------------------------------------------------------------
-// Public Types
-// ---------------------------------------------------------------------------
 
 export type InfoFlowDiagnosticCode =
   | "flow/cyclic-lattice"
@@ -46,1801 +23,803 @@ export interface InfoFlowDiagnostic {
   readonly cycle?: readonly string[] | undefined;
 }
 
-export interface LatticeEdge {
-  readonly from: string;
-  readonly to: string;
-  readonly span: Span;
-}
+export interface LatticeEdge { readonly from: string; readonly to: string; readonly span: Span }
 
 export interface SecurityLattice {
   readonly name: string;
   readonly levels: ReadonlySet<string>;
   readonly edges: readonly LatticeEdge[];
   readonly span: Span;
-  /** Reflexive-transitive reachability: true iff `from <= to` in this lattice. */
   flowsTo(from: string, to: string): boolean;
-  /** Least upper bound (LUB) of `a` and `b`, or `undefined` if no unique LUB exists. */
   join(a: string, b: string): string | undefined;
 }
 
-export interface InfoFlowCheckOptions {
-  /** Pre-declared security lattices (e.g. from preludes or imported modules). */
-  readonly lattices?: readonly SecurityLattice[] | undefined;
-}
-
+export interface InfoFlowCheckOptions { readonly lattices?: readonly SecurityLattice[] | undefined }
 export interface InfoFlowCheckResult {
   readonly ok: boolean;
   readonly lattices: ReadonlyMap<string, SecurityLattice>;
   readonly diagnostics: readonly InfoFlowDiagnostic[];
 }
+export interface BuildLatticeResult { readonly lattice?: SecurityLattice | undefined; readonly diagnostic?: InfoFlowDiagnostic | undefined }
 
-// ---------------------------------------------------------------------------
-// Internal Helpers: Spans & SExpr Utilities
-// ---------------------------------------------------------------------------
+const isSym = (e?: SExpr): e is Sym => e?._tag === "Sym";
+const isList = (e?: SExpr): e is List => e?._tag === "List";
+const isVec = (e?: SExpr): e is Vector => e?._tag === "Vector";
+const spanOf = (e: SExpr): Span => ({ ...(e.loc.sourceId ? { sourceId: e.loc.sourceId } : {}), start: e.loc.start, end: e.loc.end });
+const headSym = (e?: SExpr): string | undefined => (isList(e) && isSym(e.items[0]) ? e.items[0].name : undefined);
+const normKey = (k: string) => (k.startsWith(":") ? k : `:${k}`);
+const mapKeyName = (e?: SExpr) => (isSym(e) ? normKey(e.name) : e?._tag === "Str" ? normKey(e.value) : undefined);
+const shortCon = (n: string) => n.slice(n.lastIndexOf(".") + 1);
+const unalias = (n: string) => (n === "__map-get" ? "get" : n);
 
-function spanOf(expr: SExpr): Span {
-  return {
-    ...(expr.loc.sourceId ? { sourceId: expr.loc.sourceId } : {}),
-    start: expr.loc.start,
-    end: expr.loc.end,
-  };
-}
+export function buildLattice(name: string, levels: Iterable<string>, edges: readonly LatticeEdge[], span: Span): BuildLatticeResult {
+  const levelSet = new Set<string>(levels), adj = new Map<string, Set<string>>();
+  const ensure = (n: string) => { levelSet.add(n); return adj.get(n) ?? (adj.set(n, new Set()), adj.get(n)!); };
+  for (const lv of levelSet) ensure(lv);
+  for (const e of edges) { ensure(e.to); ensure(e.from).add(e.to); }
 
-function headSym(expr: SExpr): string | undefined {
-  if (expr._tag !== "List" || expr.items.length === 0) return undefined;
-  const first = expr.items[0];
-  return first?._tag === "Sym" ? first.name : undefined;
-}
-
-function normalizeFieldKey(key: string): string {
-  return key.startsWith(":") ? key : `:${key}`;
-}
-
-function mapKeyName(keyExpr: SExpr): string | undefined {
-  if (keyExpr._tag === "Sym") return normalizeFieldKey(keyExpr.name);
-  if (keyExpr._tag === "Str") return normalizeFieldKey(keyExpr.value);
-  return undefined;
-}
-
-// ---------------------------------------------------------------------------
-// Lattice Construction, Acyclicity Validation, Reachability & LUB Join
-// ---------------------------------------------------------------------------
-
-export interface BuildLatticeResult {
-  readonly lattice?: SecurityLattice | undefined;
-  readonly diagnostic?: InfoFlowDiagnostic | undefined;
-}
-
-/**
- * Validate acyclicity and build a `SecurityLattice` with precomputed
- * reflexive-transitive closure (`flowsTo`) and least upper bound (`join`).
- */
-export function buildLattice(
-  name: string,
-  levels: Iterable<string>,
-  edges: readonly LatticeEdge[],
-  span: Span,
-): BuildLatticeResult {
-  const levelSet = new Set<string>(levels);
-  const adj = new Map<string, Set<string>>();
-
-  for (const level of levelSet) {
-    adj.set(level, new Set());
-  }
-  for (const edge of edges) {
-    levelSet.add(edge.from);
-    levelSet.add(edge.to);
-    if (!adj.has(edge.from)) adj.set(edge.from, new Set());
-    if (!adj.has(edge.to)) adj.set(edge.to, new Set());
-    adj.get(edge.from)!.add(edge.to);
-  }
-
-  // Detect cycles via 3-color DFS (0 = unvisited, 1 = visiting, 2 = done).
-  const state = new Map<string, 0 | 1 | 2>();
-  const stack: string[] = [];
-
-  const findCycle = (node: string): readonly string[] | undefined => {
-    state.set(node, 1);
-    stack.push(node);
-    const neighbors = adj.get(node);
-    if (neighbors) {
-      for (const next of neighbors) {
-        const nextState = state.get(next) ?? 0;
-        if (nextState === 1) {
-          const idx = stack.indexOf(next);
-          return [...stack.slice(idx), next];
-        }
-        if (nextState === 0) {
-          const found = findCycle(next);
-          if (found) return found;
-        }
-      }
+  const state = new Map<string, 0 | 1 | 2>(), stack: string[] = [];
+  const findCycle = (n: string): readonly string[] | undefined => {
+    state.set(n, 1); stack.push(n);
+    for (const next of adj.get(n) ?? []) {
+      const s = state.get(next) ?? 0;
+      if (s === 1) return [...stack.slice(stack.indexOf(next)), next];
+      if (!s) { const c = findCycle(next); if (c) return c; }
     }
-    stack.pop();
-    state.set(node, 2);
+    stack.pop(); state.set(n, 2);
     return undefined;
   };
-
-  for (const level of levelSet) {
-    if ((state.get(level) ?? 0) === 0) {
-      const cycle = findCycle(level);
-      if (cycle) {
-        const cycleStr = cycle.join(" < ");
-        return {
-          diagnostic: {
-            code: "flow/cyclic-lattice",
-            severity: "error",
-            span,
-            latticeName: name,
-            cycle,
-            message: `Cyclic security lattice '${name}': cycle detected (${cycleStr}). A security lattice must be a DAG (partial order).`,
-          },
-        };
-      }
-    }
+  for (const lv of levelSet) if (!state.get(lv)) {
+    const cycle = findCycle(lv);
+    if (cycle) return { diagnostic: { code: "flow/cyclic-lattice", severity: "error", span, latticeName: name, cycle, message: `Cyclic security lattice '${name}': ${cycle.join(" < ")}.` } };
   }
 
-  // Precompute reflexive-transitive reachability for every level.
   const reach = new Map<string, Set<string>>();
   for (const start of levelSet) {
-    const visited = new Set<string>([start]);
-    const queue: string[] = [start];
-    while (queue.length > 0) {
-      const cur = queue.shift()!;
-      const neighbors = adj.get(cur);
-      if (!neighbors) continue;
-      for (const next of neighbors) {
-        if (!visited.has(next)) {
-          visited.add(next);
-          queue.push(next);
-        }
-      }
-    }
-    reach.set(start, visited);
+    const v = new Set([start]), q = [start];
+    for (let i = 0; i < q.length; i++) for (const next of adj.get(q[i]!) ?? []) if (!v.has(next)) { v.add(next); q.push(next); }
+    reach.set(start, v);
   }
-
-  const flowsTo = (from: string, to: string): boolean => {
-    return reach.get(from)?.has(to) ?? false;
-  };
-
+  const flowsTo = (a: string, b: string) => reach.get(a)?.has(b) ?? false;
   const join = (a: string, b: string): string | undefined => {
     if (!levelSet.has(a) || !levelSet.has(b)) return undefined;
     if (flowsTo(a, b)) return b;
     if (flowsTo(b, a)) return a;
-
-    const upperBounds: string[] = [];
-    for (const candidate of levelSet) {
-      if (flowsTo(a, candidate) && flowsTo(b, candidate)) {
-        upperBounds.push(candidate);
-      }
-    }
-    if (upperBounds.length === 0) return undefined;
-
-    const lubs = upperBounds.filter((u) => upperBounds.every((v) => flowsTo(u, v)));
+    const ubs = [...levelSet].filter((c) => flowsTo(a, c) && flowsTo(b, c));
+    const lubs = ubs.filter((u) => ubs.every((v) => flowsTo(u, v)));
     return lubs.length === 1 ? lubs[0] : undefined;
   };
-
-  return {
-    lattice: {
-      name,
-      levels: levelSet,
-      edges,
-      span,
-      flowsTo,
-      join,
-    },
-  };
+  return { lattice: { name, levels: levelSet, edges, span, flowsTo, join } };
 }
 
-/**
- * Parse a `(lattice Name ...)` S-expression declaration into a `SecurityLattice`.
- *
- * Supported clause syntaxes:
- * - Linear chain: `(lattice Sensitivity [Public < Internal < PII < Secret])`
- * - Multi-edge flat vector: `(lattice Sensitivity [Public < Internal Internal < PII Internal < Financial PII < Secret])`
- * - Multiple edge vectors: `(lattice Sensitivity [Public < Internal] [Internal < PII] [PII < Secret])`
- * - Nested edge clauses: `(lattice Sensitivity [[Public < Internal] [Internal < PII]])`
- * - Prefix edge clauses: `(lattice Sensitivity [(< Public Internal) (< Internal PII)])`
- */
 export function parseLatticeDecl(expr: SExpr): BuildLatticeResult {
   const span = spanOf(expr);
-  if (expr._tag !== "List" || headSym(expr) !== "lattice") {
-    return {
-      diagnostic: {
-        code: "flow/invalid-lattice",
-        severity: "error",
-        span,
-        message: "Expected a (lattice Name [...]) declaration.",
-      },
-    };
-  }
+  const inv = (s: Span, message: string, latticeName?: string): InfoFlowDiagnostic => ({ code: "flow/invalid-lattice", severity: "error", span: s, ...(latticeName ? { latticeName } : {}), message });
+  if (!isList(expr) || headSym(expr) !== "lattice" || expr.items.length < 3 || !isSym(expr.items[1]) || expr.items[1].name.startsWith(":")) return { diagnostic: inv(span, "Invalid lattice declaration.") };
+  const ln = expr.items[1].name, levels = new Set<string>(), edges: LatticeEdge[] = [], isRel = (s: string) => s === "<" || s === "<=";
+  const bad = (s: Span, d = "Invalid lattice clause") => inv(s, `${d} in '${ln}'.`, ln);
 
-  if (expr.items.length < 3) {
-    return {
-      diagnostic: {
-        code: "flow/invalid-lattice",
-        severity: "error",
-        span,
-        message: "(lattice Name [...]) requires a lattice name and at least one level ordering specification.",
-      },
-    };
-  }
-
-  const nameNode = expr.items[1]!;
-  if (nameNode._tag !== "Sym" || nameNode.name.startsWith(":")) {
-    return {
-      diagnostic: {
-        code: "flow/invalid-lattice",
-        severity: "error",
-        span: spanOf(nameNode),
-        message: "Lattice name must be a symbol.",
-      },
-    };
-  }
-  const latticeName = nameNode.name;
-  const levels = new Set<string>();
-  const edges: LatticeEdge[] = [];
-
-  const parseClause = (clause: SExpr): InfoFlowDiagnostic | undefined => {
-    if (clause._tag !== "Vector" && clause._tag !== "List") {
-      return {
-        code: "flow/invalid-lattice",
-        severity: "error",
-        span: spanOf(clause),
-        latticeName,
-        message: `Invalid lattice ordering clause in '${latticeName}': expected a vector or list of level relations.`,
-      };
-    }
-
-    const items = clause.items;
-    if (items.length === 0) {
-      return {
-        code: "flow/invalid-lattice",
-        severity: "error",
-        span: spanOf(clause),
-        latticeName,
-        message: `Empty level ordering clause in lattice '${latticeName}'.`,
-      };
-    }
-
-    // Nested clauses: [[A < B] [B < C]] or [(< A B) (< B C)]
-    if (items.every((item) => item._tag === "Vector" || item._tag === "List")) {
-      for (const sub of items) {
-        const err = parseClause(sub);
-        if (err) return err;
-      }
-      return undefined;
-    }
-
-    // Prefix relation form: (< A B) or (< A B C)
-    if (items[0]?._tag === "Sym" && (items[0].name === "<" || items[0].name === "<=")) {
-      if (items.length < 3) {
-        return {
-          code: "flow/invalid-lattice",
-          severity: "error",
-          span: spanOf(clause),
-          latticeName,
-          message: `Lattice relation in '${latticeName}' requires at least two levels after '${items[0].name}'.`,
-        };
-      }
+  const parseClause = (cl: SExpr): InfoFlowDiagnostic | undefined => {
+    if ((!isVec(cl) && !isList(cl)) || !cl.items.length) return bad(spanOf(cl));
+    const items = cl.items;
+    if (items.every((it) => isVec(it) || isList(it))) { for (const sub of items) { const e = parseClause(sub); if (e) return e; } return undefined; }
+    if (isSym(items[0]) && isRel(items[0].name)) {
+      if (items.length < 3) return bad(spanOf(cl));
       let prev: string | undefined;
-      for (let i = 1; i < items.length; i++) {
-        const item = items[i]!;
-        if (item._tag !== "Sym" || item.name === "<" || item.name === "<=") {
-          return {
-            code: "flow/invalid-lattice",
-            severity: "error",
-            span: spanOf(item),
-            latticeName,
-            message: `Expected a level symbol in lattice '${latticeName}'.`,
-          };
-        }
-        levels.add(item.name);
-        if (prev !== undefined) {
-          edges.push({ from: prev, to: item.name, span: spanOf(item) });
-        }
-        prev = item.name;
-      }
+      for (const it of items.slice(1)) { if (!isSym(it) || isRel(it.name)) return bad(spanOf(it)); levels.add(it.name); if (prev) edges.push({ from: prev, to: it.name, span: spanOf(it) }); prev = it.name; }
       return undefined;
     }
-
-    // Infix chain/pair sequence: [Public < Internal < PII] or [Public < Internal Internal < PII]
-    let prev: string | undefined;
-    let expectRhs = false;
-
-    for (const item of items) {
-      if (item._tag === "Vector" || item._tag === "List") {
-        if (expectRhs) {
-          return {
-            code: "flow/invalid-lattice",
-            severity: "error",
-            span: spanOf(item),
-            latticeName,
-            message: `Expected a level symbol after '<' in lattice '${latticeName}'.`,
-          };
-        }
-        const err = parseClause(item);
-        if (err) return err;
-        prev = undefined;
-        continue;
-      }
-
-      if (item._tag !== "Sym") {
-        return {
-          code: "flow/invalid-lattice",
-          severity: "error",
-          span: spanOf(item),
-          latticeName,
-          message: `Expected a level symbol or '<' in lattice '${latticeName}'.`,
-        };
-      }
-
-      // Tolerate comma separators if present in synthetic SExprs.
-      if (item.name === ",") {
-        if (expectRhs) {
-          return {
-            code: "flow/invalid-lattice",
-            severity: "error",
-            span: spanOf(item),
-            latticeName,
-            message: `Expected a level symbol after '<' in lattice '${latticeName}'.`,
-          };
-        }
-        prev = undefined;
-        continue;
-      }
-
-      if (item.name === "<" || item.name === "<=") {
-        if (prev === undefined || expectRhs) {
-          return {
-            code: "flow/invalid-lattice",
-            severity: "error",
-            span: spanOf(item),
-            latticeName,
-            message: `Unexpected '${item.name}' in lattice '${latticeName}'.`,
-          };
-        }
-        expectRhs = true;
-        continue;
-      }
-
-      levels.add(item.name);
-      if (expectRhs) {
-        edges.push({ from: prev!, to: item.name, span: spanOf(item) });
-        expectRhs = false;
-      }
-      prev = item.name;
+    let prev: string | undefined, rhs = false;
+    for (const it of items) {
+      if (isVec(it) || isList(it)) { if (rhs) return bad(spanOf(it)); const e = parseClause(it); if (e) return e; prev = undefined; }
+      else if (!isSym(it)) return bad(spanOf(it));
+      else if (it.name === ",") { if (rhs) return bad(spanOf(it)); prev = undefined; }
+      else if (isRel(it.name)) { if (!prev || rhs) return bad(spanOf(it)); rhs = true; }
+      else { levels.add(it.name); if (rhs) { edges.push({ from: prev!, to: it.name, span: spanOf(it) }); rhs = false; } prev = it.name; }
     }
-
-    if (expectRhs) {
-      return {
-        code: "flow/invalid-lattice",
-        severity: "error",
-        span: spanOf(clause),
-        latticeName,
-        message: `Dangling '<' at end of ordering clause in lattice '${latticeName}'.`,
-      };
-    }
-
-    return undefined;
+    return rhs ? bad(spanOf(cl)) : undefined;
   };
-
-  for (let i = 2; i < expr.items.length; i++) {
-    const err = parseClause(expr.items[i]!);
-    if (err) return { diagnostic: err };
-  }
-
-  if (levels.size === 0) {
-    return {
-      diagnostic: {
-        code: "flow/invalid-lattice",
-        severity: "error",
-        span,
-        latticeName,
-        message: `Lattice '${latticeName}' must declare at least one security level.`,
-      },
-    };
-  }
-
-  return buildLattice(latticeName, levels, edges, span);
+  for (const c of expr.items.slice(2)) { const e = parseClause(c); if (e) return { diagnostic: e }; }
+  return levels.size ? buildLattice(ln, levels, edges, span) : { diagnostic: bad(span) };
 }
 
-// ---------------------------------------------------------------------------
-// Internal Taint & Flow-Type Representation
-// ---------------------------------------------------------------------------
-
-interface LevelRef {
-  readonly lattice: string;
-  readonly level: string;
-}
-
-/**
- * Canonicalized antichain of security levels (empty = untainted / bottom).
- * Whenever two levels in the same lattice have a unique LUB, they collapse
- * into that single level; otherwise both remain so flow checks stay sound
- * even on non-join-semilattice DAG posets.
- */
-interface TaintLevel {
-  readonly levels: readonly LevelRef[];
-  readonly implicit: boolean;
-}
-
-const BOTTOM_TAINT: TaintLevel = { levels: [], implicit: false };
-
-function singleTaint(ref: LevelRef, implicit = false): TaintLevel {
-  return { levels: [ref], implicit };
-}
-
-function reduceLevelRefs(
-  refs: readonly LevelRef[],
-  lattices: ReadonlyMap<string, SecurityLattice>,
-): readonly LevelRef[] {
-  if (refs.length <= 1) return refs;
-
-  // Group by lattice and collapse pairs via flowsTo / LUB join.
-  const byLattice = new Map<string, string[]>();
-  for (const ref of refs) {
-    let list = byLattice.get(ref.lattice);
-    if (!list) {
-      list = [];
-      byLattice.set(ref.lattice, list);
-    }
-    if (!list.includes(ref.level)) list.push(ref.level);
-  }
-
-  const out: LevelRef[] = [];
-  for (const [latticeName, rawLevels] of byLattice) {
-    const lattice = lattices.get(latticeName);
-    if (!lattice) {
-      for (const lv of rawLevels) out.push({ lattice: latticeName, level: lv });
-      continue;
-    }
-
-    let current = [...rawLevels];
-    let changed = true;
-    while (changed) {
-      changed = false;
-      outer: for (let i = 0; i < current.length; i++) {
-        for (let j = i + 1; j < current.length; j++) {
-          const a = current[i]!;
-          const b = current[j]!;
-          if (lattice.flowsTo(a, b)) {
-            current.splice(i, 1);
-            changed = true;
-            break outer;
-          }
-          if (lattice.flowsTo(b, a)) {
-            current.splice(j, 1);
-            changed = true;
-            break outer;
-          }
-          const lub = lattice.join(a, b);
-          if (lub !== undefined) {
-            current.splice(j, 1);
-            current[i] = lub;
-            changed = true;
-            break outer;
-          }
-        }
-      }
-    }
-
-    // Deduplicate and sort for deterministic diagnostics.
-    const unique = [...new Set(current)].sort();
-    for (const lv of unique) {
-      out.push({ lattice: latticeName, level: lv });
-    }
-  }
-
-  return out;
-}
-
-function taintDominates(
-  sup: TaintLevel,
-  sub: TaintLevel,
-  lattices: ReadonlyMap<string, SecurityLattice>,
-): boolean {
-  if (sub.levels.length === 0) return true;
-  for (const s of sub.levels) {
-    const covered = sup.levels.some((u) => {
-      if (u.lattice !== s.lattice) return false;
-      const lat = lattices.get(u.lattice);
-      return lat ? lat.flowsTo(s.level, u.level) : s.level === u.level;
-    });
-    if (!covered) return false;
-  }
-  return true;
-}
-
-function joinTaint(
-  a: TaintLevel,
-  b: TaintLevel,
-  lattices: ReadonlyMap<string, SecurityLattice>,
-  bIsPc = false,
-): TaintLevel {
-  if (a.levels.length === 0 && b.levels.length === 0) return BOTTOM_TAINT;
-  if (b.levels.length === 0) return a;
-  if (a.levels.length === 0) {
-    return bIsPc ? { levels: b.levels, implicit: true } : b;
-  }
-
-  const combined = reduceLevelRefs([...a.levels, ...b.levels], lattices);
-  const pcAddedTaint = bIsPc && !taintDominates(a, b, lattices);
-  const implicit = pcAddedTaint || (a.implicit && b.implicit);
-  return { levels: combined, implicit };
-}
-
-function taintFlowsToLevel(
-  actual: TaintLevel,
-  target: LevelRef,
-  lattices: ReadonlyMap<string, SecurityLattice>,
-): boolean {
-  if (actual.levels.length === 0) return true;
-  const targetLattice = lattices.get(target.lattice);
-  if (!targetLattice) return false;
-
-  for (const src of actual.levels) {
-    if (src.lattice !== target.lattice) return false;
-    if (!targetLattice.flowsTo(src.level, target.level)) return false;
-  }
-  return true;
-}
-
-function showTaint(taint: TaintLevel): string {
-  if (taint.levels.length === 0) return "Unclassified";
-  if (taint.levels.length === 1) return taint.levels[0]!.level;
-  return taint.levels.map((l) => l.level).join(" ⊔ ");
-}
-
-interface FnFlowSig {
-  readonly name?: string | undefined;
-  readonly params: readonly FlowType[];
-  readonly ret: FlowType;
-  /** True when the signature explicitly mentions Classified or a classified record in params/ret. */
-  readonly hasExplicitClassification: boolean;
-  /** True when the return type itself explicitly declares a Classified level or classified record. */
-  readonly hasExplicitReturnClassification: boolean;
-}
-
-interface ClosureFlow {
-  readonly name?: string | undefined;
-  readonly params: readonly SExpr[];
-  readonly body: readonly SExpr[];
-  readonly env: ReadonlyMap<string, FlowType>;
-}
-
+interface LevelRef { readonly lat: string; readonly lv: string }
+interface TaintLevel { readonly lvs: readonly LevelRef[]; readonly imp: boolean }
+interface FnFlowSig { readonly name?: string | undefined; readonly params: readonly FlowType[]; readonly ret: FlowType; readonly cls: boolean; readonly retCls: boolean }
+interface ClosureFlow { readonly name?: string | undefined; readonly params: readonly SExpr[]; readonly body: readonly SExpr[]; readonly env: ReadonlyMap<string, FlowType>; readonly top?: boolean | undefined }
+interface ErrorEntry { readonly payload: FlowType; readonly pc: TaintLevel }
+type ErrorChannel = ReadonlyMap<string, ErrorEntry>;
 interface FlowType {
   readonly taint: TaintLevel;
   readonly fields?: ReadonlyMap<string, FlowType> | undefined;
+  readonly elem?: FlowType | undefined;
   readonly fnSig?: FnFlowSig | undefined;
   readonly closure?: ClosureFlow | undefined;
   readonly typeName?: string | undefined;
   readonly payload?: readonly FlowType[] | undefined;
+  readonly variants?: ReadonlyMap<string, FlowType> | undefined;
+  readonly errors?: ErrorChannel | undefined;
+  readonly refIds?: readonly number[] | undefined;
   readonly isUnit?: boolean | undefined;
 }
+interface ParsedDef { readonly name: string; readonly params?: readonly SExpr[] | undefined; readonly body: readonly SExpr[]; readonly valueExpr?: SExpr | undefined; readonly span: Span }
 
-const UNTAINTED: FlowType = { taint: BOTTOM_TAINT };
-const UNTAINTED_UNIT: FlowType = { taint: BOTTOM_TAINT, isUnit: true };
+const BOTTOM: TaintLevel = { lvs: [], imp: false };
+const UNTAINTED: FlowType = { taint: BOTTOM };
+const UNTAINTED_UNIT: FlowType = { taint: BOTTOM, isUnit: true };
+const pcTaint = (pc: TaintLevel): TaintLevel => (pc.lvs.length ? { lvs: pc.lvs, imp: true } : BOTTOM);
+const scalar = (t: TaintLevel): FlowType => (t.lvs.length ? { taint: t } : UNTAINTED);
+const noErr = (f: FlowType): FlowType => (f.errors ? { ...f, errors: undefined } : f);
+const showTaint = (t: TaintLevel) => (t.lvs.length ? t.lvs.map((l) => l.lv).join(" ⊔ ") : "Unclassified");
+const isEffBind = (e: SExpr) => isList(e) && e.items.length === 2 && headSym(e) === "<-";
+const unwrapBind = (e: SExpr) => (isEffBind(e) && isList(e) ? e.items[1]! : e);
 
-function scalarFlow(taint: TaintLevel): FlowType {
-  return taint.levels.length === 0 ? UNTAINTED : { taint };
+const SKIP_DECLS = new Set("lattice type record error __error class __class __record-type service __service __sum-type __type-alias".split(" "));
+const PASS_OPS = new Set("scoped retry repeat timeout provide ensuring or-die".split(" "));
+const HOF_OPS = new Set("map for-each filter any? every? find".split(" "));
+
+function mergeMap<T>(a: ReadonlyMap<string, T> | undefined, b: ReadonlyMap<string, T> | undefined, fn: (x?: T, y?: T) => T): Map<string, T> | undefined {
+  if (!a && !b) return undefined;
+  const m = new Map<string, T>();
+  for (const k of new Set([...(a?.keys() ?? []), ...(b?.keys() ?? [])])) m.set(k, fn(a?.get(k), b?.get(k)));
+  return m;
 }
 
-function withJoinedTaint(
-  flow: FlowType,
-  extra: TaintLevel,
-  lattices: ReadonlyMap<string, SecurityLattice>,
-  extraIsPc = false,
-): FlowType {
-  if (extra.levels.length === 0) return flow;
-  const nextTaint = joinTaint(flow.taint, extra, lattices, extraIsPc);
-  if (nextTaint === flow.taint) return flow;
-  return { ...flow, taint: nextTaint };
+const isIrrefPat = (p: SExpr): boolean =>
+  isSym(p) ? !p.name.startsWith(":") && !/^[A-Z]/.test(p.name)
+    : isVec(p) ? p.items.every((it) => (isSym(it) && it.name === "&") || isIrrefPat(it))
+      : p._tag === "Map" ? p.pairs.every(([k, v]) => (isSym(k) && ((k.name === ":keys" && isVec(v)) || (k.name === ":as" && isSym(v)))) || isIrrefPat(v))
+        : false;
+
+function parseDef(expr: List): ParsedDef | undefined {
+  const h = headSym(expr), items = expr.items;
+  if (items.length < 3) return undefined;
+  if (h === "__operation" && items.length >= 4 && isSym(items[1]) && isVec(items[2])) return { name: items[1].name, params: items[2].items, body: items.slice(3), span: spanOf(expr) };
+  if (h !== "define") return undefined;
+  const t = items[1]!, v = items[2]!;
+  if (isList(t) && isSym(t.items[0])) return { name: t.items[0].name, params: t.items.slice(1), body: items.slice(2), span: spanOf(expr) };
+  if (!isSym(t)) return undefined;
+  if (items.length >= 4 && isVec(v)) return { name: t.name, params: v.items, body: items.slice(3), span: spanOf(expr) };
+  if (isList(v) && headSym(v) === "fn" && v.items.length >= 3 && isVec(v.items[1])) return { name: t.name, params: v.items[1].items, body: v.items.slice(2), span: spanOf(expr) };
+  return { name: t.name, body: [v], valueExpr: v, span: spanOf(expr) };
 }
 
-function joinFlowTypes(
-  a: FlowType,
-  b: FlowType,
-  lattices: ReadonlyMap<string, SecurityLattice>,
-): FlowType {
-  const taint = joinTaint(a.taint, b.taint, lattices);
+export function checkProgramInfoFlow(exprs: readonly SExpr[], options?: InfoFlowCheckOptions): InfoFlowCheckResult {
+  const L = new Map<string, SecurityLattice>(), levelIndex = new Map<string, LevelRef>();
+  const typeDefs = new Map<string, SExpr>(), resolvedTypes = new Map<string, FlowType>(), errorDefs = new Map<string, FlowType>();
+  const constructors = new Map<string, FnFlowSig>(), annotations = new Map<string, FlowType>();
+  const refStore = new Map<number, FlowType>(), topEnv = new Map<string, FlowType>();
+  const diagnostics: InfoFlowDiagnostic[] = [], diagKeys = new Set<string>(), activeCalls = new Set<string>();
+  let nextRefId = 0;
 
-  let fields: Map<string, FlowType> | undefined;
-  if (a.fields || b.fields) {
-    fields = new Map();
-    const keys = new Set<string>([
-      ...(a.fields?.keys() ?? []),
-      ...(b.fields?.keys() ?? []),
-    ]);
-    for (const k of keys) {
-      const fa = a.fields?.get(k);
-      const fb = b.fields?.get(k);
-      if (fa && fb) {
-        fields.set(k, joinFlowTypes(fa, fb, lattices));
-      } else if (fa) {
-        fields.set(k, withJoinedTaint(fa, b.taint, lattices));
-      } else if (fb) {
-        fields.set(k, withJoinedTaint(fb, a.taint, lattices));
-      }
-    }
-  }
-
-  let payload: FlowType[] | undefined;
-  if (a.payload && b.payload && a.payload.length === b.payload.length) {
-    payload = a.payload.map((pa, idx) => joinFlowTypes(pa, b.payload![idx]!, lattices));
-  }
-
-  return {
-    taint,
-    ...(fields ? { fields } : {}),
-    ...(payload ? { payload } : {}),
-    ...(a.fnSig && !b.fnSig ? { fnSig: a.fnSig } : {}),
-    ...(b.fnSig && !a.fnSig ? { fnSig: b.fnSig } : {}),
-    ...(a.isUnit && b.isUnit ? { isUnit: true } : {}),
+  const pushDiag = (d: InfoFlowDiagnostic) => {
+    const k = `${d.code}|${d.span.sourceId ?? ""}|${d.span.start}:${d.span.end}|${d.actualLevel ?? ""}|${d.expectedLevel ?? ""}|${d.sinkName ?? ""}`;
+    if (!diagKeys.has(k)) { diagKeys.add(k); diagnostics.push(d); }
   };
-}
+  const regLat = (lat: SecurityLattice) => { L.set(lat.name, lat); for (const lv of lat.levels) levelIndex.set(lv, { lat: lat.name, lv }); };
 
-function lookupFieldFlow(
-  rec: FlowType,
-  fieldKey: string,
-  lattices: ReadonlyMap<string, SecurityLattice>,
-): FlowType {
-  const key = normalizeFieldKey(fieldKey);
-  const fieldFlow = rec.fields?.get(key);
-  if (!fieldFlow) return scalarFlow(rec.taint);
-  return withJoinedTaint(fieldFlow, rec.taint, lattices, rec.taint.implicit);
-}
-
-/** Collect maximum taint contained anywhere inside a FlowType (including record fields / payloads). */
-function deepTaintOf(
-  flow: FlowType,
-  lattices: ReadonlyMap<string, SecurityLattice>,
-  seen = new Set<FlowType>(),
-): TaintLevel {
-  if (seen.has(flow)) return BOTTOM_TAINT;
-  seen.add(flow);
-  let acc = flow.taint;
-  if (flow.fields) {
-    for (const f of flow.fields.values()) {
-      acc = joinTaint(acc, deepTaintOf(f, lattices, seen), lattices);
-    }
-  }
-  if (flow.payload) {
-    for (const p of flow.payload) {
-      acc = joinTaint(acc, deepTaintOf(p, lattices, seen), lattices);
-    }
-  }
-  return acc;
-}
-
-function hasAnyClassification(flow: FlowType, seen = new Set<FlowType>()): boolean {
-  if (seen.has(flow)) return false;
-  seen.add(flow);
-  if (flow.taint.levels.length > 0) return true;
-  if (flow.fields) {
-    for (const f of flow.fields.values()) {
-      if (hasAnyClassification(f, seen)) return true;
-    }
-  }
-  if (flow.payload) {
-    for (const p of flow.payload) {
-      if (hasAnyClassification(p, seen)) return true;
-    }
-  }
-  return false;
-}
-
-// ---------------------------------------------------------------------------
-// Checker Context & Type Expression Resolution
-// ---------------------------------------------------------------------------
-
-interface CheckerState {
-  readonly lattices: Map<string, SecurityLattice>;
-  readonly levelIndex: Map<string, LevelRef>;
-  readonly typeDefs: Map<string, SExpr>;
-  readonly resolvedTypes: Map<string, FlowType>;
-  readonly constructors: Map<string, FnFlowSig>;
-  readonly annotations: Map<string, FlowType>;
-  readonly diagnostics: InfoFlowDiagnostic[];
-  readonly activeCalls: Set<string>;
-}
-
-function registerLattice(state: CheckerState, lattice: SecurityLattice): void {
-  state.lattices.set(lattice.name, lattice);
-  for (const level of lattice.levels) {
-    state.levelIndex.set(level, { lattice: lattice.name, level });
-  }
-}
-
-function resolveTypeSExpr(
-  state: CheckerState,
-  expr: SExpr,
-  visitingTypes: Set<string> = new Set(),
-): FlowType {
-  // Symbol: primitive, type variable, or named type/record alias
-  if (expr._tag === "Sym") {
-    if (expr.name === "Unit" || expr.name === "Nil") return UNTAINTED_UNIT;
-    const cached = state.resolvedTypes.get(expr.name);
-    if (cached) return cached;
-    const rawDef = state.typeDefs.get(expr.name);
-    if (rawDef && !visitingTypes.has(expr.name)) {
-      visitingTypes.add(expr.name);
-      const resolved = resolveTypeSExpr(state, rawDef, visitingTypes);
-      const named: FlowType = { ...resolved, typeName: expr.name };
-      state.resolvedTypes.set(expr.name, named);
-      visitingTypes.delete(expr.name);
-      return named;
-    }
-    return UNTAINTED;
-  }
-
-  // Record type map: {:name (Classified String Internal) :ssn (Classified String PII)}
-  if (expr._tag === "Map") {
-    const fields = new Map<string, FlowType>();
-    for (const [k, v] of expr.pairs) {
-      const key = mapKeyName(k);
-      if (!key || key === ":*") continue;
-      fields.set(key, resolveTypeSExpr(state, v, visitingTypes));
-    }
-    return { taint: BOTTOM_TAINT, fields };
-  }
-
-  // Vector record syntax: [(name (Classified String Internal)) ...]
-  if (expr._tag === "Vector") {
-    const fields = new Map<string, FlowType>();
-    for (const item of expr.items) {
-      if (item._tag === "List" && item.items.length === 2 && item.items[0]?._tag === "Sym") {
-        fields.set(
-          normalizeFieldKey(item.items[0].name),
-          resolveTypeSExpr(state, item.items[1]!, visitingTypes),
-        );
+  const reduceRefs = (refs: readonly LevelRef[]): readonly LevelRef[] => {
+    if (refs.length <= 1) return refs;
+    const byLat = new Map<string, string[]>();
+    for (const r of refs) { const l = byLat.get(r.lat) ?? (byLat.set(r.lat, []), byLat.get(r.lat)!); if (!l.includes(r.lv)) l.push(r.lv); }
+    const out: LevelRef[] = [];
+    for (const [ln, cur] of byLat) {
+      const lat = L.get(ln);
+      if (lat) for (let ch = true; ch; ) {
+        ch = false;
+        outer: for (let i = 0; i < cur.length; i++) for (let j = i + 1; j < cur.length; j++) {
+          const a = cur[i]!, b = cur[j]!, lub = lat.flowsTo(a, b) ? b : lat.flowsTo(b, a) ? a : lat.join(a, b);
+          if (lub) { cur.splice(j, 1); cur[i] = lub; ch = true; break outer; }
+        }
       }
+      for (const lv of cur.sort()) out.push({ lat: ln, lv });
     }
-    return fields.size > 0 ? { taint: BOTTOM_TAINT, fields } : UNTAINTED;
-  }
+    return out;
+  };
+  const taintDom = (sup: TaintLevel, sub: TaintLevel) =>
+    sub.lvs.every((s) => sup.lvs.some((u) => u.lat === s.lat && (L.get(u.lat)?.flowsTo(s.lv, u.lv) ?? s.lv === u.lv)));
+  const joinT = (a: TaintLevel, b: TaintLevel, bPc = false): TaintLevel =>
+    !b.lvs.length ? a : !a.lvs.length ? (bPc ? { lvs: b.lvs, imp: true } : b) : { lvs: reduceRefs([...a.lvs, ...b.lvs]), imp: (bPc && !taintDom(a, b)) || (a.imp && b.imp) };
+  const flowsToLv = (a: TaintLevel, t: LevelRef) => a.lvs.every((s) => s.lat === t.lat && (L.get(t.lat)?.flowsTo(s.lv, t.lv) ?? false));
+  const withT = (f: FlowType, e: TaintLevel, isPc = false): FlowType => (!e.lvs.length ? f : { ...f, taint: joinT(f.taint, e, isPc) });
+  const joinErrs = (a?: ErrorChannel, b?: ErrorChannel): ErrorChannel | undefined =>
+    !a ? b : !b ? a : mergeMap(a, b, (x, y) => x && y ? { payload: mergeFlow(x.payload, y.payload), pc: joinT(x.pc, y.pc, true) } : (x ?? y)!);
+  const maxErrPc = (e?: ErrorChannel): TaintLevel => (e ? [...e.values()].reduce((acc, x) => joinT(acc, x.pc, true), BOTTOM) : BOTTOM);
+  const allErrPayload = (e?: ErrorChannel): FlowType => (e?.size ? [...e.values()].map((x) => withT(x.payload, x.pc, true)).reduce((a, b) => mergeFlow(a, b)) : UNTAINTED);
+  const withErr = (f: FlowType, e?: ErrorChannel): FlowType => (e ? { ...f, errors: joinErrs(f.errors, e) } : f);
 
-  if (expr._tag !== "List" || expr.items.length === 0) return UNTAINTED;
+  const mergeFlow = (a: FlowType, b: FlowType, prefA = false): FlowType => {
+    const pick = <T>(x?: T, y?: T) => (prefA ? (x ?? y) : x && !y ? x : y && !x ? y : undefined);
+    return {
+      taint: joinT(a.taint, b.taint),
+      fields: mergeMap(a.fields, b.fields, (fa, fb) => fa && fb ? mergeFlow(fa, fb, prefA) : fa ? withT(fa, b.taint) : withT(fb!, a.taint)),
+      elem: a.elem && b.elem ? mergeFlow(a.elem, b.elem, prefA) : a.elem ? withT(a.elem, b.taint) : b.elem ? withT(b.elem, a.taint) : undefined,
+      payload: prefA ? (a.payload ?? b.payload) : a.payload && b.payload && a.payload.length === b.payload.length ? a.payload.map((p, i) => mergeFlow(p, b.payload![i]!)) : undefined,
+      variants: prefA ? (a.variants ?? b.variants) : mergeMap(a.variants, b.variants, (x, y) => x && y ? mergeFlow(x, y) : (x ?? y)!),
+      errors: prefA ? (a.errors ?? b.errors) : joinErrs(a.errors, b.errors),
+      refIds: prefA ? a.refIds : a.refIds || b.refIds ? [...new Set([...(a.refIds ?? []), ...(b.refIds ?? [])])] : undefined,
+      fnSig: pick(a.fnSig, b.fnSig),
+      closure: prefA ? a.closure : pick(a.closure, b.closure),
+      typeName: prefA ? (a.typeName ?? b.typeName) : a.typeName === b.typeName ? a.typeName : undefined,
+      isUnit: a.isUnit && b.isUnit ? true : undefined,
+    };
+  };
 
-  const head = headSym(expr);
-  if (!head) return UNTAINTED;
+  const mergeAll = (fs: readonly FlowType[]) => fs.reduce((a, b) => mergeFlow(a, b));
+  const childFlows = (f: FlowType) => [...(f.fields?.values() ?? []), ...(f.elem ? [f.elem] : []), ...(f.payload ?? []), ...(f.variants?.values() ?? [])];
+  const deepTaint = (f: FlowType, seen = new Set<FlowType>()): TaintLevel =>
+    seen.has(f) ? BOTTOM : (seen.add(f), childFlows(f).reduce((acc, x) => joinT(acc, deepTaint(x, seen)), f.taint));
+  const hasClass = (f: FlowType, seen = new Set<FlowType>()): boolean =>
+    seen.has(f) ? false : (seen.add(f), Boolean(f.taint.lvs.length || f.fnSig?.cls || childFlows(f).some((x) => hasClass(x, seen))));
+  const elemOf = (f: FlowType) => (f.elem ? withT(f.elem, f.taint, f.taint.imp) : f.payload?.length ? withT(mergeAll(f.payload), f.taint, f.taint.imp) : scalar(deepTaint(f)));
+  const fieldOf = (r: FlowType, k: string) => { const f = r.fields?.get(normKey(k)); return f ? withT(f, r.taint, r.taint.imp) : scalar(r.taint); };
+  const readRef = (rf: FlowType, pc: TaintLevel) => {
+    const s = (rf.refIds ?? []).map((id) => refStore.get(id)).filter((x): x is FlowType => Boolean(x));
+    return withT(withT(s.length ? mergeAll(s) : (rf.elem ?? scalar(rf.taint)), rf.taint, rf.taint.imp), pc, true);
+  };
 
-  // (Classified T Level)
-  if (head === "Classified") {
-    if (expr.items.length !== 3) {
-      state.diagnostics.push({
-        code: "flow/unknown-level",
-        severity: "error",
-        span: spanOf(expr),
-        message: "(Classified T Level) expects a base type and a security level symbol.",
-      });
+  const resolveType = (expr: SExpr, vis = new Set<string>()): FlowType => {
+    if (isSym(expr)) {
+      if (expr.name === "Unit" || expr.name === "Nil") return UNTAINTED_UNIT;
+      const cached = resolvedTypes.get(expr.name);
+      if (cached) return cached;
+      const raw = typeDefs.get(expr.name);
+      if (raw && !vis.has(expr.name)) {
+        vis.add(expr.name);
+        const named: FlowType = { ...resolveType(raw, vis), typeName: expr.name };
+        resolvedTypes.set(expr.name, named); vis.delete(expr.name); return named;
+      }
       return UNTAINTED;
     }
-    const baseFlow = resolveTypeSExpr(state, expr.items[1]!, visitingTypes);
-    const levelExpr = expr.items[2]!;
-    if (levelExpr._tag !== "Sym") {
-      state.diagnostics.push({
-        code: "flow/unknown-level",
-        severity: "error",
-        span: spanOf(levelExpr),
-        message: "Security level in (Classified T Level) must be a symbol.",
-      });
-      return baseFlow;
+    if (expr._tag === "Map" || isVec(expr)) {
+      const fields = new Map<string, FlowType>();
+      if (expr._tag === "Map") for (const [k, v] of expr.pairs) { const key = mapKeyName(k); if (key && key !== ":*") fields.set(key, resolveType(v, vis)); }
+      else for (const it of expr.items) if (isList(it) && it.items.length === 2 && isSym(it.items[0])) fields.set(normKey(it.items[0].name), resolveType(it.items[1]!, vis));
+      return fields.size || expr._tag === "Map" ? { taint: BOTTOM, fields } : UNTAINTED;
     }
-    const levelRef = state.levelIndex.get(levelExpr.name);
-    if (!levelRef) {
-      state.diagnostics.push({
-        code: "flow/unknown-level",
-        severity: "error",
-        span: spanOf(levelExpr),
-        actualLevel: levelExpr.name,
-        message: `Unknown security level '${levelExpr.name}' in (Classified ...). Declare it in a (lattice ...) form first.`,
-      });
-      return baseFlow;
-    }
-    return withJoinedTaint(baseFlow, singleTaint(levelRef), state.lattices);
-  }
+    const h = headSym(expr);
+    if (!isList(expr) || !h) return UNTAINTED;
+    const items = expr.items;
+    const badLv = (s: Span, message: string, actualLevel?: string) => pushDiag({ code: "flow/unknown-level", severity: "error", span: s, ...(actualLevel ? { actualLevel } : {}), message });
 
-  // (Effect SuccessType [Errors] [Requirements]) -> unwrap SuccessType for flow tracking
-  if (head === "Effect" && expr.items.length >= 2) {
-    return resolveTypeSExpr(state, expr.items[1]!, visitingTypes);
-  }
-
-  // Function type: (-> P1 P2 ... Ret)
-  if (head === "->" && expr.items.length >= 2) {
-    const paramExprs = expr.items.slice(1, -1);
-    const retExpr = expr.items[expr.items.length - 1]!;
-    const params = paramExprs.map((p) => resolveTypeSExpr(state, p, visitingTypes));
-    const ret = resolveTypeSExpr(state, retExpr, visitingTypes);
-    const hasExplicitReturnClassification = hasAnyClassification(ret);
-    const hasExplicitClassification =
-      hasExplicitReturnClassification || params.some((p) => hasAnyClassification(p));
-    return {
-      taint: BOTTOM_TAINT,
-      fnSig: {
-        params,
-        ret,
-        hasExplicitClassification,
-        hasExplicitReturnClassification,
-      },
-    };
-  }
-
-  // (Option T), (List T), (Box T), or parameterized type alias
-  const rawDef = state.typeDefs.get(head);
-  if (rawDef && !visitingTypes.has(head)) {
-    visitingTypes.add(head);
-    const resolved = resolveTypeSExpr(state, rawDef, visitingTypes);
-    visitingTypes.delete(head);
-    return { ...resolved, typeName: head };
-  }
-
-  // Generic container wrapping a classified type (e.g. (Option (Classified String PII)))
-  if (expr.items.length >= 2) {
-    let accTaint = BOTTOM_TAINT;
-    for (let i = 1; i < expr.items.length; i++) {
-      const argFlow = resolveTypeSExpr(state, expr.items[i]!, visitingTypes);
-      accTaint = joinTaint(accTaint, argFlow.taint, state.lattices);
-    }
-    if (accTaint.levels.length > 0) return scalarFlow(accTaint);
-  }
-
-  return UNTAINTED;
-}
-
-// ---------------------------------------------------------------------------
-// Declaration Collection (Pass 1 & Pass 2)
-// ---------------------------------------------------------------------------
-
-function collectTypeAndRecordDecl(state: CheckerState, expr: List): void {
-  const head = headSym(expr);
-  if (!head || expr.items.length < 3) return;
-
-  // (type Name Body) / (type (Name a ...) Body) / (record Name Body)
-  const nameItem = expr.items[1]!;
-  let typeName: string | undefined;
-  if (nameItem._tag === "Sym") {
-    typeName = nameItem.name;
-  } else if (nameItem._tag === "List" && nameItem.items[0]?._tag === "Sym") {
-    typeName = nameItem.items[0].name;
-  }
-  if (!typeName) return;
-
-  const body = expr.items[2]!;
-
-  // Tagged ADT / GADT: (type Name (Tagged (Con1 field1 ...) ...))
-  if (body._tag === "List" && headSym(body) === "Tagged") {
-    for (let i = 1; i < body.items.length; i++) {
-      const con = body.items[i]!;
-      if (con._tag === "Sym" && con.name.startsWith(":")) {
-        i++; // skip :tag fieldName
-        continue;
+    if (h === "Struct" || h === ":fields") {
+      const fields = new Map<string, FlowType>();
+      for (const f of items.slice(1)) {
+        const isL = isList(f) && headSym(f) === "field" && f.items.length >= 3, isV = isVec(f) && f.items.length >= 2;
+        const k = isL ? mapKeyName(f.items[1]) : isV ? mapKeyName(f.items[0]) : undefined, v = isL ? f.items[2] : isV ? f.items[1] : undefined;
+        if (k && v) fields.set(k, resolveType(v, vis));
       }
-      if (con._tag === "List" && con.items[0]?._tag === "Sym") {
-        const conName = con.items[0].name;
-        const arrowIdx = con.items.findIndex(
-          (item, idx) => idx > 0 && item._tag === "Sym" && item.name === "->",
-        );
-        const fieldExprs = arrowIdx === -1 ? con.items.slice(1) : con.items.slice(1, arrowIdx);
-        const params = fieldExprs.map((f) => resolveTypeSExpr(state, f));
-        const hasExplicit = params.some((p) => hasAnyClassification(p));
-        const sig: FnFlowSig = {
-          name: conName,
-          params,
-          ret: {
-            taint: BOTTOM_TAINT,
-            typeName,
-            payload: params,
-          },
-          hasExplicitClassification: hasExplicit,
-          hasExplicitReturnClassification: false,
-        };
-        state.constructors.set(conName, sig);
-        state.constructors.set(`${typeName}.${conName}`, sig);
-      }
+      return { taint: BOTTOM, fields };
     }
-    return;
-  }
-
-  state.typeDefs.set(typeName, body);
-}
-
-function collectServiceDecl(state: CheckerState, expr: List): void {
-  if (expr.items.length < 3 || expr.items[1]?._tag !== "Sym") return;
-  const serviceName = expr.items[1].name;
-
-  const registerMethod = (methodName: string, typeExpr: SExpr): void => {
-    const flow = resolveTypeSExpr(state, typeExpr);
-    const fullName = `${serviceName}.${methodName}`;
-    const namedFlow: FlowType = flow.fnSig
-      ? { ...flow, fnSig: { ...flow.fnSig, name: fullName } }
-      : flow;
-    state.annotations.set(fullName, namedFlow);
+    if (h === "Classified") {
+      if (items.length !== 3) { badLv(spanOf(expr), "Invalid (Classified T Level)."); return UNTAINTED; }
+      const base = resolveType(items[1]!, vis), lv = items[2]!;
+      const ref = isSym(lv) ? levelIndex.get(lv.name) : undefined;
+      if (!ref) { badLv(spanOf(lv), `Unknown security level${isSym(lv) ? ` '${lv.name}'` : ""}.`, isSym(lv) ? lv.name : undefined); return base; }
+      return withT(base, { lvs: [ref], imp: false });
+    }
+    if (h === "Effect" && items.length >= 2) {
+      const ok = resolveType(items[1]!, vis), ev = items[2];
+      if (isVec(ev)) {
+        const errs = new Map<string, ErrorEntry>();
+        for (const it of ev.items) { const ed = isSym(it) ? errorDefs.get(it.name) : undefined; if (ed && hasClass(ed) && isSym(it)) errs.set(it.name, { payload: ed, pc: BOTTOM }); }
+        if (errs.size) return { ...ok, errors: errs };
+      }
+      return ok;
+    }
+    if (h === "->" && items.length >= 2) {
+      const params = items.slice(1, -1).map((p) => resolveType(p, vis)), ret = resolveType(items.at(-1)!, vis), retCls = hasClass(ret);
+      return { taint: BOTTOM, fnSig: { params, ret, retCls, cls: retCls || params.some((p) => hasClass(p)) } };
+    }
+    if ((h === "List" || h === "Array" || h === "Ref" || h === "Option") && items.length >= 2) {
+      const el = resolveType(items[1]!, vis);
+      return !hasClass(el) ? UNTAINTED : h === "Option" ? { taint: BOTTOM, elem: el, payload: [el], variants: new Map([["Some", el]]) } : { taint: BOTTOM, elem: el };
+    }
+    if (h === "Result" && items.length === 3) {
+      const ok = resolveType(items[1]!, vis), err = resolveType(items[2]!, vis);
+      return hasClass(ok) || hasClass(err) ? { taint: BOTTOM, variants: new Map([["Ok", ok], ["Err", err]]) } : UNTAINTED;
+    }
+    const rawDef = typeDefs.get(h);
+    if (rawDef && !vis.has(h)) { vis.add(h); const r = resolveType(rawDef, vis); vis.delete(h); return { ...r, typeName: h }; }
+    const acc = items.slice(1).reduce((t, a) => joinT(t, deepTaint(resolveType(a, vis))), BOTTOM);
+    return acc.lvs.length ? scalar(acc) : UNTAINTED;
   };
 
-  for (let i = 2; i < expr.items.length; i++) {
-    const item = expr.items[i]!;
-    if (item._tag !== "List" || item.items.length < 2) continue;
-    const itemHead = headSym(item);
-
-    // Surface syntax: (: methodName TypeExpr)
-    if (itemHead === ":" && item.items.length === 3 && item.items[1]?._tag === "Sym") {
-      registerMethod(item.items[1].name, item.items[2]!);
-      continue;
+  const checkFlow = (actual: FlowType, expected: FlowType, span: Span, sink: string | undefined, pc: TaintLevel): void => {
+    const eff = joinT(!expected.fields && !expected.elem && !expected.fnSig ? deepTaint(actual) : actual.taint, pc, true);
+    for (const t of expected.taint.lvs) if (!flowsToLv(eff, t)) {
+      const a = showTaint(eff), e = t.lv;
+      pushDiag({
+        code: "flow/level-violation", severity: "error", span, latticeName: t.lat, actualLevel: a, expectedLevel: e, sinkName: sink, implicitFlow: eff.imp || undefined,
+        message: `Information-flow violation: cannot pass ${a}${sink ? ` to '${sink}'` : ""} expecting ${e}${eff.imp ? " (implicit flow)" : ""}; use explicit declassification.`,
+      });
     }
+    if (expected.fields) {
+      const sh = joinT(actual.taint, pc, true), fb = actual.fields ? sh : joinT(deepTaint(actual), pc, true);
+      for (const [k, ef] of expected.fields) { const af = actual.fields?.get(k); checkFlow(af ? withT(af, sh) : scalar(fb), ef, span, sink ? `${sink} (${k})` : k, BOTTOM); }
+    }
+    if (expected.elem) checkFlow(elemOf(actual), expected.elem, span, sink, pc);
+    if (expected.fnSig && actual.fnSig) {
+      for (let i = 0; i < expected.fnSig.params.length && i < actual.fnSig.params.length; i++) checkFlow(expected.fnSig.params[i]!, actual.fnSig.params[i]!, span, actual.fnSig.name ?? sink, pc);
+      if (expected.fnSig.retCls) checkFlow(actual.fnSig.ret, expected.fnSig.ret, span, sink, pc);
+    }
+  };
 
-    // Lowered syntax: (:methods (methodName TypeExpr) ...)
-    // and (:methods (methodName [arg0 Type0 ...] ReturnType) ...)
-    if (itemHead === ":methods") {
-      for (let j = 1; j < item.items.length; j++) {
-        const m = item.items[j]!;
-        if (m._tag === "List" && m.items[0]?._tag === "Sym") {
-          if (m.items.length === 2) {
-            registerMethod(m.items[0].name, m.items[1]!);
-          } else if (m.items.length === 3 && m.items[1]?._tag === "Vector") {
-            const paramTypes: SExpr[] = [];
-            for (let k = 1; k < m.items[1].items.length; k += 2) {
-              paramTypes.push(m.items[1].items[k]!);
-            }
-            const arrowExpr: List = {
-              _tag: "List",
-              items: [{ _tag: "Sym", name: "->", loc: m.loc }, ...paramTypes, m.items[2]!],
-              loc: m.loc,
-            };
-            registerMethod(m.items[0].name, arrowExpr);
-          }
-        }
+  const bindPat = (pat: SExpr, val: FlowType, env: Map<string, FlowType>): void => {
+    if (isSym(pat)) { if (pat.name !== "_" && !pat.name.startsWith(":")) env.set(pat.name, val); return; }
+    if (pat._tag === "Map") {
+      for (const [k, v] of pat.pairs) {
+        if (isSym(k) && k.name === ":keys" && isVec(v)) for (const ks of v.items) { if (isSym(ks)) bindPat(ks, fieldOf(val, ks.name), env); }
+        else if (isSym(k) && k.name === ":as" && isSym(v)) bindPat(v, val, env);
+        else { const key = mapKeyName(k); if (key) bindPat(v, fieldOf(val, key), env); }
       }
+      return;
     }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Flow Checking: Violations & Assignments
-// ---------------------------------------------------------------------------
-
-function checkFlowAgainstExpected(
-  state: CheckerState,
-  actual: FlowType,
-  expected: FlowType,
-  span: Span,
-  sinkName: string | undefined,
-  pc: TaintLevel,
-): void {
-  const effectiveActual = joinTaint(actual.taint, pc, state.lattices, true);
-
-  // Check scalar classification level if expected carries one.
-  if (expected.taint.levels.length > 0) {
-    for (const target of expected.taint.levels) {
-      if (!taintFlowsToLevel(effectiveActual, target, state.lattices)) {
-        const actualStr = showTaint(effectiveActual);
-        const expectedStr = target.level;
-        const sinkPart = sinkName ? ` to '${sinkName}'` : "";
-        const implicitNote = effectiveActual.implicit
-          ? " (tainted via implicit control flow)"
-          : "";
-        state.diagnostics.push({
-          code: "flow/level-violation",
-          severity: "error",
-          span,
-          latticeName: target.lattice,
-          actualLevel: actualStr,
-          expectedLevel: expectedStr,
-          sinkName,
-          implicitFlow: effectiveActual.implicit || undefined,
-          message:
-            `Information-flow violation: cannot pass ${actualStr} value${sinkPart} expecting ${expectedStr}${implicitNote} ` +
-            `(${actualStr} does not flow to ${expectedStr}). ` +
-            `Use an explicit declassification service to downgrade ${actualStr} to ${expectedStr}.`,
-        });
-      }
-    }
-  }
-
-  // Recursively check record field classifications when both sides have fields.
-  if (expected.fields && actual.fields) {
-    for (const [key, expectedField] of expected.fields) {
-      const actualField = actual.fields.get(key);
-      if (actualField) {
-        const fieldEffective = withJoinedTaint(actualField, effectiveActual, state.lattices);
-        checkFlowAgainstExpected(
-          state,
-          fieldEffective,
-          expectedField,
-          span,
-          sinkName ? `${sinkName} (${key})` : key,
-          BOTTOM_TAINT,
-        );
-      }
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Pattern & Destructuring Binding
-// ---------------------------------------------------------------------------
-
-function bindPattern(
-  state: CheckerState,
-  pat: SExpr,
-  valueFlow: FlowType,
-  env: Map<string, FlowType>,
-): void {
-  if (pat._tag === "Sym") {
-    if (pat.name !== "_" && !pat.name.startsWith(":")) {
-      env.set(pat.name, valueFlow);
-    }
-    return;
-  }
-
-  // Map destructuring: {:name n :ssn s}
-  if (pat._tag === "Map") {
-    for (const [k, v] of pat.pairs) {
-      const key = mapKeyName(k);
-      if (!key) continue;
-      const fieldFlow = lookupFieldFlow(valueFlow, key, state.lattices);
-      bindPattern(state, v, fieldFlow, env);
-    }
-    return;
-  }
-
-  // Vector destructuring: [a b]
-  if (pat._tag === "Vector") {
-    for (let i = 0; i < pat.items.length; i++) {
-      const item = pat.items[i]!;
-      const elemFlow = valueFlow.payload?.[i] ?? scalarFlow(deepTaintOf(valueFlow, state.lattices));
-      bindPattern(state, item, withJoinedTaint(elemFlow, valueFlow.taint, state.lattices), env);
-    }
-    return;
-  }
-
-  // Constructor pattern: (Some x), (Circle {:radius r})
-  if (pat._tag === "List" && pat.items.length > 0 && pat.items[0]?._tag === "Sym") {
-    const conName = pat.items[0].name;
-    const conSig = state.constructors.get(conName);
-    for (let i = 1; i < pat.items.length; i++) {
-      const subPat = pat.items[i]!;
-      const payloadFlow =
-        valueFlow.payload?.[i - 1] ??
-        conSig?.params[i - 1] ??
-        scalarFlow(deepTaintOf(valueFlow, state.lattices));
-      bindPattern(
-        state,
-        subPat,
-        withJoinedTaint(payloadFlow, valueFlow.taint, state.lattices),
-        env,
-      );
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Expression Flow Checking (Pass 3)
-// ---------------------------------------------------------------------------
-
-function lookupSymbolFlow(
-  state: CheckerState,
-  name: string,
-  env: ReadonlyMap<string, FlowType>,
-): FlowType | undefined {
-  const direct = env.get(name);
-  if (direct) return direct;
-
-  const annotated = state.annotations.get(name);
-  if (annotated) return annotated;
-
-  const conSig = state.constructors.get(name);
-  if (conSig) return { taint: BOTTOM_TAINT, fnSig: conSig };
-
-  // Dotted field access: nurse.ssn, order.customer.ssn
-  if (name.includes(".") && !name.startsWith(".") && !name.endsWith(".")) {
-    const parts = name.split(".");
-    const root = env.get(parts[0]!) ?? state.annotations.get(parts[0]!);
-    if (root) {
-      let current = root;
-      for (let i = 1; i < parts.length; i++) {
-        current = lookupFieldFlow(current, parts[i]!, state.lattices);
-      }
-      return current;
-    }
-  }
-
-  return undefined;
-}
-
-function checkExprSequence(
-  state: CheckerState,
-  exprs: readonly SExpr[],
-  env: ReadonlyMap<string, FlowType>,
-  pc: TaintLevel,
-): FlowType {
-  if (exprs.length === 0) return withJoinedTaint(UNTAINTED_UNIT, pc, state.lattices, true);
-  let last: FlowType = UNTAINTED_UNIT;
-  for (const e of exprs) {
-    last = checkExpr(state, e, env, pc);
-  }
-  return last;
-}
-
-function unwrapEffectBind(expr: SExpr): SExpr {
-  if (expr._tag === "List" && expr.items.length === 2 && headSym(expr) === "<-") {
-    return expr.items[1]!;
-  }
-  return expr;
-}
-
-function checkExpr(
-  state: CheckerState,
-  expr: SExpr,
-  env: ReadonlyMap<string, FlowType>,
-  pc: TaintLevel,
-): FlowType {
-  switch (expr._tag) {
-    case "Num":
-    case "Str":
-    case "Bool":
-    case "Error":
-      return scalarFlow(pc.levels.length > 0 ? { levels: pc.levels, implicit: true } : BOTTOM_TAINT);
-
-    case "Sym": {
-      if (expr.name.startsWith(":") || expr.name === "Unit" || expr.name === "nil") {
-        return scalarFlow(pc.levels.length > 0 ? { levels: pc.levels, implicit: true } : BOTTOM_TAINT);
-      }
-      const found = lookupSymbolFlow(state, expr.name, env);
-      if (!found) {
-        return scalarFlow(pc.levels.length > 0 ? { levels: pc.levels, implicit: true } : BOTTOM_TAINT);
-      }
-      return withJoinedTaint(found, pc, state.lattices, true);
-    }
-
-    case "Map": {
-      const fields = new Map<string, FlowType>();
-      for (const [k, v] of expr.pairs) {
-        const key = mapKeyName(k);
-        const valFlow = checkExpr(state, v, env, pc);
-        if (key) fields.set(key, valFlow);
-      }
-      return {
-        taint: pc.levels.length > 0 ? { levels: pc.levels, implicit: true } : BOTTOM_TAINT,
-        fields,
-      };
-    }
-
-    case "Vector":
-    case "Set": {
-      let acc = pc.levels.length > 0 ? { levels: pc.levels, implicit: true } : BOTTOM_TAINT;
-      const elems: FlowType[] = [];
-      for (const item of expr.items) {
-        const itemFlow = checkExpr(state, item, env, pc);
-        elems.push(itemFlow);
-        acc = joinTaint(acc, deepTaintOf(itemFlow, state.lattices), state.lattices);
-      }
-      return { taint: acc, payload: elems };
-    }
-
-    case "List":
-      return checkListExpr(state, expr, env, pc);
-  }
-}
-
-function checkListExpr(
-  state: CheckerState,
-  expr: List,
-  env: ReadonlyMap<string, FlowType>,
-  pc: TaintLevel,
-): FlowType {
-  if (expr.items.length === 0) {
-    return withJoinedTaint(UNTAINTED_UNIT, pc, state.lattices, true);
-  }
-
-  const head = headSym(expr);
-
-  // (let [p1 v1 p2 v2 ...] body...)
-  if (head === "let" && expr.items.length >= 3 && expr.items[1]?._tag === "Vector") {
-    const localEnv = new Map(env);
-    const bindings = expr.items[1].items;
-    for (let i = 0; i + 1 < bindings.length; i += 2) {
-      const pat = bindings[i]!;
-      const valExpr = unwrapEffectBind(bindings[i + 1]!);
-      const valFlow = checkExpr(state, valExpr, localEnv, pc);
-      bindPattern(state, pat, valFlow, localEnv);
-    }
-    return checkExprSequence(state, expr.items.slice(2), localEnv, pc);
-  }
-
-  // (do! [x eff1 :let [a b] y eff2 ...] body...) or (do! expr1 expr2 ...)
-  if (head === "do!" || head === "do") {
-    if (expr.items.length >= 3 && expr.items[1]?._tag === "Vector") {
-      const localEnv = new Map(env);
-      const bindings = expr.items[1].items;
-      for (let i = 0; i + 1 < bindings.length; i += 2) {
-        const pat = bindings[i]!;
-        const valRaw = bindings[i + 1]!;
-        if (pat._tag === "Sym" && pat.name === ":let" && valRaw._tag === "Vector") {
-          for (let j = 0; j + 1 < valRaw.items.length; j += 2) {
-            const p = valRaw.items[j]!;
-            const v = checkExpr(state, valRaw.items[j + 1]!, localEnv, pc);
-            bindPattern(state, p, v, localEnv);
-          }
-          continue;
-        }
-        const valFlow = checkExpr(state, unwrapEffectBind(valRaw), localEnv, pc);
-        bindPattern(state, pat, valFlow, localEnv);
-      }
-      return checkExprSequence(state, expr.items.slice(2), localEnv, pc);
-    }
-    return checkExprSequence(
-      state,
-      expr.items.slice(1).map(unwrapEffectBind),
-      env,
-      pc,
-    );
-  }
-
-  // (<- eff)
-  if (head === "<-" && expr.items.length === 2) {
-    return checkExpr(state, expr.items[1]!, env, pc);
-  }
-
-  // (fn [p1 p2 ...] body...)
-  if (head === "fn" && expr.items.length >= 3 && expr.items[1]?._tag === "Vector") {
-    return {
-      taint: pc.levels.length > 0 ? { levels: pc.levels, implicit: true } : BOTTOM_TAINT,
-      closure: {
-        params: expr.items[1].items,
-        body: expr.items.slice(2),
-        env: new Map(env),
-      },
-    };
-  }
-
-  // (if cond then else?)
-  if (head === "if" && expr.items.length >= 3) {
-    const condFlow = checkExpr(state, expr.items[1]!, env, pc);
-    const condTaint = deepTaintOf(condFlow, state.lattices);
-    const branchPc = joinTaint(pc, condTaint, state.lattices, true);
-    const thenFlow = checkExpr(state, expr.items[2]!, env, branchPc);
-    const elseFlow =
-      expr.items.length >= 4
-        ? checkExpr(state, expr.items[3]!, env, branchPc)
-        : withJoinedTaint(UNTAINTED_UNIT, branchPc, state.lattices, true);
-    const joined = joinFlowTypes(thenFlow, elseFlow, state.lattices);
-    return withJoinedTaint(joined, branchPc, state.lattices, true);
-  }
-
-  // (when cond body...) / (unless cond body...)
-  if ((head === "when" || head === "unless") && expr.items.length >= 2) {
-    const condFlow = checkExpr(state, expr.items[1]!, env, pc);
-    const condTaint = deepTaintOf(condFlow, state.lattices);
-    const branchPc = joinTaint(pc, condTaint, state.lattices, true);
-    const bodyFlow = checkExprSequence(state, expr.items.slice(2), env, branchPc);
-    return withJoinedTaint(bodyFlow, branchPc, state.lattices, true);
-  }
-
-  // (cond test1 expr1 test2 expr2 ...)
-  if (head === "cond" && expr.items.length >= 3) {
-    let accPc = pc;
-    let accResult: FlowType | undefined;
-    for (let i = 1; i + 1 < expr.items.length; i += 2) {
-      const testExpr = expr.items[i]!;
-      const branchExpr = expr.items[i + 1]!;
-      const isElse = testExpr._tag === "Sym" && (testExpr.name === ":else" || testExpr.name === "else");
-      if (!isElse) {
-        const testFlow = checkExpr(state, testExpr, env, accPc);
-        accPc = joinTaint(accPc, deepTaintOf(testFlow, state.lattices), state.lattices, true);
-      }
-      const branchFlow = checkExpr(state, branchExpr, env, accPc);
-      accResult = accResult ? joinFlowTypes(accResult, branchFlow, state.lattices) : branchFlow;
-    }
-    return withJoinedTaint(accResult ?? UNTAINTED_UNIT, accPc, state.lattices, true);
-  }
-
-  // (match scrutinee pat1 body1 pat2 body2 ...)
-  if (head === "match" && expr.items.length >= 4) {
-    const scrutFlow = checkExpr(state, expr.items[1]!, env, pc);
-    const scrutTaint = deepTaintOf(scrutFlow, state.lattices);
-    const branchPc = joinTaint(pc, scrutTaint, state.lattices, true);
-    let accResult: FlowType | undefined;
-
-    for (let i = 2; i + 1 < expr.items.length; i += 2) {
-      const pat = expr.items[i]!;
-      const body = expr.items[i + 1]!;
-      const armEnv = new Map(env);
-      bindPattern(state, pat, scrutFlow, armEnv);
-      const armFlow = checkExpr(state, body, armEnv, branchPc);
-      accResult = accResult ? joinFlowTypes(accResult, armFlow, state.lattices) : armFlow;
-    }
-
-    return withJoinedTaint(accResult ?? UNTAINTED_UNIT, branchPc, state.lattices, true);
-  }
-
-  // (get rec :field)
-  if (head === "get" && expr.items.length === 3) {
-    const recFlow = checkExpr(state, expr.items[1]!, env, pc);
-    const key = mapKeyName(expr.items[2]!);
-    if (key) {
-      return lookupFieldFlow(recFlow, key, state.lattices);
-    }
-    const keyFlow = checkExpr(state, expr.items[2]!, env, pc);
-    return scalarFlow(
-      joinTaint(deepTaintOf(recFlow, state.lattices), deepTaintOf(keyFlow, state.lattices), state.lattices),
-    );
-  }
-
-  // (:field rec) keyword accessor
-  if (head && head.startsWith(":") && expr.items.length === 2) {
-    const recFlow = checkExpr(state, expr.items[1]!, env, pc);
-    return lookupFieldFlow(recFlow, head, state.lattices);
-  }
-
-  // (assoc rec :field val ...)
-  if (head === "assoc" && expr.items.length >= 4) {
-    const recFlow = checkExpr(state, expr.items[1]!, env, pc);
-    const fields = new Map(recFlow.fields ?? []);
-    for (let i = 2; i + 1 < expr.items.length; i += 2) {
-      const key = mapKeyName(expr.items[i]!);
-      const valFlow = checkExpr(state, expr.items[i + 1]!, env, pc);
-      if (key) fields.set(key, valFlow);
-    }
-    return { ...recFlow, fields };
-  }
-
-  // (succeed expr) / (pure expr) / (return expr)
-  if ((head === "succeed" || head === "pure" || head === "return") && expr.items.length === 2) {
-    return checkExpr(state, expr.items[1]!, env, pc);
-  }
-
-  // Inline type ascription: (: expr Type) or (as expr Type)
-  if ((head === ":" || head === "as") && expr.items.length === 3) {
-    const valFlow = checkExpr(state, expr.items[1]!, env, pc);
-    const expectedFlow = resolveTypeSExpr(state, expr.items[2]!);
-    checkFlowAgainstExpected(state, valFlow, expectedFlow, spanOf(expr.items[1]!), undefined, pc);
-    return hasAnyClassification(expectedFlow)
-      ? withJoinedTaint(expectedFlow, pc, state.lattices, true)
-      : valFlow;
-  }
-
-  // General function / service / constructor application: (callee arg1 arg2 ...)
-  const calleeExpr = expr.items[0]!;
-  const argExprs = expr.items.slice(1);
-  const calleeName = calleeExpr._tag === "Sym" ? calleeExpr.name : undefined;
-  const calleeFlow = checkExpr(state, calleeExpr, env, pc);
-  const argFlows = argExprs.map((arg) => checkExpr(state, arg, env, pc));
-
-  // Case 1: Known typed function/service/constructor signature
-  if (calleeFlow.fnSig) {
-    const sig = calleeFlow.fnSig;
-    const sinkLabel = sig.name ?? calleeName;
-
-    for (let i = 0; i < argFlows.length && i < sig.params.length; i++) {
-      checkFlowAgainstExpected(
-        state,
-        argFlows[i]!,
-        sig.params[i]!,
-        spanOf(argExprs[i]!),
-        sinkLabel,
-        pc,
-      );
-    }
-
-    // If this is a constructor, preserve actual argument flows in payload so match unpacks them.
-    if (calleeName && state.constructors.has(calleeName)) {
-      let argTaint = pc.levels.length > 0 ? { levels: pc.levels, implicit: true } : BOTTOM_TAINT;
-      for (const af of argFlows) {
-        argTaint = joinTaint(argTaint, af.taint, state.lattices);
-      }
-      return {
-        ...sig.ret,
-        taint: joinTaint(sig.ret.taint, argTaint, state.lattices),
-        payload: argFlows,
-      };
-    }
-
-    // Explicit return classification (including tracked declassification like Compliance.redact!):
-    // returns the declared return flow type joined with enclosing pc.
-    if (sig.hasExplicitReturnClassification) {
-      return withJoinedTaint(sig.ret, pc, state.lattices, true);
-    }
-
-    // Unit-returning sink (e.g. Logger.info): returns Unit with enclosing pc.
-    if (sig.ret.isUnit) {
-      return withJoinedTaint(UNTAINTED_UNIT, pc, state.lattices, true);
-    }
-
-    // Unclassified / polymorphic signature: conservatively propagate argument taint + pc.
-    let joinedArgs = joinTaint(calleeFlow.taint, pc, state.lattices, true);
-    for (const af of argFlows) {
-      joinedArgs = joinTaint(joinedArgs, deepTaintOf(af, state.lattices), state.lattices);
-    }
-    return withJoinedTaint(sig.ret, joinedArgs, state.lattices);
-  }
-
-  // Case 2: Unannotated local/user closure — check body with actual argument flows (cycle-guarded)
-  if (calleeFlow.closure) {
-    const closure = calleeFlow.closure;
-    const callKey = closure.name ?? `anon@${calleeExpr.loc.start}`;
-    if (!state.activeCalls.has(callKey)) {
-      state.activeCalls.add(callKey);
-      const callEnv = new Map(closure.env);
-      for (let i = 0; i < closure.params.length; i++) {
-        const param = closure.params[i]!;
-        if (param._tag === "Sym" && param.name === "&") {
-          const restParam = closure.params[i + 1];
-          if (restParam) {
-            let restTaint = BOTTOM_TAINT;
-            for (let j = i; j < argFlows.length; j++) {
-              restTaint = joinTaint(restTaint, deepTaintOf(argFlows[j]!, state.lattices), state.lattices);
-            }
-            bindPattern(state, restParam, scalarFlow(restTaint), callEnv);
-          }
+    if (isVec(pat)) {
+      for (let i = 0; i < pat.items.length; i++) {
+        const it = pat.items[i]!;
+        if (isSym(it) && it.name === "&") {
+          if (pat.items[i + 1]) { const rest = val.payload?.slice(i); bindPat(pat.items[i + 1]!, { taint: val.taint, elem: rest?.length ? mergeAll(rest) : val.elem, payload: rest }, env); }
           break;
         }
-        bindPattern(state, param, argFlows[i] ?? UNTAINTED, callEnv);
+        bindPat(it, withT(val.payload?.[i] ?? val.elem ?? scalar(deepTaint(val)), val.taint, val.taint.imp), env);
       }
-      const callPc = joinTaint(pc, calleeFlow.taint, state.lattices, true);
-      const res = checkExprSequence(state, closure.body, callEnv, callPc);
-      state.activeCalls.delete(callKey);
-      return res;
+      return;
     }
-  }
-
-  // Case 3: Builtin or unknown function (e.g. `=`, `+`, `str`, `Some`, `Ok`)
-  // Conservatively join all argument taint levels + callee taint + pc.
-  let combined = joinTaint(calleeFlow.taint, pc, state.lattices, true);
-  for (const af of argFlows) {
-    combined = joinTaint(combined, deepTaintOf(af, state.lattices), state.lattices);
-  }
-  return {
-    taint: combined,
-    ...(argFlows.length > 0 ? { payload: argFlows } : {}),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Top-Level Program Checker
-// ---------------------------------------------------------------------------
-
-interface ParsedDefine {
-  readonly name: string;
-  readonly params?: readonly SExpr[] | undefined;
-  readonly body: readonly SExpr[];
-  readonly valueExpr?: SExpr | undefined;
-  readonly span: Span;
-}
-
-function parseTopLevelDefine(expr: List): ParsedDefine | undefined {
-  const head = headSym(expr);
-  if (!head || expr.items.length < 3) return undefined;
-
-  if (head === "define") {
-    const target = expr.items[1]!;
-
-    // (define (fn-name p1 p2) body...)
-    if (target._tag === "List" && target.items[0]?._tag === "Sym") {
-      return {
-        name: target.items[0].name,
-        params: target.items.slice(1),
-        body: expr.items.slice(2),
-        span: spanOf(expr),
-      };
+    if (isList(pat) && isSym(pat.items[0])) {
+      const cn = pat.items[0].name, vf = val.variants?.get(shortCon(cn));
+      if (vf && pat.items.length === 2) { bindPat(pat.items[1]!, withT(vf, val.taint, val.taint.imp), env); return; }
+      const sig = constructors.get(cn);
+      for (let i = 1; i < pat.items.length; i++) bindPat(pat.items[i]!, withT(val.payload?.[i - 1] ?? sig?.params[i - 1] ?? val.elem ?? scalar(deepTaint(val)), val.taint, val.taint.imp), env);
     }
-
-    if (target._tag === "Sym") {
-      // (define fn-name [p1 p2] body...)
-      if (expr.items.length >= 4 && expr.items[2]?._tag === "Vector") {
-        return {
-          name: target.name,
-          params: expr.items[2].items,
-          body: expr.items.slice(3),
-          span: spanOf(expr),
-        };
-      }
-
-      // (define name (fn [p1 p2] body...))
-      const val = expr.items[2]!;
-      if (val._tag === "List" && headSym(val) === "fn" && val.items.length >= 3 && val.items[1]?._tag === "Vector") {
-        return {
-          name: target.name,
-          params: val.items[1].items,
-          body: val.items.slice(2),
-          span: spanOf(expr),
-        };
-      }
-
-      // (define name valueExpr)
-      return {
-        name: target.name,
-        body: [val],
-        valueExpr: val,
-        span: spanOf(expr),
-      };
-    }
-  }
-
-  return undefined;
-}
-
-/**
- * Run static lattice information-flow analysis over a parsed Forma program.
- */
-export function checkProgramInfoFlow(
-  exprs: readonly SExpr[],
-  options?: InfoFlowCheckOptions,
-): InfoFlowCheckResult {
-  const state: CheckerState = {
-    lattices: new Map(),
-    levelIndex: new Map(),
-    typeDefs: new Map(),
-    resolvedTypes: new Map(),
-    constructors: new Map(),
-    annotations: new Map(),
-    diagnostics: [],
-    activeCalls: new Set(),
   };
 
-  if (options?.lattices) {
-    for (const lat of options.lattices) {
-      registerLattice(state, lat);
-    }
-  }
-
-  // Pass 1: Parse and validate all `(lattice ...)` declarations.
-  for (const expr of exprs) {
-    if (expr._tag === "List" && headSym(expr) === "lattice") {
-      const parsed = parseLatticeDecl(expr);
-      if (parsed.diagnostic) {
-        state.diagnostics.push(parsed.diagnostic);
-      } else if (parsed.lattice) {
-        registerLattice(state, parsed.lattice);
+  const bindParams = (params: readonly SExpr[], args: readonly FlowType[], env: Map<string, FlowType>, sigParams?: readonly FlowType[]) => {
+    for (let i = 0; i < params.length; i++) {
+      const p = params[i]!;
+      if (isSym(p) && p.name === "&") {
+        if (params[i + 1]) { const rf = args.slice(i); bindPat(params[i + 1]!, { taint: BOTTOM, elem: rf.length ? mergeAll(rf) : undefined, payload: rf }, env); }
+        break;
       }
+      const a = args[i] ?? UNTAINTED, d = sigParams?.[i];
+      bindPat(p, d ? mergeFlow(a, d, true) : a, env);
     }
-  }
+  };
 
-  // Pass 2a: Collect type and record declarations (so annotations can reference them).
-  for (const expr of exprs) {
-    if (expr._tag !== "List") continue;
-    const head = headSym(expr);
-    if (
-      head === "type" ||
-      head === "record" ||
-      head === "__sum-type" ||
-      head === "__type-alias"
-    ) {
-      collectTypeAndRecordDecl(state, expr);
+  const lookupSym = (name: string, env: ReadonlyMap<string, FlowType>): FlowType | undefined => {
+    const d = env.get(name) ?? annotations.get(name);
+    if (d) return d;
+    const c = constructors.get(name);
+    if (c) return { taint: BOTTOM, fnSig: c };
+    if (name.includes(".") && !name.startsWith(".") && !name.endsWith(".")) {
+      const parts = name.split(".");
+      let cur = env.get(parts[0]!) ?? annotations.get(parts[0]!);
+      if (cur) { for (const p of parts.slice(1)) cur = fieldOf(cur, p); return cur; }
     }
-  }
+    return undefined;
+  };
 
-  // Eagerly resolve all declared types/records so unknown security levels are diagnosed even if unused.
-  for (const [typeName, rawBody] of state.typeDefs) {
-    if (!state.resolvedTypes.has(typeName)) {
-      const resolved = resolveTypeSExpr(state, rawBody, new Set([typeName]));
-      state.resolvedTypes.set(typeName, { ...resolved, typeName });
+  const checkSeq = (list: readonly SExpr[], env: ReadonlyMap<string, FlowType>, pc: TaintLevel): FlowType => {
+    if (!list.length) return withT(UNTAINTED_UNIT, pc, true);
+    let last: FlowType = UNTAINTED_UNIT, sPc = pc, errs: ErrorChannel | undefined;
+    list.forEach((e, i) => {
+      last = checkExpr(e, env, sPc);
+      if (i < list.length - 1 && last.errors) { errs = joinErrs(errs, last.errors); sPc = joinT(sPc, maxErrPc(last.errors), true); }
+    });
+    return withErr(last, errs);
+  };
+
+  const invokeClosure = (cl: ClosureFlow, cTaint: TaintLevel, args: readonly FlowType[], sig: FnFlowSig | undefined, pc: TaintLevel): FlowType | undefined => {
+    if (!L.size) return undefined;
+    const key = cl.name ?? `anon@${cl.body[0]?.loc.start ?? 0}`;
+    if (activeCalls.has(key)) return undefined;
+    activeCalls.add(key);
+    const cEnv = new Map(cl.top ? topEnv : cl.env);
+    bindParams(cl.params, args, cEnv, sig?.params);
+    const res = checkSeq(cl.body, cEnv, joinT(pc, cTaint, true));
+    activeCalls.delete(key);
+    return res;
+  };
+
+  const applyCall = (cf: FlowType, name: string | undefined, args: readonly FlowType[], spans: readonly Span[], pc: TaintLevel): FlowType => {
+    if (name && errorDefs.has(name)) {
+      const decl = errorDefs.get(name)!, p = args[0] ?? UNTAINTED;
+      checkFlow(p, decl, spans[0] ?? { start: 0, end: 0 }, name, pc);
+      return { ...mergeFlow(p, decl, true), typeName: name };
     }
-  }
-
-  // Pass 2b: Resolve services and top-level `(: name Type)` annotations.
-  for (const expr of exprs) {
-    if (expr._tag !== "List") continue;
-    const head = headSym(expr);
-    if (head === "service" || head === "__service") {
-      collectServiceDecl(state, expr);
-      continue;
+    const sb = name ? shortCon(name) : undefined;
+    if (args.length === 1 && (sb === "Some" || sb === "Ok" || sb === "Err")) return { taint: pcTaint(pc), payload: args, variants: new Map([[sb, args[0]!]]) };
+    if (cf.fnSig) {
+      const sig = cf.fnSig, sink = sig.name ?? name;
+      for (let i = 0; i < args.length && i < sig.params.length; i++) checkFlow(args[i]!, sig.params[i]!, spans[i]!, sink, pc);
+      if (name && constructors.has(name)) return { ...sig.ret, taint: joinT(sig.ret.taint, args.reduce((t, a) => joinT(t, a.taint), pcTaint(pc))), payload: args };
+      if (cf.closure) {
+        const br = invokeClosure(cf.closure, cf.taint, args, sig, pc);
+        if (br) return sig.retCls ? withErr(mergeFlow(withT(sig.ret, pc, true), noErr(br)), br.errors) : br;
+      }
+      if (sig.retCls) return withT(sig.ret, pc, true);
+      if (sig.ret.isUnit) return withErr(withT(UNTAINTED_UNIT, pc, true), sig.ret.errors);
+      return withT(sig.ret, args.reduce((t, a) => joinT(t, deepTaint(a)), joinT(cf.taint, pc, true)));
     }
-    if (head === ":" && expr.items.length === 3 && expr.items[1]?._tag === "Sym") {
-      const name = expr.items[1].name;
-      const flow = resolveTypeSExpr(state, expr.items[2]!);
-      const namedFlow: FlowType = flow.fnSig
-        ? { ...flow, fnSig: { ...flow.fnSig, name } }
-        : flow;
-      state.annotations.set(name, namedFlow);
+    if (cf.closure) { const r = invokeClosure(cf.closure, cf.taint, args, undefined, pc); if (r) return r; }
+    return { taint: args.reduce((t, a) => joinT(t, deepTaint(a)), joinT(cf.taint, pc, true)), payload: args.length ? args : undefined };
+  };
+
+  const checkCatch = (body: FlowType, clauses: readonly { readonly tag: string; readonly binder: SExpr; readonly body: readonly SExpr[] }[], env: ReadonlyMap<string, FlowType>, pc: TaintLevel): FlowType => {
+    const rem = new Map(body.errors ?? []);
+    let cPc = BOTTOM, acc: FlowType = noErr(body), hErrs: ErrorChannel | undefined;
+    for (const cl of clauses) {
+      let payload = UNTAINTED, ePc = BOTTOM;
+      if (cl.tag === "_") { payload = allErrPayload(body.errors); ePc = maxErrPc(body.errors); rem.clear(); }
+      else {
+        const entries = [body.errors?.get(cl.tag), body.errors?.get("*")].filter((x): x is ErrorEntry => Boolean(x));
+        const dc = errorDefs.get(cl.tag), ps = [...entries.map((e) => e.payload), ...(dc && hasClass(dc) ? [dc] : [])];
+        if (ps.length) payload = mergeAll(ps);
+        for (const e of entries) ePc = joinT(ePc, e.pc, true);
+        rem.delete(cl.tag);
+      }
+      cPc = joinT(cPc, ePc, true);
+      const aEnv = new Map(env); bindPat(cl.binder, withT(payload, ePc, true), aEnv);
+      const af = checkSeq(cl.body, aEnv, joinT(pc, ePc, true));
+      hErrs = joinErrs(hErrs, af.errors); acc = mergeFlow(acc, noErr(af));
     }
-  }
+    return withErr(withT(acc, cPc, true), joinErrs(rem.size ? rem : undefined, hErrs));
+  };
 
-  // Pass 3: Check all top-level definitions and expressions.
-  const env = new Map<string, FlowType>(state.annotations);
-
-  for (const expr of exprs) {
-    if (expr._tag === "List") {
-      const head = headSym(expr);
-      if (
-        head === "lattice" ||
-        head === "type" ||
-        head === "record" ||
-        head === "service" ||
-        head === "__service" ||
-        head === "__sum-type" ||
-        head === "__type-alias" ||
-        (head === ":" && expr.items.length === 3 && expr.items[1]?._tag === "Sym")
-      ) {
+  const bindSteps = (items: readonly SExpr[], env: Map<string, FlowType>, pc: TaintLevel, effAll: boolean) => {
+    let sPc = pc, errs: ErrorChannel | undefined;
+    for (let i = 0; i + 1 < items.length; i += 2) {
+      const p = items[i]!, raw = items[i + 1]!;
+      if (effAll && isSym(p) && p.name === ":let" && isVec(raw)) {
+        for (let j = 0; j + 1 < raw.items.length; j += 2) bindPat(raw.items[j]!, checkExpr(raw.items[j + 1]!, env, sPc), env);
         continue;
       }
+      const ef = effAll || isEffBind(raw), vf = checkExpr(unwrapBind(raw), env, sPc);
+      if (ef) { errs = joinErrs(errs, vf.errors); sPc = joinT(sPc, maxErrPc(vf.errors), true); bindPat(p, noErr(vf), env); }
+      else bindPat(p, vf, env);
+    }
+    return { pc: sPc, errors: errs };
+  };
 
-      const def = parseTopLevelDefine(expr);
-      if (def) {
-        const declared = state.annotations.get(def.name);
+  const checkExpr = (expr: SExpr, env: ReadonlyMap<string, FlowType>, pc: TaintLevel): FlowType => {
+    if (isSym(expr)) {
+      if (expr.name.startsWith(":") || expr.name === "Unit" || expr.name === "nil") return scalar(pcTaint(pc));
+      const f = lookupSym(expr.name, env);
+      return f ? withT(f, pc, true) : scalar(pcTaint(pc));
+    }
+    if (expr._tag === "Map") {
+      const fields = new Map<string, FlowType>(); let errs: ErrorChannel | undefined;
+      for (const [k, v] of expr.pairs) { const vf = checkExpr(v, env, pc); errs = joinErrs(errs, vf.errors); const key = mapKeyName(k); if (key) fields.set(key, noErr(vf)); }
+      return { taint: pcTaint(pc), fields, errors: errs };
+    }
+    if (isVec(expr) || expr._tag === "Set") {
+      const elems: FlowType[] = []; let errs: ErrorChannel | undefined;
+      for (const it of expr.items) { const f = checkExpr(it, env, pc); errs = joinErrs(errs, f.errors); elems.push(noErr(f)); }
+      return { taint: pcTaint(pc), elem: elems.length ? mergeAll(elems) : undefined, payload: elems, errors: errs };
+    }
+    if (!isList(expr)) return scalar(pcTaint(pc));
 
-        if (def.params) {
-          const fnEnv = new Map(env);
-          if (declared?.fnSig) {
-            for (let i = 0; i < def.params.length; i++) {
-              const param = def.params[i]!;
-              if (param._tag === "Sym" && param.name === "&") break;
-              bindPattern(state, param, declared.fnSig.params[i] ?? UNTAINTED, fnEnv);
-            }
-            const bodyFlow = checkExprSequence(state, def.body, fnEnv, BOTTOM_TAINT);
-            if (declared.fnSig.hasExplicitReturnClassification) {
-              checkFlowAgainstExpected(
-                state,
-                bodyFlow,
-                declared.fnSig.ret,
-                def.body.length > 0 ? spanOf(def.body[def.body.length - 1]!) : def.span,
-                def.name,
-                BOTTOM_TAINT,
-              );
-            }
-            env.set(def.name, declared);
-          } else {
-            // Unannotated function: check body once for unconditional leaks, and store closure
-            // so call sites with tainted arguments also propagate and check sinks.
-            for (const param of def.params) {
-              if (param._tag === "Sym" && param.name === "&") break;
-              bindPattern(state, param, UNTAINTED, fnEnv);
-            }
-            checkExprSequence(state, def.body, fnEnv, BOTTOM_TAINT);
-            env.set(def.name, {
-              taint: BOTTOM_TAINT,
-              closure: {
-                name: def.name,
-                params: def.params,
-                body: def.body,
-                env: new Map(env),
-              },
-            });
+    const items = expr.items, len = items.length;
+    if (!len) return withT(UNTAINTED_UNIT, pc, true);
+    const h = headSym(expr);
+    const ev = (x: SExpr, p = pc, e = env) => checkExpr(x, e, p);
+    const callE = (fnE: SExpr, args: readonly FlowType[], spans: readonly Span[], p = pc) =>
+      applyCall(ev(fnE), isSym(fnE) ? fnE.name : undefined, args, spans, p);
+
+    if ((h === "let" || h === "do!" || h === "do") && len >= 3 && isVec(items[1])) {
+      const le = new Map(env), s = bindSteps(items[1].items, le, pc, h !== "let");
+      return withErr(checkSeq(items.slice(2), le, s.pc), s.errors);
+    }
+    if (h === "do!" || h === "do") return checkSeq(items.slice(1).map(unwrapBind), env, pc);
+    if ((h === "<-" || h === "succeed" || h === "pure" || h === "return") && len === 2) return ev(items[1]!);
+
+    if (h === "fail" && len === 2) {
+      const ee = items[1]!, fPc = pcTaint(pc);
+      if (isList(ee) && isSym(ee.items[0])) {
+        const en = ee.items[0].name, dc = errorDefs.get(en);
+        if (dc || (ee.items.length <= 2 && /^[A-Z]/.test(en))) {
+          const pe = ee.items[1], raw = pe ? ev(pe) : UNTAINTED;
+          if (dc) checkFlow(raw, dc, spanOf(pe ?? ee), en, pc);
+          return { taint: fPc, errors: new Map([[en, { payload: withT(dc ? mergeFlow(raw, dc, true) : raw, fPc, true), pc: fPc }]]) };
+        }
+      }
+      const ef = ev(ee);
+      return { taint: fPc, errors: new Map([[ef.typeName ?? "*", { payload: withT(noErr(ef), fPc, true), pc: fPc }]]) };
+    }
+    if (h === "catch" && len >= 4) {
+      const cls: { readonly tag: string; readonly binder: SExpr; readonly body: readonly SExpr[] }[] = [];
+      for (let i = 2; i + 1 < len; i += 2) {
+        const p = items[i]!, b = items[i + 1]!;
+        if (isList(p) && p.items.length === 2 && isSym(p.items[0])) cls.push({ tag: p.items[0].name, binder: p.items[1]!, body: [b] });
+        else if (isSym(p)) cls.push({ tag: "_", binder: p, body: [b] });
+      }
+      return checkCatch(ev(items[1]!), cls, env, pc);
+    }
+    if (h === "handle" && len >= 3) {
+      const bf = ev(items[1]!), cls: { readonly tag: string; readonly binder: SExpr; readonly body: readonly SExpr[] }[] = [];
+      for (const c of items.slice(2)) {
+        if (!isList(c) || c.items.length < 2) continue;
+        if (headSym(c) === "fail" && c.items.length >= 4 && isSym(c.items[1])) {
+          cls.push({ tag: c.items[1].name, binder: isVec(c.items[2]) ? (c.items[2].items[0] ?? c.items[2]) : c.items[2]!, body: c.items.slice(3) });
+        } else if (isVec(c.items[1])) checkSeq(c.items.slice(2), env, pc);
+      }
+      return cls.length ? checkCatch(bf, cls, env, pc) : bf;
+    }
+    if ((h === "result" || h === "option") && len === 2) {
+      const ef = ev(items[1]!), ok = noErr(ef), taint = joinT(pcTaint(pc), maxErrPc(ef.errors), true);
+      return h === "result" ? { taint, variants: new Map([["Ok", ok], ["Err", allErrPayload(ef.errors)]]) } : { taint, elem: ok, payload: [ok], variants: new Map([["Some", ok]]) };
+    }
+    if (h === "or-else-succeed" && len === 3) {
+      const ef = ev(items[1]!), ep = maxErrPc(ef.errors);
+      return withT(mergeFlow(noErr(ef), ev(items[2]!, joinT(pc, ep, true))), ep, true);
+    }
+    if (h === "map-error" && len === 3) {
+      const ef = ev(items[1]!), ep = maxErrPc(ef.errors), mp = callE(items[2]!, [allErrPayload(ef.errors)], [spanOf(items[1]!)], joinT(pc, ep, true));
+      return { ...noErr(ef), errors: new Map([[mp.typeName ?? "*", { payload: withT(noErr(mp), ep, true), pc: ep }]]) };
+    }
+    if (h === "acquire-release" && len === 3) { const acq = ev(items[1]!); callE(items[2]!, [noErr(acq)], [spanOf(items[1]!)]); return acq; }
+    if (h === "ref-make" && len === 2) {
+      const init = ev(items[1]!), id = ++nextRefId;
+      refStore.set(id, withT(noErr(init), pc, true));
+      return { taint: pcTaint(pc), refIds: [id], errors: init.errors };
+    }
+    if (h === "ref-get" && len === 2) { const rf = ev(items[1]!); return withErr(readRef(rf, pc), rf.errors); }
+    if ((h === "ref-set" || h === "ref-update") && len === 3) {
+      const rf = ev(items[1]!), wPc = joinT(pc, rf.taint, true);
+      const val = h === "ref-set" ? ev(items[2]!) : callE(items[2]!, [readRef(rf, pc)], [spanOf(items[1]!)], wPc);
+      const clean = noErr(val), written = withT(clean, wPc, true);
+      if (rf.elem && hasClass(rf.elem)) checkFlow(clean, rf.elem, spanOf(items[2]!), "ref-set", wPc);
+      for (const id of rf.refIds ?? []) { const prev = refStore.get(id); refStore.set(id, prev ? mergeFlow(prev, written) : written); }
+      return withErr(withT(UNTAINTED_UNIT, pc, true), joinErrs(rf.errors, val.errors));
+    }
+    if (h === "fn" && len >= 3 && isVec(items[1])) return { taint: pcTaint(pc), closure: { params: items[1].items, body: items.slice(2), env: new Map(env) } };
+    if ((h === "if" && len >= 3) || ((h === "when" || h === "unless") && len >= 2)) {
+      const cf = ev(items[1]!), bPc = joinT(pc, deepTaint(cf), true);
+      const res = h === "if" ? mergeFlow(ev(items[2]!, bPc), len >= 4 ? ev(items[3]!, bPc) : withT(UNTAINTED_UNIT, bPc, true)) : checkSeq(items.slice(2), env, bPc);
+      return withErr(withT(res, bPc, true), cf.errors);
+    }
+    if (h === "cond" && len >= 3) {
+      let aPc = pc, acc: FlowType | undefined, errs: ErrorChannel | undefined;
+      for (let i = 1; i + 1 < len; i += 2) {
+        const t = items[i]!;
+        if (!(isSym(t) && (t.name === ":else" || t.name === "else"))) { const tf = ev(t, aPc); errs = joinErrs(errs, tf.errors); aPc = joinT(aPc, deepTaint(tf), true); }
+        const bf = ev(items[i + 1]!, aPc); acc = acc ? mergeFlow(acc, bf) : bf;
+      }
+      return withErr(withT(acc ?? UNTAINTED_UNIT, aPc, true), errs);
+    }
+    if (h === "match" && len >= 4) {
+      const sf = ev(items[1]!), shallow = Boolean(sf.variants?.size) || (len === 4 && isIrrefPat(items[2]!));
+      const bPc = joinT(pc, shallow ? sf.taint : deepTaint(sf), true);
+      let acc: FlowType | undefined;
+      for (let i = 2; i + 1 < len; i += 2) { const ae = new Map(env); bindPat(items[i]!, sf, ae); const af = ev(items[i + 1]!, bPc, ae); acc = acc ? mergeFlow(acc, af) : af; }
+      return withErr(withT(acc ?? UNTAINTED_UNIT, bPc, true), sf.errors);
+    }
+    if ((h === "get" || h === "__map-get") && len === 3) {
+      const rf = ev(items[1]!), k = mapKeyName(items[2]);
+      return k ? fieldOf(rf, k) : scalar(joinT(deepTaint(rf), deepTaint(ev(items[2]!))));
+    }
+    if (h?.startsWith(":") && len === 2) return fieldOf(ev(items[1]!), h);
+    if (h === "assoc" && len >= 4) {
+      const rf = ev(items[1]!), fields = new Map(rf.fields ?? []);
+      for (let i = 2; i + 1 < len; i += 2) { const k = mapKeyName(items[i]), vf = ev(items[i + 1]!); if (k) fields.set(k, vf); }
+      return { ...rf, fields };
+    }
+    if ((h === ":" || h === "as") && len === 3) {
+      const vf = ev(items[1]!), exp = resolveType(items[2]!);
+      checkFlow(vf, exp, spanOf(items[1]!), undefined, pc);
+      return hasClass(exp) ? withT(exp, pc, true) : vf;
+    }
+
+    if (h && !env.has(h)) {
+      if (PASS_OPS.has(h) && len >= 2) {
+        const f = ev(items[1]!); for (const r of items.slice(2)) ev(r);
+        return h === "or-die" ? withT(noErr(f), maxErrPc(f.errors), true) : f;
+      }
+      if (HOF_OPS.has(h) && len >= 3) {
+        const fe = h === "for-each", fnE = items[fe ? 2 : 1]!, colE = items[fe ? 1 : 2]!;
+        for (const opt of items.slice(3)) ev(opt);
+        const colF = ev(colE), cPc = joinT(pc, colF.taint, true), el = elemOf(colF), sp = [spanOf(colE)];
+        if (h === "map" && colF.payload?.length) {
+          let errs = colF.errors;
+          const mapped = colF.payload.map((it) => { const o = callE(fnE, [it], sp, cPc); errs = joinErrs(errs, o.errors); return noErr(o); });
+          return { taint: colF.taint, elem: mergeAll(mapped), payload: mapped, errors: errs };
+        }
+        const out = callE(fnE, [el], sp, cPc), errs = joinErrs(colF.errors, out.errors);
+        if (h === "map" || fe) return { taint: colF.taint, elem: noErr(out), errors: errs };
+        const taint = joinT(colF.taint, deepTaint(out), true);
+        return h === "find" ? { taint, elem: el, variants: new Map([["Some", el]]), errors: errs } : { taint, elem: h === "filter" ? el : undefined, errors: errs };
+      }
+      if (h === "reduce" && len === 4) {
+        const initF = ev(items[2]!), colF = ev(items[3]!), cPc = joinT(pc, colF.taint, true), el = elemOf(colF), sp = [spanOf(items[2]!), spanOf(items[3]!)];
+        const a1 = mergeFlow(initF, callE(items[1]!, [initF, el], sp, cPc)), s2 = L.size ? callE(items[1]!, [a1, el], sp, cPc) : a1;
+        return withErr(mergeFlow(a1, s2), joinErrs(colF.errors, s2.errors));
+      }
+      if ((h === "first" && len === 2) || (h === "nth" && len === 3)) {
+        const cf = ev(items[1]!), ix = h === "nth" ? ev(items[2]!) : UNTAINTED;
+        const idx = h === "first" ? 0 : items[2]?._tag === "Num" && Number.isInteger(items[2].value) ? items[2].value : -1;
+        return withErr(withT(idx >= 0 && cf.payload?.[idx] ? cf.payload[idx]! : elemOf(cf), joinT(cf.taint, deepTaint(ix)), h === "first" && cf.taint.imp), joinErrs(cf.errors, ix.errors));
+      }
+      if ((h === "rest" || h === "reverse") && len === 2) {
+        const cf = ev(items[1]!), p = cf.payload ? (h === "rest" ? cf.payload.slice(1) : [...cf.payload].reverse()) : undefined;
+        return p ? { ...cf, elem: p.length ? mergeAll(p) : undefined, payload: p } : cf;
+      }
+      if ((h === "concat" || h === "conj") && len === 3) {
+        const a = ev(items[1]!), b = ev(items[2]!), isC = h === "concat";
+        return {
+          taint: isC ? joinT(a.taint, b.taint) : a.taint,
+          elem: isC ? mergeFlow(elemOf(a), elemOf(b)) : a.elem || a.payload?.length ? mergeFlow(elemOf(a), b) : b,
+          payload: a.payload && (!isC || b.payload) ? [...a.payload, ...(isC ? b.payload! : [b])] : undefined,
+        };
+      }
+    }
+
+    const argExprs = items.slice(1);
+    return callE(items[0]!, argExprs.map((a) => ev(a)), argExprs.map(spanOf));
+  };
+
+  const regAnn = (n: string, te: SExpr) => { const f = resolveType(te); annotations.set(n, f.fnSig ? { ...f, fnSig: { ...f.fnSig, name: n } } : f); };
+  const checkDeclFn = (name: string, params: readonly SExpr[], body: readonly SExpr[], baseEnv: ReadonlyMap<string, FlowType>, decl: FlowType | undefined, span: Span) => {
+    const fnEnv = new Map(baseEnv);
+    bindParams(params, [], fnEnv, decl?.fnSig?.params);
+    const bf = checkSeq(body, fnEnv, BOTTOM), exp = decl?.fnSig?.retCls ? decl.fnSig.ret : decl && !decl.fnSig && hasClass(decl) ? decl : undefined;
+    if (exp) checkFlow(bf, exp, body.length ? spanOf(body.at(-1)!) : span, name, BOTTOM);
+  };
+
+  for (const lat of options?.lattices ?? []) regLat(lat);
+  for (const e of exprs) if (headSym(e) === "lattice") {
+    const p = parseLatticeDecl(e);
+    if (p.diagnostic) pushDiag(p.diagnostic); else if (p.lattice) regLat(p.lattice);
+  }
+  for (const e of exprs) {
+    if (!isList(e)) continue;
+    const h = headSym(e), it = e.items;
+    if (h === "type" || h === "record" || h === "__sum-type" || h === "__type-alias") {
+      if (it.length < 3) continue;
+      const q = h === "type" && it.length === 4 && isSym(it[1]) && (it[1].name === ":linear" || it[1].name === ":affine");
+      const ni = it[q ? 2 : 1]!, body = it[q ? 3 : 2]!;
+      const tn = isSym(ni) ? ni.name : isList(ni) && isSym(ni.items[0]) ? ni.items[0].name : undefined;
+      if (!tn) continue;
+      if (headSym(body) === "Tagged" && isList(body)) {
+        for (let i = 1; i < body.items.length; i++) {
+          const c = body.items[i]!;
+          if (isSym(c) && c.name.startsWith(":")) { i++; continue; }
+          if (isList(c) && isSym(c.items[0])) {
+            const cn = c.items[0].name, stop = c.items.findIndex((x, idx) => idx > 0 && isSym(x) && (x.name === "->" || x.name === ":returns"));
+            const params = (stop === -1 ? c.items.slice(1) : c.items.slice(1, stop)).map((f) => resolveType(f));
+            const sig: FnFlowSig = { name: cn, params, ret: { taint: BOTTOM, typeName: tn, payload: params }, cls: params.some((p) => hasClass(p)), retCls: false };
+            constructors.set(cn, sig); constructors.set(`${tn}.${cn}`, sig);
           }
+        }
+      } else typeDefs.set(tn, body);
+    } else if ((h === "error" || h === "__error" || h === "class" || h === "__class" || h === "__record-type") && it.length >= 2 && isSym(it[1])) {
+      const dn = it[1].name, b = it[2], isErr = h === "error" || h === "__error" || (h === "__record-type" && isSym(it[3]) && it[3].name === "error");
+      const named: FlowType = { ...(b && !(isSym(b) && b.name.startsWith(":")) ? resolveType(b) : { taint: BOTTOM, fields: new Map() }), typeName: dn };
+      if (isErr) errorDefs.set(dn, named);
+      resolvedTypes.set(dn, named);
+    }
+  }
+  for (const [tn, raw] of typeDefs) if (!resolvedTypes.has(tn)) resolvedTypes.set(tn, { ...resolveType(raw, new Set([tn])), typeName: tn });
+
+  for (const e of exprs) {
+    if (!isList(e)) continue;
+    const h = headSym(e), it = e.items;
+    if ((h === "service" || h === "__service") && it.length >= 3 && isSym(it[1])) {
+      const svc = it[1].name;
+      for (const s of it.slice(2)) {
+        if (!isList(s) || s.items.length < 2) continue;
+        if (headSym(s) === ":" && s.items.length === 3 && isSym(s.items[1])) regAnn(`${svc}.${s.items[1].name}`, s.items[2]!);
+        else if (headSym(s) === ":methods") for (const m of s.items.slice(1)) {
+          if (!isList(m) || !isSym(m.items[0])) continue;
+          const full = `${svc}.${unalias(m.items[0].name)}`;
+          if (m.items.length === 2) regAnn(full, m.items[1]!);
+          else if (m.items.length === 3 && isVec(m.items[1])) {
+            const pts: SExpr[] = []; for (let k = 1; k < m.items[1].items.length; k += 2) pts.push(m.items[1].items[k]!);
+            regAnn(full, { _tag: "List", items: [{ _tag: "Sym", name: "->", loc: m.loc }, ...pts, m.items[2]!], loc: m.loc });
+          }
+        }
+      }
+    } else if (h === ":" && it.length === 3 && isSym(it[1])) regAnn(it[1].name, it[2]!);
+  }
+
+  for (const [k, v] of annotations) topEnv.set(k, v);
+  const topDefs = new Map<SExpr, ParsedDef>();
+  for (const e of exprs) {
+    const d = isList(e) ? parseDef(e) : undefined;
+    if (d) {
+      topDefs.set(e, d);
+      if (d.params) {
+        const decl = annotations.get(d.name), cl: ClosureFlow = { name: d.name, params: d.params, body: d.body, env: topEnv, top: true };
+        topEnv.set(d.name, decl ? { ...decl, closure: cl } : { taint: BOTTOM, closure: cl });
+      }
+    }
+  }
+
+  for (const e of exprs) {
+    if (isList(e)) {
+      const h = headSym(e);
+      if ((h && SKIP_DECLS.has(h)) || (h === ":" && e.items.length === 3 && isSym(e.items[1]))) continue;
+      if (h === "layer" || h === "__layer") {
+        const args = e.items.slice(2);
+        let svc: string | undefined, setup: Vector | undefined, hasClause = false;
+        const methods: { readonly name: string; readonly params: readonly SExpr[]; readonly body: readonly SExpr[]; readonly span: Span }[] = [];
+        for (let i = 0; i < args.length; i++) {
+          const it = args[i]!, kw = isSym(it) && it.name.startsWith(":") ? it.name : undefined;
+          const tag = kw ?? headSym(it), val = kw ? args[++i] : isList(it) ? it.items[1] : undefined;
+          if (tag === ":provides" && isSym(val)) { svc = val.name; hasClause = true; }
+          else if (tag === ":setup" && isVec(val)) { setup = val; hasClause = true; }
+          else if (tag === ":methods" && isList(it)) {
+            hasClause = true;
+            for (const m of it.items.slice(1)) {
+              if (!isList(m) || m.items.length < 2 || !isSym(m.items[0])) continue;
+              const hp = isVec(m.items[1]) && m.items.length >= 3;
+              methods.push({ name: unalias(m.items[0].name), params: hp ? (m.items[1] as Vector).items : [], body: hp ? m.items.slice(2) : m.items.slice(1), span: spanOf(m) });
+            }
+          } else if (tag === "define" && isList(it)) {
+            hasClause = true; const d = parseDef(it);
+            if (d) methods.push({ name: unalias(d.name), params: d.params ?? [], body: d.body, span: d.span });
+          }
+        }
+        if (!hasClause) { if (args[0]) checkExpr(args[0], topEnv, BOTTOM); continue; }
+        const lEnv = new Map(topEnv), sPc = setup ? bindSteps(setup.items, lEnv, BOTTOM, true).pc : BOTTOM, impls: typeof methods = [];
+        for (const m of methods) {
+          if (svc && annotations.has(`${svc}.${m.name}`)) impls.push(m);
+          else if (m.params.length) lEnv.set(m.name, { taint: BOTTOM, closure: { name: m.name, params: m.params, body: m.body, env: lEnv } });
+          else lEnv.set(m.name, checkSeq(m.body, lEnv, sPc));
+        }
+        for (const im of impls) checkDeclFn(`${svc}.${im.name}`, im.params, im.body, lEnv, annotations.get(`${svc}.${im.name}`), im.span);
+        continue;
+      }
+      const d = topDefs.get(e);
+      if (d) {
+        const decl = annotations.get(d.name);
+        if (d.params) {
+          checkDeclFn(d.name, d.params, d.body, topEnv, decl, d.span);
+          const cl: ClosureFlow = { name: d.name, params: d.params, body: d.body, env: topEnv, top: true };
+          topEnv.set(d.name, decl?.fnSig ? { ...decl, closure: cl } : { taint: BOTTOM, closure: cl });
           continue;
         }
-
-        // Value definition: (define name expr)
-        const valFlow = checkExpr(state, def.valueExpr!, env, BOTTOM_TAINT);
-        if (declared) {
-          checkFlowAgainstExpected(
-            state,
-            valFlow,
-            declared,
-            spanOf(def.valueExpr!),
-            def.name,
-            BOTTOM_TAINT,
-          );
-          env.set(
-            def.name,
-            hasAnyClassification(declared) ? declared : valFlow,
-          );
-        } else {
-          env.set(def.name, valFlow);
-        }
+        const vf = checkExpr(d.valueExpr!, topEnv, BOTTOM);
+        if (decl) { checkFlow(vf, decl, spanOf(d.valueExpr!), d.name, BOTTOM); topEnv.set(d.name, hasClass(decl) ? mergeFlow(vf, decl, true) : vf); }
+        else topEnv.set(d.name, vf);
         continue;
       }
     }
-
-    // Standalone top-level expression
-    checkExpr(state, expr, env, BOTTOM_TAINT);
+    checkExpr(e, topEnv, BOTTOM);
   }
-
-  return {
-    ok: state.diagnostics.length === 0,
-    lattices: state.lattices,
-    diagnostics: state.diagnostics,
-  };
+  return { ok: diagnostics.length === 0, lattices: L, diagnostics };
 }
 
-// ---------------------------------------------------------------------------
-// Zero Runtime Overhead Erasure
-// ---------------------------------------------------------------------------
+const TYPE_DECL_HEADS = new Set("type record class error service __service __schema __class __error __sum-type __type-alias".split(" "));
 
-/**
- * Recursively erase `(Classified T Level)` -> `T` inside a type expression.
- */
+function mapChildren(e: SExpr, fn: (c: SExpr) => SExpr): SExpr {
+  if (isList(e) || isVec(e) || e._tag === "Set") {
+    const next = e.items.map(fn);
+    return next.some((it, i) => it !== e.items[i]) ? ({ ...e, items: next } as List | Vector | SSet) : e;
+  }
+  if (e._tag === "Map") {
+    let ch = false;
+    const pairs = e.pairs.map(([k, v]) => { const nk = fn(k), nv = fn(v); if (nk !== k || nv !== v) ch = true; return [nk, nv] as const; });
+    return ch ? ({ ...e, pairs } as SMap) : e;
+  }
+  return e;
+}
+
 export function eraseClassifiedTypeExpr(expr: SExpr): SExpr {
-  switch (expr._tag) {
-    case "List": {
-      if (expr.items.length === 3 && headSym(expr) === "Classified") {
-        return eraseClassifiedTypeExpr(expr.items[1]!);
-      }
-      const nextItems = expr.items.map(eraseClassifiedTypeExpr);
-      const changed = nextItems.some((item, i) => item !== expr.items[i]);
-      return changed ? ({ ...expr, items: nextItems } as List) : expr;
-    }
-    case "Vector": {
-      const nextItems = expr.items.map(eraseClassifiedTypeExpr);
-      const changed = nextItems.some((item, i) => item !== expr.items[i]);
-      return changed ? ({ ...expr, items: nextItems } as Vector) : expr;
-    }
-    case "Set": {
-      const nextItems = expr.items.map(eraseClassifiedTypeExpr);
-      const changed = nextItems.some((item, i) => item !== expr.items[i]);
-      return changed ? ({ ...expr, items: nextItems } as SSet) : expr;
-    }
-    case "Map": {
-      let changed = false;
-      const nextPairs = expr.pairs.map(([k, v]) => {
-        const nk = eraseClassifiedTypeExpr(k);
-        const nv = eraseClassifiedTypeExpr(v);
-        if (nk !== k || nv !== v) changed = true;
-        return [nk, nv] as const;
-      });
-      return changed ? ({ ...expr, pairs: nextPairs } as SMap) : expr;
-    }
-    default:
-      return expr;
-  }
+  return isList(expr) && expr.items.length === 3 && headSym(expr) === "Classified" ? eraseClassifiedTypeExpr(expr.items[1]!) : mapChildren(expr, eraseClassifiedTypeExpr);
 }
 
-function eraseClassifiedInExpr(expr: SExpr): SExpr {
-  switch (expr._tag) {
-    case "List": {
-      const head = headSym(expr);
-      if (
-        head === "type" ||
-        head === "record" ||
-        head === "class" ||
-        head === "error" ||
-        head === "service" ||
-        head === "__service" ||
-        head === "__schema" ||
-        head === "__class" ||
-        head === "__error" ||
-        head === "__sum-type" ||
-        head === "__type-alias"
-      ) {
-        return eraseClassifiedTypeExpr(expr);
-      }
-      if ((head === ":" || head === "as") && expr.items.length === 3) {
-        const nextVal = eraseClassifiedInExpr(expr.items[1]!);
-        const nextType = eraseClassifiedTypeExpr(expr.items[2]!);
-        if (nextVal !== expr.items[1] || nextType !== expr.items[2]) {
-          return { ...expr, items: [expr.items[0]!, nextVal, nextType] };
-        }
-        return expr;
-      }
-      const nextItems = expr.items.map(eraseClassifiedInExpr);
-      const changed = nextItems.some((item, i) => item !== expr.items[i]);
-      return changed ? ({ ...expr, items: nextItems } as List) : expr;
+function eraseInExpr(expr: SExpr): SExpr {
+  if (isList(expr)) {
+    const h = headSym(expr);
+    if (h && TYPE_DECL_HEADS.has(h)) return eraseClassifiedTypeExpr(expr);
+    if ((h === ":" || h === "as") && expr.items.length === 3) {
+      const nv = eraseInExpr(expr.items[1]!), nt = eraseClassifiedTypeExpr(expr.items[2]!);
+      return nv !== expr.items[1] || nt !== expr.items[2] ? { ...expr, items: [expr.items[0]!, nv, nt] } : expr;
     }
-    case "Vector": {
-      const nextItems = expr.items.map(eraseClassifiedInExpr);
-      const changed = nextItems.some((item, i) => item !== expr.items[i]);
-      return changed ? ({ ...expr, items: nextItems } as Vector) : expr;
-    }
-    case "Set": {
-      const nextItems = expr.items.map(eraseClassifiedInExpr);
-      const changed = nextItems.some((item, i) => item !== expr.items[i]);
-      return changed ? ({ ...expr, items: nextItems } as SSet) : expr;
-    }
-    case "Map": {
-      let changed = false;
-      const nextPairs = expr.pairs.map(([k, v]) => {
-        const nk = eraseClassifiedInExpr(k);
-        const nv = eraseClassifiedInExpr(v);
-        if (nk !== k || nv !== v) changed = true;
-        return [nk, nv] as const;
-      });
-      return changed ? ({ ...expr, pairs: nextPairs } as SMap) : expr;
-    }
-    default:
-      return expr;
   }
+  return mapChildren(expr, eraseInExpr);
 }
 
-/**
- * Strip compile-time `(lattice ...)` declarations and erase `(Classified T Level)` -> `T`
- * so information-flow types incur zero runtime overhead.
- */
 export function stripLatticeFormsForRuntime(exprs: readonly SExpr[]): readonly SExpr[] {
-  const out: SExpr[] = [];
-  for (const expr of exprs) {
-    if (expr._tag === "List" && headSym(expr) === "lattice") {
-      continue;
-    }
-    out.push(eraseClassifiedInExpr(expr));
-  }
-  return out;
+  return exprs.filter((e) => headSym(e) !== "lattice").map(eraseInExpr);
 }

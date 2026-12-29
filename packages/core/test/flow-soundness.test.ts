@@ -423,7 +423,7 @@ describe("conformance/flow-soundness CLI / module-resolver reachability (RFC 003
   });
 });
 
-describe("conformance/flow-soundness module-path vs library-path parity (all 42 fixtures)", () => {
+describe(`conformance/flow-soundness module-path vs library-path parity (all ${MANIFEST.cases.length} fixtures)`, () => {
   // Every fixture in conformance/flow-soundness/ can be checked as a file module;
   // flow/f08-host-call-journal.lisp supplies its host builtin `send-public` via
   // ModuleCoreOptions.bindings and ModuleCheckOptions.builtinScheme, matching
