@@ -8,6 +8,7 @@ import {
   KForall,
   KFun,
   KInt,
+  KKeyword,
   KList,
   KLiteral,
   KRecord,
@@ -26,7 +27,7 @@ import { unifiedFormProvider } from "../../src/type/unified-form-provider.js";
 import { resetNodeIds, type CoreExpr } from "../../src/type/core-expr.js";
 import { lowerProgram } from "../../src/type/lower.js";
 import { checkLoweredProgram } from "../../src/type/checked-program.js";
-import { TCon, fnType, tInt, tStr } from "../../src/type/types.js";
+import { fnType, tInt, tStr } from "../../src/type/types.js";
 
 const SRC = {
   pure: `(: add1 (-> Int Int))
@@ -531,22 +532,31 @@ describe("Trusted Core Kernel: all 21 planted lies are rejected", () => {
     expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
   });
 
-  test("X20: bridge rejects keyword literal forged as Unit instead of erasing to Unit (kernel/unsupported-construct)", () => {
+  test("X20: rejects keyword literal claimed at a forged type (Int or String) (kernel/type-mismatch)", () => {
     const checked = lowerAndInfer(SRC.keyword);
     const defK = findCoreDef(checked.core, "k");
-    checked.nodeTypes.set(defK.id, TCon("Unit"));
 
-    const lie = elaborateToKernelModule(checked.core, checked, { moduleName: "X20/lie" });
-    const kDecl = getValueDecl(lie, "k");
-    expect(kDecl.body._tag).toBe("Unsupported");
+    // Verify valid elaboration produces a checked Keyword term (not Unsupported) and passes.
+    const validMod = elaborateToKernelModule(checked.core, checked, { moduleName: "X20/valid" });
+    expect(getValueDecl(validMod, "k").body._tag).toBe("Keyword");
+    expect(checkKernelModule(validMod).ok).toBe(true);
 
-    const result = checkKernelModule(lie);
-    expect(result.ok).toBe(false);
-    expect(
-      result.diagnostics.some(
-        (d) => d.code === "kernel/unsupported-construct" && d.entry === "LKeyword",
-      ),
-    ).toBe(true);
+    // Plant lie: claim `(define k :foo)` has forged type Int (and also String).
+    for (const forged of [tInt, tStr]) {
+      const forgedNodeTypes = new Map(checked.nodeTypes);
+      forgedNodeTypes.set(defK.id, forged);
+      const lie = elaborateToKernelModule(
+        checked.core,
+        { nodeTypes: forgedNodeTypes },
+        { moduleName: `X20/lie-${forged._tag === "TCon" ? forged.name : "forged"}` },
+      );
+      const kDecl = getValueDecl(lie, "k");
+      expect(kDecl.body._tag).toBe("Keyword");
+
+      const result = checkKernelModule(lie);
+      expect(result.ok).toBe(false);
+      expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+    }
   });
 
   test("X21: bridge rejects instance declarations instead of silently skipping unchecked bodies (kernel/unsupported-construct)", () => {
@@ -1151,5 +1161,116 @@ person`,
     expect(checkKernelModule(lieEff).diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(
       true,
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // Keyword literals (`Keyword`, `KKeyword`, `KLiteral("keyword", ...)`)
+  // -------------------------------------------------------------------------
+
+  test("X34a: rejects keyword literal passed where a String is expected (kernel/type-mismatch)", () => {
+    const base = elaborate(
+      `(: greet (-> String String))\n(define greet [s] s)\n(greet "Ada")`,
+      "X34a/base",
+    );
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const callDecl = getValueDecl(lie, "__expr_0") as unknown as {
+      body: { args: unknown[] };
+    };
+    callDecl.body.args[0] = { _tag: "Keyword", value: ":ada" };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X34b: keyword-keyed record `get` stays on Field (never bypassing field checking) and rejects forged result type or missing field", () => {
+    const base = elaborate(
+      `(define user {:name "Ada" :role :admin})\n(get user :name)`,
+      "X34b/base",
+    );
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    // Record field label `:name` in `(get user :name)` must lower to `Field`, not `Keyword`.
+    const getDecl = getValueDecl(base, "__expr_0");
+    expect(getDecl.body._tag).toBe("Field");
+
+    // 1. Forged result type on `(get user :name)`: claim Int or Keyword instead of String.
+    for (const forgedType of [KInt, KKeyword]) {
+      const lieType = structuredClone(base);
+      (getValueDecl(lieType, "__expr_0") as { type: unknown }).type = forgedType;
+      const res = checkKernelModule(lieType);
+      expect(res.ok).toBe(false);
+      expect(res.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+    }
+
+    // 2. Forged missing field label on `(get user :missing)`: rejected with kernel/missing-field.
+    const lieField = structuredClone(base);
+    (getValueDecl(lieField, "__expr_0").body as unknown as { label: string }).label = "missing";
+    const resField = checkKernelModule(lieField);
+    expect(resField.ok).toBe(false);
+    expect(
+      resField.diagnostics.some((d) => d.code === "kernel/missing-field" && d.entry === "missing"),
+    ).toBe(true);
+  });
+
+  test("X34c: rejects mismatched singleton keyword literal, arbitrary Keyword at singleton type, and out-of-union keyword (kernel/type-mismatch)", () => {
+    // 1. `:bar` claimed at singleton `:foo`
+    const wrongSingleton: KernelModule = {
+      name: "X34c/wrong-singleton",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "bad",
+          type: KLiteral("keyword", ":foo"),
+          body: { _tag: "Keyword", value: ":bar" },
+        },
+      ],
+    };
+    expect(
+      checkKernelModule(wrongSingleton).diagnostics.some((d) => d.code === "kernel/type-mismatch"),
+    ).toBe(true);
+
+    // 2. Arbitrary Keyword parameter claimed at singleton `:foo`
+    const widenReverse: KernelModule = {
+      name: "X34c/keyword-to-singleton",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "narrow",
+          type: KFun([KKeyword], KLiteral("keyword", ":foo")),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "k", type: KKeyword }],
+            body: { _tag: "Var", name: "k" },
+          },
+        },
+      ],
+    };
+    expect(
+      checkKernelModule(widenReverse).diagnostics.some((d) => d.code === "kernel/type-mismatch"),
+    ).toBe(true);
+
+    // 3. `:guest` injected into Union<:admin | :member>
+    const roleUnion = KUnion([KLiteral("keyword", ":admin"), KLiteral("keyword", ":member")]);
+    const badUnion: KernelModule = {
+      name: "X34c/bad-keyword-union",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "role",
+          type: roleUnion,
+          body: {
+            _tag: "InjectUnion",
+            value: { _tag: "Keyword", value: ":guest" },
+            unionType: roleUnion,
+          },
+        },
+      ],
+    };
+    expect(
+      checkKernelModule(badUnion).diagnostics.some((d) => d.code === "kernel/type-mismatch"),
+    ).toBe(true);
   });
 });

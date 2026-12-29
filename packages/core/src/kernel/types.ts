@@ -41,6 +41,7 @@ export type KernelType =
   | { readonly _tag: "KInt" }
   | { readonly _tag: "KFloat" }
   | { readonly _tag: "KString" }
+  | { readonly _tag: "KKeyword" }
   | { readonly _tag: "KBool" }
   | { readonly _tag: "KUnit" }
   /** Rigid universally quantified type variable (never a unification metavariable). */
@@ -72,10 +73,10 @@ export type KernelType =
       readonly errors: readonly string[];
       readonly requirements: readonly string[];
     }
-  /** Singleton literal type (e.g. `"manager"`, `42`, `true`). */
+  /** Singleton literal type (e.g. `"manager"`, `42`, `true`, `:admin`). */
   | {
       readonly _tag: "KLiteral";
-      readonly kind: "string" | "int" | "bool";
+      readonly kind: "string" | "int" | "bool" | "keyword";
       readonly value: string | number | boolean;
     }
   /** Closed finite union type (e.g. `Union<"manager" | "finance">`). */
@@ -104,6 +105,7 @@ export interface KernelVariantCaseType {
 export const KInt: KernelType = { _tag: "KInt" };
 export const KFloat: KernelType = { _tag: "KFloat" };
 export const KString: KernelType = { _tag: "KString" };
+export const KKeyword: KernelType = { _tag: "KKeyword" };
 export const KBool: KernelType = { _tag: "KBool" };
 export const KUnit: KernelType = { _tag: "KUnit" };
 
@@ -166,7 +168,7 @@ export const KEffect = (
 });
 
 export const KLiteral = (
-  kind: "string" | "int" | "bool",
+  kind: "string" | "int" | "bool" | "keyword",
   value: string | number | boolean,
 ): KernelType => ({
   _tag: "KLiteral",
@@ -255,6 +257,7 @@ export type KernelTerm =
   | { readonly _tag: "Int"; readonly value: number; readonly span?: KernelSpan | undefined }
   | { readonly _tag: "Float"; readonly value: number; readonly span?: KernelSpan | undefined }
   | { readonly _tag: "String"; readonly value: string; readonly span?: KernelSpan | undefined }
+  | { readonly _tag: "Keyword"; readonly value: string; readonly span?: KernelSpan | undefined }
   | { readonly _tag: "Bool"; readonly value: boolean; readonly span?: KernelSpan | undefined }
   | { readonly _tag: "Unit"; readonly span?: KernelSpan | undefined }
   | {

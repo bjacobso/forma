@@ -22,6 +22,7 @@ import {
   KForall,
   KFun,
   KInt,
+  KKeyword,
   KList,
   KRecord,
   KSkolem,
@@ -79,7 +80,7 @@ const a = KVar("a");
 const b = KVar("b");
 const e = KVar("e");
 const tUnknown = KCon("Unknown");
-const tKeyword = KCon("Keyword");
+const tKeyword = KKeyword;
 const tSymbol = KCon("Symbol");
 const tNever = KCon("Never");
 
@@ -346,6 +347,7 @@ function containsUnsupported(t: KernelType): boolean {
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
     case "KVar":
@@ -380,6 +382,7 @@ function replaceVars(t: KernelType, subst: ReadonlyMap<string, KernelType>): Ker
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
     case "KSkolem":
@@ -426,6 +429,7 @@ function strictKernelEqual(left: KernelType, right: KernelType): boolean {
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
       return true;
@@ -541,6 +545,7 @@ function matchSchemePattern(
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
       return true;

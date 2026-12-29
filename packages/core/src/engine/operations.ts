@@ -133,6 +133,8 @@ export interface TypecheckRequest {
   readonly hostBuiltins?: readonly HostBuiltinDescriptor[] | undefined;
   readonly typePolicy?: TypePolicy | undefined;
   readonly result?: "summary" | "per-expression" | undefined;
+  /** Optional opt-in callback receiving lowered core + zonked nodeTypes when checking succeeds (used by `forma check --kernel`). */
+  readonly onKernelInputs?: ((units: readonly Type.CapturedKernelUnit[]) => void) | undefined;
 }
 
 export interface TypecheckResult extends PassResult {
@@ -281,7 +283,10 @@ function typecheckUnlocated(request: TypecheckRequest): TypecheckResult {
   if (source !== undefined && (request.session?.projects.length || hasTopLevelModuleForms(source))) {
     try {
       const graph = graphFromRequest(request, sourceId, source);
-      const checked = checkModuleGraph(graph,moduleCheckOptions(request));
+      const checked = checkModuleGraph(graph, {
+        ...moduleCheckOptions(request),
+        ...(request.onKernelInputs ? { onKernelInputs: request.onKernelInputs } : {}),
+      });
       const display = moduleResultDisplay(checked, graph.entry);
       return { sourceId, pass:"typecheck", display, type:typeProjection(display), diagnostics:checked.diagnostics };
     } catch (error) {
@@ -315,7 +320,11 @@ function typecheckUnlocated(request: TypecheckRequest): TypecheckResult {
     }
     const inferOptions = typeInferOptions(mergedRequest);
     if (hasEffectDeclarations(toSExprMany(parseSurface(mergedSource).redTree))) {
-      const analysis = Effect.runSync(analyzeLsp(mergedSource, {sourceId, inferOptions}));
+      const analysis = Effect.runSync(analyzeLsp(mergedSource, {
+        sourceId,
+        inferOptions,
+        ...(request.onKernelInputs ? { onKernelInputs: request.onKernelInputs } : {}),
+      }));
       const display = analysis.resultTypeString;
       return { sourceId, pass: "typecheck", ...(display ? {display, type:typeProjection(display)} : {}),
         diagnostics: inferenceDiagnostics(sourceId, analysis),
@@ -352,13 +361,17 @@ function typecheckUnlocated(request: TypecheckRequest): TypecheckResult {
           : {}),
       }),
     );
+    const allDiagnostics = [...formErrors, ...diagnostics];
+    if (request.onKernelInputs && !allDiagnostics.some((d) => d.severity === "error")) {
+      request.onKernelInputs([{ sourceId, core: result.core, nodeTypes: result.nodeTypes }]);
+    }
     const display = displays.at(-1) ?? "Unit";
     return {
       sourceId,
       pass: "typecheck",
       type: typeProjection(display),
       display,
-      diagnostics: [...formErrors, ...diagnostics],
+      diagnostics: allDiagnostics,
       ...(mergedRequest.result === "per-expression"
         ? {
             expressionTypes: expressionTypesFromSource(sourceId, displays),

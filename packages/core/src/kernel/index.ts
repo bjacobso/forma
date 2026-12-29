@@ -20,6 +20,7 @@ export {
   KForall,
   KFun,
   KInt,
+  KKeyword,
   KList,
   KLiteral,
   KRecord,

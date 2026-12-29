@@ -3,15 +3,15 @@
   "totals": {
     "corpusFiles": 182,
     "checkerOk": 95,
-    "accepted": 75,
-    "rejected": 20
+    "accepted": 79,
+    "rejected": 16
   },
   "folders": {
     "conformance/fixtures": {
       "total": 115,
       "checkerOk": 62,
-      "accepted": 48,
-      "rejected": 14
+      "accepted": 52,
+      "rejected": 10
     },
     "conformance/operational-effects": {
       "total": 1,
@@ -51,30 +51,6 @@
     }
   },
   "rejections": [
-    {
-      "path": "conformance/fixtures/typecheck/keyword-else-success/source.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "unsupported-literal",
-      "note": "Keyword literal (:else) has no kernel literal term; adding one requires updating Stage 1 lie test X20 from kernel/unsupported-construct to kernel/type-mismatch."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/keyword-literal-success/source.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "unsupported-literal",
-      "note": "Keyword literal has no kernel literal term; adding one requires updating Stage 1 lie test X20 from kernel/unsupported-construct to kernel/type-mismatch."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/keyword-literal-warning/source.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "unsupported-literal",
-      "note": "Keyword literal has no kernel literal term; adding one requires updating Stage 1 lie test X20 from kernel/unsupported-construct to kernel/type-mismatch."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/namespaced-keyword-success/source.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "unsupported-literal",
-      "note": "Namespaced keyword literal has no kernel literal term; adding one requires updating Stage 1 lie test X20 from kernel/unsupported-construct to kernel/type-mismatch."
-    },
     {
       "path": "conformance/fixtures/typecheck/typeclass-deferred-no-instance-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
