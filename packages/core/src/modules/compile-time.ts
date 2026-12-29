@@ -165,17 +165,23 @@ export function isSyntaxHole(type: SExpr): boolean {
       isSyntaxHole(type.items[1]!))
   );
 }
+function typeDeclEntry(e: SExpr): readonly [string, SExpr] | undefined {
+  if (head(e) !== "type" || e._tag !== "List") return undefined;
+  const qualified = e.items.length === 4 && (name(e.items[1]) === ":linear" || name(e.items[1]) === ":affine");
+  const typeName = name(e.items[qualified ? 2 : 1]);
+  const body = e.items[qualified ? 3 : 2];
+  return typeName && body ? [typeName, body] : undefined;
+}
 function localForms(
   expressions: readonly SExpr[],
   importedTypes: ReadonlyMap<string, SExpr>,
 ): readonly FormDescriptor[] {
   const types = new Map([
     ...importedTypes,
-    ...expressions.flatMap((e) =>
-      head(e) === "type" && e._tag === "List" && name(e.items[1]) && e.items[2]
-        ? [[name(e.items[1])!, e.items[2]] as const]
-        : [],
-    ),
+    ...expressions.flatMap((e) => {
+      const entry = typeDeclEntry(e);
+      return entry ? [entry] : [];
+    }),
   ]);
   return expressions.flatMap((e) =>
     head(e) === "form" ? [parseUnifiedForm(e, types)!] : [],
@@ -332,14 +338,10 @@ export function prepareCompileTimeModule(
       if (sourceOrigins) origins.set(binding.symbol, sourceOrigins);
     }
   }
-  for (const expression of module.expressions)
-    if (
-      head(expression) === "type" &&
-      expression._tag === "List" &&
-      name(expression.items[1]) &&
-      expression.items[2]
-    )
-      types.set(name(expression.items[1])!, expression.items[2]);
+  for (const expression of module.expressions) {
+    const entry = typeDeclEntry(expression);
+    if (entry) types.set(entry[0], entry[1]);
+  }
   for (const [symbol, type] of types) {
     semantic.setFact("type-kind", symbol, "type");
     if (type._tag === "Map")
@@ -482,6 +484,7 @@ export function prepareCompileTimeModule(
                 ":",
                 "class",
                 "error",
+                "lattice",
               ].includes(head(e) ?? "")
             ? [e]
             : expandKernelExprsSync([e], {

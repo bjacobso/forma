@@ -4,12 +4,12 @@
 > Forma's information-flow pass (`packages/core/src/type/info-flow.ts`) and
 > linear/affine pass (`packages/core/src/type/linearity.ts`) are experimental
 > static analyses and **must not** be relied upon as a security or resource-safety
-> boundary today. On the library `Type.inferSource` path, the passes currently
-> accept 25 of 34 adversarial programs (24 recorded as `known-leak`, 1 as
-> `unclear`), reject 2 safe control twins (`known-over-strict`), and neither
-> feature's documented syntax is reachable through `forma check` because the
-> module resolver rejects `Classified` and `(type :linear ...)` with
-> `module/private-name` before inference runs.
+> boundary today. RFC 0039 Stage 1 made both checks reachable through
+> `forma check`, `Modules.checkModuleGraph`, host `Engine.typecheck`, and
+> `forma build --target effect-ts` without changing either pass's soundness rules:
+> across both the library `Type.inferSource` path and the module path, the passes
+> still accept 25 of 34 adversarial programs (24 recorded as `known-leak`, 1 as
+> `unclear`) and reject 2 safe control twins (`known-over-strict`).
 
 This directory pins the current observed behavior of both passes and tracks
 each known soundness, precision, and reachability gap in machine-readable form
@@ -32,13 +32,16 @@ for the root-cause analysis and staged remediation plan.
   questions for every fixture, plus the module-resolver reachability gap.
 
 The suite is executed by `packages/core/test/flow-soundness.test.ts` through
-`Type.inferSource` (the library path where both passes run). For
-`flow/f08-host-call-journal.lisp`, the test passes the `send-public : String -> Bool`
-host builtin through `inferSource`'s `builtinScheme` option (the same mechanism
-`Engine.typecheck` uses for host builtins; bare `inferSource` without host
-builtins reports `send-public` as unbound). The CLI/module reachability gap is
-tested in the same file through `Modules.resolveModuleGraph` on
-`baseline/b1-direct-leak.lisp` and `baseline/b3-linear-twice.lisp`.
+`Type.inferSource` (the library path), `Modules.resolveModuleGraph` +
+`Modules.checkModuleGraph` (the file-module path), and `Engine.typecheck` (the
+host path), asserting that all 42 fixtures agree across all three paths. For
+`flow/f08-host-call-journal.lisp`, the tests pass the `send-public : String -> Bool`
+host builtin through `builtinScheme` / `ModuleCoreOptions.bindings` /
+`hostBuiltins` (the same mechanism `Engine.typecheck` uses for host builtins;
+bare `inferSource` without host builtins reports `send-public` as unbound).
+End-to-end CLI checks (`forma check` on all 6 baselines, `forma run` on `b4`,
+and `forma build --target effect-ts` on `b1`/`b2`) live in
+`packages/host/test/flow-cli.test.ts`.
 
 Run the suite with:
 
@@ -91,15 +94,17 @@ question.
 
 ### CLI / module-resolver reachability gap
 
-`expectations.json` also tracks 2 `known-gap` entries under
-`cliReachabilityGap`:
+`expectations.json` tracks 2 entries under `cliReachabilityGap`, both now
+marked `status: "fixed"` in RFC 0039 Stage 1 (2026-12-28):
 
-- `baseline/b1-direct-leak.lisp` (`info-flow`): `Modules.resolveModuleGraph`
-  throws `module/private-name` on `Classified`
-  (`packages/core/src/modules/graph.ts:955-966`).
-- `baseline/b3-linear-twice.lisp` (`linearity`): `Modules.resolveModuleGraph`
-  throws `module/private-name` on `Token` because `(type :linear Token ...)` is
-  read as declaring `:linear` instead of `Token`.
+- `baseline/b1-direct-leak.lisp` (`info-flow`): fixed — `Modules.resolveModuleGraph`,
+  `Modules.checkModuleGraph`, host `Engine.typecheck`, and `forma check` now
+  recognize `lattice` and `Classified` and report `flow/level-violation` at
+  `nurse.ssn`.
+- `baseline/b3-linear-twice.lisp` (`linearity`): fixed — `Modules.resolveModuleGraph`,
+  `Modules.checkModuleGraph`, host `Engine.typecheck`, and `forma check` now
+  parse `:linear`/`:affine` qualifiers on `type` declarations and report
+  `linear/already-consumed` at the second `tok`.
 
 ## Two-directional test contract and reclassifying after a fix
 
@@ -136,9 +141,9 @@ When a fix lands:
 
 ## Scope limits
 
-- This suite checks the library `Type.inferSource` path and module resolution
-  (`Modules.resolveModuleGraph`). It does not execute Effect programs or
-  exercise the host `service` + `lattice` wiring failure or
-  `forma build --target effect-ts` codegen.
+- This suite checks the library `Type.inferSource` path, the module path
+  (`Modules.resolveModuleGraph` + `Modules.checkModuleGraph`), host
+  `Engine.typecheck`, and baseline `generateEffectProgram` / CLI commands. It
+  does not execute Effect programs or verify `forma-journal/v1` redaction.
 - `:affine` types, typestate `:returns`, and non-chain lattices are not covered
-  here and remain unaudited.
+  in the adversarial suite and remain unaudited.

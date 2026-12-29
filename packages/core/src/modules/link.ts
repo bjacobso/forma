@@ -157,6 +157,7 @@ function linkEffectModulesUnlocated(
           "form",
           "typeclass",
           "instance",
+          "lattice",
         ].includes(head)
       )
         continue;
@@ -180,15 +181,23 @@ function linkEffectModulesUnlocated(
     );
     for (const binding of module.bindings.values()) {
       if (binding.kind === "macro" || emitted.has(binding.symbol)) continue;
-      const expression = module.expressions.find(
-        (e) =>
-          e._tag === "List" &&
-          (e.items[1]?._tag === "Sym"
-            ? e.items[1].name
-            : e.items[1]?._tag === "List" && e.items[1].items[0]?._tag === "Sym"
-              ? e.items[1].items[0].name
-              : undefined) === binding.symbol,
-      );
+      const expression = module.expressions.find((e) => {
+        if (e._tag !== "List") return false;
+        const typeQualified =
+          e.items[0]?._tag === "Sym" &&
+          e.items[0].name === "type" &&
+          e.items.length === 4 &&
+          e.items[1]?._tag === "Sym" &&
+          (e.items[1].name === ":linear" || e.items[1].name === ":affine");
+        const header = e.items[typeQualified ? 2 : 1];
+        const headerName =
+          header?._tag === "Sym"
+            ? header.name
+            : header?._tag === "List" && header.items[0]?._tag === "Sym"
+              ? header.items[0].name
+              : undefined;
+        return headerName === binding.symbol;
+      });
       declarationDiagnostics.push({
         code: "module/target-declaration",
         severity: "error",

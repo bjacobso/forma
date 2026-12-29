@@ -6,6 +6,7 @@ import { lowerMembers, moduleBindings, patternBindings } from "./members.js";
  */
 import { normalizeCoreProgram } from "./core.js";
 import { expandEffectDeclarations } from "../mechanics/effect-library.js";
+import { stripLatticeFormsForRuntime } from "../type/info-flow.js";
 import type { SExpr } from "../reader/types.js";
 import { surfaceError } from "./errors.js";
 
@@ -192,6 +193,7 @@ function lowerConstructors(e: SExpr, constructors: ReadonlyMap<string, Construct
 }
 
 export function normalizeEffectProgram(exprs: readonly SExpr[], validate = true, linkedConstructors = false): readonly SExpr[] {
+  exprs = stripLatticeFormsForRuntime(exprs);
   for (const e of exprs) {
     if (e._tag === "List" && head(e) === "layer") {
       const [, n, ...args] = e.items;
@@ -218,13 +220,17 @@ export function normalizeEffectProgram(exprs: readonly SExpr[], validate = true,
   const signatures = new Map<string, SExpr>();
   for (const e of exprs) if (head(e) === ":" && e._tag === "List" && name(e.items[1])) signatures.set(name(e.items[1])!, e.items[2]!);
   const constructors = new Map<string, Constructor>();
-  for (const e of exprs) if (head(e) === "type" && e._tag === "List" && head(e.items[2]) === "Tagged" && e.items[2]?._tag === "List") {
-    const t = e.items[2];
+  for (const e of exprs) {
+    if (head(e) !== "type" || e._tag !== "List") continue;
+    const typeQualified = e.items.length === 4 && (name(e.items[1]) === ":linear" || name(e.items[1]) === ":affine");
+    const typeHeader = e.items[typeQualified ? 2 : 1];
+    const t = e.items[typeQualified ? 3 : 2];
+    if (head(t) !== "Tagged" || t?._tag !== "List") continue;
     const custom = name(t.items[1]) === ":tag";
     const tag = custom ? t.items[2]! : sym(t,"_tag");
     for (const arm of t.items.slice(custom ? 3 : 1)) {
       const n = arm._tag === "List" ? name(arm.items[0]) : name(arm);
-      const owner = name(e.items[1]) ?? head(e.items[1]);
+      const owner = name(typeHeader) ?? head(typeHeader);
       const returnsIdx = arm._tag === "List" ? arm.items.findIndex((item, i) => i > 0 && name(item) === ":returns") : -1;
       const payloads = arm._tag === "List"
         ? (returnsIdx !== -1 ? arm.items.slice(1, returnsIdx) : arm.items.slice(1))
@@ -253,8 +259,12 @@ export function normalizeEffectProgram(exprs: readonly SExpr[], validate = true,
     if (e._tag !== "List") return e;
     const [h, n, ...args] = e.items;
     switch (name(h)) {
-      case "type": case "__schema":
-        return n && args[0] ? call(e, "__schema", n, normalizeEffectTypes(args[0], true, n)) : e;
+      case "type": case "__schema": {
+        const typeQualified = name(h) === "type" && e.items.length === 4 && (name(n) === ":linear" || name(n) === ":affine");
+        const typeNameExpr = typeQualified ? args[0] : n;
+        const typeBodyExpr = typeQualified ? args[1] : args[0];
+        return typeNameExpr && typeBodyExpr ? call(e, "__schema", typeNameExpr, normalizeEffectTypes(typeBodyExpr, true, typeNameExpr)) : e;
+      }
       case "__error": case "__class": {
         if (!n) return e;
         const hasRecord=args[0]?._tag === "Map" || head(args[0]) === "Struct" || head(args[0]) === ":fields";

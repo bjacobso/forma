@@ -14,7 +14,8 @@
   production check path and is not yet a trust boundary. Linear/affine
   capability types (`packages/core/src/type/linearity.ts`) and the PII
   information-flow lattice (`packages/core/src/type/info-flow.ts`, #210) are
-  **experimental** passes with known soundness and CLI reachability gaps
+  **experimental** passes, now reachable from `forma check` (Stage 1), with
+  known soundness gaps
   ([RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)).
 - Type-system extensions in the unified HM checker: direct-style algebraic
   effects and unified tail-resumptive `handle` (RFC 0003 Stage 1, #207),
@@ -180,12 +181,12 @@ memoization; a VS Code extension is on hold.
 
 Linear/affine capability types (`packages/core/src/type/linearity.ts`) and the
 PII information-flow lattice (`packages/core/src/type/info-flow.ts`) are
-**experimental** and must not be treated as security guarantees today. An
-adversarial audit (2026-12-28) found both features unreachable from
-`forma check` and measured 24 leaks across 34 adversarial cases on the library
-`inferSource` path. [RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)
-proposes the reachability and soundness fixes; no implementation changes for
-RFC 0039 land yet.
+**experimental** and must not be treated as security guarantees today. Stage 1
+of [RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)
+made both checks reachable from `forma check`, host `service` files, and
+`forma build --target effect-ts` without changing either pass's soundness rules.
+The passes still accept 25 of 34 adversarial cases (24 leaks, 1 unclear) and
+reject 2 safe control twins; Stages 2–4 propose the soundness fixes.
 
 ### Everyday checker gaps
 
@@ -275,18 +276,23 @@ Proposed fix:
 ### Flow and linearity soundness
 
 The experimental PII information-flow (`packages/core/src/type/info-flow.ts`)
-and linear/affine (`packages/core/src/type/linearity.ts`) passes are
-**unreachable from `forma check`** (the module resolver rejects `Classified`
-and `(type :linear ...)` with `module/private-name`), fail on host `service`
-files (`flow/unknown-level` and constructor lookup failures), and crash
-`forma build --target effect-ts` on `lattice`. On `inferSource`, **25 / 34**
-adversarial programs were accepted (**24 leaks**: 20 unambiguous + 4 depending
-on unlabelled-sink policy, with 13 demonstrated by execution; **1 unclear**;
-**9 sound**; **2 safe twins over-strictly rejected**). All 34 cases, 6 baselines and 2 safe twins are
-recorded with their current classifications in `conformance/flow-soundness/`
-under a two-directional test. No code fix lands in this change;
-proposed fix:
-[RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md).
+and linear/affine (`packages/core/src/type/linearity.ts`) passes are **not a
+security boundary**. Before Stage 1 fixes, both were unreachable from
+`forma check` (`module/private-name` on `Classified` and `(type :linear ...)`),
+failed on host `service` files (`flow/unknown-level` and constructor lookup
+failures), and crashed `forma build --target effect-ts` on `lattice`. Stage 1
+fixed reachability across `forma check`, `Modules.checkModuleGraph`, host
+`Engine.typecheck`, and `forma build --target effect-ts` (all 6 baselines work
+and all 42 conformance fixtures agree between the module path and
+`inferSource`), without changing either pass's soundness rules. On both paths,
+**25 / 34** adversarial programs remain accepted (**24 leaks**: 20 unambiguous
++ 4 depending on unlabelled-sink policy, with 13 demonstrated by execution;
+**1 unclear**; **9 sound**; **2 safe twins over-strictly rejected**). All 34
+cases, 6 baselines and 2 safe twins are recorded with their current
+classifications in `conformance/flow-soundness/` under a two-directional test.
+Remaining soundness fixes:
+[RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)
+Stages 2–4.
 
 ### Target-neutral IR
 
