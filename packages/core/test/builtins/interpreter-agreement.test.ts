@@ -232,6 +232,11 @@ const CASES: readonly AgreementCase[] = [
   { id: "quot-neg-divisor", builtin: "quot", type: "Int", expr: "(quot 7 -3)" },
   { id: "quot-both-neg", builtin: "quot", type: "Int", expr: "(quot -7 -3)" },
   { id: "quot-neg-zero", builtin: "quot", type: "Bool", expr: "(< (/ 1.0 (quot -1 2)) 0.0)" },
+  { id: "quot-zero-dividend-neg", builtin: "quot", type: "Bool", expr: "(< (/ 1.0 (quot 0 -1)) 0.0)" },
+  { id: "quot-max-safe", builtin: "quot", type: "Int", expr: "(quot 9007199254740991 1)" },
+  { id: "quot-min-safe", builtin: "quot", type: "Int", expr: "(quot -9007199254740991 1)" },
+  { id: "quot-max-safe-neg-one", builtin: "quot", type: "Int", expr: "(quot 9007199254740991 -1)" },
+  { id: "quot-min-safe-neg-one", builtin: "quot", type: "Int", expr: "(quot -9007199254740991 -1)" },
   { id: "quot-zero-divisor", builtin: "quot", type: "Int", expr: "(quot 7 0)" },
 
   { id: "sqrt-pos", builtin: "sqrt", type: "Float", expr: "(sqrt 2.25)" },
@@ -353,16 +358,7 @@ const CASES: readonly AgreementCase[] = [
   { id: "contains-map", builtin: "contains?", type: "Bool", expr: '(contains? (: {"a" 1} (Map String Int)) "a")' },
 ];
 
-const DECLARED_DIFFERENCES: readonly DeclaredDifference[] = [
-  {
-    id: "quot-zero-divisor",
-    builtin: "quot",
-    reason:
-      "Pure evaluator rejects zero divisor in quot as nonzero-divisor (div-zero); Effect interpreter delegates to checkFormaInt(Math.trunc(a / 0)) -> safe-integer range (int-range) to match generated Effect TypeScript (pinned in backend-parity).",
-    pureVm: { exit: "error", kind: "div-zero" },
-    effect: { exit: "error", kind: "int-range" },
-  },
-];
+const DECLARED_DIFFERENCES: readonly DeclaredDifference[] = [];
 
 const declaredById = new Map<string, DeclaredDifference>();
 for (const entry of DECLARED_DIFFERENCES) {
@@ -391,6 +387,37 @@ describe("interpreter agreement on shared builtins", () => {
 
     // Compare pure VM, pure compile-time tree evaluator, and Effect interpreter under two-directional guard.
     assertAgreement(item.id, vmObs, treeObs, effectObs, declaredById.get(item.id));
+  });
+
+  test("quot and mod by zero fail with div-zero and consistent message; float / by zero follows IEEE 754", async () => {
+    for (const [op, expr] of [
+      ["quot", "(quot 7 0)"],
+      ["mod", "(mod 7 0)"],
+    ] as const) {
+      const vmObs = runPure(expr, "vm");
+      const treeObs = runPure(expr, "tree");
+      const effectObs = await runEffect("Int", expr);
+      for (const [label, obs] of [
+        ["pureVm", vmObs],
+        ["pureTree", treeObs],
+        ["effect", effectObs],
+      ] as const) {
+        expect(obs.exit, `${op} ${label}`).toBe("error");
+        if (obs.exit === "error") {
+          expect(obs.kind, `${op} ${label} kind`).toBe("div-zero");
+          expect(obs.message, `${op} ${label} message`).toMatch(
+            op === "quot" ? /quot requires a nonzero divisor/ : /nonzero divisor/,
+          );
+        }
+      }
+    }
+
+    // Float `/` by zero follows IEEE 754 across all three runtimes.
+    for (const expr of ["(> (/ 1.0 0.0) 1e300)", "(< (/ -1.0 0.0) -1e300)", "(!= (/ 0.0 0.0) (/ 0.0 0.0))"]) {
+      expect(runPure(expr, "vm")).toEqual({ exit: "success", value: true });
+      expect(runPure(expr, "tree")).toEqual({ exit: "success", value: true });
+      expect(await runEffect("Bool", expr)).toEqual({ exit: "success", value: true });
+    }
   });
 
   describe("two-directional guard", () => {

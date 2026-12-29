@@ -205,7 +205,8 @@ are stricter than TypeScript:
 - pure functions and constants cannot call services or run effects (inside Effect operations, direct-style `let` lifts effectful calls into the enclosing `Effect.gen` while checking all errors and requirements).
 
 Whole-number literals such as `0` are `Int`; `0.0` is `Float`. Use `0.0` to
-start a Float accumulator. Int results are checked against the safe integer range.
+start a Float accumulator. Int results are checked against the safe integer range,
+and `quot` and `mod` reject a zero divisor.
 
 Each rejection case in the conformance suite records whether TypeScript would
 also reject the code generated with the checker bypassed.

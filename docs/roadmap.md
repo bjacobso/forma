@@ -256,7 +256,7 @@ interpreter, nullary `(and)` emitting `return ;`, and differing recursion stack
 limits (~700 vs. ~9,000 frames, with no tail-call elimination). Stage 1 fixes
 the concrete parity bugs: on the first 80 committed cases the backends agreed
 on 53 before and 78 after. The interpreter's `decode` now validates against the
-schema, so of the 86 cases committed today 85 agree with 0 undeclared
+schema, so of the 91 cases committed today 90 agree with 0 undeclared
 disagreements. The 1 remaining divergence (mutual-recursion depth) is declared
 in `conformance/backend-parity/` under a two-directional test.
 Proposed full fix (machine-readable target manifests, pre-emission checks, and
