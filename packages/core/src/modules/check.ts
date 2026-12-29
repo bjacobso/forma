@@ -48,7 +48,28 @@ export interface ModuleCheckResult {
   readonly linked?: LinkedSystemResult;
 }
 const HOOK_OPTIONS = [":check", ":type", ":scope", ":emit", ":graph", ":infer-fn"] as const;
-const NON_RUNTIME_HEADS = new Set(["form", "type", "macro", "class", "error", "service", "layer", ":"]);
+const NON_RUNTIME_HEADS = new Set(["form", "type", "macro", "class", "error", "service", "layer", ":", "lattice"]);
+
+function declHeaderAndBody(e: SExpr): { readonly header: SExpr; readonly bodyIndex: number } | undefined {
+  if (e._tag !== "List") return undefined;
+  const qualified =
+    head(e) === "type" &&
+    e.items.length === 4 &&
+    (name(e.items[1]) === ":linear" || name(e.items[1]) === ":affine");
+  const header = e.items[qualified ? 2 : 1];
+  return header ? { header, bodyIndex: qualified ? 3 : 2 } : undefined;
+}
+
+function declHeaderSymbol(e: SExpr): string | undefined {
+  const info = declHeaderAndBody(e);
+  if (!info) return undefined;
+  const { header } = info;
+  return header._tag === "Sym"
+    ? header.name
+    : header._tag === "List" && header.items[0]?._tag === "Sym"
+      ? header.items[0].name
+      : undefined;
+}
 
 /** Top-level `define`s reachable only from `form` hooks and never from runtime roots. */
 function hookOnlyDefines(module: ResolvedModule): ReadonlySet<string> {
@@ -345,17 +366,10 @@ export function checkModuleGraph(
                 (m) => m.id === binding.identity.moduleId,
               )!;
               const declaration = owner.expressions.find(
-                (e) =>
-                  e._tag === "List" &&
-                  (e.items[1]?._tag === "Sym"
-                    ? e.items[1].name
-                    : e.items[1]?._tag === "List" &&
-                        e.items[1].items[0]?._tag === "Sym"
-                      ? e.items[1].items[0].name
-                      : undefined) === binding.symbol,
+                (e) => declHeaderSymbol(e) === binding.symbol,
               );
               if (declaration?._tag === "List")
-                visit(declaration.items.slice(2));
+                visit(declaration.items.slice(declHeaderAndBody(declaration)!.bodyIndex));
             }
             for (const owner of graph.modules)
               for (const b of owner.bindings.values()) {
@@ -366,10 +380,7 @@ export function checkModuleGraph(
                 )
                   continue;
                 const expression = module.expressions.find(
-                  (e) =>
-                    e._tag === "List" &&
-                    e.items[1]?._tag === "Sym" &&
-                    e.items[1].name === binding.symbol,
+                  (e) => declHeaderSymbol(e) === binding.symbol,
                 );
                 throw new ModuleError({
                   code: "module/private-type",
@@ -432,20 +443,15 @@ export function checkModuleGraph(
         (m) => m.id === binding.identity.moduleId,
       )!;
       const expression = owner.expressions.find(
-        (e) =>
-          e._tag === "List" &&
-          (e.items[1]?._tag === "Sym"
-            ? e.items[1].name
-            : e.items[1]?._tag === "List" && e.items[1].items[0]?._tag === "Sym"
-              ? e.items[1].items[0].name
-              : undefined) === binding.symbol,
+        (e) => declHeaderSymbol(e) === binding.symbol,
       );
       const scheme = environments.get(owner.id)?.get(binding.symbol);
       if (
         expression?._tag === "List" &&
         ["type", "class", "error", "service"].includes(binding.kind)
       ) {
-        const header = expression.items[1],
+        const info = declHeaderAndBody(expression)!,
+          header = info.header,
           variables =
             header?._tag === "List"
               ? header.items
@@ -466,7 +472,7 @@ export function checkModuleGraph(
         const body =
           binding.kind === "service"
             ? { ...expression, items: expression.items.slice(2) }
-            : expression.items[2];
+            : expression.items[info.bodyIndex];
         return body
           ? {
               ...binding,

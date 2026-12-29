@@ -67,6 +67,7 @@ export function diagnosticLocator(sourceText: (sourceId: string) => string | und
   return diagnostic => ({
     ...diagnostic,
     message: authorNames(diagnostic.message),
+    ...(diagnostic.help ? { help: authorNames(diagnostic.help) } : {}),
     ...(diagnostic.span ? { span: locate(diagnostic.span) } : {}),
     ...(diagnostic.related ? {related:diagnostic.related.map(note => ({...note,message:authorNames(note.message),span:locate({...note.span,sourceId:note.span.sourceId || diagnostic.span?.sourceId || ""})}))} : {}),
     ...(diagnostic.fix ? { fix: diagnostic.fix.map(edit => ({ ...edit, span: locate({ ...edit.span, sourceId: edit.span.sourceId || diagnostic.span?.sourceId || "" }) })) } : {}),

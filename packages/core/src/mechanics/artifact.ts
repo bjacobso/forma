@@ -67,7 +67,9 @@ export function mechanicsPackageableDeclarations(
 }
 
 export function isMechanicsArtifactForm(expr: SExpr): boolean {
-  expr = normalizeEffectProgram([expr], false)[0]!;
+  const normalized = normalizeEffectProgram([expr], false)[0];
+  if (!normalized) return false;
+  expr = normalized;
   return (
     isDefineSchemaForm(expr) ||
     isDefineErrorForm(expr) ||

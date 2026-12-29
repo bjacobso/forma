@@ -969,11 +969,25 @@ function collectServiceDecl(state: CheckerState, expr: List): void {
     }
 
     // Lowered syntax: (:methods (methodName TypeExpr) ...)
+    // and (:methods (methodName [arg0 Type0 ...] ReturnType) ...)
     if (itemHead === ":methods") {
       for (let j = 1; j < item.items.length; j++) {
         const m = item.items[j]!;
-        if (m._tag === "List" && m.items.length === 2 && m.items[0]?._tag === "Sym") {
-          registerMethod(m.items[0].name, m.items[1]!);
+        if (m._tag === "List" && m.items[0]?._tag === "Sym") {
+          if (m.items.length === 2) {
+            registerMethod(m.items[0].name, m.items[1]!);
+          } else if (m.items.length === 3 && m.items[1]?._tag === "Vector") {
+            const paramTypes: SExpr[] = [];
+            for (let k = 1; k < m.items[1].items.length; k += 2) {
+              paramTypes.push(m.items[1].items[k]!);
+            }
+            const arrowExpr: List = {
+              _tag: "List",
+              items: [{ _tag: "Sym", name: "->", loc: m.loc }, ...paramTypes, m.items[2]!],
+              loc: m.loc,
+            };
+            registerMethod(m.items[0].name, arrowExpr);
+          }
         }
       }
     }
@@ -1767,8 +1781,13 @@ function eraseClassifiedInExpr(expr: SExpr): SExpr {
       if (
         head === "type" ||
         head === "record" ||
+        head === "class" ||
+        head === "error" ||
         head === "service" ||
         head === "__service" ||
+        head === "__schema" ||
+        head === "__class" ||
+        head === "__error" ||
         head === "__sum-type" ||
         head === "__type-alias"
       ) {

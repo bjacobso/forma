@@ -3,13 +3,13 @@
   "checkPath": "Type.inferSource (packages/core/src/type/index.ts)",
   "cliReachabilityGap": {
     "entryPoint": "Modules.resolveModuleGraph (packages/core/src/modules/graph.ts)",
-    "sourceLocation": "packages/core/src/modules/graph.ts:955-966",
-    "note": "The module resolver used by `forma check` rejects documented `Classified` and `(type :linear ...)` syntax with `module/private-name` before `inferProgram` runs.",
+    "sourceLocation": "packages/core/src/modules/graph.ts:205-250,492-540,1011-1180",
+    "note": "Fixed in RFC 0039 Stage 1 (2026-12-28): the module resolver and `forma check` now accept documented `lattice`, `Classified`, and `(type :linear|:affine ...)` syntax, preserve `lattice` through module expansion and host `service` analysis, and erase `lattice`/`Classified` after checking in Effect TypeScript generation.",
     "cases": [
       {
         "path": "baseline/b1-direct-leak.lisp",
         "feature": "info-flow",
-        "status": "known-gap",
+        "status": "fixed",
         "currentErrorCode": "module/private-name",
         "expectedMessageSubstring": "Classified",
         "expectedDiagnosticCodesWhenFixed": ["flow/level-violation"]
@@ -17,7 +17,7 @@
       {
         "path": "baseline/b3-linear-twice.lisp",
         "feature": "linearity",
-        "status": "known-gap",
+        "status": "fixed",
         "currentErrorCode": "module/private-name",
         "expectedMessageSubstring": "Token",
         "expectedDiagnosticCodesWhenFixed": ["linear/already-consumed"]
