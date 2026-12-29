@@ -84,7 +84,10 @@ export const inferLet = (
         },
       }));
       yield* Ref.set(ctx.pendingConstraints, normalizedPending);
-      const scheme = yield* generalizeBinding(genEnv, boundType, pendingStart);
+      const scheme = yield* generalizeBinding(genEnv, boundType, pendingStart, {
+        id: binding.id,
+        name: binding.name,
+      });
       letEnv = applyEnv(sAfter, letEnv);
       letEnv.set(binding.name, {...scheme,declaration:binding.expr.span});
     }

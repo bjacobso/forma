@@ -73,9 +73,7 @@ after normal typechecking succeeds: constructs the kernel does not model yet
 (`kernel/unsupported-construct`) are reported as coverage-gap warnings (exit 0),
 while any other `kernel/*` diagnostic indicates a disagreement between the
 normal checker and the kernel and fails the command with exit 1. Default
-`forma check` without `--kernel` does not run the kernel. The kernel does not
-model type classes yet, so valid programs that declare or use a `typeclass`
-currently fail under `--kernel`. Use
+`forma check` without `--kernel` does not run the kernel. Use
 `forma run main.lisp --unchecked` to run without checking, for example while
 exploring a builtin the checker does not type yet. An unchecked run can succeed
 on a program that the checker rejects.

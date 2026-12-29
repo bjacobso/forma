@@ -31,6 +31,7 @@ import {
   type NodeTypeMap,
 } from "../type/context.js";
 import { applyType } from "../type/substitution.js";
+import { readZonkedEvidenceMap } from "../type/typeclass.js";
 import { InferenceError } from "../type/errors.js";
 import type { DSLTypeProvider } from "../type/dsl-provider.js";
 import type { Diagnostic } from "../diagnostic/diagnostic.js";
@@ -345,7 +346,8 @@ export function analyzeLsp(
         const zonked: NodeTypeMap = hasSubst
           ? new Map([...nodeTypes].map(([id, t]) => [id, applyType(finalSubst, t)]))
           : nodeTypes;
-        units.push({ sourceId, core: coreExprs, nodeTypes: zonked });
+        const evidence = yield* readZonkedEvidenceMap(ctxService, finalSubst);
+        units.push({ sourceId, core: coreExprs, nodeTypes: zonked, evidence });
       }
       if (mechanics?.hmCore && mechanics.hmCore.length > 0 && mechanics.hmNodeTypes) {
         units.push({ sourceId, core: mechanics.hmCore, nodeTypes: mechanics.hmNodeTypes });
