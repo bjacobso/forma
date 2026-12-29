@@ -22,6 +22,7 @@ import {
   KForall,
   KFun,
   KInt,
+  KKeyword,
   KList,
   KRecord,
   KSkolem,
@@ -79,7 +80,7 @@ const a = KVar("a");
 const b = KVar("b");
 const e = KVar("e");
 const tUnknown = KCon("Unknown");
-const tKeyword = KCon("Keyword");
+const tKeyword = KKeyword;
 const tSymbol = KCon("Symbol");
 const tNever = KCon("Never");
 
@@ -153,6 +154,17 @@ const entries: readonly KernelBuiltinSignature[] = [
   numericEntry("floor", 1, KInt, "forall a [$Numeric a]. (a) -> Int"),
   numericEntry("ceil", 1, KInt, "forall a [$Numeric a]. (a) -> Int"),
   numericEntry("round", 1, KInt, "forall a [$Numeric a]. (a) -> Int"),
+  {
+    name: "sum",
+    source: "builtin-scheme",
+    display: "forall a [$Numeric a]. (List<a>) -> a",
+    rule: {
+      kind: "scheme",
+      tvars: ["a"],
+      numericVars: ["a"],
+      type: KFun([KList(a)], a),
+    },
+  },
   numericEntry("<", 2, KBool, "forall a [$Numeric a]. (a, a) -> Bool"),
   numericEntry("<=", 2, KBool, "forall a [$Numeric a]. (a, a) -> Bool"),
   numericEntry(">", 2, KBool, "forall a [$Numeric a]. (a, a) -> Bool"),
@@ -179,7 +191,9 @@ const entries: readonly KernelBuiltinSignature[] = [
 
   // String operations
   monoEntry("upcase", KFun([KString], KString), "(String) -> String"),
+  monoEntry("upper", KFun([KString], KString), "(String) -> String"),
   monoEntry("downcase", KFun([KString], KString), "(String) -> String"),
+  monoEntry("lower", KFun([KString], KString), "(String) -> String"),
   monoEntry("uppercase", KFun([KString], KString), "(String) -> String"),
   monoEntry("lowercase", KFun([KString], KString), "(String) -> String"),
   monoEntry("trim", KFun([KString], KString), "(String) -> String"),
@@ -333,6 +347,7 @@ function containsUnsupported(t: KernelType): boolean {
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
     case "KVar":
@@ -367,6 +382,7 @@ function replaceVars(t: KernelType, subst: ReadonlyMap<string, KernelType>): Ker
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
     case "KSkolem":
@@ -413,6 +429,7 @@ function strictKernelEqual(left: KernelType, right: KernelType): boolean {
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
       return true;
@@ -528,6 +545,7 @@ function matchSchemePattern(
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
       return true;

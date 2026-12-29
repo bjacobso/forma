@@ -5,7 +5,10 @@ Human commands:
   build <file.lisp> --target effect-ts|blood
                                       Write generated source to stdout.
   repl --target effect-ts|blood       Start a local target session; :help lists commands.
-  check <entry.lisp|entry.md> [--json] Typecheck a module graph (.lisp or literate .md).
+  check <entry.lisp|entry.md> [--kernel] [--json]
+                                      Typecheck a module graph (.lisp or literate .md).
+                                      --kernel (experimental) re-checks elaborated core terms
+                                      with the fail-closed kernel.
   run <entry.lisp|entry.md> [--unchecked] [--record <file>] [--replay <file>] [--allow-program-mismatch] [--json]
                                       Check, then print the evaluated value.
   test [paths...] [--json] [--filter <substring>] [--package <name-or-dir>]

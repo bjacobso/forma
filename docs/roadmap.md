@@ -10,8 +10,9 @@
   [RFC 0022](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md)
   Stage 1 kernel module (`packages/core/src/kernel/`, hardened to fail closed in
   [RFC 0038](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0038-fail-closed-kernel.md)
-  Stage 1) exists in-tree but is not yet called by the
-  production check path and is not yet a trust boundary. Linear/affine
+  Stages 1–2) is available behind opt-in, experimental `forma check --kernel`
+  (warnings on unmodeled coverage gaps, exit 1 on kernel disagreements), but is
+  not on by default and is not yet a full trust boundary. Linear/affine
   capability types (`packages/core/src/type/linearity.ts`) and the PII
   information-flow lattice (`packages/core/src/type/info-flow.ts`, #210) are
   **experimental** passes, now reachable from `forma check` (Stage 1) with Stage
@@ -116,18 +117,20 @@ proposed or in-progress work (planned items are not compatibility commitments).
 - **Independent fail-closed core checker**
   ([RFC 0022: programmable type system, Stage 1](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md),
   amended by [RFC 0038](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0038-fail-closed-kernel.md),
-  Stage 1 hardening and Stage 2 elaboration implemented; check-path wiring and later stages planned):
+  Stage 1 hardening, Stage 2 elaboration, and opt-in experimental `forma check --kernel` implemented; default-on gate and later stages planned):
   an initial kernel module exists in `packages/core/src/kernel/` (#210),
   Stage 1 of RFC 0038 hardens it to fail closed (fixed builtin table, labelled
   variant types, rejection of unsupported constructs, isolation from `type/`),
-  and Stage 2 elaboration adds automatic zonking on `Type.inferSource` /
-  `checkLoweredProgram`, pattern/collection/variadic/`$Numeric`-dictionary
+  Stage 2 elaboration adds automatic zonking on `Type.inferSource` /
+  `checkLoweredProgram`, checked `Keyword` literals, pattern/collection/variadic/`$Numeric`-dictionary
   elaboration, let-polymorphism, literal unions, builtin `Option`/`Result` ADTs,
-  `KLayerDecl`, and declarative-slot `Declare` terms.
-  It is **not yet called by `forma check` or the host checking path and is not
-  yet a trust boundary**; `forma check --kernel` wiring, typeclass/hook-form
-  coverage, an independent second checker, and end-to-end verification of
-  surface/prelude hooks remain planned.
+  `KLayerDecl`, and declarative-slot `Declare` terms, and opt-in experimental
+  `forma check --kernel` runs the kernel over single-file and multi-module graphs
+  (reporting `kernel/unsupported-construct` coverage gaps as warnings with exit 0
+  and any other `kernel/*` disagreement as an error with exit 1).
+  It is **not on by default and is not yet a full trust boundary**; default-on
+  gating, typeclass/hook-form coverage, an independent second checker, and
+  end-to-end verification of surface/prelude hooks remain planned.
 - **Target manifests and cross-backend conformance**
   ([RFC 0037](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0037-target-manifests-and-conformance.md),
   proposed; Stage 1 parity fixes and `conformance/backend-parity/` suite in
@@ -174,7 +177,8 @@ Shared data-type relations, numeric branch-join coercion, and VM fallback
 retirement have landed. An initial Stage 1 kernel module exists in
 `packages/core/src/kernel/` (#210) and was made fail closed in
 [RFC 0038](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0038-fail-closed-kernel.md)
-Stage 1, while check-path wiring, remaining raw throw
+Stages 1–2 (and wired behind opt-in experimental `forma check --kernel`), while
+default-on kernel gating, remaining raw throw
 boundaries, the full elaborator protocol, end-to-end kernel verification of all
 surface hooks, and soundness fixes for the experimental linear/affine and PII
 information-flow passes ([RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md))
@@ -253,18 +257,19 @@ structural vs. reference equality on records and `Option`, `Object.is` vs.
 IEEE `===` on `Float`, `str` on `Unit`, first-class builtins crashing the
 interpreter, nullary `(and)` emitting `return ;`, and differing recursion stack
 limits (~700 vs. ~9,000 frames, with no tail-call elimination). Stage 1 fixes
-the concrete parity bugs: on the 80 committed cases the backends agreed on 53
-before and agree on 78 after, with 0 undeclared disagreements. The 2 remaining
-divergences (mutual-recursion depth, and `decode` skipping schema validation in
-the interpreter) are declared in `conformance/backend-parity/` under a
-two-directional test.
+the concrete parity bugs: on the first 80 committed cases the backends agreed
+on 53 before and 78 after. The interpreter's `decode` now validates against the
+schema, so of the 86 cases committed today 85 agree with 0 undeclared
+disagreements. The 1 remaining divergence (mutual-recursion depth) is declared
+in `conformance/backend-parity/` under a two-directional test.
 Proposed full fix (machine-readable target manifests, pre-emission checks, and
 shared lowering):
 [RFC 0037](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0037-target-manifests-and-conformance.md).
 
 ### Kernel coverage
 
-`packages/core/src/kernel/core-check.ts` is not called outside tests. Before
+`packages/core/src/kernel/core-check.ts` is now reachable through opt-in,
+experimental `forma check --kernel` (off by default). Before
 Stage 1 fail-closed hardening, only **46 / 95 (48.4%)** of cleanly checking
 corpus fixtures passed `checkKernelModule` as shipped (**63 / 95 = 66.3%** with
 the final HM substitution applied), only **7 / 10** planted core lies
@@ -273,14 +278,17 @@ synthesized by the elaborator. Stage 1 made the kernel fail closed (all 21
 planted lies rejected; **47 / 95** valid fixtures accepted with the final
 substitution applied, 38 without, none through an external outside the kernel's
 builtin table). Stage 2 elaboration applies the final substitution automatically
-on `Type.inferSource` / `checkLoweredProgram` and raises acceptance to
-**75 / 95 (78.9%)** valid fixtures (with **43 / 43** planted lies rejected and
-zero auto-synthesized externals outside `KERNEL_BUILTINS`), closing 10 of 14
-gap categories completely. The 20 valid fixtures it still rejects
-(`typeclass-and-instance`: 10, hook-typed `dsl-form`: 5, `unsupported-literal`
-keywords: 4, `form-declaration`: 1) are recorded by gap category with a
-per-folder summary in `conformance/kernel-coverage/` under a two-directional
-test. Wiring into `forma check --kernel` and later stages remain planned:
+on `Type.inferSource` / `checkLoweredProgram`, adds checked `Keyword` literals,
+and raises acceptance to **79 / 95 (83.2%)** valid fixtures (with **46 / 46**
+planted lies rejected and zero auto-synthesized externals outside
+`KERNEL_BUILTINS`), closing 11 of 14 gap categories completely. The 16 valid
+fixtures it still rejects (`typeclass-and-instance`: 10, hook-typed `dsl-form`:
+5, `form-declaration`: 1) are recorded by gap category with a per-folder summary
+in `conformance/kernel-coverage/` under a two-directional test (and verified for
+parity against the `--kernel` CLI path). Under `forma check --kernel`,
+`kernel/unsupported-construct` coverage gaps warn with exit 0 while any other
+`kernel/*` disagreement fails with exit 1. Default-on gating and later stages
+remain planned:
 [RFC 0038](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0038-fail-closed-kernel.md).
 
 ### Flow and linearity soundness

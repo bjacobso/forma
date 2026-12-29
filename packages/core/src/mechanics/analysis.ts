@@ -9,6 +9,8 @@ import { head, name, normalizeEffectProgram } from "../surface/effect.js";
 import { reachableHelpers } from "../surface/helpers.js";
 import { mechanicsPackageableDeclarations } from "./artifact.js";
 import { projectCheckedMechanics, projectDetachedMechanics, type CheckedMechanicsDeclarations } from "./checked.js";
+import type { CoreExpr } from "../type/core-expr.js";
+import type { NodeTypeMap } from "../type/context.js";
 import { checkEffectForms } from "../type/effect-check.js";
 
 export interface MechanicsAnalysisSource {
@@ -19,6 +21,10 @@ export interface MechanicsAnalysisSource {
 export interface MechanicsAnalysis extends CheckedMechanicsDeclarations {
   /** Authored forms owned by mechanics, including their signatures. */
   readonly owned: ReadonlySet<SExpr>;
+  /** Lowered core expressions from `checkEffectForms`, for opt-in kernel verification. */
+  readonly hmCore?: readonly CoreExpr[] | undefined;
+  /** Zonked inferred node types from `checkEffectForms`, for opt-in kernel verification. */
+  readonly hmNodeTypes?: NodeTypeMap | undefined;
 }
 
 export function effectType(expr: SExpr | undefined): boolean {
@@ -152,7 +158,13 @@ export function analyzeMechanicsSources(sources: readonly MechanicsAnalysisSourc
   const primarySource = sources.at(-1);
   const hm = checkEffectForms(ownedWithSourceId, primarySource?.source, { sourceId: primarySource?.sourceId ?? "source" });
   const checked = projectCheckedMechanics(declarations, hm, primarySource?.sourceId ?? "source");
-  return { ...checked, ok: checked.ok && !diagnostics.some(d => d.severity === "error"), diagnostics: [...diagnostics, ...checked.diagnostics], owned };
+  return {
+    ...checked,
+    ok: checked.ok && !diagnostics.some(d => d.severity === "error"),
+    diagnostics: [...diagnostics, ...checked.diagnostics],
+    owned,
+    ...(hm.core ? { hmCore: hm.core, hmNodeTypes: hm.nodeTypes } : {}),
+  };
 }
 
 /** A structural declaration test, never a reason to suppress checks on other forms. */

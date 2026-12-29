@@ -51,12 +51,19 @@ function foldNumeric(
 }
 
 const NON_CONTAINER_TAGS = new Set(["KFn", "KMacro", "KSExpr", "KBuiltin", "KKeyword", "KSymbol"]);
+const K_NON_RECORD_TAGS = new Set(["KFloat", "KFn", "KMacro", "KSExpr", "KBuiltin", "KKeyword", "KSymbol", "KMeta"]);
 const UNCOMPARABLE_TAGS = new Set(["KFn", "KMacro", "KSExpr"]);
 const NAMED_TAGS = new Set(["KKeyword", "KSymbol", "KBuiltin"]);
 
 function kTag(value: object): string | undefined {
   const tag = "_tag" in value ? (value as { readonly _tag?: unknown })._tag : undefined;
   return typeof tag === "string" ? tag : undefined;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || value instanceof Map) return false;
+  const tag = kTag(value);
+  return tag === undefined || !K_NON_RECORD_TAGS.has(tag);
 }
 
 function numericValue(value: unknown): number | undefined {
@@ -122,6 +129,17 @@ export function formaEquals(left: unknown, right: unknown): boolean {
 
 export type SharedBuiltinFn = (args: readonly unknown[], intResult?: boolean) => unknown;
 
+const formaUpcase: SharedBuiltinFn = ([s]) => String(s).toUpperCase();
+const formaDowncase: SharedBuiltinFn = ([s]) => String(s).toLowerCase();
+const formaIncludes: SharedBuiltinFn = ([coll, x]) =>
+  Array.isArray(coll)
+    ? coll.some((item) => formaEquals(item, x))
+    : typeof coll === "string"
+      ? coll.includes(String(x))
+      : isPlainRecord(coll)
+        ? Object.hasOwn(coll, String(x))
+        : false;
+
 /** Canonical shared pure builtin table keyed by Forma builtin name. */
 export const sharedBuiltins: ReadonlyMap<string, SharedBuiltinFn> = new Map<string, SharedBuiltinFn>([
   // Numeric & arithmetic
@@ -160,8 +178,10 @@ export const sharedBuiltins: ReadonlyMap<string, SharedBuiltinFn> = new Map<stri
   ["not", ([x]) => !isFormaTruthy(x)],
 
   // Strings (UTF-16 code units)
-  ["upcase", ([s]) => String(s).toUpperCase()],
-  ["downcase", ([s]) => String(s).toLowerCase()],
+  ["upcase", formaUpcase],
+  ["upper", formaUpcase],
+  ["downcase", formaDowncase],
+  ["lower", formaDowncase],
   ["trim", ([s]) => String(s).trim()],
   ["starts-with?", ([s, p]) => String(s).startsWith(String(p))],
   ["ends-with?", ([s, p]) => String(s).endsWith(String(p))],
@@ -169,10 +189,11 @@ export const sharedBuiltins: ReadonlyMap<string, SharedBuiltinFn> = new Map<stri
   ["join", ([xs, sep]) => (xs as readonly string[]).join(String(sep))],
 
   // First-order collections
-  ["count", ([v]) => Array.isArray(v) || typeof v === "string" ? v.length : v instanceof Map ? v.size : undefined],
-  ["empty?", ([v]) => Array.isArray(v) || typeof v === "string" ? v.length === 0 : v instanceof Map ? v.size === 0 : v === null],
+  ["count", ([v]) => Array.isArray(v) || typeof v === "string" ? v.length : v instanceof Map ? v.size : isPlainRecord(v) ? Object.keys(v).length : undefined],
+  ["empty?", ([v]) => Array.isArray(v) || typeof v === "string" ? v.length === 0 : v instanceof Map ? v.size === 0 : isPlainRecord(v) ? Object.keys(v).length === 0 : v === null],
   ["reverse", ([xs]) => [...(xs as readonly unknown[])].reverse()],
   ["concat", (args) => { const out: unknown[] = []; for (const xs of args as readonly (readonly unknown[])[]) out.push(...xs); return out; }],
   ["conj", ([xs, ...rest]) => [...(xs as readonly unknown[]), ...rest]],
-  ["includes?", ([coll, x]) => Array.isArray(coll) ? coll.some((item) => formaEquals(item, x)) : String(coll).includes(String(x))],
+  ["includes?", formaIncludes],
+  ["contains?", formaIncludes],
 ]);

@@ -195,6 +195,7 @@ For example, `(reduce + 0 [1 2 3])` checks as Int. In call position
 | `concat` | `(-> (List a) (List a) (List a))` |
 | `conj` | `(-> (List a) a (List a))` |
 | `count` | `forall a0. List<a0> -> Int` |
+| `downcase` | `String -> String` |
 | `ends-with?` | `String -> String -> Bool` |
 | `Err` | `forall a0 a1. a1 -> Result<a0, a1>` |
 | `fail` | `String -> Never` |
@@ -203,9 +204,11 @@ For example, `(reduce + 0 [1 2 3])` checks as Int. In call position
 | `floor` | `(Numeric a0) => forall a0. a0 -> Int` |
 | `format` | `...Unknown -> String` |
 | `id` | `forall a0. a0 -> String` |
+| `join` | `List<String> -> String -> String` |
 | `keyword` | `Unknown -rest Unknown-> Keyword` |
 | `keyword?` | `forall a0. a0 -> Bool` |
 | `keyword/name` | `Unknown -> String` |
+| `lower` | `String -> String` |
 | `map` | `forall a0 a1. (a0 -> a1) -> List<a0> -> List<a1>` |
 | `max` | `(Numeric a0) => forall a0. a0 -> a0 -> a0` |
 | `meta` | `Unknown -> Unknown -> Unknown -> Unknown` |
@@ -228,10 +231,13 @@ For example, `(reduce + 0 [1 2 3])` checks as Int. In call position
 | `starts-with?` | `String -> String -> Bool` |
 | `str` | `...Unknown -> String` |
 | `subset-match?` | `forall a0 a1. a0 -> a1 -> Bool` |
+| `sum` | `(Numeric a0) => forall a0. List<a0> -> a0` |
 | `sym` | `String -> Symbol` |
 | `symbol?` | `forall a0. a0 -> Bool` |
 | `trim` | `String -> String` |
 | `type/base` | `Unknown -> Unknown` |
+| `upcase` | `String -> String` |
+| `upper` | `String -> String` |
 <!-- builtin-contracts:end -->
 
 ## Ten common diagnostics and fixes

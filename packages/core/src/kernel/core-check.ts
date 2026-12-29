@@ -31,6 +31,7 @@ import {
   KForall,
   KFun,
   KInt,
+  KKeyword,
   KList,
   KRecord,
   KSkolem,
@@ -134,6 +135,8 @@ export function formatKernelType(t: KernelType): string {
       return "Float";
     case "KString":
       return "String";
+    case "KKeyword":
+      return "Keyword";
     case "KBool":
       return "Bool";
     case "KUnit":
@@ -180,6 +183,7 @@ export function substituteKernelType(
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
     case "KSkolem":
@@ -230,6 +234,7 @@ function normalizeType(
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
     case "KCon":
@@ -286,6 +291,7 @@ function collectSkolems(t: KernelType, out: Set<string> = new Set()): Set<string
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
     case "KVar":
@@ -330,6 +336,7 @@ export function collectFreeKernelVars(
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
     case "KSkolem":
@@ -377,6 +384,7 @@ export function findUnsupportedKernelType(
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
     case "KVar":
@@ -471,6 +479,7 @@ export function kernelTypesEqual(
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
       return true;
@@ -710,6 +719,18 @@ function checkAssignable(
       ok = false;
     }
     return ok;
+  }
+
+  // Sound singleton-literal widening to its own primitive base type only.
+  if (na._tag === "KLiteral") {
+    if (
+      (na.kind === "keyword" && ne._tag === "KKeyword") ||
+      (na.kind === "string" && ne._tag === "KString") ||
+      (na.kind === "int" && ne._tag === "KInt") ||
+      (na.kind === "bool" && ne._tag === "KBool")
+    ) {
+      return true;
+    }
   }
 
   if (!kernelTypesEqual(na, ne, eqs)) {
@@ -988,6 +1009,13 @@ export function checkKernelTerm(
         return KFloat;
       case "String":
         return KString;
+      case "Keyword": {
+        const normExp = exp ? normalizeType(exp, curEnv.eqs) : undefined;
+        if (normExp?._tag === "KLiteral" && normExp.kind === "keyword") {
+          return { _tag: "KLiteral", kind: "keyword", value: node.value };
+        }
+        return KKeyword;
+      }
       case "Bool":
         return KBool;
       case "Unit":
@@ -1161,9 +1189,14 @@ export function checkKernelTerm(
       }
 
       case "Record": {
+        const normExp = exp ? normalizeType(exp, curEnv.eqs) : undefined;
+        const expFields =
+          normExp?._tag === "KRecord"
+            ? new Map(normExp.fields.map((f) => [f.label, f.type]))
+            : undefined;
         const fieldTypes = node.fields.map((f) => ({
           label: f.label,
-          type: synth(curEnv, f.value),
+          type: synth(curEnv, f.value, expFields?.get(f.label)),
         }));
         return KRecord(fieldTypes);
       }
@@ -1706,7 +1739,8 @@ export function checkKernelTerm(
             if (m.kind === "string" && node.value._tag === "String") return node.value.value === m.value;
             if (m.kind === "int" && node.value._tag === "Int") return node.value.value === m.value;
             if (m.kind === "bool" && node.value._tag === "Bool") return node.value.value === m.value;
-            return false;
+            if (m.kind === "keyword" && node.value._tag === "Keyword") return node.value.value === m.value;
+            return kernelTypesEqual(valType, m, curEnv.eqs);
           }
           return kernelTypesEqual(valType, m, curEnv.eqs);
         };

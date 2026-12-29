@@ -36,6 +36,7 @@ import {
   KForall,
   KFun,
   KInt,
+  KKeyword,
   KList,
   KLiteral,
   KRecord,
@@ -81,6 +82,10 @@ export interface ElaborateInferInput {
 export interface ElaborateOptions {
   readonly moduleName?: string | undefined;
   readonly profile?: string | undefined;
+  /** Default sourceId stamped onto elaborated spans that lack one. */
+  readonly defaultSourceId?: string | undefined;
+  /** Per-top-level-CoreExpr sourceId map (keyed by CoreExpr.id) for multi-module graphs. */
+  readonly nodeSourceIds?: ReadonlyMap<string, string> | undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -102,6 +107,9 @@ function parseKernelLiteralCon(name: string): KernelType | undefined {
   if (/^-?\d+$/.test(name)) {
     const n = Number(name);
     if (Number.isSafeInteger(n)) return KLiteral("int", n);
+  }
+  if (name.startsWith(":") && name.length >= 2) {
+    return KLiteral("keyword", name);
   }
   return undefined;
 }
@@ -129,6 +137,8 @@ export function hmTypeToKernelType(t: Type): KernelType {
         case "String":
         case "Str":
           return KString;
+        case "Keyword":
+          return KKeyword;
         case "Bool":
           return KBool;
         case "Unit":
@@ -259,6 +269,8 @@ function typeExprToKernelType(
         case "String":
         case "Str":
           return KString;
+        case "Keyword":
+          return KKeyword;
         case "Bool":
           return KBool;
         case "Unit":
@@ -377,6 +389,7 @@ function replaceSkolems(
     case "KInt":
     case "KFloat":
     case "KString":
+    case "KKeyword":
     case "KBool":
     case "KUnit":
     case "KVar":
@@ -707,6 +720,8 @@ export function elaborateToKernelModule(
           return KFloat;
         case "LString":
           return KString;
+        case "LKeyword":
+          return KLiteral("keyword", expr.lit.value);
         case "LBool":
           return KBool;
         case "LNil":
@@ -828,6 +843,169 @@ export function elaborateToKernelModule(
       .map((v) => ({ tvar: v, ops: [...opsByVar.get(v)!].sort() }));
   };
 
+  const stampSpan = (span: KernelSpan | undefined, sourceId: string): KernelSpan | undefined =>
+    span ? (span.sourceId ? span : { ...span, sourceId }) : undefined;
+
+  const stampTerm = (term: KernelTerm, sourceId: string): KernelTerm => {
+    const span = stampSpan(term.span, sourceId);
+    switch (term._tag) {
+      case "Int":
+      case "Float":
+      case "String":
+      case "Keyword":
+      case "Bool":
+      case "Unit":
+      case "Var":
+      case "Unsupported":
+        return span ? { ...term, span } : term;
+      case "Lam":
+        return { ...term, body: stampTerm(term.body, sourceId), ...(span ? { span } : {}) };
+      case "App":
+        return {
+          ...term,
+          fn: stampTerm(term.fn, sourceId),
+          args: term.args.map((a) => stampTerm(a, sourceId)),
+          ...(span ? { span } : {}),
+        };
+      case "Let":
+        return {
+          ...term,
+          value: stampTerm(term.value, sourceId),
+          body: stampTerm(term.body, sourceId),
+          ...(span ? { span } : {}),
+        };
+      case "If":
+        return {
+          ...term,
+          cond: stampTerm(term.cond, sourceId),
+          then: stampTerm(term.then, sourceId),
+          else_: stampTerm(term.else_, sourceId),
+          ...(span ? { span } : {}),
+        };
+      case "Record":
+        return {
+          ...term,
+          fields: term.fields.map((f) => ({ ...f, value: stampTerm(f.value, sourceId) })),
+          ...(span ? { span } : {}),
+        };
+      case "Field":
+        return { ...term, record: stampTerm(term.record, sourceId), ...(span ? { span } : {}) };
+      case "List":
+        return {
+          ...term,
+          elements: term.elements.map((e) => stampTerm(e, sourceId)),
+          ...(span ? { span } : {}),
+        };
+      case "Construct":
+        return {
+          ...term,
+          args: term.args.map((a) => stampTerm(a, sourceId)),
+          ...(span ? { span } : {}),
+        };
+      case "Match":
+        return {
+          ...term,
+          scrutinee: stampTerm(term.scrutinee, sourceId),
+          arms: term.arms.map((arm) => ({
+            ...arm,
+            pattern:
+              arm.pattern._tag === "PUnsupported" && arm.pattern.span
+                ? { ...arm.pattern, span: stampSpan(arm.pattern.span, sourceId) }
+                : arm.pattern,
+            body: stampTerm(arm.body, sourceId),
+            ...(arm.span ? { span: stampSpan(arm.span, sourceId) } : {}),
+          })),
+          ...(span ? { span } : {}),
+        };
+      case "Pure":
+        return { ...term, value: stampTerm(term.value, sourceId), ...(span ? { span } : {}) };
+      case "Perform":
+        return {
+          ...term,
+          args: term.args.map((a) => stampTerm(a, sourceId)),
+          ...(span ? { span } : {}),
+        };
+      case "Fail":
+        return { ...term, payload: stampTerm(term.payload, sourceId), ...(span ? { span } : {}) };
+      case "Catch":
+        return {
+          ...term,
+          body: stampTerm(term.body, sourceId),
+          handler: stampTerm(term.handler, sourceId),
+          ...(span ? { span } : {}),
+        };
+      case "Bind":
+        return {
+          ...term,
+          effect: stampTerm(term.effect, sourceId),
+          body: stampTerm(term.body, sourceId),
+          ...(span ? { span } : {}),
+        };
+      case "Do":
+        return {
+          ...term,
+          steps: term.steps.map((s) =>
+            s.kind === "bind"
+              ? { ...s, effect: stampTerm(s.effect, sourceId), ...(s.span ? { span: stampSpan(s.span, sourceId) } : {}) }
+              : { ...s, value: stampTerm(s.value, sourceId), ...(s.span ? { span: stampSpan(s.span, sourceId) } : {}) },
+          ),
+          body: stampTerm(term.body, sourceId),
+          ...(span ? { span } : {}),
+        };
+      case "InjectUnion":
+        return { ...term, value: stampTerm(term.value, sourceId), ...(span ? { span } : {}) };
+      case "Declare":
+        return {
+          ...term,
+          slots: term.slots.map((s) => ({
+            ...s,
+            value: stampTerm(s.value, sourceId),
+            ...(s.span ? { span: stampSpan(s.span, sourceId) } : {}),
+          })),
+          ...(span ? { span } : {}),
+        };
+    }
+  };
+
+  const stampDecl = (decl: KernelDecl, sourceId: string | undefined): KernelDecl => {
+    if (!sourceId) return decl;
+    const span = stampSpan(decl.span, sourceId);
+    switch (decl._tag) {
+      case "KTypeDecl":
+      case "KServiceDecl":
+      case "KUnsupportedDecl":
+        return span ? { ...decl, span } : decl;
+      case "KValueDecl":
+        return { ...decl, body: stampTerm(decl.body, sourceId), ...(span ? { span } : {}) };
+      case "KLayerDecl":
+        return {
+          ...decl,
+          ...(decl.setup
+            ? {
+                setup: decl.setup.map((s) =>
+                  s.kind === "bind"
+                    ? { ...s, effect: stampTerm(s.effect, sourceId), ...(s.span ? { span: stampSpan(s.span, sourceId) } : {}) }
+                    : { ...s, value: stampTerm(s.value, sourceId), ...(s.span ? { span: stampSpan(s.span, sourceId) } : {}) },
+                ),
+              }
+            : {}),
+          methods: decl.methods.map((m) => ({
+            ...m,
+            body: stampTerm(m.body, sourceId),
+            ...(m.span ? { span: stampSpan(m.span, sourceId) } : {}),
+          })),
+          ...(span ? { span } : {}),
+        };
+    }
+  };
+
+  const sourceIdOf = (expr: CoreExpr): string | undefined =>
+    expr.span.sourceId ?? options?.nodeSourceIds?.get(expr.id) ?? options?.defaultSourceId;
+
+  const pushDecl = (decl: KernelDecl, expr: CoreExpr): void => {
+    decls.push(stampDecl(decl, sourceIdOf(expr)));
+  };
+
   // Pass 1: collect type declarations, error declarations, service declarations,
   // and flag any declaration forms outside the kernel core fragment.
   for (const expr of program) {
@@ -838,13 +1016,16 @@ export function elaborateToKernelModule(
         continue;
       }
       if (td.source === "form") {
-        decls.push({
-          _tag: "KUnsupportedDecl",
-          construct: "FormDecl",
-          name: td.name,
-          reason: "Form descriptors and hooks are outside the verified kernel core IR.",
-          span: td.span,
-        });
+        pushDecl(
+          {
+            _tag: "KUnsupportedDecl",
+            construct: "FormDecl",
+            name: td.name,
+            reason: "Form descriptors and hooks are outside the verified kernel core IR.",
+            span: td.span,
+          },
+          expr,
+        );
         continue;
       }
       if (td.constructors && td.constructors.length > 0) {
@@ -882,7 +1063,7 @@ export function elaborateToKernelModule(
           constructors,
           span: td.span,
         };
-        decls.push(typeDecl);
+        pushDecl(typeDecl, expr);
       }
     } else if (expr._tag === "DefService") {
       const ops = expr.methods.map((m) => {
@@ -901,23 +1082,29 @@ export function elaborateToKernelModule(
         span: expr.span,
       };
       serviceDeclMap.set(expr.name, svcDecl);
-      decls.push(svcDecl);
+      pushDecl(svcDecl, expr);
     } else if (expr._tag === "DefClass") {
-      decls.push({
-        _tag: "KUnsupportedDecl",
-        construct: "DefClass",
-        name: expr.name,
-        reason: "Typeclass declarations are not yet checked by the kernel.",
-        span: expr.span,
-      });
+      pushDecl(
+        {
+          _tag: "KUnsupportedDecl",
+          construct: "DefClass",
+          name: expr.name,
+          reason: "Typeclass declarations are not yet checked by the kernel.",
+          span: expr.span,
+        },
+        expr,
+      );
     } else if (expr._tag === "Instance") {
-      decls.push({
-        _tag: "KUnsupportedDecl",
-        construct: "Instance",
-        name: expr.className,
-        reason: "Typeclass instance bodies are not yet checked by the kernel.",
-        span: expr.span,
-      });
+      pushDecl(
+        {
+          _tag: "KUnsupportedDecl",
+          construct: "Instance",
+          name: expr.className,
+          reason: "Typeclass instance bodies are not yet checked by the kernel.",
+          span: expr.span,
+        },
+        expr,
+      );
     } else if (expr._tag === "Def") {
       definedNames.add(expr.name);
       if (expr.expr._tag === "Lam" && expr.expr.restParam !== undefined) {
@@ -1276,6 +1463,8 @@ export function elaborateToKernelModule(
         return KFloat;
       case "String":
         return KString;
+      case "Keyword":
+        return KLiteral("keyword", term.value);
       case "Bool":
         return KBool;
       case "Unit":
@@ -1317,11 +1506,12 @@ export function elaborateToKernelModule(
             return { _tag: "Float", value: expr.lit.value, span: expr.span };
           case "LString":
             return { _tag: "String", value: expr.lit.value, span: expr.span };
+          case "LKeyword":
+            return { _tag: "Keyword", value: expr.lit.value, span: expr.span };
           case "LBool":
             return { _tag: "Bool", value: expr.lit.value, span: expr.span };
           case "LNil":
             return { _tag: "Unit", span: expr.span };
-          case "LKeyword":
           case "LSymbol":
           case "LQuoted":
             return {
@@ -1801,7 +1991,11 @@ export function elaborateToKernelModule(
           const sig = KERNEL_BUILTINS.get(expr.fn.name)!;
           if (sig.rule.kind === "scheme" && sig.rule.tvars.length > 0 && !sig.rule.numericVars) {
             const argTypes = expr.args.map((a) => getExprType(a, scope.skolemMap));
-            // For equality `=` / `!=`, if one arg is Int and the other is Float, join to Float.
+            // For equality `=` / `!=`, if one arg is Int and the other is Float, join to Float;
+            // if both args are distinct keyword types, join to Keyword.
+            const isKeywordType = (t: KernelType | undefined): boolean =>
+              t !== undefined &&
+              (t._tag === "KKeyword" || (t._tag === "KLiteral" && t.kind === "keyword"));
             if (
               (expr.fn.name === "=" || expr.fn.name === "!=") &&
               argTypes.length === 2 &&
@@ -1810,6 +2004,15 @@ export function elaborateToKernelModule(
             ) {
               argTypes[0] = KFloat;
               argTypes[1] = KFloat;
+            } else if (
+              (expr.fn.name === "=" || expr.fn.name === "!=") &&
+              argTypes.length === 2 &&
+              isKeywordType(argTypes[0]) &&
+              isKeywordType(argTypes[1]) &&
+              !kernelTypesEqual(argTypes[0]!, argTypes[1]!)
+            ) {
+              argTypes[0] = KKeyword;
+              argTypes[1] = KKeyword;
             }
             const callFnType =
               rawFnType && rawFnType._tag !== "TVariadic"
@@ -2471,7 +2674,7 @@ export function elaborateToKernelModule(
         body,
         span: expr.span,
       };
-      decls.push(valueDecl);
+      pushDecl(valueDecl, expr);
     } else if (expr._tag === "DefLayer") {
       const svcDecl = expr.body.kind === "provide" ? serviceDeclMap.get(expr.body.service) : undefined;
       const opByName = svcDecl ? new Map(svcDecl.ops.map((o) => [o.name, o])) : undefined;
@@ -2482,13 +2685,16 @@ export function elaborateToKernelModule(
         expr.body.methods.every((m) => opByName.has(m.name));
 
       if (!canElaborateLayer || expr.body.kind !== "provide") {
-        decls.push({
-          _tag: "KUnsupportedDecl",
-          construct: "DefLayer",
-          name: expr.name,
-          reason: "Layer composition or helper methods are not yet checked by the kernel.",
-          span: expr.span,
-        });
+        pushDecl(
+          {
+            _tag: "KUnsupportedDecl",
+            construct: "DefLayer",
+            name: expr.name,
+            reason: "Layer composition or helper methods are not yet checked by the kernel.",
+            span: expr.span,
+          },
+          expr,
+        );
         continue;
       }
 
@@ -2564,7 +2770,7 @@ export function elaborateToKernelModule(
         ...(layerReqs.length > 0 ? { requirements: layerReqs } : {}),
         span: expr.span,
       };
-      decls.push(layerDecl);
+      pushDecl(layerDecl, expr);
     } else if (
       expr._tag !== "TypeDef" &&
       expr._tag !== "DefService" &&
@@ -2582,7 +2788,7 @@ export function elaborateToKernelModule(
         body: elaborateExpr(expr, emptyElabScope(), exprType, rawExprHm),
         span: expr.span,
       };
-      decls.push(valueDecl);
+      pushDecl(valueDecl, expr);
     }
   }
 

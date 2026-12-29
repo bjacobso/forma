@@ -79,15 +79,11 @@ export function effectBuiltinScheme(
           fnType([fnType([TVar(aId)], tBool), TApp(tList, [TVar(aId)])], TApp(TCon("Option"), [TVar(aId)])),
         );
       }
-      case "includes?": {
+      case "includes?":
+      case "contains?": {
         const aId = "__inc_a";
         const bId = "__inc_b";
         return mkScheme([aId, bId], [], fnType([TVar(aId), TVar(bId)], tBool));
-      }
-      case "sum": {
-        const aId = "__sum_a";
-        const a = TVar(aId);
-        return mkScheme([aId], [], fnType([TApp(tList, [a])], a), [], [{ className: "$Numeric", args: [a] }]);
       }
       case "keys": {
         const kId = "__keys_k", vId = "__keys_v";
@@ -1205,6 +1201,7 @@ export const inferDefLayer = (
         const bodyT = applyType(yield* Ref.get(ctx.subst), yield* inferExpr(helperEnv, helper.body));
         const helperSubst = yield* Ref.get(ctx.subst);
         const helperType = helper.params ? fnType(paramTypes.map((p) => applyType(helperSubst, p)), bodyT) : bodyT;
+        yield* ctx.recordType(`${expr.id}:helper:${helper.name}`, helperType);
         layerEnv.set(helper.name, mono(helperType));
       }
 

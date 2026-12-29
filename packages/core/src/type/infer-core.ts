@@ -1217,7 +1217,13 @@ const inferApp = (
       const item = yield* ctx.freshTVar;
       yield* checkArgument(env, expr.args[2]!, TApp(tList, [item]));
       const result = yield* numericResult([seed, item], originOf(expr,"numeric-accumulator"));
-      return numericReducer === "/" ? tFloat : result;
+      const finalResult = numericReducer === "/" ? tFloat : result;
+      const sReducer = yield* Ref.get(ctx.subst);
+      yield* ctx.recordType(
+        callback!.id,
+        fnType([applyType(sReducer, finalResult), applyType(sReducer, item)], applyType(sReducer, finalResult)),
+      );
+      return finalResult;
     }
     if (callbackParameters.some(parameter => parameter._tag === "TFun")) {
       for (const [index, parameter] of callbackParameters.entries()) {

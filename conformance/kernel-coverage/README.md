@@ -40,19 +40,19 @@ The test enforces three invariants:
 
 ## Gap categories
 
-### Remaining rejections (20 / 95)
+### Remaining rejections (16 / 95)
 
 | Category | Count | Meaning | What would close it |
 | --- | ---: | --- | --- |
-| `typeclass-and-instance` | 10 | `DefClass` and `Instance` declarations and calls to typeclass methods (`eq`, `show`, `fmap`, `compare`). The kernel refuses to silently skip unchecked instance bodies or synthesize untrusted method externals. | Redesign HM typeclasses to discharge ground constraints instead of silently deferring missing instances, quantify method-local type variables, and record dictionary/instance witnesses during inference (plus update Stage 1 lie test X21). |
+| `typeclass-and-instance` | 10 | `DefClass` and `Instance` declarations and calls to typeclass methods (`eq`, `show`, `fmap`, `compare`). The kernel refuses to silently skip unchecked instance bodies or synthesize untrusted method externals. Note: 9 of these 10 call a typeclass method (`eq`, `show`, `fmap`, `compare`), which additionally produces `kernel/unbound-var` and `kernel/type-mismatch` under the fail-closed kernel (and fails `forma check --kernel` rather than warning, because those codes are disagreement codes, not coverage gaps). | Redesign HM typeclasses to discharge ground constraints instead of silently deferring missing instances, quantify method-local type variables, and record dictionary/instance witnesses during inference (plus update Stage 1 lie test X21). |
 | `dsl-form` | 5 | Hook-typed `DSLForm` expressions (`:check-fn` / `:infer-fn`) whose hooks return a claimed type without producing an elaborated kernel proof term (e.g. `expected-echo`, `literal-type`, `checked-bool`, `inferred-type`). Purely declarative slot-only forms now elaborate to checked `Declare` terms. | Have form hooks emit elaborated core terms (or checked IR records) that lower into verified `KernelTerm`s instead of returning raw type claims. |
-| `unsupported-literal` | 4 | Keyword literals (`LKeyword`), which are not part of the kernel core literal set and are never erased to `Unit`. | Add a checked `KKeyword` type and `Keyword` literal term to `KernelType`/`KernelTerm` and update Stage 1 lie test X20 from `kernel/unsupported-construct` to `kernel/type-mismatch`. |
 | `form-declaration` | 1 | Top-level `(form ...)` declarations (`FormDecl`), which `lowerProgram` currently drops to an empty `CTypeDef(source: "form")` without lowering `:check` hooks or IR bodies. | Lower and typecheck `(form ...)` hook and IR projection bodies into `CoreExpr` and verify them in `KernelModule`. |
 
-### Closed in RFC 0038 Stage 2 elaboration (0 rejections remaining)
+### Closed in RFC 0038 Stage 2–3 elaboration (0 rejections remaining)
 
 | Category | Closed | How it was closed |
 | --- | ---: | --- |
+| `unsupported-literal` | 4 | Added checked `KKeyword` type, `KLiteral("keyword", ...)` singleton keyword types, and `Keyword` literal term to `packages/core/src/kernel/` (while keeping record field labels on `Field`/`Record`), and updated Stage 1 lie X20 to assert `kernel/type-mismatch` on a forged keyword type. |
 | `missing-node-type` | 4 | Beta-reduced immediately applied lambdas recover explicit parameter types from call-site arguments in `elaborate-kernel.ts`. |
 | `unsupported-pattern` | 4 | Irrefutable `PData` map/vector patterns and nested record patterns inside constructors desugar into explicit `Let` + `Field` / `nth` / `rest` terms, with Int-to-Float widening via `__float`. |
 | `signature-skolem-mismatch` | 4 | `buildSkolemToVarMap` aligns rigid signature skolems in signed `Def` bodies with the declaration's quantified `KVar`s without touching existential GADT skolems. |
@@ -63,6 +63,16 @@ The test enforces three invariants:
 | `literal-union-subtyping` | 1 | Added checked `KLiteral`, `KUnion`, and `InjectUnion` to the kernel and inserted explicit injections during elaboration. |
 | `variadic-lambda` | 1 | Desugared `& rest` lambdas to explicit `List<T>` parameters and packed trailing call arguments into kernel `List` terms. |
 | `layer-and-effect-lifting` | 1 | Added checked `KLayerDecl` (verifying method signatures, completeness, errors, and requirements against `KServiceDecl`) and explicit `Pure` lifting on pure branches of effectful `If` expressions. |
+
+## CLI `--kernel` parity
+
+`packages/host/test/kernel-cli.test.ts` runs the opt-in experimental
+`forma check --kernel` path (`verifyCapturedKernelUnits` and, for all
+file-module-resolvable fixtures, `checkFileWithKernel`) over the same 95-fixture
+corpus and verifies that emitted `kernel/*` diagnostic codes match
+`known-rejections.json` with zero drift. Under `--kernel`,
+`kernel/unsupported-construct` is reported as a coverage-gap warning (exit 0),
+while all other `kernel/*` codes are reported as disagreement errors (exit 1).
 
 ## How to update `known-rejections.json`
 

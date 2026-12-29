@@ -1,4 +1,4 @@
-import { effectLibraryAdapter, hasEffectLibraries, ordinaryEffectGraph } from "../effect-system/modules.js";
+import { effectLibraryAdapter, hasEffectLibraries, moduleExtensions, ordinaryEffectGraph } from "../effect-system/modules.js";
 import { descriptorFormAdapter, linkModuleSystem, type LinkedSystemResult } from "./linker.js";
 import { head, name } from "../surface/effect.js";
 import { diagnosticLocator } from "../diagnostic/locations.js";
@@ -8,10 +8,12 @@ import { hasHoles } from "../type/holes.js";
 import {
   makeOwnedInferContext,
   InferContext,
+  type CapturedKernelUnit,
   type MakeInferContextOptions,
+  type NodeTypeMap,
 } from "../type/context.js";
 import { lowerProgram } from "../type/lower.js";
-import { resetNodeIds } from "../type/core-expr.js";
+import { resetNodeIds, type CoreExpr } from "../type/core-expr.js";
 import { unifiedFormProvider } from "../type/unified-form-provider.js";
 import { printSExpr } from "../evaluator/kvalue-to-source.js";
 import { applyType, type TypeEnv } from "../type/substitution.js";
@@ -21,7 +23,7 @@ import type { Diagnostic } from "../diagnostic/diagnostic.js";
 import { diagnosticFromUnknown } from "../diagnostic/diagnostic.js";
 import { computeSourceDigest } from "../diagnostic/repair.js";
 import type { ModuleGraph, ModuleInterface, ResolvedModule } from "./graph.js";
-import { analyzeMechanicsSources } from "../mechanics/analysis.js";
+import { analyzeMechanicsSources, type MechanicsAnalysis } from "../mechanics/analysis.js";
 import type { CheckedMechanicsDeclarations } from "../mechanics/checked.js";
 import { inferredModuleSignatures } from "./signatures.js";
 import { schemeSyntax } from "./signatures.js";
@@ -34,6 +36,8 @@ export interface ModuleCheckOptions extends MakeInferContextOptions {
   readonly coreExpressions?: readonly SExpr[];
   /** Editor analysis retains types and continues after a failing top-level form. */
   readonly editor?: boolean;
+  /** Optional opt-in callback receiving lowered core + zonked nodeTypes when checking succeeds (used by `forma check --kernel`). */
+  readonly onKernelInputs?: ((units: readonly CapturedKernelUnit[]) => void) | undefined;
 }
 export interface ModuleCheckResult {
   readonly ok: boolean;
@@ -147,16 +151,39 @@ export function checkModuleGraph(
     const ordinary = checkModuleGraph(ordinaryEffectGraph(graph), options);
     if (!ordinary.ok) return ordinary;
     const linked = linkModuleSystem(graph, [effectLibraryAdapter], { environments: ordinary.environments })!;
+    if (options.onKernelInputs && linked.ok) {
+      const skipped: NonNullable<CapturedKernelUnit["skippedConstructs"]>[number][] = [];
+      for (const module of graph.modules) {
+        const forms = new Set(moduleExtensions(module).flatMap((ext) => ext.forms));
+        for (const expr of module.expressions) {
+          const h = head(expr);
+          if (h && forms.has(h)) {
+            skipped.push({
+              construct: h,
+              ...(expr._tag === "List" && name(expr.items[1]) ? { name: name(expr.items[1]) } : {}),
+              reason: `Effect library form '${h}' is checked by an adapter outside the kernel core IR.`,
+              span: { start: expr.loc.start, end: expr.loc.end, sourceId: module.id },
+            });
+          }
+        }
+      }
+      if (skipped.length > 0) {
+        options.onKernelInputs([{ sourceId: graph.entry, core: [], nodeTypes: new Map(), skippedConstructs: skipped }]);
+      }
+    }
     return { ...ordinary, ok: linked.ok, interfaces: graph.modules.map(m => m.interface), diagnostics: linked.diagnostics, linked };
   }
   const environments = new Map<string, TypeEnv>(),
     results = new Map<string, Type>(),
     typedSpans = new Map<string, readonly TypedSpan[]>(),
     diagnostics: Diagnostic[] = [];
+  const capturedCores: CoreExpr[] = [];
+  const capturedExprSourceIds = new Map<string, string>();
+  let capturedNodeTypes: NodeTypeMap | undefined;
   const expandedModules = graph.modules.map(module => ({ ...module,
     expressions: module.compileTime?.expand(module.expressions) ?? module.expressions }));
   const routing = analyzeMechanicsSources(expandedModules.map(m => ({sourceId: m.id, source: m.source, expressions: m.expressions})));
-  let mechanics: CheckedMechanicsDeclarations | undefined;
+  let mechanics: MechanicsAnalysis | undefined;
   let current: ResolvedModule | undefined;
   try {
     Effect.runSync(
@@ -291,6 +318,10 @@ export function checkModuleGraph(
             }),
           );
           results.set(module.id, result);
+          if (options.onKernelInputs) {
+            for (const expr of core) capturedExprSourceIds.set(expr.id, module.id);
+            capturedCores.push(...core);
+          }
           if (options.editor) {
             const substitution = yield* Ref.get(ctx.subst);
             const recorded = yield* Ref.get(ctx.nodeTypes);
@@ -335,6 +366,15 @@ export function checkModuleGraph(
                 : {}),
             });
           yield* Ref.set(ctx.diagnostics, []);
+        }
+        if (options.onKernelInputs) {
+          const finalSubst = yield* Ref.get(ctx.subst);
+          const rawNodeTypes = yield* Ref.get(ctx.nodeTypes);
+          const hasSubst =
+            finalSubst.tvars.size > 0 || finalSubst.rvars.size > 0 || finalSubst.evars.size > 0;
+          capturedNodeTypes = hasSubst
+            ? new Map([...rawNodeTypes].map(([id, t]) => [id, applyType(finalSubst, t)]))
+            : new Map(rawNodeTypes);
         }
         for (const module of graph.modules)
           for (const binding of module.interface.exports) {
@@ -530,6 +570,25 @@ export function checkModuleGraph(
   if (!diagnostics.some((d) => d.severity === "error")) {
     linked = linkModuleSystem(graph, [descriptorFormAdapter], { environments });
     if (linked) diagnostics.push(...linked.diagnostics);
+  }
+  if (options.onKernelInputs && !diagnostics.some((d) => d.severity === "error")) {
+    const units: CapturedKernelUnit[] = [];
+    if (capturedCores.length > 0 && capturedNodeTypes) {
+      units.push({
+        sourceId: graph.entry,
+        core: capturedCores,
+        exprSourceIds: capturedExprSourceIds,
+        nodeTypes: capturedNodeTypes,
+      });
+    }
+    if (mechanics?.hmCore && mechanics.hmCore.length > 0 && mechanics.hmNodeTypes) {
+      units.push({
+        sourceId: graph.entry,
+        core: mechanics.hmCore,
+        nodeTypes: mechanics.hmNodeTypes,
+      });
+    }
+    options.onKernelInputs(units);
   }
   return {
     ok: !diagnostics.some((d) => d.severity === "error"),

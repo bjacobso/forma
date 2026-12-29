@@ -65,7 +65,12 @@ export async function human(abi: JsonAbi, command: string, args: readonly string
     return true;
   }
   const paths = args.filter(arg => !arg.startsWith("-"));
-  const allowed = command === "fmt" ? ["--json", "--check"] : ["--json"];
+  const allowed =
+    command === "fmt"
+      ? ["--json", "--check"]
+      : command === "check"
+        ? ["--json", "--kernel"]
+        : ["--json"];
   if (command === "repl") {
     if (args.length === 2 && args[0] === "--target" && isTarget(args[1])) {
       await repl(abi, [], args[1]);
@@ -81,8 +86,17 @@ export async function human(abi: JsonAbi, command: string, args: readonly string
   }
   if (args.some(arg => arg.startsWith("-") && !allowed.includes(arg))) return false;
   if (command === "check" && paths.length === 1) {
-    const response = await file(abi, "typecheck", paths[0]!, false);
-    report(response, json, true);
+    if (args.includes("--kernel")) {
+      const { checkFileWithKernel, formatKernelSummaryLine } = await import("./kernel-check.js");
+      const outcome = await checkFileWithKernel(abi, paths[0]!);
+      report(outcome.response, json, true);
+      if (!json && outcome.kernel) {
+        process.stderr.write(formatKernelSummaryLine(outcome.kernel));
+      }
+    } else {
+      const response = await file(abi, "typecheck", paths[0]!, false);
+      report(response, json, true);
+    }
   } else if (command === "fmt" && paths.length) {
     const response = await formatFiles(paths, args.includes("--check"));
     report(response, json, false);

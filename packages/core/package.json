@@ -73,6 +73,10 @@
       "types": "./dist/Type.d.mts",
       "import": "./dist/Type.mjs"
     },
+    "./kernel": {
+      "types": "./dist/Kernel.d.mts",
+      "import": "./dist/Kernel.mjs"
+    },
     "./core-expr": {
       "types": "./dist/CoreExpr.d.mts",
       "import": "./dist/CoreExpr.mjs"

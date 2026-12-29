@@ -15,9 +15,12 @@ import {
   KForall,
   KFun,
   KInt,
+  KKeyword,
   KList,
+  KLiteral,
   KRecord,
   KString,
+  KUnion,
   KUnit,
   KVar,
   KVariant,
@@ -1026,6 +1029,19 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
         KFun([KCon("Unknown"), KCon("Unknown"), KCon("Unknown")], KCon("Unknown")),
       ),
     ).toBe(true);
+
+    // Paired string spelling aliases and sum are present in KERNEL_BUILTINS.
+    for (const name of ["upper", "upcase", "lower", "downcase"]) {
+      const sig = KERNEL_BUILTINS.get(name);
+      expect(sig, `missing KERNEL_BUILTINS entry '${name}'`).toBeDefined();
+      expect(isBuiltinInstance(sig!, KFun([KString], KString)), name).toBe(true);
+      expect(isBuiltinInstance(sig!, KFun([KInt], KString)), `${name} rejects Int`).toBe(false);
+    }
+    const sumSig = KERNEL_BUILTINS.get("sum");
+    expect(sumSig, "missing KERNEL_BUILTINS entry 'sum'").toBeDefined();
+    expect(isBuiltinInstance(sumSig!, KFun([KList(KInt)], KInt))).toBe(true);
+    expect(isBuiltinInstance(sumSig!, KFun([KList(KFloat)], KFloat))).toBe(true);
+    expect(isBuiltinInstance(sumSig!, KFun([KList(KString)], KString))).toBe(false);
   });
 
   test("KVariant compares tags, payloads, and open/closed row tails", () => {
@@ -1261,5 +1277,35 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
     const trust = kernelTrustAccount();
     expect((trust.assumptions ?? []).some((a) => a.includes("fixed builtin signature table"))).toBe(true);
     expect((trust.assumptions ?? []).some((a) => a.includes("trusted as declared"))).toBe(false);
+  });
+
+  test("checks Keyword literals, KKeyword, singleton keyword types, and keyword unions", async () => {
+    const source = `
+      (define tag :employee/name)
+      (: accept-kw (-> Keyword Bool))
+      (define accept-kw [k] (keyword? k))
+      (: role (Union :admin :member))
+      (define role :admin)
+      (define rec {:name "Ada" :tag :active})
+      (accept-kw tag)
+    `;
+    const inferred = await Effect.runPromise(Type.inferSource(source));
+    expect(inferred.diagnostics).toEqual([]);
+
+    const mod = elaborateToKernelModule(inferred.core, inferred, { moduleName: "keywords/ok" });
+    const res = checkKernelModule(mod);
+    expect(res.diagnostics).toEqual([]);
+    expect(res.ok).toBe(true);
+
+    // Direct kernel checks: Keyword synthesizes KKeyword; KLiteral("keyword", v) widens to KKeyword.
+    expect(checkKernelTerm(emptyKernelEnv(), { _tag: "Keyword", value: ":ok" }).type).toEqual(KKeyword);
+    expect(
+      checkKernelTerm(emptyKernelEnv(), { _tag: "Keyword", value: ":ok" }, KLiteral("keyword", ":ok")).diagnostics,
+    ).toEqual([]);
+    expect(
+      checkKernelTerm(emptyKernelEnv(), { _tag: "Keyword", value: ":ok" }, KUnion([KLiteral("keyword", ":ok")])).diagnostics.some(
+        (d) => d.code === "kernel/type-mismatch",
+      ),
+    ).toBe(true);
   });
 });
