@@ -2,7 +2,7 @@
  * Inference for type definitions, class definitions, and instance declarations.
  */
 import { Effect, Ref } from "effect";
-import type { Type, Row, Scheme } from "./types.js";
+import type { Type, Row, Scheme, Constraint } from "./types.js";
 import { TVar, TCon, TApp, tNil, Scheme as mkScheme, fnType, TRow, RExtend, ftvType, frvType } from "./types.js";
 import { applyType, applyEnv, type TypeEnv } from "./substitution.js";
 import { unify } from "./unify.js";
@@ -383,14 +383,14 @@ export const inferDefClass = (
     }
 
     // Convert super constraints
-    const superConstraints = expr.supers.map((s) => ({
-      className: s.className,
-      args: s.args.map((a) => {
-        // Simple: if arg is a sym matching a type param, use the param's TVar
-        if (a._tag === "TESym" && tvarMap.has(a.name)) return tvarMap.get(a.name)!;
-        return TCon(a._tag === "TESym" ? a.name : "Unknown");
-      }),
-    }));
+    const superConstraints: Constraint[] = [];
+    for (const s of expr.supers) {
+      const args: Type[] = [];
+      for (const a of s.args) {
+        args.push(yield* typeExprToType(a, tvarMap, rvarMap));
+      }
+      superConstraints.push({ className: s.className, args });
+    }
 
     // Register class info
     const classInfo: ClassInfo = {
@@ -455,13 +455,14 @@ export const inferInstance = (
     }
 
     // Convert instance constraints
-    const constraints = expr.constraints.map((c) => ({
-      className: c.className,
-      args: c.args.map((a) => {
-        if (a._tag === "TESym" && tvarMap.has(a.name)) return tvarMap.get(a.name)!;
-        return TCon(a._tag === "TESym" ? a.name : "Unknown");
-      }),
-    }));
+    const constraints: Constraint[] = [];
+    for (const c of expr.constraints) {
+      const args: Type[] = [];
+      for (const a of c.args) {
+        args.push(yield* typeExprToType(a, tvarMap, rvarMap));
+      }
+      constraints.push({ className: c.className, args });
+    }
 
     // Type-check each method implementation against the class's expected type
     for (const method of expr.methods) {

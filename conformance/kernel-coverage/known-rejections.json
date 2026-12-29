@@ -1,14 +1,14 @@
 {
   "description": "Reviewed inventory of cleanly-checking fixtures that the fail-closed trusted core kernel does not yet accept (measured with Engine.typecheck -> lowerProgram -> checkLoweredProgram (auto-zonked nodeTypes) -> elaborateToKernelModule -> checkKernelModule).",
   "totals": {
-    "corpusFiles": 182,
+    "corpusFiles": 183,
     "checkerOk": 95,
     "accepted": 79,
     "rejected": 16
   },
   "folders": {
     "conformance/fixtures": {
-      "total": 115,
+      "total": 116,
       "checkerOk": 62,
       "accepted": 52,
       "rejected": 10
@@ -52,12 +52,6 @@
   },
   "rejections": [
     {
-      "path": "conformance/fixtures/typecheck/typeclass-deferred-no-instance-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "DefClass declaration and method `show` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
-    },
-    {
       "path": "conformance/fixtures/typecheck/typeclass-hkt-instance-direct-builtin-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
@@ -91,7 +85,7 @@
       "path": "conformance/fixtures/typecheck/typeclass-method-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass declaration and method `eq` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
+      "note": "DefClass/Instance declarations and method `eq` lack HM dictionary evidence witnesses."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-multiple-instances-success/source.lisp",
@@ -103,13 +97,19 @@
       "path": "conformance/fixtures/typecheck/typeclass-multiple-methods-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass declaration and method `show` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
+      "note": "DefClass/Instance declarations and method `show` lack HM dictionary evidence witnesses."
+    },
+    {
+      "path": "conformance/fixtures/typecheck/typeclass-polymorphic-no-instance-success/source.lisp",
+      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
+      "category": "typeclass-and-instance",
+      "note": "DefClass declaration and constrained polymorphic call to `show` lack HM dictionary parameter passing in kernel elaboration."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-superclass-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass declarations (`Eq`, `Ord`) and method `compare` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
+      "note": "DefClass/Instance declarations (`Eq`, `Ord`) and method `compare` lack HM dictionary evidence witnesses."
     },
     {
       "path": "conformance/thesis-gate/checked-bool.lisp",

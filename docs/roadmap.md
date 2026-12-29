@@ -276,13 +276,14 @@ planted lies rejected; **47 / 95** valid fixtures accepted with the final
 substitution applied, 38 without, none through an external outside the kernel's
 builtin table). Stage 2 elaboration applies the final substitution automatically
 on `Type.inferSource` / `checkLoweredProgram`, adds checked `Keyword` literals,
-and raises acceptance to **79 / 95 (83.2%)** valid fixtures (with **46 / 46**
-planted lies rejected and zero auto-synthesized externals outside
-`KERNEL_BUILTINS`), closing 11 of 14 gap categories completely. The 16 valid
-fixtures it still rejects (`typeclass-and-instance`: 10, hook-typed `dsl-form`:
-5, `form-declaration`: 1) are recorded by gap category with a per-folder summary
-in `conformance/kernel-coverage/` under a two-directional test (and verified for
-parity against the `--kernel` CLI path). Under `forma check --kernel`,
+and raises acceptance to **79 / 95 (83.2%)** valid fixtures across 183 corpus
+files (with **46 / 46** planted lies rejected and zero auto-synthesized
+externals outside `KERNEL_BUILTINS`), closing 11 of 14 gap categories
+completely. The 16 valid fixtures it still rejects (`typeclass-and-instance`:
+10 — all valid programs with 0 HM missing-instance deferrals remaining,
+hook-typed `dsl-form`: 5, `form-declaration`: 1) are recorded by gap category
+with a per-folder summary in `conformance/kernel-coverage/` under a
+two-directional test (and verified for parity against the `--kernel` CLI path). Under `forma check --kernel`,
 `kernel/unsupported-construct` coverage gaps warn with exit 0 while any other
 `kernel/*` disagreement fails with exit 1. Default-on gating and later stages
 remain planned:
