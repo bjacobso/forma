@@ -53,6 +53,11 @@ export function builtinScheme(name: string): Scheme | undefined {
     case "ceil":
     case "round":
       return numericScheme(name, 1, tInt);
+    case "sum": {
+      const aId = "__sum_a";
+      const a = TVar(aId);
+      return mkScheme([aId], [], fnType([TApp(tList, [a])], a), [], [{ className: "$Numeric", args: [a] }]);
+    }
     case "=":
     case "!=": {
       // forall a. a -> a -> Bool
@@ -75,7 +80,9 @@ export function builtinScheme(name: string): Scheme | undefined {
     case "str":
       return mono(TVariadic(tUnknown,tStr));
     case "upcase":
+    case "upper":
     case "downcase":
+    case "lower":
     case "uppercase":
     case "lowercase":
     case "trim":

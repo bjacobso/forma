@@ -134,11 +134,11 @@ Values use ordinary Forma expressions:
 - records `{:id id}` and vectors;
 - `get` and `assoc` for fields, `Map` keys, and classes;
 - `str`, `fn`, `if`, `cond`, `let`, `match`, and `Some`/`None`;
-- arithmetic: `+ - * / quot mod max min abs sqrt round floor`;
+- arithmetic: `+ - * / quot mod max min abs sqrt round ceil floor`;
 - comparisons, `and`/`or`/`not`, and `=`/`!=`;
 - collections: `map filter reduce find any? every? count empty? concat conj reverse first sum`;
-- maps: `keys vals dissoc has-key?`;
-- strings: `join split trim upcase downcase starts-with? ends-with? includes? to-string`;
+- maps and records: `keys vals dissoc has-key? count empty? includes? contains?`;
+- strings: `join split trim upcase upper downcase lower starts-with? ends-with? includes? contains? to-string`;
 - options: `get-or-else is-some is-none`;
 - durations: `millis seconds minutes`.
 
@@ -196,7 +196,7 @@ generated. Forma reports them first, against the Forma source. Some checks
 are stricter than TypeScript:
 
 - conditions must be `Bool`, with no JavaScript truthiness;
-- `=` and `includes?` compare records, `Option` values, and lists by structure,
+- `=` and `includes?` (`contains?`) compare records, `Option` values, and lists by structure,
   in the interpreter and in generated code; `Float` follows IEEE 754, so NaN
   never equals itself;
 - `str` and `to-string` accept only primitives, not records;

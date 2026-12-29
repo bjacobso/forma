@@ -9,7 +9,14 @@ import { unify } from "./unify.js";
 import { assignType } from "./assign.js";
 import { TApp, TCon, TRow, RExtend, flattenRow, type Type, type Row } from "./types.js";
 
-export const collectionOperations = new Set(["assoc", "dissoc", "select-keys", "merge", "keys", "vals", "values", "count", "empty?", "contains?"]);
+export const collectionOperations = new Set(["assoc", "dissoc", "select-keys", "merge", "keys", "vals", "values", "count", "empty?", "contains?", "includes?"]);
+
+const unwrapBrand = (t: Type | undefined): Type | undefined =>
+  t?._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Brand" && t.args.length >= 2 ? unwrapBrand(t.args[1]) : t;
+const isStringLike = (t: Type | undefined): boolean => {
+  const base = unwrapBrand(t);
+  return base?._tag === "TCon" && (base.name === "String" || base.name.startsWith('"'));
+};
 
 const literalKey = (e: CoreExpr): string | undefined => e._tag === "Lit"
   ? e.lit._tag === "LKeyword" ? e.lit.value
@@ -48,7 +55,7 @@ export const inferCollectionOperation = (env: TypeEnv, expr: CoreExpr & { _tag: 
   const types = inferred.map(t => applyType(subst, t));
   let first = types[0];
   if (first?._tag === "TVar") {
-    const target = ["count", "empty?", "contains?"].includes(op) ? TApp(TCon("List"), [yield* ctx.freshTVar]) : TRow(yield* ctx.freshRowVar);
+    const target = ["count", "empty?", "contains?", "includes?"].includes(op) ? TApp(TCon("List"), [yield* ctx.freshTVar]) : TRow(yield* ctx.freshRowVar);
     yield* unify(first,target,origin); first = target;
   }
   const dictionary = (t: Type | undefined): t is Type & { _tag: "TApp" } => t?._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Map";
@@ -85,14 +92,16 @@ export const inferCollectionOperation = (env: TypeEnv, expr: CoreExpr & { _tag: 
     if (first._tag !== "TRow" && !dictionary(first) && !(first._tag === "TApp" && first.con._tag === "TCon" && first.con.name === "List") && !(first._tag === "TCon" && first.name === "String")) return yield* fail(`${op} requires a collection`,undefined,"String, List, Record, or Map");
     return TCon(op === "count" ? "Int" : "Bool");
   }
-  if (op === "contains?" && first._tag === "TCon" && first.name === "String") {
-    if (types.length !== 2) return yield* fail("contains? expects two arguments", "typecheck/arity");
+  const isMembership = op === "contains?" || op === "includes?";
+  const unwrappedFirst = unwrapBrand(first);
+  if (isMembership && isStringLike(first)) {
+    if (types.length !== 2) return yield* fail(`${op} expects two arguments`, "typecheck/arity");
     yield* assignType(types[1]!, TCon("String"), origin);
     return TCon("Bool");
   }
-  if (op === "contains?" && first._tag === "TApp" && first.con._tag === "TCon" && first.con.name === "List") {
-    if (types.length !== 2) return yield* fail("contains? expects two arguments", "typecheck/arity");
-    yield* assignType(types[1]!, first.args[0]!, origin);
+  if (isMembership && unwrappedFirst?._tag === "TApp" && unwrappedFirst.con._tag === "TCon" && unwrappedFirst.con.name === "List") {
+    if (types.length !== 2) return yield* fail(`${op} expects two arguments`, "typecheck/arity");
+    yield* assignType(types[1]!, unwrappedFirst.args[0]!, origin);
     return TCon("Bool");
   }
   if (first._tag !== "TRow" && !dictionary(first)) return yield* fail(`${op} requires a record or dictionary`);
@@ -103,8 +112,8 @@ export const inferCollectionOperation = (env: TypeEnv, expr: CoreExpr & { _tag: 
     if (tail._tag !== "REmpty") return yield* fail(`${op} requires a closed record or a typed Map`);
     return TApp(TCon("List"), [op === "keys" ? union([...fields.keys()].map(keyType)) : union([...fields.values()])]);
   }
-  if (op === "contains?") {
-    if (types.length !== 2) return yield* fail("contains? expects two arguments", "typecheck/arity");
+  if (isMembership) {
+    if (types.length !== 2) return yield* fail(`${op} expects two arguments`, "typecheck/arity");
     if (dictionary(first)) yield* assignType(actualKey(1), first.args[0]!, origin);
     else yield* assignType(actualKey(1), union([...flattenRow(first.row).fields.keys()].map(keyType)), origin);
     return TCon("Bool");

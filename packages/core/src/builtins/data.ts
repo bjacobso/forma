@@ -248,15 +248,18 @@ export const id: BuiltinFn = (args) => {
   return Effect.succeed(null);
 };
 
-export const contains: BuiltinFn = args => {
-  if (args.length !== 2) return Effect.fail(new ArityError({name: "contains?", expected: 2, got: args.length}));
+const makeContains = (name: "contains?" | "includes?"): BuiltinFn => args => {
+  if (args.length !== 2) return Effect.fail(new ArityError({name, expected: 2, got: args.length}));
   const collection = args[0]!, key = args[1]!;
   if (isKMap(collection)) return Effect.succeed(mapKey(key) !== undefined && collection.has(mapKey(key)!));
   if (Array.isArray(collection) || (typeof collection === "string" && typeof key === "string")) {
-    return Effect.succeed(sharedBuiltins.get("includes?")!([collection, key]) as boolean);
+    return Effect.succeed(sharedBuiltins.get(name)!([collection, key]) as boolean);
   }
-  return Effect.fail(new KernelTypeError({message: "contains? requires a collection", expected: "collection", got: typeof collection}));
+  return Effect.fail(new KernelTypeError({message: `${name} requires a collection`, expected: "collection", got: typeof collection}));
 };
+
+export const contains: BuiltinFn = makeContains("contains?");
+export const includes: BuiltinFn = makeContains("includes?");
 
 const dictionary: BuiltinFn = args => {
   if (args.length !== 1) return Effect.fail(new ArityError({name:"__dictionary",expected:1,got:args.length}));
@@ -298,6 +301,7 @@ export const dataBuiltins: Record<string, BuiltinFn> = {
   "__map-get": computedGet,
   "meta/get": get,
   "contains?": contains,
+  "includes?": includes,
   "subset-match?": subsetMatch,
   get,
   "get-in": getIn,
