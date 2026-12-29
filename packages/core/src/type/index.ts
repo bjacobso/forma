@@ -23,7 +23,7 @@ import type { BuiltinSchemeProvider } from "./builtin-schemes.js";
 import { InferenceError } from "./errors.js";
 import { unifiedFormProvider } from "./unified-form-provider.js";
 import { lowerProgram } from "./lower.js";
-import { resetNodeIds } from "./core-expr.js";
+import { resetNodeIds, type CoreExpr } from "./core-expr.js";
 
 // Re-exports
 export { InferenceError, type Origin } from "./errors.js";
@@ -282,12 +282,18 @@ export interface InferOptions {
 
 export interface InferResult {
   readonly type: Type;
+  /** Lowered core expressions corresponding to the node IDs in `nodeTypes`. */
+  readonly core: readonly CoreExpr[];
+  /** Node types with the final HM substitution already applied. */
   readonly nodeTypes: NodeTypeMap;
   readonly diagnostics: import("./context.js").DiagnosticList;
 }
 
 export interface InferAllResult {
   readonly types: readonly Type[];
+  /** Lowered core expressions corresponding to the node IDs in `nodeTypes`. */
+  readonly core: readonly CoreExpr[];
+  /** Node types with the final HM substitution already applied. */
   readonly nodeTypes: NodeTypeMap;
   readonly diagnostics: import("./context.js").DiagnosticList;
 }
@@ -306,7 +312,7 @@ function inferSourceCore(
       catch: e => e instanceof InferenceError ? e : new InferenceError({message:String(e)}),
     });
     if (exprs.length === 0) {
-      return { types: [], nodeTypes: new Map(), diagnostics: [] };
+      return { core: [], types: [], nodeTypes: new Map(), diagnostics: [] };
     }
 
     resetNodeIds();
@@ -322,14 +328,14 @@ function inferSourceCore(
       },
     });
 
-    const {types, nodeTypes, diagnostics} = yield* checkLoweredProgram(coreExprs, exprs, dslProvider, {
+    const { core, types, nodeTypes, diagnostics } = yield* checkLoweredProgram(coreExprs, exprs, dslProvider, {
       sccMemoSession: options?.sccMemoSession,
       ...(options?.sourceId ? { sourceId: options.sourceId } : {}),
       sourceText: source,
       ...(options?.builtinScheme ? { builtinScheme: options.builtinScheme } : {}),
       ...(options?.unboundSymbolType ? { unboundSymbolType: options.unboundSymbolType } : {}),
     });
-    return {types, nodeTypes, diagnostics};
+    return { core, types, nodeTypes, diagnostics };
   });
 }
 
@@ -344,8 +350,9 @@ export function inferSource(
   source: string,
   options?: InferOptions,
 ): Effect.Effect<InferResult, InferenceError | ParseError> {
-  return Effect.map(inferSourceCore(source, options), ({ types, nodeTypes, diagnostics }) => ({
+  return Effect.map(inferSourceCore(source, options), ({ core, types, nodeTypes, diagnostics }) => ({
     type: types.at(-1) ?? tNil,
+    core,
     nodeTypes,
     diagnostics,
   }));

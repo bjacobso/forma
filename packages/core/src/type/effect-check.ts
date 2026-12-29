@@ -60,6 +60,7 @@ export interface CheckEffectProgramOptions {
 export interface CheckedEffectProgram {
   readonly ok: boolean;
   readonly phase?: "read" | "surface" | "lower" | "infer" | undefined;
+  readonly core?: readonly CoreExpr[] | undefined;
   readonly bindings: ReadonlyMap<string, CheckedEffectBinding>;
   readonly services: ReadonlyMap<string, ReadonlyMap<string, Type>>;
   readonly errors: ReadonlySet<string>;
@@ -348,6 +349,7 @@ export function checkEffectForms(
       return {
         ok: !hasErrors,
         ...(hasErrors ? { phase: "infer" as const } : {}),
+        core: coreExprs,
         bindings,
         services,
         errors,

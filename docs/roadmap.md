@@ -114,12 +114,16 @@ proposed or in-progress work (planned items are not compatibility commitments).
 - **Independent fail-closed core checker**
   ([RFC 0022: programmable type system, Stage 1](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0022-programmable-type-system.md),
   amended by [RFC 0038](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0038-fail-closed-kernel.md),
-  Stage 1 hardening implemented; wiring and later stages planned):
-  an initial kernel module exists in `packages/core/src/kernel/` (#210) and
+  Stage 1 hardening and Stage 2 elaboration implemented; check-path wiring and later stages planned):
+  an initial kernel module exists in `packages/core/src/kernel/` (#210),
   Stage 1 of RFC 0038 hardens it to fail closed (fixed builtin table, labelled
-  variant types, rejection of unsupported constructs, isolation from `type/`).
+  variant types, rejection of unsupported constructs, isolation from `type/`),
+  and Stage 2 elaboration adds automatic zonking on `Type.inferSource` /
+  `checkLoweredProgram`, pattern/collection/variadic/`$Numeric`-dictionary
+  elaboration, let-polymorphism, literal unions, builtin `Option`/`Result` ADTs,
+  `KLayerDecl`, and declarative-slot `Declare` terms.
   It is **not yet called by `forma check` or the host checking path and is not
-  yet a trust boundary**; zonked elaboration, check-path wiring, higher corpus
+  yet a trust boundary**; `forma check --kernel` wiring, typeclass/hook-form
   coverage, an independent second checker, and end-to-end verification of
   surface/prelude hooks remain planned.
 - **Target manifests and cross-backend conformance**
@@ -261,15 +265,18 @@ Stage 1 fail-closed hardening, only **46 / 95 (48.4%)** of cleanly checking
 corpus fixtures passed `checkKernelModule` as shipped (**63 / 95 = 66.3%** with
 the final HM substitution applied), only **7 / 10** planted core lies
 (**10 / 21** extended) were rejected, and all 72 observed `externals` were
-synthesized by the elaborator. Stage 1 makes the kernel fail closed; valid
-after it, all 21 planted lies are rejected and **47 / 95** valid fixtures are
-accepted with the final substitution applied (38 without), none through an
-external outside the kernel's builtin table. The 48 valid fixtures it still
-rejects (largest categories: typeclass and instance declarations, `DSLForm`s
-with no kernel term, missing node types, keyword literals, unsupported
-patterns) are recorded by gap category with a per-folder summary in
-`conformance/kernel-coverage/` under a two-directional test.
-Proposed fix:
+synthesized by the elaborator. Stage 1 made the kernel fail closed (all 21
+planted lies rejected; **47 / 95** valid fixtures accepted with the final
+substitution applied, 38 without, none through an external outside the kernel's
+builtin table). Stage 2 elaboration applies the final substitution automatically
+on `Type.inferSource` / `checkLoweredProgram` and raises acceptance to
+**75 / 95 (78.9%)** valid fixtures (with **43 / 43** planted lies rejected and
+zero auto-synthesized externals outside `KERNEL_BUILTINS`), closing 10 of 14
+gap categories completely. The 20 valid fixtures it still rejects
+(`typeclass-and-instance`: 10, hook-typed `dsl-form`: 5, `unsupported-literal`
+keywords: 4, `form-declaration`: 1) are recorded by gap category with a
+per-folder summary in `conformance/kernel-coverage/` under a two-directional
+test. Wiring into `forma check --kernel` and later stages remain planned:
 [RFC 0038](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0038-fail-closed-kernel.md).
 
 ### Flow and linearity soundness

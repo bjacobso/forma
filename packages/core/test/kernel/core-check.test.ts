@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
-import { Effect } from "effect";
+import { Effect, Layer, Ref } from "effect";
 import {
   KERNEL_BUILTINS,
   KERNEL_PROFILE,
@@ -866,16 +866,11 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
           (pay o1 "rcpt_007")))
     `;
 
-    // Parse, lower, and infer using Forma's real pipeline
-    const sexprs = Effect.runSync(Reader.parseManyToSExpr(source));
+    // Parse, lower, and infer using Forma's real pipeline (core + zonked nodeTypes directly)
     const inferResult = await Effect.runPromise(Type.inferSource(source));
     expect(inferResult.diagnostics).toEqual([]);
 
-    // Re-lower with resetNodeIds matching inferSource's ID assignment
-    CoreExpr.resetNodeIds();
-    const coreExprs = Type.lowerProgram(sexprs);
-
-    const kernelMod = elaborateToKernelModule(coreExprs, inferResult, {
+    const kernelMod = elaborateToKernelModule(inferResult.core, inferResult, {
       moduleName: "roundtrip/orders",
     });
     const kernelResult = checkKernelModule(kernelMod);
@@ -1178,7 +1173,7 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
     ).toBe(true);
   });
 
-  test("elaborateToKernelModule zonks nodeTypes when checkLoweredProgram subst is supplied", () => {
+  test("Type.inferSource and checkLoweredProgram apply the final HM substitution automatically", async () => {
     const source = `
       (define fact [n]
         (if (<= n 1)
@@ -1186,21 +1181,73 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
           (* n (fact (- n 1)))))
       (fact 5)
     `;
+
+    // Normal entry points: inferSource and inferSourceAll expose core + already-zonked nodeTypes without threading subst.
+    const inferred = await Effect.runPromise(Type.inferSource(source));
+    expect(inferred.diagnostics).toEqual([]);
+    const fromInferSource = elaborateToKernelModule(inferred.core, inferred, {
+      moduleName: "fact/infer-source",
+    });
+    const inferSourceResult = checkKernelModule(fromInferSource);
+    expect(inferSourceResult.diagnostics).toEqual([]);
+    expect(inferSourceResult.ok).toBe(true);
+
+    const inferredAll = await Effect.runPromise(Type.inferSourceAll(source));
+    expect(inferredAll.diagnostics).toEqual([]);
+    const fromInferAll = elaborateToKernelModule(inferredAll.core, inferredAll, {
+      moduleName: "fact/infer-source-all",
+    });
+    expect(checkKernelModule(fromInferAll).ok).toBe(true);
+
+    // Effect pipeline: checkEffectProgram also exposes core + zonked nodeTypes directly.
+    const checkedEffect = Type.checkEffectProgram(`
+      (error Missing {:id Int})
+      (service Stock (: available (-> Int (Effect Bool [Missing] []))))
+      (: can-ship (-> Int (Effect Bool [Missing] [Stock.available])))
+      (define can-ship [id] (if (< id 0) false (Stock.available id)))
+    `);
+    expect(checkedEffect.ok).toBe(true);
+    expect(checkedEffect.core).toBeDefined();
+    const fromEffect = elaborateToKernelModule(checkedEffect.core!, checkedEffect, {
+      moduleName: "stock/effect-check",
+    });
+    expect(checkKernelModule(fromEffect).diagnostics).toEqual([]);
+    expect(checkKernelModule(fromEffect).ok).toBe(true);
+
+    // checkLoweredProgram also returns already-zonked nodeTypes even when subst is omitted.
     const exprs = Effect.runSync(Reader.parseManyToSExpr(source));
     const dslProvider = unifiedFormProvider(source, exprs, undefined);
     CoreExpr.resetNodeIds();
     const core = Type.lowerProgram(exprs, dslProvider, {});
     const checked = Effect.runSync(checkLoweredProgram(core, exprs, dslProvider, { sourceText: source }));
+    const fromCheckedNoSubst = elaborateToKernelModule(
+      checked.core,
+      { nodeTypes: checked.nodeTypes },
+      { moduleName: "fact/checked-auto-zonked" },
+    );
+    expect(checkKernelModule(fromCheckedNoSubst).diagnostics).toEqual([]);
+    expect(checkKernelModule(fromCheckedNoSubst).ok).toBe(true);
 
-    // Without subst, early-recorded metavariables remain unresolved in nodeTypes.
-    const unzonked = elaborateToKernelModule(checked.core, { nodeTypes: checked.nodeTypes }, { moduleName: "fact/unzonked" });
+    // Raw inferProgramAll still leaves early metavariables unzonked until subst is applied.
+    CoreExpr.resetNodeIds();
+    const rawCore = Type.lowerProgram(exprs, dslProvider, {});
+    const raw = Effect.runSync(
+      Effect.gen(function* () {
+        const ctx = yield* Type.makeInferContext({ sourceText: source });
+        yield* Effect.provide(
+          Type.inferProgramAll(rawCore, undefined, dslProvider, exprs),
+          Layer.succeed(Type.InferContext, ctx),
+        );
+        return {
+          nodeTypes: new Map(yield* Ref.get(ctx.nodeTypes)),
+          subst: yield* Ref.get(ctx.subst),
+        };
+      }),
+    );
+    const unzonked = elaborateToKernelModule(rawCore, { nodeTypes: raw.nodeTypes }, { moduleName: "fact/raw-unzonked" });
     expect(checkKernelModule(unzonked).ok).toBe(false);
-
-    // With final subst supplied, all solved metavariables resolve before kernel checking.
-    const zonked = elaborateToKernelModule(checked.core, checked, { moduleName: "fact/zonked" });
-    const result = checkKernelModule(zonked);
-    expect(result.diagnostics).toEqual([]);
-    expect(result.ok).toBe(true);
+    const manualZonked = elaborateToKernelModule(rawCore, raw, { moduleName: "fact/raw-zonked" });
+    expect(checkKernelModule(manualZonked).ok).toBe(true);
   });
 
   test("trusted kernel implementation files have zero imports from ../type/* and trust account reflects closed externals", () => {
