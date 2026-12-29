@@ -1,7 +1,7 @@
 {
-  "name": "Typecheck typeclass deferred no instance success",
+  "name": "Typecheck typeclass no instance error",
   "category": "typecheck",
-  "sourceId": "parity/typecheck-typeclass-deferred-no-instance-success",
+  "sourceId": "parity/typecheck-typeclass-no-instance-error",
   "source": {
     "file": "source.lisp"
   },
@@ -9,7 +9,7 @@
     "kind": "typecheck"
   },
   "comparison": {
-    "mode": "type"
+    "mode": "diagnostics"
   },
   "expected": {
     "file": "expected.json"

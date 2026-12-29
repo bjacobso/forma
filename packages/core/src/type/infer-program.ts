@@ -1024,11 +1024,16 @@ const inferProgramCore = (
         }
       }
       yield* solveNumeric(true, protectedVars);
-      // Discharge pending type class constraints
+      // Discharge pending type class constraints.
+      // After inference of a compilation unit (with all visible instances in scope),
+      // every remaining constraint whose type arguments have no top-level type
+      // variable must be satisfied by a matching instance (including its context
+      // and superclass obligations), even when no instances exist for that class.
+      // Constraints on type variables remain deferred (and polymorphic definitions
+      // have already generalized theirs into schemes).
       const pending = yield* Ref.get(ctx.pendingConstraints);
       if (pending.length > 0) {
         const sFinal = yield* Ref.get(ctx.subst);
-        const instanceReg = yield* Ref.get(ctx.instanceRegistry);
         const resolvedPending = pending.map((pc) => ({
           constraint: {
             className: pc.constraint.className,
@@ -1038,16 +1043,21 @@ const inferProgramCore = (
         }));
 
         for (const pc of resolvedPending) {
+          // Intrinsic numeric requirements are discharged by `solveNumeric` above.
+          if (pc.constraint.className === "$Numeric") continue;
+
           // Skip constraints with remaining unresolved type variables (deferred)
           const hasUnresolved = pc.constraint.args.some((a) => a._tag === "TVar");
           if (hasUnresolved) continue;
 
-          // Only discharge constraints for classes that have instances registered.
-          // If no instances exist yet, defer — the constraint may be resolved later.
-          const instances = instanceReg.get(pc.constraint.className);
-          if (!instances || instances.length === 0) continue;
-
-          yield* resolveConstraints([pc.constraint], pc.origin);
+          if (options.onFormError === undefined) {
+            yield* resolveConstraints([pc.constraint], pc.origin);
+          } else {
+            const attempt = yield* Effect.result(resolveConstraints([pc.constraint], pc.origin));
+            if (attempt._tag === "Failure") {
+              yield* options.onFormError(attempt.failure);
+            }
+          }
         }
       }
 

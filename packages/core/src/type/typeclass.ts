@@ -135,6 +135,8 @@ export function resolveConstraint(
 
     const registry = yield* Ref.get(ctx.instanceRegistry);
     const instances = registry.get(constraint.className) ?? [];
+    const classReg = yield* Ref.get(ctx.classRegistry);
+    const classInfo = classReg.get(constraint.className);
 
     for (const inst of instances) {
       // Try to match instance args against resolved constraint args
@@ -163,10 +165,28 @@ export function resolveConstraint(
       if (matched && match) {
         // Apply the match to instance constraints to get sub-constraints
         const sub: Subst = { tvars: match, rvars: new Map(), evars: new Map() };
-        const subConstraints = inst.constraints.map((c) => ({
+        const subConstraints: Constraint[] = inst.constraints.map((c) => ({
           className: c.className,
           args: c.args.map((a) => applyType(sub, a)),
         }));
+
+        // Enforce superclass obligations at the resolved constraint arguments.
+        if (classInfo && classInfo.supers.length > 0) {
+          const superTvars = new Map<string, Type>();
+          for (let i = 0; i < classInfo.typeParams.length && i < resolvedArgs.length; i++) {
+            superTvars.set(
+              `__class_${classInfo.name}_${classInfo.typeParams[i]!.name}`,
+              resolvedArgs[i]!,
+            );
+          }
+          const superSub: Subst = { tvars: superTvars, rvars: new Map(), evars: new Map() };
+          for (const sc of classInfo.supers) {
+            subConstraints.push({
+              className: sc.className,
+              args: sc.args.map((a) => applyType(superSub, a)),
+            });
+          }
+        }
 
         // Recursively resolve sub-constraints
         const allSub: Constraint[] = [];

@@ -1,0 +1,22 @@
+{
+  "normalized": {
+    "diagnostics": [
+      {
+        "code": "typecheck/missing-instance",
+        "message": "No instance found for Show Int"
+      }
+    ]
+  },
+  "success": false,
+  "expectation": {
+    "kind": "error",
+    "diagnostic": {
+      "code": "typecheck/missing-instance",
+      "message": "No instance found for Show Int",
+      "span": {
+        "start": 45,
+        "end": 49
+      }
+    }
+  }
+}

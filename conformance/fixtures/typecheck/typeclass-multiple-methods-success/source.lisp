@@ -1,3 +1,6 @@
 (typeclass (Show a) (: show (-> a String))
   (: show-list (-> (List a) String)))
+(instance (Show Int)
+  (define show [x] (str x))
+  (define show-list [xs] (str xs)))
 (show 42)
