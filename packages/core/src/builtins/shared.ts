@@ -156,7 +156,11 @@ export const sharedBuiltins: ReadonlyMap<string, SharedBuiltinFn> = new Map<stri
     if (b === 0) throw new ZeroDivisorError("mod requires a nonzero divisor");
     return checkFormaInt(a % b);
   }],
-  ["quot", ([l, r]) => checkFormaInt(Math.trunc(checkFormaInt(l as number) / checkFormaInt(r as number)))],
+  ["quot", ([l, r]) => {
+    const a = checkFormaInt(l as number), b = checkFormaInt(r as number);
+    if (b === 0) throw new ZeroDivisorError("quot requires a nonzero divisor");
+    return checkFormaInt(Math.trunc(a / b));
+  }],
   ["sqrt", ([x]) => Math.sqrt(x as number)],
   ["abs", ([x], int = false) => { const r = Math.abs(x as number); return int ? checkFormaInt(r) : r; }],
   ["round", ([x]) => checkFormaInt(Math.floor((x as number) + 0.5))],

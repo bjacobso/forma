@@ -196,7 +196,7 @@ class Names {
 
 type Mode = "return" | "discard";
 
-const reservedValues = new Set([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaEq", "__formaHasNaN"]);
+const reservedValues = new Set([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaQuot", "__formaEq", "__formaHasNaN"]);
 
 /** Check the emitted spelling before offering an edit to a top-level value. */
 export function isReservedEffectIdentifier(identifier: string): boolean {
@@ -207,6 +207,7 @@ class Generator {
   private readonly imports = new Set<Module>();
   private needsIntCheck = false;
   private needsMod = false;
+  private needsQuot = false;
   private needsEq = false;
   private readonly reserved = new Set(reservedValues);
   private serviceVars = new Map<string, string>();
@@ -308,7 +309,7 @@ class Generator {
       "};",
       "const __formaEq = <A>(left: A, right: A): boolean => Equal.equals(left, right) && !__formaHasNaN(left);",
     ]);
-    if (this.needsIntCheck || this.needsMod) sections.unshift([
+    if (this.needsIntCheck || this.needsMod || this.needsQuot) sections.unshift([
       "const __formaInt = (value: number): number => {",
       "  if (!Number.isSafeInteger(value)) throw new RangeError(\"Int outside the safe integer range\");",
       "  return value === 0 ? 0 : value;",
@@ -318,6 +319,13 @@ class Generator {
         "  __formaInt(left); __formaInt(right);",
         "  if (right === 0) throw new RangeError(\"mod requires a nonzero divisor\");",
         "  return __formaInt(left % right);",
+        "};",
+      ] : []),
+      ...(this.needsQuot ? [
+        "const __formaQuot = (left: number, right: number): number => {",
+        "  __formaInt(left); __formaInt(right);",
+        "  if (right === 0) throw new RangeError(\"quot requires a nonzero divisor\");",
+        "  return __formaInt(Math.trunc(left / right));",
         "};",
       ] : []),
     ]);
@@ -1350,7 +1358,15 @@ class Generator {
       case "decode": {
         this.use("Schema");
         const type = this.info.effectTypes.get(node)?.success;
-        const schema = type?.kind === "named" ? typeName(type.name) : "Schema.Unknown";
+        const refArg =
+          isRecord(args[0]) &&
+          isRecord(args[0]["type"]) &&
+          args[0]["type"]["kind"] === "Ref" &&
+          typeof args[0]["type"]["name"] === "string"
+            ? args[0]["type"]["name"]
+            : undefined;
+        const schemaName = type?.kind === "named" || type?.kind === "class" ? type.name : refArg;
+        const schema = schemaName ? typeName(schemaName) : "Schema.Unknown";
         return call(`Schema.decodeUnknownEffect(${schema})`, [value(1)]);
       }
       default:
@@ -1683,6 +1699,9 @@ class Generator {
     if (name === "mod") {
       this.needsMod = true;
       body = `__formaMod(${params.join(", ")})`;
+    } else if (name === "quot") {
+      this.needsQuot = true;
+      body = `__formaQuot(${params.join(", ")})`;
     } else if ((name === "count" || name === "empty?") && overload.params[0] && this.isRecordLikeType(overload.params[0])) {
       body = name === "count" ? `Object.keys(${params[0]!}).length` : `Object.keys(${params[0]!}).length === 0`;
     } else if ((name === "includes?" || name === "contains?") && overload.params[0]) {
@@ -1695,7 +1714,7 @@ class Generator {
       } else if (this.isRecordLikeType(receiverType)) {
         body = `Object.hasOwn(${params[0]!}, ${params[1]!})`;
       }
-    } else if (["abs", "floor", "ceil", "round", "quot", "sum"].includes(name) && overload.result.kind === "prim" && overload.result.name === "Int") {
+    } else if (["abs", "floor", "ceil", "round", "sum"].includes(name) && overload.result.kind === "prim" && overload.result.name === "Int") {
       this.needsIntCheck = true;
       body = `__formaInt(${body})`;
     }
@@ -1813,6 +1832,10 @@ class Generator {
           this.needsMod = true;
           return atom(`__formaMod(${emittedArgs.map((arg) => arg.code).join(", ")})`);
         }
+        if (call.name === "quot") {
+          this.needsQuot = true;
+          return atom(`__formaQuot(${emittedArgs.map((arg) => arg.code).join(", ")})`);
+        }
         if (call.name === "count" || call.name === "empty?") {
           const receiverType = isRecord(args[0]) ? this.info.valueTypes.get(args[0]) : undefined;
           if (this.isRecordLikeType(receiverType)) {
@@ -1835,7 +1858,7 @@ class Generator {
           }
         }
         let code = call.overload.emit(emittedArgs, emit);
-        if (["abs", "floor", "ceil", "round", "quot", "sum"].includes(call.name) && call.overload.result.kind === "prim" && call.overload.result.name === "Int") {
+        if (["abs", "floor", "ceil", "round", "sum"].includes(call.name) && call.overload.result.kind === "prim" && call.overload.result.name === "Int") {
           this.needsIntCheck = true;
           return atom(`__formaInt(${code})`);
         }
