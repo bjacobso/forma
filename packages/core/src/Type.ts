@@ -76,6 +76,7 @@ export {
   InferContext,
   makeInferContext,
   type NodeTypeMap,
+  type CapturedKernelUnit,
   type InferDiagnostic,
   type DiagnosticList,
   type ADTInfo,

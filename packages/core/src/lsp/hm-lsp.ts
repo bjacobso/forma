@@ -26,7 +26,9 @@ import { expandKernelExprsSync } from "../evaluator/frontend.js";
 import {
   InferContext,
   makeOwnedInferContext,
+  type CapturedKernelUnit,
   type MakeInferContextOptions,
+  type NodeTypeMap,
 } from "../type/context.js";
 import { applyType } from "../type/substitution.js";
 import { InferenceError } from "../type/errors.js";
@@ -169,6 +171,8 @@ export interface AnalyzeLspOptions {
   /** Receives the type environment after the last form. */
   readonly captureEnv?: ((env: TypeEnv) => void) | undefined;
   readonly captureState?: ((state: import("../type/inference-snapshot.js").InferenceSnapshot) => void) | undefined;
+  /** Optional opt-in callback receiving lowered core + zonked nodeTypes when checking succeeds (used by `forma check --kernel`). */
+  readonly onKernelInputs?: ((units: readonly CapturedKernelUnit[]) => void) | undefined;
 }
 
 /**
@@ -230,6 +234,9 @@ export function analyzeLsp(
     const mechanics = analyzeMechanicsSources([...(options?.mechanicsContext ?? []), mechanicsInput]);
     const sexprs = mechanics ? authored.filter(e => !mechanics.owned.has(e)) : authored;
     if (sexprs.length === 0 && !mechanics) {
+      if (options?.onKernelInputs && formErrors.length === 0 && syntaxErrors.length === 0) {
+        options.onKernelInputs([]);
+      }
       return {
         success: formErrors.length === 0 && syntaxErrors.length === 0,
         mechanicsInput,
@@ -329,6 +336,22 @@ export function analyzeLsp(
 
     // Sort by span start position
     typedSpans.sort((a, b) => a.span.start - b.span.start);
+
+    if (options?.onKernelInputs && errors.length === 0) {
+      const units: CapturedKernelUnit[] = [];
+      if (coreExprs.length > 0) {
+        const hasSubst =
+          finalSubst.tvars.size > 0 || finalSubst.rvars.size > 0 || finalSubst.evars.size > 0;
+        const zonked: NodeTypeMap = hasSubst
+          ? new Map([...nodeTypes].map(([id, t]) => [id, applyType(finalSubst, t)]))
+          : nodeTypes;
+        units.push({ sourceId, core: coreExprs, nodeTypes: zonked });
+      }
+      if (mechanics?.hmCore && mechanics.hmCore.length > 0 && mechanics.hmNodeTypes) {
+        units.push({ sourceId, core: mechanics.hmCore, nodeTypes: mechanics.hmNodeTypes });
+      }
+      options.onKernelInputs(units);
+    }
 
     return {
       success: errors.length === 0,

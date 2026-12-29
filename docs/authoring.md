@@ -67,9 +67,16 @@ Both examples are tested against the packed distribution by `pnpm check:examples
 
 `check` typechecks the module graph and renders diagnostics with source excerpts
 on stderr. `run` checks first, then prints the evaluated value on stdout. Both
-exit 0 on success and 1 on failure. Use `forma run main.lisp --unchecked` to run
-without checking, for example while exploring a builtin the checker does not
-type yet. An unchecked run can succeed on a program that the checker rejects.
+exit 0 on success and 1 on failure. Pass `--kernel` to `forma check` (opt-in,
+experimental) to re-check elaborated core terms with the fail-closed kernel
+after normal typechecking succeeds: constructs the kernel does not model yet
+(`kernel/unsupported-construct`) are reported as coverage-gap warnings (exit 0),
+while any other `kernel/*` diagnostic indicates a disagreement between the
+normal checker and the kernel and fails the command with exit 1. Default
+`forma check` without `--kernel` does not run the kernel. Use
+`forma run main.lisp --unchecked` to run without checking, for example while
+exploring a builtin the checker does not type yet. An unchecked run can succeed
+on a program that the checker rejects.
 
 Add `--json` to `check`, `run`, `fmt` or `explain` for a JSON response on stdout.
 The existing `file typecheck`, `file evaluate`, `file declarations` and

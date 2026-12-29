@@ -15,9 +15,12 @@ import {
   KForall,
   KFun,
   KInt,
+  KKeyword,
   KList,
+  KLiteral,
   KRecord,
   KString,
+  KUnion,
   KUnit,
   KVar,
   KVariant,
@@ -1261,5 +1264,35 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
     const trust = kernelTrustAccount();
     expect((trust.assumptions ?? []).some((a) => a.includes("fixed builtin signature table"))).toBe(true);
     expect((trust.assumptions ?? []).some((a) => a.includes("trusted as declared"))).toBe(false);
+  });
+
+  test("checks Keyword literals, KKeyword, singleton keyword types, and keyword unions", async () => {
+    const source = `
+      (define tag :employee/name)
+      (: accept-kw (-> Keyword Bool))
+      (define accept-kw [k] (keyword? k))
+      (: role (Union :admin :member))
+      (define role :admin)
+      (define rec {:name "Ada" :tag :active})
+      (accept-kw tag)
+    `;
+    const inferred = await Effect.runPromise(Type.inferSource(source));
+    expect(inferred.diagnostics).toEqual([]);
+
+    const mod = elaborateToKernelModule(inferred.core, inferred, { moduleName: "keywords/ok" });
+    const res = checkKernelModule(mod);
+    expect(res.diagnostics).toEqual([]);
+    expect(res.ok).toBe(true);
+
+    // Direct kernel checks: Keyword synthesizes KKeyword; KLiteral("keyword", v) widens to KKeyword.
+    expect(checkKernelTerm(emptyKernelEnv(), { _tag: "Keyword", value: ":ok" }).type).toEqual(KKeyword);
+    expect(
+      checkKernelTerm(emptyKernelEnv(), { _tag: "Keyword", value: ":ok" }, KLiteral("keyword", ":ok")).diagnostics,
+    ).toEqual([]);
+    expect(
+      checkKernelTerm(emptyKernelEnv(), { _tag: "Keyword", value: ":ok" }, KUnion([KLiteral("keyword", ":ok")])).diagnostics.some(
+        (d) => d.code === "kernel/type-mismatch",
+      ),
+    ).toBe(true);
   });
 });

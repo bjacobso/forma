@@ -40,6 +40,27 @@ export interface PendingConstraint {
 
 export type NodeTypeMap = Map<string, Type>;
 
+/**
+ * Lowered core expressions together with their already-zonked inferred node
+ * types, captured during a normal typecheck pass so opt-in kernel checking
+ * (`forma check --kernel`) can elaborate and verify without running HM a
+ * second time or pulling the kernel into the default browser host bundle.
+ */
+export interface CapturedKernelUnit {
+  readonly sourceId: string;
+  readonly core: readonly import("./core-expr.js").CoreExpr[];
+  readonly nodeTypes: NodeTypeMap;
+  /** Optional per-top-level-expression sourceId map for multi-module combined units (keyed by CoreExpr.id). */
+  readonly exprSourceIds?: ReadonlyMap<string, string> | undefined;
+  /** Optional constructs stripped before ordinary HM checking (for example effect-library adapter forms). */
+  readonly skippedConstructs?: readonly {
+    readonly construct: string;
+    readonly name?: string | undefined;
+    readonly reason?: string | undefined;
+    readonly span?: { readonly start: number; readonly end: number; readonly sourceId?: string | undefined } | undefined;
+  }[];
+}
+
 // ---------------------------------------------------------------------------
 // Diagnostics: non-fatal warnings/errors from DSL form validation
 // ---------------------------------------------------------------------------

@@ -1,3 +1,4 @@
+import type { CapturedKernelUnit } from "@forma-language/core/type";
 import type { ModuleInterface, LinkedEffectProgram, PackageTable } from "@forma-language/core/modules";
 import type { Diagnostic, Span } from "@forma-language/core/diagnostic";
 export type { Diagnostic, Span } from "@forma-language/core/diagnostic";
@@ -349,6 +350,8 @@ export interface TypecheckRequest {
   readonly hostBuiltins?: readonly HostBuiltinDescriptor[] | undefined;
   readonly typePolicy?: TypePolicy | undefined;
   readonly result?: "summary" | "per-expression" | undefined;
+  /** Optional opt-in callback receiving lowered core + zonked nodeTypes when checking succeeds (used by `forma check --kernel`). */
+  readonly onKernelInputs?: ((units: readonly CapturedKernelUnit[]) => void) | undefined;
 }
 
 export interface TypecheckResult {

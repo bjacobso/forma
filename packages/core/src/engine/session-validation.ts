@@ -245,6 +245,7 @@ export function checkSessionTypes(request: TypecheckRequest & { readonly session
     ...analyzeOptions(request.session.scope, typeInferOptions(request)),
     sourceId,
     ...(dslProvider ? {dslProvider} : {}),
+    ...(request.onKernelInputs ? { onKernelInputs: request.onKernelInputs } : {}),
     macroEnv: request.session.scope.macroEnv ?? request.session.env.flatten(),
     contextTypes: sessionCoercionContext(request.session),
   }));
