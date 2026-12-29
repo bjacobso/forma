@@ -142,6 +142,24 @@ export function descriptorFormProvider(
   }
   const provider: DSLTypeProvider = {
     isMetaDefinition: name => metaDefinitions.has(name) || !!parent?.isMetaDefinition?.(name),
+    isDeclarativeSlotForm: (name) => {
+      const descriptor = prelude.descriptions.get(name);
+      if (descriptor) {
+        return (
+          !descriptor.checkHook &&
+          !descriptor.inferHook &&
+          descriptor.bindings.kind !== "hook" &&
+          descriptor.bindings.kind !== "composite" &&
+          descriptor.validation.kind !== "hook" &&
+          descriptor.validation.kind !== "composite" &&
+          descriptor.elaboration.kind !== "hook" &&
+          descriptor.elaboration.kind !== "composite" &&
+          (descriptor.resultType.kind === "none" ||
+            (descriptor.resultType.kind === "constant" && descriptor.resultType.type === "Declaration"))
+        );
+      }
+      return Boolean(parent?.isDeclarativeSlotForm?.(name));
+    },
     descriptorPrelude: prelude,
     typeApplication: (env, expr, expected) => prelude.descriptions.has(expr.name)
       ? descriptorApplication(prelude, provider, env, expr, expected)

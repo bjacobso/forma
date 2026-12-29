@@ -6,6 +6,7 @@ import type { DSLTypeProvider } from "./dsl-provider.js";
 import type { InferenceError } from "./errors.js";
 import { hasHoles } from "./holes.js";
 import { inferProgramAll } from "./infer.js";
+import { applyType } from "./substitution.js";
 
 /** One inference run owns this tree, its node identities and final substitution. */
 export function checkLoweredProgram(
@@ -38,6 +39,10 @@ export function checkLoweredProgram(
     });
 
     const subst = yield* Ref.get(ctxService.subst);
-    return { core: coreExprs, types, nodeTypes: new Map(nodeTypes), diagnostics, subst };
+    const hasSubst = subst.tvars.size > 0 || subst.rvars.size > 0 || subst.evars.size > 0;
+    const zonkedNodeTypes = hasSubst
+      ? new Map([...nodeTypes].map(([id, t]) => [id, applyType(subst, t)]))
+      : new Map(nodeTypes);
+    return { core: coreExprs, types, nodeTypes: zonkedNodeTypes, diagnostics, subst };
   });
 }

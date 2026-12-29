@@ -2,16 +2,22 @@ import { describe, expect, test } from "vitest";
 import { Effect } from "effect";
 import {
   KApp,
+  KBool,
   KCon,
   KEffect,
+  KForall,
   KFun,
   KInt,
+  KList,
+  KLiteral,
   KRecord,
   KString,
+  KUnion,
   KVar,
   KVariant,
   checkKernelModule,
   elaborateToKernelModule,
+  type KernelLayerDecl,
   type KernelModule,
   type KernelValueDecl,
 } from "../../src/kernel/index.js";
@@ -582,5 +588,568 @@ describe("Trusted Core Kernel: all 21 planted lies are rejected", () => {
     expect(
       result.diagnostics.some((d) => d.code === "kernel/unbound-var" && d.entry === "eq"),
     ).toBe(true);
+  });
+});
+
+describe("Trusted Core Kernel Stage 2: planted lies on added constructs and elaboration paths", () => {
+  // -------------------------------------------------------------------------
+  // Let-polymorphism (`Let.tvars`)
+  // -------------------------------------------------------------------------
+
+  test("X22a: rejects polymorphic Let generalizing an outer rigid type variable (kernel/skolem-escape)", () => {
+    const lie: KernelModule = {
+      name: "X22a/let-generalize-outer",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "bad-cast",
+          tvars: ["a", "b"],
+          type: KFun([KVar("a")], KVar("b")),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "x", type: KVar("a") }],
+            body: {
+              _tag: "Let",
+              name: "forge",
+              tvars: ["a"],
+              type: KFun([KInt], KVar("a")),
+              value: {
+                _tag: "Lam",
+                params: [{ name: "_", type: KInt }],
+                body: { _tag: "Var", name: "x" },
+              },
+              body: {
+                _tag: "App",
+                fn: { _tag: "Var", name: "forge", typeArgs: [KVar("b")] },
+                args: [{ _tag: "Int", value: 0 }],
+              },
+            },
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/skolem-escape" && d.entry === "a")).toBe(
+      true,
+    );
+  });
+
+  test("X22b: rejects polymorphic Let instantiated with wrong typeArgs (kernel/type-mismatch)", () => {
+    const base = elaborate(
+      `(let [id (fn [x] x)] (let [a (id 42) b (id true)] a))`,
+      "X22b/base",
+    );
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const expr = getValueDecl(lie, "__expr_0") as unknown as {
+      body: { body: { value: { fn: { typeArgs: unknown[] } } } };
+    };
+    // Instantiate `id` at Bool while passing Int(42)
+    expr.body.body.value.fn.typeArgs = [KBool];
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // Literal unions (`KLiteral`, `KUnion`, `InjectUnion`)
+  // -------------------------------------------------------------------------
+
+  test("X23a: rejects InjectUnion with a string literal outside the declared union (kernel/type-mismatch)", () => {
+    const roleUnion = KUnion([KLiteral("string", "manager"), KLiteral("string", "finance")]);
+    const lie: KernelModule = {
+      name: "X23a/bad-literal-union",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "bad-role",
+          type: roleUnion,
+          body: {
+            _tag: "InjectUnion",
+            value: { _tag: "String", value: "admin" },
+            unionType: roleUnion,
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X23b: rejects InjectUnion laundering an arbitrary String variable into a literal union (kernel/type-mismatch)", () => {
+    const roleUnion = KUnion([KLiteral("string", "manager"), KLiteral("string", "finance")]);
+    const lie: KernelModule = {
+      name: "X23b/launder-string-to-union",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "launder",
+          type: KFun([KString], roleUnion),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "s", type: KString }],
+            body: {
+              _tag: "InjectUnion",
+              value: { _tag: "Var", name: "s" },
+              unionType: roleUnion,
+            },
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X23c: rejects InjectUnion targeting a non-union or empty union type (kernel/type-mismatch)", () => {
+    const lieNonUnion: KernelModule = {
+      name: "X23c/non-union",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "bad",
+          type: KInt,
+          body: { _tag: "InjectUnion", value: { _tag: "String", value: "x" }, unionType: KInt },
+        },
+      ],
+    };
+    const lieEmptyUnion: KernelModule = {
+      name: "X23c/empty-union",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "bad",
+          type: KUnion([]),
+          body: { _tag: "InjectUnion", value: { _tag: "Int", value: 1 }, unionType: KUnion([]) },
+        },
+      ],
+    };
+
+    expect(checkKernelModule(lieNonUnion).diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+    expect(checkKernelModule(lieEmptyUnion).diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // Layer declarations (`KLayerDecl`)
+  // -------------------------------------------------------------------------
+
+  const STOCK_SRC = `(error Missing {:id Int})
+(service Stock
+  (: available (-> Int (Effect Bool [Missing] []))))
+(: can-ship (-> Int (Effect Bool [Missing] [Stock.available])))
+(define can-ship [id]
+  (if (< id 0) false (Stock.available id)))
+(layer Warehouse :provides Stock
+  (define available [id]
+    (if (= id 0) (fail (Missing {:id id})) (= id 1))))`;
+
+  test("X24a: rejects KLayerDecl method returning wrong type String instead of Bool (kernel/type-mismatch)", () => {
+    const base = elaborate(STOCK_SRC, "X24a/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const layer = lie.decls.find((d): d is KernelLayerDecl => d._tag === "KLayerDecl")!;
+    (layer.methods[0] as { body: unknown }).body = {
+      _tag: "Pure",
+      value: { _tag: "String", value: "yes" },
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X24b: rejects KLayerDecl method failing with an undeclared error (kernel/undeclared-error)", () => {
+    const base = elaborate(STOCK_SRC, "X24b/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base) as KernelModule & { errors?: Record<string, unknown> };
+    lie.errors = { ...(lie.errors ?? {}), SecretErr: KInt };
+    const layer = lie.decls.find((d): d is KernelLayerDecl => d._tag === "KLayerDecl")!;
+    (layer.methods[0] as { body: unknown }).body = {
+      _tag: "Fail",
+      errorName: "SecretErr",
+      payload: { _tag: "Int", value: 1 },
+      successType: KBool,
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(
+      result.diagnostics.some((d) => d.code === "kernel/undeclared-error" && d.entry === "SecretErr"),
+    ).toBe(true);
+  });
+
+  test("X24c: rejects KLayerDecl method performing an undeclared service requirement (kernel/undeclared-requirement)", () => {
+    const base = elaborate(STOCK_SRC, "X24c/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base) as KernelModule & { decls: KernelModule["decls"][number][] };
+    lie.decls = [
+      {
+        _tag: "KServiceDecl",
+        name: "Audit",
+        ops: [{ name: "log", params: [KInt], result: KEffect(KBool, [], ["Audit.log"]) }],
+      },
+      ...lie.decls,
+    ];
+    const layer = lie.decls.find((d): d is KernelLayerDecl => d._tag === "KLayerDecl")!;
+    (layer.methods[0] as { body: unknown }).body = {
+      _tag: "Perform",
+      service: "Audit",
+      op: "log",
+      args: [{ _tag: "Var", name: "id" }],
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(
+      result.diagnostics.some(
+        (d) => d.code === "kernel/undeclared-requirement" && d.entry === "Audit.log",
+      ),
+    ).toBe(true);
+  });
+
+  test("X24d: rejects KLayerDecl missing a required service method (kernel/missing-field)", () => {
+    const base = elaborate(STOCK_SRC, "X24d/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const layer = lie.decls.find((d): d is KernelLayerDecl => d._tag === "KLayerDecl")!;
+    (layer as unknown as { methods: unknown[] }).methods = [];
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(
+      result.diagnostics.some((d) => d.code === "kernel/missing-field" && d.entry === "Stock.available"),
+    ).toBe(true);
+  });
+
+  test("X24e: rejects KLayerDecl providing an unknown service (kernel/unknown-service-op)", () => {
+    const lie: KernelModule = {
+      name: "X24e/unknown-service",
+      decls: [
+        {
+          _tag: "KLayerDecl",
+          name: "GhostLayer",
+          service: "GhostService",
+          methods: [],
+        },
+      ],
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(
+      result.diagnostics.some((d) => d.code === "kernel/unknown-service-op" && d.entry === "GhostService"),
+    ).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // Declarative slot forms (`Declare`) and hook-typed `DSLForm` fail-closed check
+  // -------------------------------------------------------------------------
+
+  test("X25a: rejects Declare with a slot value whose type mismatches the declared slot type (kernel/type-mismatch)", () => {
+    const lie: KernelModule = {
+      name: "X25a/declare-bad-slot",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "decl",
+          type: KCon("Declaration"),
+          body: {
+            _tag: "Declare",
+            form: "repeated-bool",
+            slots: [{ name: "item", type: KBool, value: { _tag: "String", value: "not-a-bool" } }],
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X25b: rejects Declare forged to inhabit a non-Declaration type such as Bool (kernel/type-mismatch)", () => {
+    const lie: KernelModule = {
+      name: "X25b/declare-forged-type",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "forged",
+          type: KBool,
+          body: {
+            _tag: "Declare",
+            form: "expected-echo",
+            slots: [{ name: "arg", type: KString, value: { _tag: "String", value: "ignored" } }],
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X25c: hook-typed DSLForm (expected-echo) stays fail-closed as kernel/unsupported-construct", () => {
+    const hookSource = `(__form-descriptor expected-echo (:check-fn expected-echo/check))
+(__form-hook expected-echo/check (:kind check) (:body (get input :expected-type)))
+(: (expected-echo "ignored") Bool)`;
+    const mod = elaborate(hookSource, "X25c/hook-dsl");
+    const result = checkKernelModule(mod);
+    expect(result.ok).toBe(false);
+    expect(
+      result.diagnostics.some((d) => d.code === "kernel/unsupported-construct" && d.entry === "DSLForm"),
+    ).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // Builtin Option ADT & Optional record field elaboration
+  // -------------------------------------------------------------------------
+
+  test("X26a: rejects Option pattern binder forged at wrong type Int instead of String (kernel/type-mismatch)", () => {
+    const lie: KernelModule = {
+      name: "X26a/option-bad-binder",
+      decls: [
+        {
+          _tag: "KValueDecl",
+          name: "extract",
+          type: KFun([KApp("Option", [KString])], KInt),
+          body: {
+            _tag: "Lam",
+            params: [{ name: "opt", type: KApp("Option", [KString]) }],
+            body: {
+              _tag: "Match",
+              scrutinee: { _tag: "Var", name: "opt" },
+              resultType: KInt,
+              arms: [
+                {
+                  pattern: { _tag: "PCon", ctor: "Some", binders: [{ name: "v", type: KInt }] },
+                  body: { _tag: "Var", name: "v" },
+                },
+                {
+                  pattern: { _tag: "PCon", ctor: "None", binders: [] },
+                  body: { _tag: "Int", value: 0 },
+                },
+              ],
+            },
+          },
+        },
+      ],
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X26b: rejects Optional record field elaborated with wrong Option payload (kernel/type-mismatch)", () => {
+    const base = elaborate(
+      `(: person (Pick {:name String :nickname (Optional String)} [:nickname]))
+(define person {:nickname (Some "Ada")})
+person`,
+      "X26b/base",
+    );
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const person = getValueDecl(lie, "person") as unknown as {
+      body: { fields: Array<{ value: { args: unknown[] } }> };
+    };
+    person.body.fields[0]!.value.args[0] = { _tag: "Int", value: 42 };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // $Numeric dictionary record elaboration
+  // -------------------------------------------------------------------------
+
+  test("X27: rejects $Numeric dictionary with a method of the wrong type (kernel/type-mismatch)", () => {
+    const base = elaborate(`(define add1 [x] (+ x 1))\n(add1 5)`, "X27/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const call = getValueDecl(lie, "__expr_0") as unknown as {
+      body: { args: Array<{ fields?: Array<{ label: string; value: unknown }> }> };
+    };
+    const dict = call.body.args[0]!;
+    const fromIntField = dict.fields!.find((f) => f.label === "fromInt")!;
+    // Corrupt fromInt from (Int) -> Int to (Int) -> String
+    fromIntField.value = {
+      _tag: "Lam",
+      params: [{ name: "__n", type: KInt }],
+      body: { _tag: "String", value: "forged" },
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // PData destructuring pattern elaboration
+  // -------------------------------------------------------------------------
+
+  test("X28: rejects desugared map/vector pattern binding a variable at a forged type (kernel/type-mismatch)", () => {
+    const base = elaborate(`(let [{:name name} {:name "Ada"}] name)`, "X28/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const decl = getValueDecl(lie, "__expr_0") as unknown as {
+      type: unknown;
+      body: { body: { type: unknown } };
+    };
+    // Claim the destructured `name` field has type Int instead of String
+    decl.type = KInt;
+    decl.body.body.type = KInt;
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // Signature skolem alignment, polymorphic builtins, closed-record ops,
+  // variadic lambdas, and beta-reduced / pure-lifted expressions
+  // -------------------------------------------------------------------------
+
+  test("X29: rejects polymorphic signature returning wrong rigid type variable (kernel/type-mismatch)", () => {
+    const base = elaborate(
+      `(: same (-> a a Bool))\n(define same [x y] (= x y))\n(same 1 1)`,
+      "X29/base",
+    );
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const sameDecl = getValueDecl(lie, "same") as unknown as {
+      tvars: string[];
+      type: unknown;
+      body: { params: Array<{ type: unknown }>; body: unknown };
+    };
+    const aVar = sameDecl.tvars[0]!;
+    sameDecl.tvars = [aVar, "forged_b"];
+    sameDecl.type = KFun([KVar(aVar), KVar("forged_b")], KVar(aVar));
+    sameDecl.body.params[1]!.type = KVar("forged_b");
+    sameDecl.body.body = { _tag: "Var", name: "y" };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X30: rejects polymorphic builtin instantiated with mismatched typeArgs or forged KForall (kernel/type-mismatch, kernel/external-signature-mismatch)", () => {
+    const base = elaborate(
+      `(let [xs [3 1 2]] (= (reverse xs) [2 1 3]))`,
+      "X30/base",
+    );
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    // 1. Mismatched typeArg on `reverse`: pass [KString] to List<Int>
+    const lieTypeArg = structuredClone(base);
+    const decl = getValueDecl(lieTypeArg, "__expr_0") as unknown as {
+      body: { body: { args: Array<{ fn?: { typeArgs?: unknown[] } }> } };
+    };
+    decl.body.body.args[0]!.fn!.typeArgs = [KString];
+    const res1 = checkKernelModule(lieTypeArg);
+    expect(res1.ok).toBe(false);
+    expect(res1.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+
+    // 2. Forged KForall signature on `reverse`: forall a. (List<a>) -> List<Int>
+    const lieForall = structuredClone(base) as KernelModule & { externals?: Record<string, unknown> };
+    lieForall.externals = {
+      ...(lieForall.externals ?? {}),
+      reverse: KForall(["a"], KFun([KList(KVar("a"))], KList(KInt))),
+    };
+    const res2 = checkKernelModule(lieForall);
+    expect(res2.ok).toBe(false);
+    expect(
+      res2.diagnostics.some(
+        (d) => d.code === "kernel/external-signature-mismatch" && d.entry === "reverse",
+      ),
+    ).toBe(true);
+  });
+
+  test("X31: rejects desugared closed-record select-keys referencing a missing field (kernel/missing-field)", () => {
+    const base = elaborate(
+      `(type Person {:name String :age Int})
+(: public-name (-> Person (Pick Person [:name])))
+(define public-name [person] (select-keys person [:name]))
+(public-name {:name "Ada" :age 37})`,
+      "X31/base",
+    );
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const fnDecl = getValueDecl(lie, "public-name") as unknown as {
+      body: { body: { body: { fields: Array<{ value: { label: string } }> } } };
+    };
+    fnDecl.body.body.body.fields[0]!.value.label = "ssn";
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(
+      result.diagnostics.some((d) => d.code === "kernel/missing-field" && d.entry === "ssn"),
+    ).toBe(true);
+  });
+
+  test("X32: rejects desugared variadic lambda called with wrong element type in rest list (kernel/type-mismatch)", () => {
+    const base = elaborate(`((fn [& xs] (count xs)))`, "X32/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const decl = getValueDecl(lie, "__expr_0") as unknown as {
+      body: {
+        fn: { params: Array<{ type: unknown }> };
+        args: Array<{ elemType: unknown; elements: unknown[] }>;
+      };
+    };
+    decl.body.fn.params[0]!.type = KList(KInt);
+    decl.body.args[0]!.elemType = KInt;
+    decl.body.args[0]!.elements = [{ _tag: "String", value: "not-an-int" }];
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X33: rejects immediately-applied lambda with forged parameter type and If lifting wrong pure branch (kernel/type-mismatch)", () => {
+    // 1. Immediately applied lambda with forged parameter type String applied to Int(41)
+    const baseLam = elaborate(`((fn [x] (+ x 1)) 41)`, "X33/base-lam");
+    expect(checkKernelModule(baseLam).ok).toBe(true);
+
+    const lieLam = structuredClone(baseLam);
+    const declLam = getValueDecl(lieLam, "__expr_0") as unknown as {
+      body: { fn: { params: Array<{ type: unknown }> } };
+    };
+    declLam.body.fn.params[0]!.type = KString;
+    expect(checkKernelModule(lieLam).diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(
+      true,
+    );
+
+    // 2. If branch lifting a pure String where Effect<Bool, [Missing], [Stock.available]> is expected
+    const baseEff = elaborate(STOCK_SRC, "X33/base-eff");
+    expect(checkKernelModule(baseEff).ok).toBe(true);
+
+    const lieEff = structuredClone(baseEff);
+    const canShip = getValueDecl(lieEff, "can-ship") as unknown as {
+      body: { body: { then: { value: unknown } } };
+    };
+    canShip.body.body.then.value = { _tag: "String", value: "nope" };
+    expect(checkKernelModule(lieEff).diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(
+      true,
+    );
   });
 });

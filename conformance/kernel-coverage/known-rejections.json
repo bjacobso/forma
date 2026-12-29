@@ -1,17 +1,17 @@
 {
-  "description": "Reviewed inventory of cleanly-checking fixtures that the fail-closed trusted core kernel does not yet accept (measured with Engine.typecheck -> lowerProgram -> checkLoweredProgram -> elaborateToKernelModule with final subst -> checkKernelModule).",
+  "description": "Reviewed inventory of cleanly-checking fixtures that the fail-closed trusted core kernel does not yet accept (measured with Engine.typecheck -> lowerProgram -> checkLoweredProgram (auto-zonked nodeTypes) -> elaborateToKernelModule -> checkKernelModule).",
   "totals": {
     "corpusFiles": 182,
     "checkerOk": 95,
-    "accepted": 47,
-    "rejected": 48
+    "accepted": 75,
+    "rejected": 20
   },
   "folders": {
     "conformance/fixtures": {
       "total": 115,
       "checkerOk": 62,
-      "accepted": 33,
-      "rejected": 29
+      "accepted": 48,
+      "rejected": 14
     },
     "conformance/operational-effects": {
       "total": 1,
@@ -22,8 +22,8 @@
     "conformance/thesis-gate": {
       "total": 23,
       "checkerOk": 10,
-      "accepted": 1,
-      "rejected": 9
+      "accepted": 5,
+      "rejected": 5
     },
     "conformance/numeric": {
       "total": 0,
@@ -34,14 +34,14 @@
     "conformance/row-operations": {
       "total": 34,
       "checkerOk": 17,
-      "accepted": 9,
-      "rejected": 8
+      "accepted": 17,
+      "rejected": 0
     },
     "examples/targets": {
       "total": 1,
       "checkerOk": 1,
-      "accepted": 0,
-      "rejected": 1
+      "accepted": 1,
+      "rejected": 0
     },
     "docs/snippets/home": {
       "total": 8,
@@ -52,292 +52,124 @@
   },
   "rejections": [
     {
-      "path": "conformance/fixtures/typecheck/builtin-contracts-success/source.lisp",
-      "codes": ["kernel/type-mismatch"],
-      "category": "polymorphic-instantiation",
-      "note": "Polymorphic builtins (reverse, =, conj, concat) used at multiple element types while module externals hold one monomorphic signature per name."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/closure-capture-success/source.lisp",
-      "codes": ["kernel/external-signature-mismatch", "kernel/type-mismatch", "kernel/unbound-var"],
-      "category": "polymorphic-numeric-constraint",
-      "note": "Closure parameter stays a $Numeric-constrained variable t0; `+ : (Int, t0) -> t0` is not a concrete Int or Float instance."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/contextual-option-record-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unknown-ctor"],
-      "category": "optional-coercion-and-builtin-adt",
-      "note": "Option/Optional record field coercion and matching on builtin Some/None without a kernel KTypeDecl."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/define-function-application-success/source.lisp",
-      "codes": ["kernel/external-signature-mismatch", "kernel/type-mismatch", "kernel/unbound-var"],
-      "category": "polymorphic-numeric-constraint",
-      "note": "Generalized numeric helper `add1` keeps parameter as $Numeric variable t1; `+ : (t1, Int) -> t1` is not a concrete Int or Float instance."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/fn-map-destructure-success/source.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "missing-node-type",
-      "note": "Synthesized map-destructuring lambda parameter has no recorded entry in HM nodeTypes."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/fn-vector-destructure-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unsupported-construct"],
-      "category": "missing-node-type",
-      "note": "Synthesized vector-destructuring lambda parameter has no recorded entry in HM nodeTypes."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/generic-across-defines-success/source.lisp",
-      "codes": ["kernel/type-mismatch"],
-      "category": "polymorphic-instantiation",
-      "note": "Generalized `same` and builtin `=` used across multiple types without per-site polymorphic typeArgs."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/generic-signature-across-defines-success/source.lisp",
-      "codes": ["kernel/type-mismatch"],
-      "category": "signature-skolem-mismatch",
-      "note": "Explicitly polymorphic signature records tN on the Def node while the lambda parameter carries rigid skolem #a."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/generic-union-list-success/source.lisp",
-      "codes": ["kernel/type-mismatch"],
-      "category": "literal-union-subtyping",
-      "note": "String literals checked against Union<\"manager\", \"finance\"> require literal-union subtyping not modeled in the kernel."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/identity-application-success/source.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "missing-node-type",
-      "note": "Immediately applied lambda is beta-reduced to Let during HM inference without recording the lambda or parameter nodeTypes."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/inline-application-success/source.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "missing-node-type",
-      "note": "Immediately applied lambda is beta-reduced to Let during HM inference without recording the lambda or parameter nodeTypes."
-    },
-    {
       "path": "conformance/fixtures/typecheck/keyword-else-success/source.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "unsupported-literal",
-      "note": "Keyword literal (:else) has no kernel literal term."
+      "note": "Keyword literal (:else) has no kernel literal term; adding one requires updating Stage 1 lie test X20 from kernel/unsupported-construct to kernel/type-mismatch."
     },
     {
       "path": "conformance/fixtures/typecheck/keyword-literal-success/source.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "unsupported-literal",
-      "note": "Keyword literal has no kernel literal term."
+      "note": "Keyword literal has no kernel literal term; adding one requires updating Stage 1 lie test X20 from kernel/unsupported-construct to kernel/type-mismatch."
     },
     {
       "path": "conformance/fixtures/typecheck/keyword-literal-warning/source.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "unsupported-literal",
-      "note": "Keyword literal has no kernel literal term."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/let-map-destructure-success/source.lisp",
-      "codes": ["kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "unsupported-pattern",
-      "note": "Map-destructuring let lowers to a Match with a PData pattern that the kernel does not model."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/let-polymorphism-success/source.lisp",
-      "codes": ["kernel/type-mismatch"],
-      "category": "polymorphic-instantiation",
-      "note": "Let-generalized local binding `id` is instantiated at Int and Bool without KForall/typeArgs on Let."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/let-vector-destructure-success/source.lisp",
-      "codes": ["kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "unsupported-pattern",
-      "note": "Vector-destructuring let lowers to a Match with a PData pattern that the kernel does not model."
+      "note": "Keyword literal has no kernel literal term; adding one requires updating Stage 1 lie test X20 from kernel/unsupported-construct to kernel/type-mismatch."
     },
     {
       "path": "conformance/fixtures/typecheck/namespaced-keyword-success/source.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "unsupported-literal",
-      "note": "Namespaced keyword literal has no kernel literal term."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/pure-variadic-function-success/source.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "variadic-lambda",
-      "note": "Lambda with `& xs` rest parameter has no kernel Lam representation."
+      "note": "Namespaced keyword literal has no kernel literal term; adding one requires updating Stage 1 lie test X20 from kernel/unsupported-construct to kernel/type-mismatch."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-deferred-no-instance-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass declaration and typeclass method `show` are not modeled in the kernel."
+      "note": "DefClass declaration and method `show` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-hkt-instance-direct-builtin-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass/Instance declarations and higher-kinded method `fmap` are not modeled in the kernel."
+      "note": "Higher-kinded DefClass/Instance (`Functor List`) and method `fmap` lack method-level quantification and HM evidence witnesses."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-hkt-instance-string-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass/Instance declarations and higher-kinded method `fmap` are not modeled in the kernel."
+      "note": "Higher-kinded DefClass/Instance (`Functor List`) and method `fmap` lack method-level quantification and HM evidence witnesses."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-hkt-instance-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass/Instance declarations and higher-kinded method `fmap` are not modeled in the kernel."
+      "note": "Higher-kinded DefClass/Instance (`Functor List`) and method `fmap` lack method-level quantification and HM evidence witnesses."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-hkt-signature-success/source.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass declaration (`Functor`) is rejected instead of silently skipped."
+      "note": "Higher-kinded DefClass declaration (`Functor`) is rejected instead of silently skipped."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-instance-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass/Instance declarations and method `eq` are not modeled in the kernel."
+      "note": "DefClass/Instance declarations and method `eq` lack HM dictionary evidence witnesses (and Stage 1 lie test X21 pins Instance rejection)."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-method-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass declaration and method `eq` are not modeled in the kernel."
+      "note": "DefClass declaration and method `eq` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-multiple-instances-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass/Instance declarations and method `eq` are not modeled in the kernel."
+      "note": "DefClass/Instance declarations and method `eq` lack HM dictionary evidence witnesses."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-multiple-methods-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass declaration and method `show` are not modeled in the kernel."
+      "note": "DefClass declaration and method `show` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
     },
     {
       "path": "conformance/fixtures/typecheck/typeclass-superclass-success/source.lisp",
       "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
       "category": "typeclass-and-instance",
-      "note": "DefClass declarations (`Eq`, `Ord`) and method `compare` are not modeled in the kernel."
-    },
-    {
-      "path": "conformance/row-operations/merge-function.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var"],
-      "category": "unchecked-collection-builtin",
-      "note": "Collection operation `merge` is typed by special-case HM rules and is not in the kernel builtin table."
-    },
-    {
-      "path": "conformance/row-operations/optional-field.lisp",
-      "codes": ["kernel/type-mismatch"],
-      "category": "optional-coercion-and-builtin-adt",
-      "note": "Option<String> to Optional<String> record-field coercion is not modeled in the kernel."
-    },
-    {
-      "path": "conformance/row-operations/polymorphic-merge.lisp",
-      "codes": ["kernel/type-mismatch"],
-      "category": "signature-skolem-mismatch",
-      "note": "Explicitly polymorphic signature records tN on the Def node while the lambda parameter carries rigid skolem #a."
-    },
-    {
-      "path": "conformance/row-operations/polymorphic-omit.lisp",
-      "codes": ["kernel/type-mismatch"],
-      "category": "signature-skolem-mismatch",
-      "note": "Explicitly polymorphic signature records tN on the Def node while the lambda parameter carries rigid skolem #a."
-    },
-    {
-      "path": "conformance/row-operations/polymorphic-pick.lisp",
-      "codes": ["kernel/type-mismatch"],
-      "category": "signature-skolem-mismatch",
-      "note": "Explicitly polymorphic signature records tN on the Def node while the lambda parameter carries rigid skolem #a."
-    },
-    {
-      "path": "conformance/row-operations/projection-function.lisp",
-      "codes": ["kernel/external-signature-mismatch", "kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "unchecked-collection-builtin",
-      "note": "Collection operation `select-keys` is not in the kernel builtin table and its keyword-list argument is unchecked."
-    },
-    {
-      "path": "conformance/row-operations/tagged-custom-valid.lisp",
-      "codes": ["kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "unsupported-pattern",
-      "note": "Nested record pattern inside a tagged constructor lowers to PData, which the kernel does not model."
-    },
-    {
-      "path": "conformance/row-operations/tagged-valid.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "unsupported-pattern",
-      "note": "Nested record pattern lowers to PData (and Int-to-Float literal widening in record payload is not modeled)."
+      "note": "DefClass declarations (`Eq`, `Ord`) and method `compare` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
     },
     {
       "path": "conformance/thesis-gate/checked-bool.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "dsl-form",
-      "note": "Descriptor-defined DSLForm has no elaborated kernel term."
-    },
-    {
-      "path": "conformance/thesis-gate/expanded-bool.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "dsl-form",
-      "note": "Descriptor-defined DSLForm has no elaborated kernel term."
+      "note": "Hook-typed DSLForm (`:check-fn checked-bool/check`) returns a type without emitting an elaborated kernel proof term."
     },
     {
       "path": "conformance/thesis-gate/expected-echo.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "dsl-form",
-      "note": "Descriptor-defined DSLForm has no elaborated kernel term."
+      "note": "Hook-typed DSLForm (`:check-fn expected-echo/check`) echoes any expected type for `\"ignored\"` with no kernel proof term."
     },
     {
       "path": "conformance/thesis-gate/inferred-bool.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "dsl-form",
-      "note": "Descriptor-defined DSLForm has no elaborated kernel term."
+      "note": "Hook-typed DSLForm (`:infer-fn inferred-type/infer`) returns a type without emitting an elaborated kernel proof term."
     },
     {
       "path": "conformance/thesis-gate/inferred-string.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "dsl-form",
-      "note": "Descriptor-defined DSLForm has no elaborated kernel term."
-    },
-    {
-      "path": "conformance/thesis-gate/nested-field-bool.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "dsl-form",
-      "note": "Descriptor-defined DSLForm has no elaborated kernel term."
-    },
-    {
-      "path": "conformance/thesis-gate/repeated-bool.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "dsl-form",
-      "note": "Descriptor-defined DSLForm has no elaborated kernel term."
-    },
-    {
-      "path": "conformance/thesis-gate/typed-field-bool.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "dsl-form",
-      "note": "Descriptor-defined DSLForm has no elaborated kernel term."
+      "note": "Hook-typed DSLForm (`:infer-fn inferred-type/infer`) returns a type without emitting an elaborated kernel proof term."
     },
     {
       "path": "conformance/thesis-gate/typed.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "dsl-form",
-      "note": "Descriptor-defined DSLForm has no elaborated kernel term."
+      "note": "Hook-typed DSLForm (`:check-fn literal-type/check`) computes a type string from raw AST with no kernel proof term."
     },
     {
       "path": "docs/snippets/home/library.lisp",
       "codes": ["kernel/unsupported-construct"],
       "category": "form-declaration",
-      "note": "Top-level `form` descriptor declaration (FormDecl) carries hooks not yet checked by the kernel."
-    },
-    {
-      "path": "examples/targets/stock.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unsupported-construct"],
-      "category": "layer-and-effect-lifting",
-      "note": "Contains a DefLayer declaration not yet modeled by the kernel and an `if` mixing a pure Bool branch with an Effect<Bool, ...> branch."
+      "note": "Top-level `form` descriptor declaration lowers to an empty CTypeDef(source: 'form') whose `:check` hook and IR body are not lowered to CoreExpr."
     }
   ]
 }

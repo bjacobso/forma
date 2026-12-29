@@ -19,9 +19,10 @@ per-folder totals.
 
 Files that the normal checker (`Engine.typecheck`) rejects with an error are
 excluded from the denominator. Every remaining cleanly-checking file is lowered
-with `lowerProgram`, inferred with `checkLoweredProgram`, elaborated with
-`elaborateToKernelModule(core, checked)` (which applies `checked.subst` to
-`nodeTypes`), and checked independently by `checkKernelModule`.
+with `lowerProgram`, inferred with `checkLoweredProgram` (which applies the
+final HM substitution to `nodeTypes` automatically), elaborated with
+`elaborateToKernelModule(checked.core, { nodeTypes: checked.nodeTypes })`, and
+checked independently by `checkKernelModule`.
 
 The test enforces three invariants:
 
@@ -39,22 +40,29 @@ The test enforces three invariants:
 
 ## Gap categories
 
-| Category | Meaning | What would close it |
-| --- | --- | --- |
-| `typeclass-and-instance` | `DefClass` and `Instance` declarations and calls to typeclass methods (`eq`, `show`, `fmap`, `compare`). The kernel refuses to silently skip unchecked instance bodies or synthesize untrusted method externals. | Elaborate typeclasses and instances into explicit dictionary records and dictionary-passing terms in `elaborate-kernel.ts` so every instance method body is checked as a regular kernel function. |
-| `dsl-form` | Descriptor-defined `DSLForm` expressions whose `:check` / `:infer` hooks currently produce no kernel proof term. | Have form elaborators emit core terms (or checked IR projections) that lower into `KernelTerm`s instead of leaving opaque `DSLForm` nodes. |
-| `form-declaration` | Top-level `(form ...)` declarations (`FormDecl`) carrying unchecked compile-time hooks. | Elaborate and verify form hook and projection bodies in the kernel core IR. |
-| `missing-node-type` | Expressions where HM inference does not record a type for a lowered parameter or beta-reduced lambda node (`fn` destructuring placeholders, immediately applied lambdas). | Record solved parameter and lambda types in `nodeTypes` during HM inference (or lower immediately applied lambdas to `Let` before `CoreExpr` reaches elaboration). |
-| `unsupported-literal` | Keyword literals (`LKeyword`), which are not part of the kernel core literal set and are no longer erased to `Unit`. | Add a `Keyword` literal and singleton/keyword type representation to `KernelType` and `KernelTerm`. |
-| `unsupported-pattern` | `PData` match patterns produced by `let` map/vector destructuring and nested record patterns inside tagged constructors. | Desugar `PData` patterns into explicit `Let` + `Field` / `nth` projections (or add structured record/list patterns to `KernelPattern`) with pattern binders placed in `localScope`. |
-| `signature-skolem-mismatch` | Explicitly polymorphic definitions (`(: f (-> a ...))`) where `nodeTypes` records a fresh type variable `tN` on the `Def` while the lambda parameter carries the rigid skolem `#a`. | Unify the declaration's quantified `tvars` with the skolem names used inside its body during elaboration (renaming `#a` to the declaration's `KVar`). |
-| `polymorphic-instantiation` | Generalized `define` / `let` bindings and polymorphic builtins (`reverse`, `=`, `conj`, `concat`) instantiated at multiple concrete types in one module. | Support `KForall` bindings on `Let`, emit explicit `typeArgs` at polymorphic call sites, and allow polymorphic builtins to be instantiated per call site via `typeArgs` rather than a single monomorphic entry in `externals`. |
-| `polymorphic-numeric-constraint` | Functions whose parameter remains a `$Numeric`-constrained variable (`t0`, `t1`) passed to `+` without a concrete `Int` or `Float` specialization. | Either default/monomorphize numeric parameters during elaboration or model `$Numeric` dictionaries explicitly in the kernel. |
-| `unchecked-collection-builtin` | Record/map operations (`merge`, `select-keys`) typed by special-case rules in `infer-collections.ts` rather than `builtinScheme`. | Elaborate closed-record `merge` and `select-keys` into explicit `Record` + `Field` terms (which the kernel already checks), or add closed kernel rules for record operations. |
-| `optional-coercion-and-builtin-adt` | Implicit `Option<T>` / `Optional<T>` field coercions and pattern matching on builtin `Some` / `None` constructors without a module `KTypeDecl`. | Register builtin `Option` / `Result` ADT declarations in the kernel environment and insert explicit coercions during elaboration. |
-| `literal-union-subtyping` | String literals checked against a literal `Union<...>` type. | Add literal types and union introduction/elimination rules (or explicit injections) to the kernel. |
-| `variadic-lambda` | Functions with `& rest` parameters (`CLam.restParam`). | Desugar variadic functions to explicit list-taking functions at elaboration time, or model rest parameters in `KernelTerm`. |
-| `layer-and-effect-lifting` | `DefLayer` declarations (currently rejected as `KUnsupportedDecl`) and `if` expressions combining a pure branch with an `Effect` branch. | Elaborate `DefLayer` service method implementations as checked kernel declarations and insert explicit `Pure` lifting on pure branches during elaboration. |
+### Remaining rejections (20 / 95)
+
+| Category | Count | Meaning | What would close it |
+| --- | ---: | --- | --- |
+| `typeclass-and-instance` | 10 | `DefClass` and `Instance` declarations and calls to typeclass methods (`eq`, `show`, `fmap`, `compare`). The kernel refuses to silently skip unchecked instance bodies or synthesize untrusted method externals. | Redesign HM typeclasses to discharge ground constraints instead of silently deferring missing instances, quantify method-local type variables, and record dictionary/instance witnesses during inference (plus update Stage 1 lie test X21). |
+| `dsl-form` | 5 | Hook-typed `DSLForm` expressions (`:check-fn` / `:infer-fn`) whose hooks return a claimed type without producing an elaborated kernel proof term (e.g. `expected-echo`, `literal-type`, `checked-bool`, `inferred-type`). Purely declarative slot-only forms now elaborate to checked `Declare` terms. | Have form hooks emit elaborated core terms (or checked IR records) that lower into verified `KernelTerm`s instead of returning raw type claims. |
+| `unsupported-literal` | 4 | Keyword literals (`LKeyword`), which are not part of the kernel core literal set and are never erased to `Unit`. | Add a checked `KKeyword` type and `Keyword` literal term to `KernelType`/`KernelTerm` and update Stage 1 lie test X20 from `kernel/unsupported-construct` to `kernel/type-mismatch`. |
+| `form-declaration` | 1 | Top-level `(form ...)` declarations (`FormDecl`), which `lowerProgram` currently drops to an empty `CTypeDef(source: "form")` without lowering `:check` hooks or IR bodies. | Lower and typecheck `(form ...)` hook and IR projection bodies into `CoreExpr` and verify them in `KernelModule`. |
+
+### Closed in RFC 0038 Stage 2 elaboration (0 rejections remaining)
+
+| Category | Closed | How it was closed |
+| --- | ---: | --- |
+| `missing-node-type` | 4 | Beta-reduced immediately applied lambdas recover explicit parameter types from call-site arguments in `elaborate-kernel.ts`. |
+| `unsupported-pattern` | 4 | Irrefutable `PData` map/vector patterns and nested record patterns inside constructors desugar into explicit `Let` + `Field` / `nth` / `rest` terms, with Int-to-Float widening via `__float`. |
+| `signature-skolem-mismatch` | 4 | `buildSkolemToVarMap` aligns rigid signature skolems in signed `Def` bodies with the declaration's quantified `KVar`s without touching existential GADT skolems. |
+| `polymorphic-instantiation` | 3 | Added hygienic `Let.tvars` generalization in the kernel and per-call-site `KForall` + `typeArgs` instantiation for polymorphic builtins (`reverse`, `=`, `conj`, `concat`, `reduce`, `nth`, `map`, etc.). |
+| `polymorphic-numeric-constraint` | 2 | Elaborates `$Numeric`-constrained functions to explicit dictionary record parameters and call sites to concrete `Int`/`Float` dictionary records checked as ordinary records and applications. |
+| `unchecked-collection-builtin` | 2 | Closed-record `merge` and `select-keys` desugar directly to `Let` + `Record` + `Field` terms. |
+| `optional-coercion-and-builtin-adt` | 2 | Registered fixed builtin `Option`/`Result` ADTs (`KERNEL_BUILTIN_TYPE_DECLS`) in the kernel and elaborated `Optional<T>` record fields to explicit `Some`/`None` constructors. |
+| `literal-union-subtyping` | 1 | Added checked `KLiteral`, `KUnion`, and `InjectUnion` to the kernel and inserted explicit injections during elaboration. |
+| `variadic-lambda` | 1 | Desugared `& rest` lambdas to explicit `List<T>` parameters and packed trailing call arguments into kernel `List` terms. |
+| `layer-and-effect-lifting` | 1 | Added checked `KLayerDecl` (verifying method signatures, completeness, errors, and requirements against `KServiceDecl`) and explicit `Pure` lifting on pure branches of effectful `If` expressions. |
 
 ## How to update `known-rejections.json`
 

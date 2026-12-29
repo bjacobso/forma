@@ -26,9 +26,11 @@ import {
   KRecord,
   KSkolem,
   KString,
+  KUnion,
   KVar,
   KVariant,
   type KernelType,
+  type KernelTypeDecl,
 } from "./types.js";
 
 // ---------------------------------------------------------------------------
@@ -272,6 +274,28 @@ const entries: readonly KernelBuiltinSignature[] = [
   numericEntry("__float", 1, KFloat, "forall a [$Numeric a]. (a) -> Float", "core-intrinsic"),
 ];
 
+/** Fixed builtin ADT declarations (`Option`, `Result`) owned by the trusted kernel. */
+export const KERNEL_BUILTIN_TYPE_DECLS: readonly KernelTypeDecl[] = [
+  {
+    _tag: "KTypeDecl",
+    name: "Option",
+    typeParams: ["a"],
+    constructors: [
+      { name: "Some", tvars: ["a"], fields: [a], returnType: KApp("Option", [a]) },
+      { name: "None", tvars: ["a"], fields: [], returnType: KApp("Option", [a]) },
+    ],
+  },
+  {
+    _tag: "KTypeDecl",
+    name: "Result",
+    typeParams: ["a", "e"],
+    constructors: [
+      { name: "Ok", tvars: ["a", "e"], fields: [a], returnType: KApp("Result", [a, e]) },
+      { name: "Err", tvars: ["a", "e"], fields: [e], returnType: KApp("Result", [a, e]) },
+    ],
+  },
+];
+
 /** Fixed builtin signature table owned by the trusted kernel. */
 export const KERNEL_BUILTINS: ReadonlyMap<string, KernelBuiltinSignature> = new Map(
   entries.map((entry) => [entry.name, entry]),
@@ -314,6 +338,7 @@ function containsUnsupported(t: KernelType): boolean {
     case "KVar":
     case "KSkolem":
     case "KCon":
+    case "KLiteral":
       return false;
     case "KUnsupported":
       return true;
@@ -331,6 +356,8 @@ function containsUnsupported(t: KernelType): boolean {
       return containsUnsupported(t.body);
     case "KEffect":
       return containsUnsupported(t.success);
+    case "KUnion":
+      return t.members.some(containsUnsupported);
   }
 }
 
@@ -344,6 +371,7 @@ function replaceVars(t: KernelType, subst: ReadonlyMap<string, KernelType>): Ker
     case "KUnit":
     case "KSkolem":
     case "KCon":
+    case "KLiteral":
     case "KUnsupported":
       return t;
     case "KVar":
@@ -371,6 +399,8 @@ function replaceVars(t: KernelType, subst: ReadonlyMap<string, KernelType>): Ker
     }
     case "KEffect":
       return KEffect(replaceVars(t.success, subst), t.errors, t.requirements);
+    case "KUnion":
+      return KUnion(t.members.map((m) => replaceVars(m, subst)));
   }
 }
 
@@ -457,6 +487,21 @@ function strictKernelEqual(left: KernelType, right: KernelType): boolean {
         sameStringSet(a.errors, be.errors) &&
         sameStringSet(a.requirements, be.requirements)
       );
+    }
+    case "KLiteral": {
+      const bl = b as Extract<KernelType, { _tag: "KLiteral" }>;
+      return a.kind === bl.kind && a.value === bl.value;
+    }
+    case "KUnion": {
+      const bu = b as Extract<KernelType, { _tag: "KUnion" }>;
+      if (a.members.length !== bu.members.length) return false;
+      const used = new Array<boolean>(bu.members.length).fill(false);
+      for (const ma of a.members) {
+        const idx = bu.members.findIndex((mb, i) => !used[i] && strictKernelEqual(ma, mb));
+        if (idx < 0) return false;
+        used[idx] = true;
+      }
+      return true;
     }
   }
 }
@@ -559,6 +604,15 @@ function matchSchemePattern(
         sameStringSet(p.errors, te.errors) &&
         sameStringSet(p.requirements, te.requirements)
       );
+    }
+    case "KLiteral": {
+      const tl = t as Extract<KernelType, { _tag: "KLiteral" }>;
+      return p.kind === tl.kind && p.value === tl.value;
+    }
+    case "KUnion": {
+      const tu = t as Extract<KernelType, { _tag: "KUnion" }>;
+      if (p.members.length !== tu.members.length) return false;
+      return p.members.every((pm, i) => matchSchemePattern(pm, tu.members[i]!, patternVars, bindings));
     }
   }
 }
