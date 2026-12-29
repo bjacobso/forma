@@ -19,12 +19,13 @@
  */
 
 import type { EvidenceTrustAccount } from "../store/types.js";
-import { KERNEL_BUILTINS, isBuiltinInstance } from "./builtins.js";
+import { KERNEL_BUILTINS, KERNEL_BUILTIN_TYPE_DECLS, isBuiltinInstance } from "./builtins.js";
 import {
   KERNEL_PROFILE,
   KERNEL_VERSION,
   KApp,
   KBool,
+  KCon,
   KEffect,
   KFloat,
   KForall,
@@ -34,6 +35,7 @@ import {
   KRecord,
   KSkolem,
   KString,
+  KUnion,
   KUnit,
   KUnsupported,
   KVar,
@@ -44,6 +46,7 @@ import {
   type KernelDiagnostic,
   type KernelDiagnosticCode,
   type KernelModule,
+  type KernelServiceDecl,
   type KernelSpan,
   type KernelTerm,
   type KernelType,
@@ -95,6 +98,8 @@ export interface KernelEnv {
   readonly eqs: ReadonlyMap<string, KernelType>;
   /** Skolem IDs currently in scope (used to prevent escape). */
   readonly activeSkolems: ReadonlySet<string>;
+  /** Rigid universally quantified type variables bound by enclosing declarations or let bindings. */
+  readonly boundTvars?: ReadonlySet<string> | undefined;
   readonly declName?: string | undefined;
 }
 
@@ -107,6 +112,7 @@ export function emptyKernelEnv(): KernelEnv {
     errors: new Map(),
     eqs: new Map(),
     activeSkolems: new Set(),
+    boundTvars: new Set(),
   };
 }
 
@@ -155,6 +161,10 @@ export function formatKernelType(t: KernelType): string {
       return `forall ${t.tvars.join(" ")}. ${formatKernelType(t.body)}`;
     case "KEffect":
       return `Effect<${formatKernelType(t.success)}, [${t.errors.join(", ")}], [${t.requirements.join(", ")}]>`;
+    case "KLiteral":
+      return t.kind === "string" ? JSON.stringify(t.value) : String(t.value);
+    case "KUnion":
+      return `Union<${t.members.map(formatKernelType).join(" | ")}>`;
     case "KUnsupported":
       return `<unsupported:${t.construct}>`;
   }
@@ -174,6 +184,7 @@ export function substituteKernelType(
     case "KUnit":
     case "KSkolem":
     case "KCon":
+    case "KLiteral":
     case "KUnsupported":
       return t;
     case "KVar":
@@ -203,6 +214,8 @@ export function substituteKernelType(
     }
     case "KEffect":
       return KEffect(substituteKernelType(t.success, subst), t.errors, t.requirements);
+    case "KUnion":
+      return KUnion(t.members.map((m) => substituteKernelType(m, subst)));
   }
 }
 
@@ -220,6 +233,7 @@ function normalizeType(
     case "KBool":
     case "KUnit":
     case "KCon":
+    case "KLiteral":
     case "KUnsupported":
       return t;
     case "KVar": {
@@ -261,6 +275,8 @@ function normalizeType(
     }
     case "KEffect":
       return KEffect(normalizeType(t.success, eqs, seen), t.errors, t.requirements);
+    case "KUnion":
+      return KUnion(t.members.map((m) => normalizeType(m, eqs, seen)));
   }
 }
 
@@ -274,6 +290,7 @@ function collectSkolems(t: KernelType, out: Set<string> = new Set()): Set<string
     case "KUnit":
     case "KVar":
     case "KCon":
+    case "KLiteral":
     case "KUnsupported":
       return out;
     case "KSkolem":
@@ -297,6 +314,9 @@ function collectSkolems(t: KernelType, out: Set<string> = new Set()): Set<string
       return collectSkolems(t.body, out);
     case "KEffect":
       return collectSkolems(t.success, out);
+    case "KUnion":
+      for (const m of t.members) collectSkolems(m, out);
+      return out;
   }
 }
 
@@ -314,6 +334,7 @@ export function collectFreeKernelVars(
     case "KUnit":
     case "KSkolem":
     case "KCon":
+    case "KLiteral":
     case "KUnsupported":
       return out;
     case "KVar":
@@ -340,6 +361,9 @@ export function collectFreeKernelVars(
     }
     case "KEffect":
       return collectFreeKernelVars(t.success, bound, out);
+    case "KUnion":
+      for (const m of t.members) collectFreeKernelVars(m, bound, out);
+      return out;
   }
 }
 
@@ -358,6 +382,7 @@ export function findUnsupportedKernelType(
     case "KVar":
     case "KSkolem":
     case "KCon":
+    case "KLiteral":
       return undefined;
     case "KList":
       return findUnsupportedKernelType(t.elem);
@@ -393,6 +418,13 @@ export function findUnsupportedKernelType(
       return findUnsupportedKernelType(t.body);
     case "KEffect":
       return findUnsupportedKernelType(t.success);
+    case "KUnion": {
+      for (const m of t.members) {
+        const hit = findUnsupportedKernelType(m);
+        if (hit) return hit;
+      }
+      return undefined;
+    }
   }
 }
 
@@ -511,6 +543,21 @@ export function kernelTypesEqual(
         sameStringSet(na.errors, bEff.errors) &&
         sameStringSet(na.requirements, bEff.requirements)
       );
+    }
+    case "KLiteral": {
+      const bLit = nb as Extract<KernelType, { _tag: "KLiteral" }>;
+      return na.kind === bLit.kind && na.value === bLit.value;
+    }
+    case "KUnion": {
+      const bUnion = nb as Extract<KernelType, { _tag: "KUnion" }>;
+      if (na.members.length !== bUnion.members.length) return false;
+      const used = new Array<boolean>(bUnion.members.length).fill(false);
+      for (const ma of na.members) {
+        const idx = bUnion.members.findIndex((mb, i) => !used[i] && kernelTypesEqual(ma, mb, eqs));
+        if (idx < 0) return false;
+        used[idx] = true;
+      }
+      return true;
     }
   }
 }
@@ -810,6 +857,18 @@ export function matchGadtReturn(
       );
     }
 
+    if (ns._tag === "KLiteral" && nc._tag === "KLiteral") {
+      return ns.kind === nc.kind && ns.value === nc.value;
+    }
+
+    if (ns._tag === "KUnion" && nc._tag === "KUnion") {
+      if (ns.members.length !== nc.members.length) return false;
+      for (let i = 0; i < ns.members.length; i++) {
+        if (!matchPair(ns.members[i]!, nc.members[i]!)) return false;
+      }
+      return true;
+    }
+
     return kernelTypesEqual(ns, nc, localEqs);
   };
 
@@ -820,6 +879,7 @@ export function matchGadtReturn(
 /**
  * Whether `t` is provably uninhabited strictly in the kernel's own terms:
  * - A closed empty `KVariant` (`cases.length === 0 && tail === undefined`), or
+ * - An empty `KUnion` (`members.length === 0`), or
  * - A nominal `KCon`/`KApp` whose `KTypeDecl` is declared in `env.typeDecls`
  *   with matching type-parameter arity and zero constructors that can match `t`
  *   under `matchGadtReturn`.
@@ -828,6 +888,9 @@ function isProvablyUninhabited(t: KernelType, env: KernelEnv): boolean {
   const nt = normalizeType(t, env.eqs);
   if (nt._tag === "KVariant") {
     return nt.tail === undefined && nt.cases.length === 0;
+  }
+  if (nt._tag === "KUnion") {
+    return nt.members.length === 0;
   }
   const typeName = nt._tag === "KCon" ? nt.name : nt._tag === "KApp" ? nt.con : undefined;
   if (!typeName) return false;
@@ -1024,8 +1087,38 @@ export function checkKernelTerm(
 
       case "Let": {
         rejectIfUnsupportedType(node.type, diagnostics, node.span, curEnv.declName, `let binding '${node.name}'`);
-        check(curEnv, node.value, node.type);
-        const nextEnv = extendVars(curEnv, [[node.name, node.type]]);
+        const tvars = node.tvars ?? [];
+        let valueEnv = curEnv;
+        if (tvars.length > 0) {
+          // Hygiene check: quantified variables must be unique and must not be
+          // free in the enclosing value environment, bound by an enclosing
+          // declaration/let, active in equations, or free in the expected type.
+          const outerFree = new Set<string>(curEnv.boundTvars ?? []);
+          for (const vt of curEnv.vars.values()) collectFreeKernelVars(vt, new Set(), outerFree);
+          for (const [k, eqT] of curEnv.eqs) {
+            if (k.startsWith("var:")) outerFree.add(k.slice(4));
+            collectFreeKernelVars(eqT, new Set(), outerFree);
+          }
+          if (exp) collectFreeKernelVars(exp, new Set(), outerFree);
+          const seen = new Set<string>();
+          for (const tv of tvars) {
+            if (seen.has(tv) || outerFree.has(tv)) {
+              emit(
+                diagnostics,
+                "kernel/skolem-escape",
+                `Polymorphic let binding '${node.name}' cannot generalize type variable '${tv}' that is already bound in scope.`,
+                { declName: curEnv.declName, span: node.span, entry: tv },
+              );
+            }
+            seen.add(tv);
+          }
+          const nextBound = new Set(curEnv.boundTvars ?? []);
+          for (const tv of tvars) nextBound.add(tv);
+          valueEnv = { ...curEnv, boundTvars: nextBound };
+        }
+        check(valueEnv, node.value, node.type);
+        const boundType = tvars.length > 0 ? KForall(tvars, node.type) : node.type;
+        const nextEnv = extendVars(curEnv, [[node.name, boundType]]);
         return synth(nextEnv, node.body, exp);
       }
 
@@ -1588,6 +1681,64 @@ export function checkKernelTerm(
         for (const r of bodyType.requirements) accReqs.add(r);
         return KEffect(bodyType.success, [...accErrors], [...accReqs]);
       }
+
+      case "InjectUnion": {
+        rejectIfUnsupportedType(node.unionType, diagnostics, node.span, curEnv.declName, "union injection");
+        const target = normalizeType(node.unionType, curEnv.eqs);
+        const valType = normalizeType(synth(curEnv, node.value), curEnv.eqs);
+        if (target._tag !== "KUnion" || target.members.length === 0) {
+          emit(
+            diagnostics,
+            "kernel/type-mismatch",
+            `Union injection requires a non-empty Union target type, got ${formatKernelType(target)}.`,
+            {
+              declName: curEnv.declName,
+              span: node.span,
+              expected: "Union<...>",
+              actual: formatKernelType(target),
+            },
+          );
+          return target;
+        }
+        const matchesMember = (member: KernelType): boolean => {
+          const m = normalizeType(member, curEnv.eqs);
+          if (m._tag === "KLiteral") {
+            if (m.kind === "string" && node.value._tag === "String") return node.value.value === m.value;
+            if (m.kind === "int" && node.value._tag === "Int") return node.value.value === m.value;
+            if (m.kind === "bool" && node.value._tag === "Bool") return node.value.value === m.value;
+            return false;
+          }
+          return kernelTypesEqual(valType, m, curEnv.eqs);
+        };
+        if (!target.members.some(matchesMember)) {
+          emit(
+            diagnostics,
+            "kernel/type-mismatch",
+            `Value of type ${formatKernelType(valType)} is not a member of ${formatKernelType(target)}.`,
+            {
+              declName: curEnv.declName,
+              span: node.span,
+              expected: formatKernelType(target),
+              actual: formatKernelType(valType),
+            },
+          );
+        }
+        return target;
+      }
+
+      case "Declare": {
+        for (const slot of node.slots) {
+          rejectIfUnsupportedType(
+            slot.type,
+            diagnostics,
+            slot.span ?? node.span,
+            curEnv.declName,
+            `declaration '${node.form}' slot '${slot.name}'`,
+          );
+          check(curEnv, slot.value, slot.type);
+        }
+        return KCon("Declaration");
+      }
     }
   };
 
@@ -1624,8 +1775,27 @@ export function checkKernelModule(mod: KernelModule): KernelCheckResult {
   const vars = new Map<string, KernelType>();
   const ctors = new Map<string, KernelCtorDecl>();
   const typeDecls = new Map<string, KernelTypeDecl>();
+  const builtinTypeNames = new Set<string>();
   const services = new Map<string, KernelServiceOpEntry>();
+  const serviceDecls = new Map<string, KernelServiceDecl>();
   const errors = new Map<string, KernelType>();
+
+  // Pre-register fixed builtin ADTs (`Option`, `Result`) owned by the kernel.
+  for (const builtinType of KERNEL_BUILTIN_TYPE_DECLS) {
+    typeDecls.set(builtinType.name, builtinType);
+    builtinTypeNames.add(builtinType.name);
+    for (const ctor of builtinType.constructors) {
+      ctors.set(ctor.name, ctor);
+      const qualifiedCtor = ctor.name.includes(".") ? ctor.name : `${builtinType.name}.${ctor.name}`;
+      ctors.set(qualifiedCtor, ctor);
+      const ctorType =
+        ctor.fields.length === 0
+          ? KForall(ctor.tvars ?? [], ctor.returnType)
+          : KForall(ctor.tvars ?? [], KFun(ctor.fields, ctor.returnType));
+      vars.set(ctor.name, ctorType);
+      vars.set(qualifiedCtor, ctorType);
+    }
+  }
 
   if (mod.errors) {
     for (const [name, payloadType] of Object.entries(mod.errors)) {
@@ -1677,7 +1847,8 @@ export function checkKernelModule(mod: KernelModule): KernelCheckResult {
     }
 
     if (decl._tag === "KTypeDecl") {
-      const existing = typeDecls.get(decl.name);
+      const existing = builtinTypeNames.has(decl.name) ? undefined : typeDecls.get(decl.name);
+      builtinTypeNames.delete(decl.name);
       if (existing) {
         if (existing.typeParams.length !== decl.typeParams.length) {
           emit(
@@ -1713,6 +1884,7 @@ export function checkKernelModule(mod: KernelModule): KernelCheckResult {
         vars.set(qualifiedCtor, ctorType);
       }
     } else if (decl._tag === "KServiceDecl") {
+      serviceDecls.set(decl.name, decl);
       for (const op of decl.ops) {
         for (const p of op.params) {
           rejectIfUnsupportedType(p, diagnostics, decl.span, `${decl.name}.${op.name}`, "service parameter");
@@ -1754,17 +1926,141 @@ export function checkKernelModule(mod: KernelModule): KernelCheckResult {
   const checkedDecls = new Map<string, KernelCheckedDecl>();
 
   for (const decl of mod.decls) {
-    if (decl._tag !== "KValueDecl") continue;
-    const declEnv: KernelEnv = { ...baseEnv, declName: decl.name };
-    const result = checkKernelTerm(declEnv, decl.body, decl.type);
-    diagnostics.push(...result.diagnostics);
-    const eff = extractEffectSummary(decl.type);
-    checkedDecls.set(decl.name, {
-      name: decl.name,
-      type: KForall(decl.tvars ?? [], decl.type),
-      errors: eff.errors,
-      requirements: eff.requirements,
-    });
+    if (decl._tag === "KValueDecl") {
+      const declEnv: KernelEnv = {
+        ...baseEnv,
+        boundTvars: new Set(decl.tvars ?? []),
+        declName: decl.name,
+      };
+      const result = checkKernelTerm(declEnv, decl.body, decl.type);
+      diagnostics.push(...result.diagnostics);
+      const eff = extractEffectSummary(decl.type);
+      checkedDecls.set(decl.name, {
+        name: decl.name,
+        type: KForall(decl.tvars ?? [], decl.type),
+        errors: eff.errors,
+        requirements: eff.requirements,
+      });
+      continue;
+    }
+
+    if (decl._tag === "KLayerDecl") {
+      const svcDecl = serviceDecls.get(decl.service);
+      if (!svcDecl) {
+        emit(
+          diagnostics,
+          "kernel/unknown-service-op",
+          `Layer '${decl.name}' provides unknown service '${decl.service}'.`,
+          { declName: decl.name, span: decl.span, entry: decl.service },
+        );
+        continue;
+      }
+
+      const layerErrors = [...new Set(decl.errors ?? [])].sort();
+      const layerReqs = [...new Set(decl.requirements ?? [])].sort();
+      let layerEnv: KernelEnv = { ...baseEnv, declName: decl.name };
+
+      for (const step of decl.setup ?? []) {
+        rejectIfUnsupportedType(step.type, diagnostics, step.span ?? decl.span, decl.name, `layer setup '${step.name}'`);
+        if (step.kind === "let") {
+          const stepRes = checkKernelTerm(layerEnv, step.value, step.type);
+          diagnostics.push(...stepRes.diagnostics);
+          layerEnv = extendVars(layerEnv, [[step.name, step.type]]);
+        } else {
+          const stepRes = checkKernelTerm(
+            layerEnv,
+            step.effect,
+            KEffect(step.type, layerErrors, layerReqs),
+          );
+          diagnostics.push(...stepRes.diagnostics);
+          layerEnv = extendVars(layerEnv, [[step.name, step.type]]);
+        }
+      }
+
+      const opByName = new Map(svcDecl.ops.map((op) => [op.name, op]));
+      const methodByName = new Map<string, (typeof decl.methods)[number]>();
+      for (const method of decl.methods) {
+        if (!opByName.has(method.name)) {
+          emit(
+            diagnostics,
+            "kernel/unknown-service-op",
+            `Layer '${decl.name}' defines unknown method '${method.name}' for service '${decl.service}'.`,
+            { declName: decl.name, span: method.span ?? decl.span, entry: `${decl.service}.${method.name}` },
+          );
+          continue;
+        }
+        if (methodByName.has(method.name)) {
+          emit(
+            diagnostics,
+            "kernel/type-mismatch",
+            `Layer '${decl.name}' defines duplicate method '${method.name}' for service '${decl.service}'.`,
+            { declName: decl.name, span: method.span ?? decl.span, entry: `${decl.service}.${method.name}` },
+          );
+          continue;
+        }
+        methodByName.set(method.name, method);
+      }
+
+      for (const op of svcDecl.ops) {
+        const method = methodByName.get(op.name);
+        if (!method) {
+          emit(
+            diagnostics,
+            "kernel/missing-field",
+            `Layer '${decl.name}' is missing required method '${op.name}' for service '${decl.service}'.`,
+            { declName: decl.name, span: decl.span, entry: `${decl.service}.${op.name}` },
+          );
+          continue;
+        }
+        const methodSpan = method.span ?? decl.span;
+        if (method.params.length !== op.params.length) {
+          emit(
+            diagnostics,
+            "kernel/arity-mismatch",
+            `Layer method '${decl.name}.${op.name}' expects ${op.params.length} parameter(s), got ${method.params.length}.`,
+            { declName: decl.name, span: methodSpan, entry: `${decl.service}.${op.name}` },
+          );
+        }
+        for (const mp of method.params) {
+          rejectIfUnsupportedType(mp.type, diagnostics, methodSpan, decl.name, `layer method '${op.name}' parameter '${mp.name}'`);
+        }
+        const paramCount = Math.min(method.params.length, op.params.length);
+        for (let i = 0; i < paramCount; i++) {
+          const mp = method.params[i]!;
+          const ep = op.params[i]!;
+          if (!kernelTypesEqual(mp.type, ep)) {
+            emit(
+              diagnostics,
+              "kernel/type-mismatch",
+              `Layer method '${decl.name}.${op.name}' parameter ${i + 1} mismatch: expected ${formatKernelType(ep)}, got ${formatKernelType(mp.type)}.`,
+              {
+                declName: decl.name,
+                span: methodSpan,
+                expected: formatKernelType(ep),
+                actual: formatKernelType(mp.type),
+              },
+            );
+          }
+        }
+        const methodEnv = extendVars(
+          layerEnv,
+          method.params.map((p) => [p.name, p.type] as [string, KernelType]),
+        );
+        const expectedRet =
+          op.result._tag === "KEffect"
+            ? KEffect(op.result.success, op.result.errors, [...op.result.requirements, ...layerReqs])
+            : KEffect(op.result, [], layerReqs);
+        const bodyRes = checkKernelTerm(methodEnv, method.body, expectedRet);
+        diagnostics.push(...bodyRes.diagnostics);
+      }
+
+      checkedDecls.set(decl.name, {
+        name: decl.name,
+        type: KApp("Layer", [KCon(decl.service)]),
+        errors: layerErrors,
+        requirements: layerReqs,
+      });
+    }
   }
 
   return {

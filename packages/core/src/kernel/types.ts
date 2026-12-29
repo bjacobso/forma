@@ -72,6 +72,17 @@ export type KernelType =
       readonly errors: readonly string[];
       readonly requirements: readonly string[];
     }
+  /** Singleton literal type (e.g. `"manager"`, `42`, `true`). */
+  | {
+      readonly _tag: "KLiteral";
+      readonly kind: "string" | "int" | "bool";
+      readonly value: string | number | boolean;
+    }
+  /** Closed finite union type (e.g. `Union<"manager" | "finance">`). */
+  | {
+      readonly _tag: "KUnion";
+      readonly members: readonly KernelType[];
+    }
   /** Marker for a type outside the kernel's verified core fragment (always rejected). */
   | {
       readonly _tag: "KUnsupported";
@@ -154,6 +165,20 @@ export const KEffect = (
   requirements: [...new Set(requirements)].sort(),
 });
 
+export const KLiteral = (
+  kind: "string" | "int" | "bool",
+  value: string | number | boolean,
+): KernelType => ({
+  _tag: "KLiteral",
+  kind,
+  value,
+});
+
+export const KUnion = (members: readonly KernelType[]): KernelType => ({
+  _tag: "KUnion",
+  members,
+});
+
 // ---------------------------------------------------------------------------
 // Kernel Terms (Fully Annotated Core IR)
 // ---------------------------------------------------------------------------
@@ -219,6 +244,13 @@ export type KernelDoStep =
       readonly span?: KernelSpan | undefined;
     };
 
+export interface KernelDeclareSlot {
+  readonly name: string;
+  readonly type: KernelType;
+  readonly value: KernelTerm;
+  readonly span?: KernelSpan | undefined;
+}
+
 export type KernelTerm =
   | { readonly _tag: "Int"; readonly value: number; readonly span?: KernelSpan | undefined }
   | { readonly _tag: "Float"; readonly value: number; readonly span?: KernelSpan | undefined }
@@ -249,6 +281,8 @@ export type KernelTerm =
   | {
       readonly _tag: "Let";
       readonly name: string;
+      /** Optional universal type parameters for let-polymorphic local bindings. */
+      readonly tvars?: readonly string[] | undefined;
       readonly type: KernelType;
       readonly value: KernelTerm;
       readonly body: KernelTerm;
@@ -340,6 +374,18 @@ export type KernelTerm =
       readonly span?: KernelSpan | undefined;
     }
   | {
+      readonly _tag: "InjectUnion";
+      readonly value: KernelTerm;
+      readonly unionType: KernelType;
+      readonly span?: KernelSpan | undefined;
+    }
+  | {
+      readonly _tag: "Declare";
+      readonly form: string;
+      readonly slots: readonly KernelDeclareSlot[];
+      readonly span?: KernelSpan | undefined;
+    }
+  | {
       readonly _tag: "Unsupported";
       readonly construct: string;
       readonly reason?: string | undefined;
@@ -393,6 +439,26 @@ export interface KernelValueDecl {
   readonly span?: KernelSpan | undefined;
 }
 
+export interface KernelLayerMethod {
+  readonly name: string;
+  readonly params: readonly KernelParam[];
+  readonly body: KernelTerm;
+  readonly span?: KernelSpan | undefined;
+}
+
+export interface KernelLayerDecl {
+  readonly _tag: "KLayerDecl";
+  readonly name: string;
+  readonly service: string;
+  readonly setup?: readonly KernelDoStep[] | undefined;
+  readonly methods: readonly KernelLayerMethod[];
+  /** Declared setup error set (each service method's errors are checked against its KServiceDecl). */
+  readonly errors?: readonly string[] | undefined;
+  /** Declared service requirement set for layer setup and method bodies. */
+  readonly requirements?: readonly string[] | undefined;
+  readonly span?: KernelSpan | undefined;
+}
+
 export interface KernelUnsupportedDecl {
   readonly _tag: "KUnsupportedDecl";
   readonly construct: string;
@@ -405,6 +471,7 @@ export type KernelDecl =
   | KernelTypeDecl
   | KernelServiceDecl
   | KernelValueDecl
+  | KernelLayerDecl
   | KernelUnsupportedDecl;
 
 export interface KernelModule {
