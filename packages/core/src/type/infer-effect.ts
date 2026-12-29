@@ -1205,6 +1205,7 @@ export const inferDefLayer = (
         const bodyT = applyType(yield* Ref.get(ctx.subst), yield* inferExpr(helperEnv, helper.body));
         const helperSubst = yield* Ref.get(ctx.subst);
         const helperType = helper.params ? fnType(paramTypes.map((p) => applyType(helperSubst, p)), bodyT) : bodyT;
+        yield* ctx.recordType(`${expr.id}:helper:${helper.name}`, helperType);
         layerEnv.set(helper.name, mono(helperType));
       }
 

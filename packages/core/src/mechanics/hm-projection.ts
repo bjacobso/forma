@@ -22,10 +22,12 @@ import {
   emptySet,
   prim,
   resolve,
+  tFloat,
   tNever,
   tString,
   tUnit,
   tUnknown,
+  widenLiteral,
   type LayerType,
   type MField,
   type MType,
@@ -89,6 +91,10 @@ function mkUnion(members: readonly MType[]): MType {
   return { kind: "union", members: flat };
 }
 
+function invariant(detail: string): never {
+  throw new Error(`Projection invariant: ${detail}`);
+}
+
 function mkIntersect(members: readonly MType[]): MType {
   const flat: MType[] = [];
   for (const member of members) {
@@ -98,7 +104,7 @@ function mkIntersect(members: readonly MType[]): MType {
       flat.push(item);
     }
   }
-  if (flat.length === 0) return tUnknown;
+  if (flat.length === 0) invariant("empty Intersect");
   if (flat.length === 1) return flat[0]!;
   return { kind: "intersect", members: flat };
 }
@@ -226,27 +232,22 @@ export function hmTypeToMType(type: Type, env: TypeEnvironment): MType {
         return { kind: "function", params: [go(t.rest)], result: go(t.res) };
 
       case "TApp": {
-        if (t.con._tag !== "TCon") return tUnknown;
+        if (t.con._tag !== "TCon") invariant(t.con._tag);
         const conName = t.con.name;
 
         switch (conName) {
           case "Effect": {
             const op = extractOperationalEffect(t);
-            if (op) {
-              return effectOf(
-                go(op.success),
-                hmProvenanceToMechanics(op.errors),
-                hmProvenanceToMechanics(op.requirements),
-              );
-            }
-            if (t.args.length >= 1) {
-              return effectOf(go(t.args[0]!));
-            }
-            return tUnknown;
+            if (!op) invariant(conName);
+            return effectOf(
+              go(op.success),
+              hmProvenanceToMechanics(op.errors),
+              hmProvenanceToMechanics(op.requirements),
+            );
           }
 
           case "Stream": {
-            if (t.args.length === 0) return tUnknown;
+            if (t.args.length === 0) invariant(conName);
             const item = go(t.args[0]!);
             const errors =
               t.args[1]?._tag === "TApp"
@@ -260,7 +261,7 @@ export function hmTypeToMType(type: Type, env: TypeEnvironment): MType {
           }
 
           case "Fiber": {
-            if (t.args.length === 0) return tUnknown;
+            if (t.args.length === 0) invariant(conName);
             const success = go(t.args[0]!);
             const errors =
               t.args[1]?._tag === "TApp"
@@ -271,25 +272,28 @@ export function hmTypeToMType(type: Type, env: TypeEnvironment): MType {
 
           case "Layer": {
             const layer = hmLayerToLayerType(t, env);
-            return layer ? { kind: "layer", layer } : tUnknown;
+            if (!layer) invariant(conName);
+            return { kind: "layer", layer };
           }
 
           case "List":
           case "Set":
           case "Array":
-            return t.args.length >= 1 ? { kind: "array", item: go(t.args[0]!) } : tUnknown;
+            if (t.args.length < 1) invariant(conName);
+            return { kind: "array", item: go(t.args[0]!) };
 
           case "Option":
-            return t.args.length >= 1 ? { kind: "option", item: go(t.args[0]!) } : tUnknown;
+            if (t.args.length < 1) invariant(conName);
+            return { kind: "option", item: go(t.args[0]!) };
 
           case "Result":
-            return t.args.length >= 2
-              ? { kind: "result", success: go(t.args[0]!), failure: go(t.args[1]!) }
-              : tUnknown;
+            if (t.args.length < 2) invariant(conName);
+            return { kind: "result", success: go(t.args[0]!), failure: go(t.args[1]!) };
 
           case "Ref":
           case "RefCell":
-            return t.args.length >= 1 ? { kind: "ref", item: go(t.args[0]!) } : tUnknown;
+            if (t.args.length < 1) invariant(conName);
+            return { kind: "ref", item: go(t.args[0]!) };
 
           case "Map": {
             if (t.args.length >= 2) {
@@ -298,7 +302,7 @@ export function hmTypeToMType(type: Type, env: TypeEnvironment): MType {
             if (t.args.length === 1) {
               return { kind: "map", key: tString, value: go(t.args[0]!) };
             }
-            return tUnknown;
+            invariant(conName);
           }
 
           case "Tuple":
@@ -314,11 +318,12 @@ export function hmTypeToMType(type: Type, env: TypeEnvironment): MType {
             if (t.args.length >= 2 && t.args[0]?._tag === "TCon") {
               return { kind: "brand", name: t.args[0].name, base: go(t.args[1]!) };
             }
-            return tUnknown;
+            invariant(conName);
           }
 
           case "Optional":
-            return t.args.length >= 1 ? mkUnion([go(t.args[0]!), tUnit]) : tUnknown;
+            if (t.args.length < 1) invariant(conName);
+            return mkUnion([go(t.args[0]!), tUnit]);
 
           default: {
             if (env.errors.has(conName)) return { kind: "error", name: conName };
@@ -664,4 +669,111 @@ export function preserveNamedAliases(
     default:
       return hmType;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Explicit shape-projection rules (HM `MType` -> Mechanics IR shape)
+// ---------------------------------------------------------------------------
+
+/**
+ * Unwraps an `Effect` recorded at a pure expression's span when direct-style
+ * effect lifting wrapped that expression in `(do! [...] (succeed expr))`
+ * sharing the same source span.
+ */
+export function unwrapLiftedEffectValue(type: MType | undefined): MType | undefined {
+  return type?.kind === "effect" ? type.success : type;
+}
+
+/**
+ * Projects a Mechanics `Pure`/`Value` effect node from its inner value type:
+ * if the value is already an `Effect`, it passes through; otherwise it is
+ * lifted into a pure `Effect<T, [], []>` (preserving aliases from `hmEff` if present).
+ */
+export function projectPureEffect(
+  valueType: MType,
+  hmEff: (MType & { readonly kind: "effect" }) | undefined,
+  env: TypeEnvironment,
+): MType & { readonly kind: "effect" } {
+  if (valueType.kind === "effect") return valueType;
+  const lifted = effectOf(valueType);
+  return hmEff ? (preserveNamedAliases(hmEff, lifted, env) as MType & { readonly kind: "effect" }) : lifted;
+}
+
+/**
+ * Projects a Mechanics `Fail` node: HM unifies `fail`'s polymorphic success
+ * variable with the enclosing expected type, while Mechanics keeps `Never` as
+ * the success type alongside HM's inferred errors and requirements.
+ */
+export function projectFailEffect(
+  hmEff: MType & { readonly kind: "effect" },
+): MType & { readonly kind: "effect" } {
+  return effectOf(tNever, hmEff.errors, hmEff.requirements);
+}
+
+/**
+ * Projects an HM `Provenance` error set into the union `MType` bound by a
+ * wildcard `catch-all` / `(_ err)` handler.
+ */
+export function projectErrorUnion(errors: Provenance): MType {
+  return mkUnion([...errors.keys()].map((name) => ({ kind: "error", name })));
+}
+
+export function isIntMType(type: MType | undefined): boolean {
+  if (!type) return false;
+  const widened = widenLiteral(type);
+  return widened.kind === "prim" && widened.name === "Int";
+}
+
+export function hasMTypeVar(type: MType): boolean {
+  switch (type.kind) {
+    case "var":
+      return true;
+    case "array":
+    case "option":
+    case "ref":
+      return hasMTypeVar(type.item);
+    case "map":
+      return hasMTypeVar(type.value) || (type.key ? hasMTypeVar(type.key) : false);
+    case "result":
+      return hasMTypeVar(type.success) || hasMTypeVar(type.failure);
+    case "tuple":
+      return type.items.some(hasMTypeVar);
+    case "function":
+      return type.params.some(hasMTypeVar) || hasMTypeVar(type.result);
+    case "effect":
+      return hasMTypeVar(type.success);
+    default:
+      return false;
+  }
+}
+
+/**
+ * Preserves a numeric-polymorphic function signature (such as `(define plus +)`
+ * or `(define absolute abs)`) whose declared `expected` type carries a type
+ * variable while HM's inferred type on the operator node was defaulted to `Int`.
+ */
+export function preserveNumericPolymorphism(
+  hmType: MType | undefined,
+  expected: MType | undefined,
+): MType | undefined {
+  if (expected?.kind === "function" && hasMTypeVar(expected)) return expected;
+  return hmType;
+}
+
+/**
+ * Projects the accumulator result of `(reduce <arith-op> seed list)`:
+ * uses HM's concrete result when instantiated, or preserves the numeric-polymorphic
+ * item/float type when HM left an uninstantiated generic type variable.
+ */
+export function projectNumericReduceResult(
+  operator: string,
+  hmRes: MType,
+  seed: MType,
+  item: MType,
+): MType {
+  if (!hasMTypeVar(hmRes)) return hmRes;
+  const widened = widenLiteral(seed);
+  return operator === "/" || (widened.kind === "prim" && widened.name === "Float")
+    ? tFloat
+    : item;
 }
