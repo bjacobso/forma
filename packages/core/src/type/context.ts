@@ -32,6 +32,72 @@ import { sha256 } from "../source/sha256.js";
 export interface PendingConstraint {
   readonly constraint: Constraint;
   readonly origin: Origin;
+  /** 0-based position among the callee scheme's non-`$Numeric` typeclass constraints. */
+  readonly constraintIndex?: number | undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Typeclass Resolution Evidence (Untrusted Metadata for Kernel Elaboration)
+// ---------------------------------------------------------------------------
+
+/**
+ * Untrusted evidence tree recorded during HM typeclass resolution describing
+ * how a single constraint obligation at a use site or instance superclass was
+ * satisfied. Consumed by `elaborateToKernelModule` to emit ordinary dictionary
+ * records, applications, and projections checked independently by the kernel.
+ */
+export type ConstraintEvidence =
+  | {
+      /** Satisfied by a registered `(instance ...)` declaration. */
+      readonly kind: "instance";
+      /** `CInstance.id` of the matched instance declaration. */
+      readonly instanceId: string;
+      readonly className: string;
+      /** Resolved constraint type arguments. */
+      readonly constraintArgs: readonly Type[];
+      /** Concrete type arguments bound to the instance's head type variables (in traversal order). */
+      readonly instanceTypeArgs: readonly Type[];
+      /** Recursive evidence for each constraint in the instance's context (`inst.constraints`). */
+      readonly contextEvidence: readonly ConstraintEvidence[];
+      /** Recursive evidence for each superclass constraint in `classInfo.supers`. */
+      readonly superclassEvidence: readonly ConstraintEvidence[];
+    }
+  | {
+      /** Satisfied by a dictionary parameter of an enclosing constrained `Def`, `Let`, or `Instance`. */
+      readonly kind: "param";
+      /** `CoreExpr.id` of the owning `Def`, `Let` binding, or `Instance`. */
+      readonly ownerNodeId: string;
+      /** 0-based index into the owner's dictionary parameter list. */
+      readonly paramIndex: number;
+      readonly className: string;
+      readonly constraintArgs: readonly Type[];
+      /** Superclass projection chain from the owner's dictionary (e.g. `["Eq"]` from `Ord a`). */
+      readonly superclassPath?: readonly string[] | undefined;
+    };
+
+/** Generalized typeclass constraints attached to a `Def`, `Let` binding, or `Instance`. */
+export interface BindingConstraintInfo {
+  readonly ownerNodeId: string;
+  readonly name: string;
+  /** Quantified type variable IDs of the owner. */
+  readonly tvars: readonly string[];
+  /** Non-`$Numeric` typeclass constraints in dictionary parameter order. */
+  readonly constraints: readonly Constraint[];
+  /** For `Instance` owners: the resolved instance head type arguments (post-alias expansion). */
+  readonly instanceArgs?: readonly Type[] | undefined;
+}
+
+/**
+ * Per-program typeclass resolution evidence keyed by `CoreExpr.id`, stored
+ * alongside `nodeTypes` and zonked with the final HM substitution.
+ */
+export interface EvidenceMap {
+  /** Per use-site (`Var.id`) evidence entries ordered to match the callee's non-`$Numeric` constraints. */
+  readonly sites: ReadonlyMap<string, readonly ConstraintEvidence[]>;
+  /** Per constrained `Def`, `Let` binding, or `Instance` generalized dictionary parameter metadata. */
+  readonly bindings: ReadonlyMap<string, BindingConstraintInfo>;
+  /** Per `Instance` (`Instance.id`) resolved superclass evidence (in `classInfo.supers` order). */
+  readonly instanceSupers: ReadonlyMap<string, readonly ConstraintEvidence[]>;
 }
 
 // ---------------------------------------------------------------------------
@@ -50,6 +116,8 @@ export interface CapturedKernelUnit {
   readonly sourceId: string;
   readonly core: readonly import("./core-expr.js").CoreExpr[];
   readonly nodeTypes: NodeTypeMap;
+  /** Optional zonked typeclass resolution evidence recorded alongside `nodeTypes`. */
+  readonly evidence?: EvidenceMap | undefined;
   /** Optional per-top-level-expression sourceId map for multi-module combined units (keyed by CoreExpr.id). */
   readonly exprSourceIds?: ReadonlyMap<string, string> | undefined;
   /** Optional constructs stripped before ordinary HM checking (for example effect-library adapter forms). */
@@ -140,6 +208,8 @@ export interface ClassInfo {
 
 /** Information about a type class instance */
 export interface InstanceInfo {
+  /** `CInstance.id` linking resolution evidence back to the instance declaration node. */
+  readonly id?: string | undefined;
   /** Class name */
   readonly className: string;
   /** Concrete type args (e.g., [Num] for instance Eq Num) */
@@ -215,6 +285,18 @@ export interface InferContextService {
   readonly ambientEffects: Ref.Ref<AmbientEffectState>;
   /** Pending type class constraints to be discharged at program end */
   readonly pendingConstraints: Ref.Ref<PendingConstraint[]>;
+  /** Recorded typeclass constraint evidence per use-site node ID. */
+  readonly constraintEvidence: Ref.Ref<Map<string, ConstraintEvidence[]>>;
+  /** Recorded generalized typeclass constraints per constrained binding/instance node ID. */
+  readonly bindingConstraints: Ref.Ref<Map<string, BindingConstraintInfo>>;
+  /** Recorded superclass evidence per `Instance` node ID. */
+  readonly instanceSupers: Ref.Ref<Map<string, readonly ConstraintEvidence[]>>;
+  /** Record one resolved evidence entry at `(nodeId, constraintIndex)`. */
+  readonly recordSiteEvidence: (
+    nodeId: string,
+    constraintIndex: number,
+    evidence: ConstraintEvidence,
+  ) => Effect.Effect<void>;
   /** Next fresh variable numbers, for component reuse that must keep the supply aligned. */
   readonly supply: Effect.Effect<{ readonly type: number; readonly row: number; readonly effect: number }>;
   /** Advance the supply as if this many fresh variables had been allocated. */
@@ -320,6 +402,9 @@ function makeContext(
       internalVars: initialAmbient._tag === "EVar" ? new Set([initialAmbient.id]) : new Set(),
     });
     const pendingConstraints = yield* Ref.make<PendingConstraint[]>([]);
+    const constraintEvidence = yield* Ref.make<Map<string, ConstraintEvidence[]>>(new Map());
+    const bindingConstraints = yield* Ref.make<Map<string, BindingConstraintInfo>>(new Map());
+    const instanceSupers = yield* Ref.make<Map<string, readonly ConstraintEvidence[]>>(new Map());
 
     const service: InferContextService = InferContext.of({
       snapshot: Effect.suspend(() => captureInferenceSnapshot(service, { nextTypeVariable: tvarCounter, nextRowVariable: rvarCounter, nextEffectVariable: evarCounter })),
@@ -354,6 +439,19 @@ function makeContext(
       instanceRegistry,
       ambientEffects,
       pendingConstraints,
+      constraintEvidence,
+      bindingConstraints,
+      instanceSupers,
+
+      recordSiteEvidence: (nodeId, constraintIndex, evidence) =>
+        Ref.update(constraintEvidence, (m) => {
+          const next = ownedNodeTypes ? m : new Map(m);
+          const existing = next.get(nodeId);
+          const list = existing ? [...existing] : [];
+          list[constraintIndex] = evidence;
+          next.set(nodeId, list);
+          return next;
+        }),
 
       supply: Effect.sync(() => ({ type: tvarCounter, row: rvarCounter, effect: evarCounter })),
 

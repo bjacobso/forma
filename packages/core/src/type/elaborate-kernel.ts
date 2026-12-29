@@ -10,12 +10,18 @@
 
 import type { SExpr } from "../reader/types.js";
 import type { CoreExpr, TypeExpr } from "./core-expr.js";
-import type { NodeTypeMap } from "./context.js";
+import type {
+  BindingConstraintInfo,
+  ConstraintEvidence,
+  EvidenceMap,
+  NodeTypeMap,
+} from "./context.js";
 import { extractOperationalEffect, hasSetVariable, isSetVariableName } from "./effect-sets.js";
 import { isSkolemName, skolemDisplayName } from "./gadt.js";
 import { extractLayer } from "./infer-effect.js";
 import { isDeclarativeSlotFormNode } from "./lower-core.js";
 import { applyType, type Subst } from "./substitution.js";
+import { zonkEvidenceMap } from "./typeclass.js";
 import type { Type } from "./types.js";
 import { flattenRow } from "./types.js";
 import { KERNEL_BUILTINS, KERNEL_BUILTIN_TYPE_DECLS } from "../kernel/builtins.js";
@@ -68,6 +74,12 @@ import {
 
 export interface ElaborateInferInput {
   readonly nodeTypes: NodeTypeMap;
+  /**
+   * Optional untrusted typeclass resolution evidence recorded alongside
+   * `nodeTypes` by HM inference (used to elaborate classes, instances, and
+   * constrained definitions into explicit kernel dictionary passing).
+   */
+  readonly evidence?: EvidenceMap | undefined;
   /**
    * Optional final HM substitution (for example `checkLoweredProgram().subst`).
    * Callers going through `Type.inferSource` or `checkLoweredProgram` already
@@ -375,6 +387,94 @@ function typeExprToKernelType(
   }
 }
 
+/**
+ * Instantiate a `DefClass` method or superclass `TypeExpr` with explicit
+ * `KernelType` arguments for the class's type parameters (`paramSubst`).
+ *
+ * When a higher-kinded class parameter (such as `f` in `Functor`) is applied
+ * to type arguments (`(f a)`):
+ * - If `f` is instantiated to a concrete `KCon` (e.g. `KCon("List")`), lowers
+ *   directly to `KList(a)` or `KApp(con, args)`.
+ * - If `f` remains an abstract `KVar` (higher-kinded polymorphic function),
+ *   fails closed with `KUnsupported("TApp(non-con)")`.
+ */
+function instantiateClassTypeExpr(
+  te: TypeExpr,
+  paramSubst: ReadonlyMap<string, KernelType>,
+  tvarNames: ReadonlySet<string>,
+): KernelType {
+  switch (te._tag) {
+    case "TESym": {
+      const bound = paramSubst.get(te.name);
+      if (bound) return bound;
+      return typeExprToKernelType(te, tvarNames);
+    }
+    case "TEFun":
+      return KFun(
+        te.params.map((p) => instantiateClassTypeExpr(p, paramSubst, tvarNames)),
+        instantiateClassTypeExpr(te.ret, paramSubst, tvarNames),
+      );
+    case "TEApp": {
+      if (te.con._tag === "TESym" && paramSubst.has(te.con.name)) {
+        const subCon = paramSubst.get(te.con.name)!;
+        const args = te.args.map((a) => instantiateClassTypeExpr(a, paramSubst, tvarNames));
+        if (subCon._tag === "KCon") {
+          if (subCon.name === "List" && args.length === 1) return KList(args[0]!);
+          if (subCon.name === "Optional" && args.length === 1) return KApp("Option", [args[0]!]);
+          if (subCon.name === "Union") return KUnion(args);
+          return KApp(subCon.name, args);
+        }
+        return KUnsupported(
+          "TApp(non-con)",
+          "Higher-kinded type constructor variables are not supported in the kernel IR.",
+        );
+      }
+      if (te.con._tag !== "TESym") {
+        return KUnsupported(
+          "TEApp(non-symbol-con)",
+          "Type applications with non-symbol constructors are not supported in the kernel IR.",
+        );
+      }
+      const conName = te.con.name;
+      if (conName === "Effect" && te.args.length === 3) {
+        return typeExprToKernelType(te, tvarNames);
+      }
+      const args = te.args.map((a) => instantiateClassTypeExpr(a, paramSubst, tvarNames));
+      if (conName === "List" && args.length === 1) return KList(args[0]!);
+      if (conName === "Optional" && args.length === 1) return KApp("Option", [args[0]!]);
+      if (conName === "Union") return KUnion(args);
+      return KApp(conName, args);
+    }
+    case "TERow": {
+      if (te.tail !== undefined) {
+        return KUnsupported(
+          "TERow(open)",
+          "Open record row polymorphism is not supported in the closed kernel IR.",
+        );
+      }
+      return KRecord(
+        te.fields
+          .map((f) => ({
+            label: f.label.startsWith(":") ? f.label.slice(1) : f.label,
+            type: instantiateClassTypeExpr(f.type, paramSubst, tvarNames),
+          }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
+      );
+    }
+    case "TEVariant":
+      return KVariant(
+        te.cases.map((c) => ({
+          tag: c.tag.startsWith(":") ? c.tag.slice(1) : c.tag,
+          payload: c.payload ? instantiateClassTypeExpr(c.payload, paramSubst, tvarNames) : KUnit,
+        })),
+        te.tail,
+      );
+    case "TERowOp":
+    case "TEMatch":
+      return typeExprToKernelType(te, tvarNames);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Skolem Alignment, TypeArg Extraction, and $Numeric Dictionary Helpers
 // ---------------------------------------------------------------------------
@@ -608,10 +708,32 @@ function extractVariadicMeta(
   return undefined;
 }
 
+type DictParamSpec =
+  | {
+      readonly kind: "numeric";
+      readonly tvar: string;
+      readonly ops: readonly string[];
+      readonly paramName: string;
+      readonly paramType: KernelType;
+    }
+  | {
+      readonly kind: "class";
+      readonly ownerNodeId: string;
+      readonly paramIndex: number;
+      readonly className: string;
+      readonly constraintArgs: readonly KernelType[];
+      readonly paramName: string;
+      readonly paramType: KernelType;
+    };
+
 interface PolyBindingInfo {
+  readonly ownerNodeId?: string | undefined;
   readonly tvars: readonly string[];
   readonly body: KernelType;
-  readonly numericDicts?: readonly { readonly tvar: string; readonly ops: readonly string[] }[] | undefined;
+  /** Unified dictionary parameters (`$Numeric` dictionaries followed by typeclass dictionaries). */
+  readonly dictParams?: readonly DictParamSpec[] | undefined;
+  /** True when the binding body is not a `Lam` and was wrapped in `Lam(dictParams, body)`. */
+  readonly dictWrappedOnly?: boolean | undefined;
 }
 
 interface ActiveNumericDict {
@@ -619,12 +741,21 @@ interface ActiveNumericDict {
   readonly ops: ReadonlySet<string>;
 }
 
+interface ActiveDefContext {
+  readonly name: string;
+  readonly tvars: readonly string[];
+  readonly dictParamNames: readonly string[];
+}
+
 interface ElabScope {
   readonly locals: ReadonlyMap<string, KernelType>;
   readonly localPoly: ReadonlyMap<string, PolyBindingInfo>;
   readonly skolemMap: ReadonlyMap<string, KernelType>;
   readonly numDicts: ReadonlyMap<string, ActiveNumericDict>;
+  /** Maps `"${ownerNodeId}:${paramIndex}"` -> dictionary parameter variable name in scope. */
+  readonly classDictParams: ReadonlyMap<string, string>;
   readonly variadicLocals: ReadonlyMap<string, number>;
+  readonly currentDef?: ActiveDefContext | undefined;
 }
 
 function emptyElabScope(skolemMap: ReadonlyMap<string, KernelType> = new Map()): ElabScope {
@@ -633,8 +764,31 @@ function emptyElabScope(skolemMap: ReadonlyMap<string, KernelType> = new Map()):
     localPoly: new Map(),
     skolemMap,
     numDicts: new Map(),
+    classDictParams: new Map(),
     variadicLocals: new Map(),
   };
+}
+
+interface ClassDeclMeta {
+  readonly name: string;
+  readonly typeParams: readonly string[];
+  readonly supers: readonly { readonly className: string; readonly args: readonly TypeExpr[] }[];
+  readonly methods: readonly { readonly name: string; readonly typeExpr: TypeExpr }[];
+}
+
+interface InstanceDeclMeta {
+  readonly id: string;
+  readonly dictName: string;
+  readonly className: string;
+  readonly instArgs: readonly KernelType[];
+  /** Head type variables quantified on the instance dictionary declaration. */
+  readonly tvars: readonly string[];
+  /** Unspecialized method-local type variables (e.g. `a, b` on an uncalled `Functor List`). */
+  readonly extraTvars: readonly string[];
+  readonly contextDictParams: readonly Extract<DictParamSpec, { kind: "class" }>[];
+  readonly methodTypes: ReadonlyMap<string, KernelType>;
+  readonly dictRecordType: KernelType;
+  readonly declType: KernelType;
 }
 
 // ---------------------------------------------------------------------------
@@ -661,10 +815,16 @@ export function elaborateToKernelModule(
   options?: ElaborateOptions,
 ): KernelModule {
   const subst = inferResult.subst;
-  const nodeTypes: NodeTypeMap =
-    subst && (subst.tvars.size > 0 || subst.rvars.size > 0 || subst.evars.size > 0)
-      ? new Map([...inferResult.nodeTypes].map(([id, t]) => [id, applyType(subst, t)]))
-      : inferResult.nodeTypes;
+  const hasSubst =
+    subst !== undefined && (subst.tvars.size > 0 || subst.rvars.size > 0 || subst.evars.size > 0);
+  const nodeTypes: NodeTypeMap = hasSubst
+    ? new Map([...inferResult.nodeTypes].map(([id, t]) => [id, applyType(subst, t)]))
+    : inferResult.nodeTypes;
+  const evidence: EvidenceMap | undefined = inferResult.evidence
+    ? hasSubst
+      ? zonkEvidenceMap(subst, inferResult.evidence)
+      : inferResult.evidence
+    : undefined;
 
   const decls: KernelDecl[] = [];
   const errors: Record<string, KernelType> = {};
@@ -676,8 +836,13 @@ export function elaborateToKernelModule(
   const definedNames = new Set<string>();
   const polyDecls = new Map<string, PolyBindingInfo>();
   const variadicDefs = new Map<string, number>();
+  const classDecls = new Map<string, ClassDeclMeta>();
+  const classMethodOwner = new Map<string, { readonly className: string; readonly methodName: string }>();
+  const instanceDecls = new Map<string, InstanceDeclMeta>();
+  const instanceByExpr = new Map<string, InstanceDeclMeta>();
 
   let tempCounter = 0;
+  let dictCounter = 0;
   const freshTemp = (prefix: string): string => `__${prefix}_${tempCounter++}`;
 
   // Pre-seed builtin ADTs (`Option`, `Result`) owned by the kernel.
@@ -702,14 +867,22 @@ export function elaborateToKernelModule(
   };
 
   /**
-   * Look up a `CoreExpr`'s type from `nodeTypes`, falling back only for the
-   * five primitive kernel literals (`checkExpr` validates literals against an
-   * expected type without always recording them in `nodeTypes`).
+   * Look up a `CoreExpr`'s type from `nodeTypes`, preferring concrete local
+   * scope types over HM `Unknown` pollution (e.g. parameters passed to variadic
+   * `str`), and falling back for primitive kernel literals.
    */
   const getExprType = (
     expr: CoreExpr,
     skolemMap: ReadonlyMap<string, KernelType> = new Map(),
+    locals?: ReadonlyMap<string, KernelType>,
   ): KernelType => {
+    if (expr._tag === "Var" && locals?.has(expr.name)) {
+      const localT = locals.get(expr.name)!;
+      const raw = nodeTypes.get(expr.id);
+      if (!raw || (raw._tag === "TCon" && raw.name === "Unknown")) {
+        return localT;
+      }
+    }
     const t = nodeTypes.get(expr.id);
     if (t) return toKernelType(t, skolemMap);
     if (expr._tag === "Lit") {
@@ -731,6 +904,79 @@ export function elaborateToKernelModule(
       }
     }
     return KUnsupported("missing-node-type", `No inferred type recorded for node '${expr.id}'.`);
+  };
+
+  /**
+   * Build the closed kernel record type representing a dictionary for
+   * `(className typeArgs...)`:
+   * - `$class_<className> : Unit` nominal class tag (prevents confusion across
+   *   distinct classes that happen to declare same-named methods)
+   * - `$super_<Super> : Dict_<Super><...>` for each direct `:extends` superclass
+   * - `<method> : <instantiated method type>` for each class method
+   */
+  const buildClassDictType = (
+    className: string,
+    typeArgs: readonly KernelType[],
+    methodOverrides?: ReadonlyMap<string, KernelType>,
+    visited: ReadonlySet<string> = new Set(),
+  ): KernelType => {
+    const cls = classDecls.get(className);
+    if (!cls) {
+      return KUnsupported("UnknownClass", `Type class '${className}' is not declared in this module.`);
+    }
+    if (visited.has(className)) {
+      return KUnsupported("CyclicClass", `Cyclic superclass hierarchy involving '${className}'.`);
+    }
+    if (cls.typeParams.length !== typeArgs.length) {
+      return KUnsupported(
+        "ClassArityMismatch",
+        `Type class '${className}' expects ${cls.typeParams.length} type argument(s), got ${typeArgs.length}.`,
+      );
+    }
+    const paramSubst = new Map<string, KernelType>();
+    for (let i = 0; i < cls.typeParams.length; i++) {
+      paramSubst.set(cls.typeParams[i]!, typeArgs[i]!);
+    }
+    const tvarSet = new Set(cls.typeParams);
+    const fields: { label: string; type: KernelType }[] = [
+      { label: `$class_${className}`, type: KUnit },
+    ];
+    const nextVisited = new Set(visited);
+    nextVisited.add(className);
+    for (const sup of cls.supers) {
+      const superArgs = sup.args.map((a) => instantiateClassTypeExpr(a, paramSubst, tvarSet));
+      fields.push({
+        label: `$super_${sup.className}`,
+        type: buildClassDictType(sup.className, superArgs, undefined, nextVisited),
+      });
+    }
+    for (const m of cls.methods) {
+      const mType =
+        methodOverrides?.get(m.name) ?? instantiateClassTypeExpr(m.typeExpr, paramSubst, tvarSet);
+      fields.push({ label: m.name, type: mType });
+    }
+    fields.sort((a, b) => a.label.localeCompare(b.label));
+    return KRecord(fields);
+  };
+
+  /** Convert generalized `BindingConstraintInfo` constraints into unified `DictParamSpec`s. */
+  const buildClassDictParams = (
+    info: BindingConstraintInfo | undefined,
+    skolemMap: ReadonlyMap<string, KernelType>,
+  ): readonly Extract<DictParamSpec, { kind: "class" }>[] => {
+    if (!info || info.constraints.length === 0) return [];
+    return info.constraints.map((c, paramIndex) => {
+      const constraintArgs = c.args.map((a) => toKernelType(a, skolemMap));
+      return {
+        kind: "class" as const,
+        ownerNodeId: info.ownerNodeId,
+        paramIndex,
+        className: c.className,
+        constraintArgs,
+        paramName: `__dict_${info.ownerNodeId}_${paramIndex}`,
+        paramType: buildClassDictType(c.className, constraintArgs),
+      };
+    });
   };
 
   /** Detect `$Numeric`-constrained free variables used with numeric builtins inside `root`. */
@@ -1006,8 +1252,27 @@ export function elaborateToKernelModule(
     decls.push(stampDecl(decl, sourceIdOf(expr)));
   };
 
-  // Pass 1: collect type declarations, error declarations, service declarations,
-  // and flag any declaration forms outside the kernel core fragment.
+  // Pass 1a: collect all `DefClass` declarations first so superclasses,
+  // instances, and constrained definitions can build dictionary record types
+  // regardless of declaration order.
+  for (const expr of program) {
+    if (expr._tag === "DefClass") {
+      const meta: ClassDeclMeta = {
+        name: expr.name,
+        typeParams: expr.typeParams.map((tp) => tp.name),
+        supers: expr.supers.map((s) => ({ className: s.className, args: s.args })),
+        methods: expr.methods.map((m) => ({ name: m.name, typeExpr: m.typeExpr })),
+      };
+      classDecls.set(expr.name, meta);
+      for (const m of expr.methods) {
+        classMethodOwner.set(m.name, { className: expr.name, methodName: m.name });
+      }
+    }
+  }
+
+  // Pass 1b: collect type declarations, error declarations, service declarations,
+  // instance dictionary signatures, constrained definition metadata, and flag
+  // any declaration forms outside the kernel core fragment.
   for (const expr of program) {
     if (expr._tag === "TypeDef") {
       const td = expr;
@@ -1084,27 +1349,80 @@ export function elaborateToKernelModule(
       serviceDeclMap.set(expr.name, svcDecl);
       pushDecl(svcDecl, expr);
     } else if (expr._tag === "DefClass") {
-      pushDecl(
-        {
-          _tag: "KUnsupportedDecl",
-          construct: "DefClass",
-          name: expr.name,
-          reason: "Typeclass declarations are not yet checked by the kernel.",
-          span: expr.span,
-        },
-        expr,
-      );
+      // Type-level dictionary schema already registered in Pass 1a; verified via
+      // every elaborated instance dictionary and constrained definition.
     } else if (expr._tag === "Instance") {
-      pushDecl(
-        {
-          _tag: "KUnsupportedDecl",
-          construct: "Instance",
-          name: expr.className,
-          reason: "Typeclass instance bodies are not yet checked by the kernel.",
-          span: expr.span,
-        },
-        expr,
-      );
+      const cls = classDecls.get(expr.className);
+      if (cls) {
+        const bindInfo = evidence?.bindings.get(expr.id);
+        const instArgs = bindInfo?.instanceArgs
+          ? bindInfo.instanceArgs.map((a) => hmTypeToKernelType(a))
+          : expr.typeArgs.map((te) => typeExprToKernelType(te, new Set()));
+        const instHeadVars = new Set<string>();
+        for (const a of instArgs) collectFreeKernelVars(a, new Set(), instHeadVars);
+        const tvars = bindInfo ? [...bindInfo.tvars] : [...instHeadVars];
+        const paramSubst = new Map<string, KernelType>();
+        for (let i = 0; i < cls.typeParams.length && i < instArgs.length; i++) {
+          paramSubst.set(cls.typeParams[i]!, instArgs[i]!);
+        }
+        const clsTvarSet = new Set(cls.typeParams);
+
+        // Compute each method's kernel type from the class signature, specializing
+        // any method-local type variables (e.g. `a, b` in `Functor List`'s `fmap`)
+        // strictly as a verified instance of the class method template.
+        const methodTypes = new Map<string, KernelType>();
+        const extraTvarSet = new Set<string>();
+        const implByName = new Map(expr.methods.map((m) => [m.name, m.expr]));
+        for (const cm of cls.methods) {
+          const template = instantiateClassTypeExpr(cm.typeExpr, paramSubst, clsTvarSet);
+          let resolvedMethodType = template;
+          const localVars = [...collectFreeKernelVars(template)].filter((v) => !instHeadVars.has(v));
+          const implExpr = implByName.get(cm.name);
+          if (localVars.length > 0 && implExpr) {
+            const rawImplHm = nodeTypes.get(implExpr.id);
+            if (rawImplHm) {
+              const actualK = hmTypeToKernelType(rawImplHm);
+              const matchedArgs = extractTypeArgs(template, localVars, actualK);
+              if (matchedArgs) {
+                const localSub = new Map<string, KernelType>();
+                for (let i = 0; i < localVars.length; i++) {
+                  localSub.set(localVars[i]!, matchedArgs[i]!);
+                }
+                resolvedMethodType = substituteKernelType(template, localSub);
+              }
+            }
+          }
+          for (const v of collectFreeKernelVars(resolvedMethodType)) {
+            if (!instHeadVars.has(v)) extraTvarSet.add(v);
+          }
+          methodTypes.set(cm.name, resolvedMethodType);
+        }
+
+        const contextDictParams = buildClassDictParams(bindInfo, new Map());
+        const dictRecordType = buildClassDictType(expr.className, instArgs, methodTypes);
+        const declType =
+          contextDictParams.length > 0
+            ? KFun(
+                contextDictParams.map((p) => p.paramType),
+                dictRecordType,
+              )
+            : dictRecordType;
+        const dictName = `__dict_${expr.className}_${dictCounter++}`;
+        const meta: InstanceDeclMeta = {
+          id: expr.id,
+          dictName,
+          className: expr.className,
+          instArgs,
+          tvars,
+          extraTvars: [...extraTvarSet],
+          contextDictParams,
+          methodTypes,
+          dictRecordType,
+          declType,
+        };
+        instanceDecls.set(expr.id, meta);
+        instanceByExpr.set(expr.id, meta);
+      }
     } else if (expr._tag === "Def") {
       definedNames.add(expr.name);
       if (expr.expr._tag === "Lam" && expr.expr.restParam !== undefined) {
@@ -1113,24 +1431,40 @@ export function elaborateToKernelModule(
       const rawDefType = nodeTypes.get(expr.id) ?? nodeTypes.get(expr.expr.id);
       if (rawDefType) {
         const kType = hmTypeToKernelType(rawDefType);
-        if (!findUnsupportedKernelType(kType)) {
-          const tvars = [...collectFreeKernelVars(kType)];
-          if (tvars.length > 0) {
-            const rawBodyType = nodeTypes.get(expr.expr.id);
-            const skolemMap =
-              expr.signature && rawBodyType
-                ? buildSkolemToVarMap(kType, hmTypeToKernelType(rawBodyType))
-                : new Map<string, KernelType>();
-            const numDicts =
-              expr.expr._tag === "Lam" && !expr.expr.restParam
-                ? detectNumericDictVars(expr.expr, tvars, skolemMap, definedNames)
-                : [];
-            polyDecls.set(expr.name, {
-              tvars,
-              body: kType,
-              ...(numDicts.length > 0 ? { numericDicts: numDicts } : {}),
-            });
+        const rawBodyType = nodeTypes.get(expr.expr.id);
+        const skolemMap =
+          expr.signature && rawBodyType
+            ? buildSkolemToVarMap(kType, hmTypeToKernelType(rawBodyType))
+            : new Map<string, KernelType>();
+        const classDictParams = buildClassDictParams(evidence?.bindings.get(expr.id), skolemMap);
+        const tvarSet = new Set<string>(findUnsupportedKernelType(kType) ? [] : collectFreeKernelVars(kType));
+        for (const dp of classDictParams) {
+          if (!findUnsupportedKernelType(dp.paramType)) {
+            collectFreeKernelVars(dp.paramType, new Set(), tvarSet);
           }
+        }
+        const tvars = [...tvarSet];
+        const numericDicts: Extract<DictParamSpec, { kind: "numeric" }>[] =
+          expr.expr._tag === "Lam" && !expr.expr.restParam && tvars.length > 0
+            ? detectNumericDictVars(expr.expr, tvars, skolemMap, definedNames).map((nd) => ({
+                kind: "numeric" as const,
+                tvar: nd.tvar,
+                ops: nd.ops,
+                paramName: `__num_${nd.tvar}`,
+                paramType: buildNumericDictType(KVar(nd.tvar), nd.ops),
+              }))
+            : [];
+        const dictParams: DictParamSpec[] = [...numericDicts, ...classDictParams];
+        if (tvars.length > 0 || dictParams.length > 0) {
+          const dictWrappedOnly =
+            dictParams.length > 0 && !(expr.expr._tag === "Lam" && !expr.expr.restParam && kType._tag === "KFun");
+          polyDecls.set(expr.name, {
+            ownerNodeId: expr.id,
+            tvars,
+            body: kType,
+            ...(dictParams.length > 0 ? { dictParams } : {}),
+            ...(dictWrappedOnly ? { dictWrappedOnly } : {}),
+          });
         }
       }
     }
@@ -1232,6 +1566,186 @@ export function elaborateToKernelModule(
     }
     fields.sort((a, b) => a.label.localeCompare(b.label));
     return { _tag: "Record", fields, span };
+  };
+
+  /**
+   * Elaborate an untrusted HM `ConstraintEvidence` tree into an ordinary
+   * `KernelTerm` evaluating to the corresponding class dictionary record
+   * (`Var`, `Field` superclass projections, and `App` to context dictionaries).
+   */
+  const buildEvidenceTerm = (
+    ev: ConstraintEvidence,
+    scope: ElabScope,
+    span?: KernelSpan,
+    methodHint?: { readonly methodName: string; readonly concreteType?: KernelType | undefined },
+  ): KernelTerm | undefined => {
+    if (ev.kind === "param") {
+      const paramName = scope.classDictParams.get(`${ev.ownerNodeId}:${ev.paramIndex}`);
+      if (!paramName) return undefined;
+      let term: KernelTerm = { _tag: "Var", name: paramName, span };
+      for (const superName of ev.superclassPath ?? []) {
+        term = { _tag: "Field", record: term, label: `$super_${superName}`, span };
+      }
+      return term;
+    }
+
+    const instMeta = instanceDecls.get(ev.instanceId);
+    if (!instMeta) {
+      return {
+        _tag: "Unsupported",
+        construct: "ExternalInstance",
+        reason: `Instance '${ev.instanceId}' for class '${ev.className}' is declared outside this module.`,
+        span,
+      };
+    }
+
+    const headTypeArgs = ev.instanceTypeArgs.map((t) => toKernelType(t, scope.skolemMap));
+    const extraTypeArgs: KernelType[] = [];
+    if (instMeta.extraTvars.length > 0 && methodHint?.concreteType) {
+      const template = instMeta.methodTypes.get(methodHint.methodName);
+      if (template) {
+        const matched = extractTypeArgs(template, instMeta.extraTvars, methodHint.concreteType);
+        if (matched) extraTypeArgs.push(...matched);
+      }
+    }
+    const allTypeArgs = [...headTypeArgs, ...extraTypeArgs];
+    const dictRef: KernelTerm = {
+      _tag: "Var",
+      name: instMeta.dictName,
+      ...(allTypeArgs.length > 0 ? { typeArgs: allTypeArgs } : {}),
+      span,
+    };
+
+    if (instMeta.contextDictParams.length > 0) {
+      if (ev.contextEvidence.length !== instMeta.contextDictParams.length) return undefined;
+      const ctxTerms: KernelTerm[] = [];
+      for (const ctxEv of ev.contextEvidence) {
+        const term = buildEvidenceTerm(ctxEv, scope, span);
+        if (!term) return undefined;
+        ctxTerms.push(term);
+      }
+      return {
+        _tag: "App",
+        fn: dictRef,
+        args: ctxTerms,
+        span,
+      };
+    }
+
+    return dictRef;
+  };
+
+  /**
+   * Build the ordered list of dictionary arguments (`$Numeric` + typeclass)
+   * required when instantiating a constrained polymorphic binding at `varExpr`.
+   */
+  const buildCallDictArgs = (
+    poly: PolyBindingInfo,
+    varExpr: CoreExpr & { _tag: "Var" },
+    typeArgSub: ReadonlyMap<string, KernelType>,
+    scope: ElabScope,
+  ): readonly KernelTerm[] | undefined => {
+    const specs = poly.dictParams;
+    if (!specs || specs.length === 0) return [];
+
+    // Recursive self-call inside a constrained Def reuses its own dict params
+    // when called at its own rigid type variables.
+    const siteEvidence = evidence?.sites.get(varExpr.id);
+    if (
+      (!siteEvidence || siteEvidence.length === 0) &&
+      scope.currentDef &&
+      scope.currentDef.name === varExpr.name &&
+      scope.currentDef.dictParamNames.length === specs.length
+    ) {
+      return scope.currentDef.dictParamNames.map((pName) => ({
+        _tag: "Var" as const,
+        name: pName,
+        span: varExpr.span,
+      }));
+    }
+
+    const dictTerms: KernelTerm[] = [];
+    for (const spec of specs) {
+      if (spec.kind === "numeric") {
+        const target = typeArgSub.get(spec.tvar);
+        const dictTerm = target
+          ? buildNumericDictTerm(target, spec.ops, scope, varExpr.span)
+          : undefined;
+        if (!dictTerm) return undefined;
+        dictTerms.push(dictTerm);
+      } else {
+        const ev = siteEvidence?.[spec.paramIndex];
+        if (!ev) return undefined;
+        const dictTerm = buildEvidenceTerm(ev, scope, varExpr.span);
+        if (!dictTerm) return undefined;
+        dictTerms.push(dictTerm);
+      }
+    }
+    return dictTerms;
+  };
+
+  /**
+   * Shared helper for elaborating a constrained `Def` or `Let` binding body
+   * with unified dictionary parameters (`$Numeric` + typeclass).
+   */
+  const elaborateConstrainedBody = (
+    bodyExpr: CoreExpr,
+    declType: KernelType,
+    rawDeclHm: Type | undefined,
+    dictParams: readonly DictParamSpec[],
+    baseScope: ElabScope,
+    defContext?: ActiveDefContext,
+  ): { readonly body: KernelTerm; readonly finalType: KernelType } => {
+    if (dictParams.length === 0) {
+      return {
+        body: elaborateExpr(bodyExpr, baseScope, declType, rawDeclHm),
+        finalType: declType,
+      };
+    }
+
+    const kernelDictParams: KernelParam[] = [];
+    const nextLocals = new Map(baseScope.locals);
+    const nextNumDicts = new Map(baseScope.numDicts);
+    const nextClassDicts = new Map(baseScope.classDictParams);
+    for (const spec of dictParams) {
+      kernelDictParams.push({ name: spec.paramName, type: spec.paramType });
+      nextLocals.set(spec.paramName, spec.paramType);
+      if (spec.kind === "numeric") {
+        nextNumDicts.set(spec.tvar, { paramName: spec.paramName, ops: new Set(spec.ops) });
+      } else {
+        nextClassDicts.set(`${spec.ownerNodeId}:${spec.paramIndex}`, spec.paramName);
+      }
+    }
+
+    const innerScope: ElabScope = {
+      ...baseScope,
+      locals: nextLocals,
+      numDicts: nextNumDicts,
+      classDictParams: nextClassDicts,
+      ...(defContext ? { currentDef: defContext } : {}),
+    };
+    const innerBody = elaborateExpr(bodyExpr, innerScope, declType, rawDeclHm);
+    if (bodyExpr._tag === "Lam" && !bodyExpr.restParam && innerBody._tag === "Lam" && declType._tag === "KFun") {
+      return {
+        body: {
+          ...innerBody,
+          params: [...kernelDictParams, ...innerBody.params],
+        },
+        finalType: KFun([...kernelDictParams.map((p) => p.type), ...declType.params], declType.ret),
+      };
+    }
+    return {
+      body: {
+        _tag: "Lam",
+        params: kernelDictParams,
+        body: innerBody,
+        span: bodyExpr.span,
+      },
+      finalType: KFun(
+        kernelDictParams.map((p) => p.type),
+        declType,
+      ),
+    };
   };
 
   /** Insert explicit, kernel-checked coercions where HM permits implicit widening or injection. */
@@ -1528,6 +2042,26 @@ export function elaborateToKernelModule(
         const rawNodeType = nodeTypes.get(expr.id);
         const concrete = rawNodeType ? toKernelType(rawNodeType, scope.skolemMap) : expectedType;
 
+        // Typeclass method reference (works for both direct calls and first-class uses).
+        if (!isLocal(name) && !definedNames.has(name) && classMethodOwner.has(name)) {
+          const siteEv = evidence?.sites.get(expr.id)?.[0];
+          if (siteEv) {
+            const dictTerm = buildEvidenceTerm(siteEv, scope, expr.span, {
+              methodName: name,
+              concreteType: concrete,
+            });
+            if (dictTerm) {
+              if (dictTerm._tag === "Unsupported") return dictTerm;
+              return {
+                _tag: "Field",
+                record: dictTerm,
+                label: name,
+                span: expr.span,
+              };
+            }
+          }
+        }
+
         // Nullary ADT constructors (e.g., `None`, `Point`) used as bare variables.
         if (!isLocal(name) && !definedNames.has(name) && ctorSet.has(name)) {
           const ctor = ctorSet.get(name)!;
@@ -1573,6 +2107,48 @@ export function elaborateToKernelModule(
           poly && concrete !== undefined
             ? extractTypeArgs(poly.body, poly.tvars, concrete)
             : undefined;
+
+        // First-class use of a constrained binding: supply its dictionary arguments.
+        if (poly?.dictParams && poly.dictParams.length > 0 && (poly.tvars.length === 0 || typeArgs)) {
+          const sub = new Map<string, KernelType>();
+          if (typeArgs) {
+            for (let i = 0; i < poly.tvars.length; i++) sub.set(poly.tvars[i]!, typeArgs[i]!);
+          }
+          const dictTerms = buildCallDictArgs(poly, expr, sub, scope);
+          if (dictTerms) {
+            const calleeRef: KernelTerm = {
+              _tag: "Var",
+              name,
+              ...(typeArgs ? { typeArgs } : {}),
+              span: expr.span,
+            };
+            if (poly.dictWrappedOnly) {
+              return { _tag: "App", fn: calleeRef, args: dictTerms, span: expr.span };
+            }
+            const instBody = substituteKernelType(poly.body, sub);
+            if (instBody._tag === "KFun") {
+              const etaParams: KernelParam[] = instBody.params.map((pt, i) => ({
+                name: freshTemp(`eta${i}`),
+                type: pt,
+              }));
+              return {
+                _tag: "Lam",
+                params: etaParams,
+                body: {
+                  _tag: "App",
+                  fn: calleeRef,
+                  args: [
+                    ...dictTerms,
+                    ...etaParams.map((p) => ({ _tag: "Var" as const, name: p.name, span: expr.span })),
+                  ],
+                  span: expr.span,
+                },
+                span: expr.span,
+              };
+            }
+          }
+        }
+
         return {
           _tag: "Var",
           name,
@@ -1583,17 +2159,34 @@ export function elaborateToKernelModule(
 
       case "Lam": {
         const rawLamType = nodeTypes.get(expr.id);
-        const lamType = rawLamType
-          ? toKernelType(rawLamType, scope.skolemMap)
-          : expectedType ?? getNodeType(expr.id, scope.skolemMap);
-        const paramTypes = lamType._tag === "KFun" ? lamType.params : [];
-        const retType = lamType._tag === "KFun" ? lamType.ret : undefined;
+        const rawKernelLam = rawLamType ? toKernelType(rawLamType, scope.skolemMap) : undefined;
+        const lamType = rawKernelLam ?? expectedType ?? getNodeType(expr.id, scope.skolemMap);
+        const rawParamTypes = lamType._tag === "KFun" ? lamType.params : [];
+        const expParamTypes =
+          expectedType?._tag === "KFun" &&
+          expectedType.params.length === expr.params.length + (expr.restParam ? 1 : 0)
+            ? expectedType.params
+            : [];
+        const expRetType =
+          expectedType?._tag === "KFun" &&
+          expectedType.params.length === expr.params.length + (expr.restParam ? 1 : 0)
+            ? expectedType.ret
+            : undefined;
+        const isUnknownCon = (t: KernelType | undefined): boolean =>
+          t !== undefined && t._tag === "KCon" && t.name === "Unknown";
+        const retType =
+          lamType._tag === "KFun" && !isUnknownCon(lamType.ret) ? lamType.ret : expRetType;
 
         const nextLocals = new Map(scope.locals);
         const nextLocalPoly = new Map(scope.localPoly);
         const nextVariadic = new Map(scope.variadicLocals);
         const params: KernelParam[] = expr.params.map((p, idx) => {
-          const pt = paramTypes[idx] ?? getNodeType(p.id, scope.skolemMap);
+          const rawPt = rawParamTypes[idx];
+          const expPt = expParamTypes[idx];
+          const pt =
+            expPt && !findUnsupportedKernelType(expPt) && (rawPt === undefined || isUnknownCon(rawPt))
+              ? expPt
+              : rawPt ?? getNodeType(p.id, scope.skolemMap);
           nextLocals.set(p.name, pt);
           nextLocalPoly.delete(p.name);
           nextVariadic.delete(p.name);
@@ -1601,7 +2194,13 @@ export function elaborateToKernelModule(
         });
 
         if (expr.restParam !== undefined) {
-          const restType = paramTypes[expr.params.length] ?? getNodeType(expr.restParam.id, scope.skolemMap);
+          const restIdx = expr.params.length;
+          const rawRest = rawParamTypes[restIdx];
+          const expRest = expParamTypes[restIdx];
+          const restType =
+            expRest && !findUnsupportedKernelType(expRest) && (rawRest === undefined || isUnknownCon(rawRest))
+              ? expRest
+              : rawRest ?? getNodeType(expr.restParam.id, scope.skolemMap);
           nextLocals.set(expr.restParam.name, restType);
           nextLocalPoly.delete(expr.restParam.name);
           nextVariadic.delete(expr.restParam.name);
@@ -1933,41 +2532,47 @@ export function elaborateToKernelModule(
           }
         }
 
-        // 10. Calls to `$Numeric`-constrained polymorphic `Def` / `Let` bindings: pass explicit dictionary record(s).
+        // 10. Calls to constrained polymorphic `Def` / `Let` bindings (`$Numeric` + typeclass):
+        //     pass explicit dictionary arguments through one unified mechanism.
         if (expr.fn._tag === "Var") {
           const name = expr.fn.name;
           const poly =
             scope.localPoly.get(name) ?? (!isLocal(name) ? polyDecls.get(name) : undefined);
-          if (poly?.numericDicts && poly.numericDicts.length > 0) {
+          if (poly?.dictParams && poly.dictParams.length > 0) {
             const concrete = rawFnType
               ? toKernelType(rawFnType, scope.skolemMap)
               : KFun(
-                  expr.args.map((a) => getExprType(a, scope.skolemMap)),
-                  getExprType(expr, scope.skolemMap),
+                  expr.args.map((a) => getExprType(a, scope.skolemMap, scope.locals)),
+                  getExprType(expr, scope.skolemMap, scope.locals),
                 );
-            const typeArgs = extractTypeArgs(poly.body, poly.tvars, concrete);
-            if (typeArgs) {
+            const typeArgs =
+              poly.tvars.length > 0
+                ? extractTypeArgs(poly.body, poly.tvars, concrete)
+                : [];
+            if (typeArgs !== undefined) {
               const sub = new Map<string, KernelType>();
               for (let i = 0; i < poly.tvars.length; i++) sub.set(poly.tvars[i]!, typeArgs[i]!);
-              const dictTerms: KernelTerm[] = [];
-              let dictsOk = true;
-              for (const req of poly.numericDicts) {
-                const target = sub.get(req.tvar);
-                const dictTerm = target
-                  ? buildNumericDictTerm(target, req.ops, scope, expr.fn.span)
-                  : undefined;
-                if (!dictTerm) {
-                  dictsOk = false;
-                  break;
-                }
-                dictTerms.push(dictTerm);
-              }
-              if (dictsOk) {
+              const dictTerms = buildCallDictArgs(poly, expr.fn, sub, scope);
+              if (dictTerms) {
                 const instBody = substituteKernelType(poly.body, sub);
                 const paramExp = instBody._tag === "KFun" ? instBody.params : [];
+                const calleeRef: KernelTerm = {
+                  _tag: "Var",
+                  name,
+                  ...(typeArgs.length > 0 ? { typeArgs } : {}),
+                  span: expr.fn.span,
+                };
+                if (poly.dictWrappedOnly) {
+                  return {
+                    _tag: "App",
+                    fn: { _tag: "App", fn: calleeRef, args: dictTerms, span: expr.fn.span },
+                    args: expr.args.map((a, i) => elaborateExpr(a, scope, paramExp[i])),
+                    span: expr.span,
+                  };
+                }
                 return {
                   _tag: "App",
-                  fn: { _tag: "Var", name, typeArgs, span: expr.fn.span },
+                  fn: calleeRef,
                   args: [
                     ...dictTerms,
                     ...expr.args.map((a, i) => elaborateExpr(a, scope, paramExp[i])),
@@ -1979,7 +2584,7 @@ export function elaborateToKernelModule(
           }
         }
 
-        // 11. Polymorphic builtin calls (`=`, `!=`, `reverse`, `conj`, `concat`, `reduce`, `nth`, `map`, ...).
+        // 11. Polymorphic & variadic builtin calls (`=`, `!=`, `reverse`, `conj`, `str`, `format`, ...).
         if (
           expr.fn._tag === "Var" &&
           !isLocal(expr.fn.name) &&
@@ -1990,7 +2595,7 @@ export function elaborateToKernelModule(
         ) {
           const sig = KERNEL_BUILTINS.get(expr.fn.name)!;
           if (sig.rule.kind === "scheme" && sig.rule.tvars.length > 0 && !sig.rule.numericVars) {
-            const argTypes = expr.args.map((a) => getExprType(a, scope.skolemMap));
+            const argTypes = expr.args.map((a) => getExprType(a, scope.skolemMap, scope.locals));
             // For equality `=` / `!=`, if one arg is Int and the other is Float, join to Float;
             // if both args are distinct keyword types, join to Keyword.
             const isKeywordType = (t: KernelType | undefined): boolean =>
@@ -2017,7 +2622,7 @@ export function elaborateToKernelModule(
             const callFnType =
               rawFnType && rawFnType._tag !== "TVariadic"
                 ? toKernelType(rawFnType, scope.skolemMap)
-                : KFun(argTypes, getExprType(expr, scope.skolemMap));
+                : KFun(argTypes, getExprType(expr, scope.skolemMap, scope.locals));
             const polyCall = tryPolyBuiltinCall(expr.fn.name, callFnType);
             if (polyCall) {
               const expectedParams = polyCall.instType._tag === "KFun" ? polyCall.instType.params : [];
@@ -2030,12 +2635,63 @@ export function elaborateToKernelModule(
             }
           }
 
+          // Multi-arity `str`: lower via polymorphic 1-arg `str : forall a0. (a0) -> String`
+          // and `join : (List<String>, String) -> String` so any mix of arities and argument
+          // types within one module checks against a single valid kernel builtin signature.
+          if (expr.fn.name === "str") {
+            const argTypes = expr.args.map((a) => getExprType(a, scope.skolemMap, scope.locals));
+            if (!argTypes.some(findUnsupportedKernelType)) {
+              if (expr.args.length === 0) {
+                return { _tag: "String", value: "", span: expr.span };
+              }
+              const strUnarySig = KForall(["a0"], KFun([KVar("a0")], KString));
+              if (!("str" in externals)) {
+                externals["str"] = strUnarySig;
+              }
+              const curStr = externals["str"];
+              if (curStr?._tag === "KForall" && curStr.tvars.length === 1) {
+                const toStr = (a: CoreExpr, at: KernelType): KernelTerm =>
+                  at._tag === "KString"
+                    ? elaborateExpr(a, scope, KString)
+                    : {
+                        _tag: "App",
+                        fn: { _tag: "Var", name: "str", typeArgs: [at], span: expr.fn.span },
+                        args: [elaborateExpr(a, scope, at)],
+                        span: a.span,
+                      };
+                if (expr.args.length === 1) {
+                  return {
+                    _tag: "App",
+                    fn: { _tag: "Var", name: "str", typeArgs: [argTypes[0]!], span: expr.fn.span },
+                    args: [elaborateExpr(expr.args[0]!, scope, argTypes[0]!)],
+                    span: expr.span,
+                  };
+                }
+                registerExternalIfAllowed("join", KFun([KList(KString), KString], KString));
+                return {
+                  _tag: "App",
+                  fn: { _tag: "Var", name: "join", span: expr.fn.span },
+                  args: [
+                    {
+                      _tag: "List",
+                      elemType: KString,
+                      elements: expr.args.map((a, i) => toStr(a, argTypes[i]!)),
+                      span: expr.span,
+                    },
+                    { _tag: "String", value: "", span: expr.span },
+                  ],
+                  span: expr.span,
+                };
+              }
+            }
+          }
+
           // Monomorphic / numeric / variadic builtin call-site specialization.
           if (!nodeTypes.has(expr.fn.id) || nodeTypes.get(expr.fn.id)?._tag === "TVariadic") {
-            const argTypes = expr.args.map((a) => getExprType(a, scope.skolemMap));
+            const argTypes = expr.args.map((a) => getExprType(a, scope.skolemMap, scope.locals));
             registerExternalIfAllowed(
               expr.fn.name,
-              KFun(argTypes, getExprType(expr, scope.skolemMap)),
+              KFun(argTypes, getExprType(expr, scope.skolemMap, scope.locals)),
             );
           }
         }
@@ -2066,56 +2722,52 @@ export function elaborateToKernelModule(
           // Determine free type variables eligible for let-generalization (not free in outer scope).
           const outerFree = new Set<string>();
           for (const lt of curScope.locals.values()) collectFreeKernelVars(lt, new Set(), outerFree);
-          const candidateVars = findUnsupportedKernelType(bType)
-            ? []
-            : [...collectFreeKernelVars(bType)].filter((v) => !outerFree.has(v));
+          const classDictParams = buildClassDictParams(evidence?.bindings.get(b.id), curScope.skolemMap);
+          const candidateSet = new Set<string>(
+            findUnsupportedKernelType(bType) ? [] : [...collectFreeKernelVars(bType)].filter((v) => !outerFree.has(v)),
+          );
+          for (const dp of classDictParams) {
+            if (!findUnsupportedKernelType(dp.paramType)) {
+              for (const v of collectFreeKernelVars(dp.paramType)) {
+                if (!outerFree.has(v)) candidateSet.add(v);
+              }
+            }
+          }
+          const candidateVars = [...candidateSet];
 
           const shadowed = new Set([...curScope.locals.keys(), ...definedNames]);
-          const numDicts =
+          const numericDicts: Extract<DictParamSpec, { kind: "numeric" }>[] =
             b.expr._tag === "Lam" && !b.expr.restParam && candidateVars.length > 0
-              ? detectNumericDictVars(b.expr, candidateVars, curScope.skolemMap, shadowed)
+              ? detectNumericDictVars(b.expr, candidateVars, curScope.skolemMap, shadowed).map((nd) => ({
+                  kind: "numeric" as const,
+                  tvar: nd.tvar,
+                  ops: nd.ops,
+                  paramName: `__num_${nd.tvar}`,
+                  paramType: buildNumericDictType(KVar(nd.tvar), nd.ops),
+                }))
               : [];
+          const dictParams: DictParamSpec[] = [...numericDicts, ...classDictParams];
+          const dictWrappedOnly =
+            dictParams.length > 0 && !(b.expr._tag === "Lam" && !b.expr.restParam && bType._tag === "KFun");
 
-          let finalType = bType;
-          let valTerm: KernelTerm;
-          if (numDicts.length > 0 && b.expr._tag === "Lam" && bType._tag === "KFun") {
-            const dictParams: KernelParam[] = [];
-            const nextNumDicts = new Map(curScope.numDicts);
-            const lamLocals = new Map(curScope.locals);
-            for (const nd of numDicts) {
-              const pName = `__num_${nd.tvar}`;
-              const pType = buildNumericDictType(KVar(nd.tvar), nd.ops);
-              dictParams.push({ name: pName, type: pType });
-              nextNumDicts.set(nd.tvar, { paramName: pName, ops: new Set(nd.ops) });
-              lamLocals.set(pName, pType);
-            }
-            const bodyScope: ElabScope = {
-              ...curScope,
-              locals: lamLocals,
-              numDicts: nextNumDicts,
-            };
-            const innerLam = elaborateExpr(b.expr, bodyScope, bType);
-            if (innerLam._tag === "Lam") {
-              valTerm = {
-                ...innerLam,
-                params: [...dictParams, ...innerLam.params],
-              };
-              finalType = KFun([...dictParams.map((p) => p.type), ...bType.params], bType.ret);
-            } else {
-              valTerm = innerLam;
-            }
-          } else {
-            valTerm = elaborateExpr(b.expr, curScope, bType, rawBindType);
-          }
+          const { body: valTerm, finalType } = elaborateConstrainedBody(
+            b.expr,
+            bType,
+            rawBindType,
+            dictParams,
+            curScope,
+          );
 
           const nextLocals = new Map(curScope.locals);
           nextLocals.set(b.name, candidateVars.length > 0 ? KForall(candidateVars, finalType) : finalType);
           const nextLocalPoly = new Map(curScope.localPoly);
-          if (candidateVars.length > 0) {
+          if (candidateVars.length > 0 || dictParams.length > 0) {
             nextLocalPoly.set(b.name, {
+              ownerNodeId: b.id,
               tvars: candidateVars,
               body: bType,
-              ...(numDicts.length > 0 ? { numericDicts: numDicts } : {}),
+              ...(dictParams.length > 0 ? { dictParams } : {}),
+              ...(dictWrappedOnly ? { dictWrappedOnly } : {}),
             });
           } else {
             nextLocalPoly.delete(b.name);
@@ -2631,40 +3283,25 @@ export function elaborateToKernelModule(
         expr.signature && rawBodyHm
           ? buildSkolemToVarMap(declType, hmTypeToKernelType(rawBodyHm))
           : new Map<string, KernelType>();
-      const tvars = findUnsupportedKernelType(declType) ? [] : [...collectFreeKernelVars(declType)];
       const poly = polyDecls.get(expr.name);
+      const dictParams = poly?.dictParams ?? [];
+      const tvars =
+        poly !== undefined
+          ? [...poly.tvars]
+          : findUnsupportedKernelType(declType)
+            ? []
+            : [...collectFreeKernelVars(declType)];
 
-      let finalDeclType = declType;
-      let body: KernelTerm;
-      if (poly?.numericDicts && poly.numericDicts.length > 0 && expr.expr._tag === "Lam" && declType._tag === "KFun") {
-        const dictParams: KernelParam[] = [];
-        const numDicts = new Map<string, ActiveNumericDict>();
-        const locals = new Map<string, KernelType>();
-        for (const nd of poly.numericDicts) {
-          const pName = `__num_${nd.tvar}`;
-          const pType = buildNumericDictType(KVar(nd.tvar), nd.ops);
-          dictParams.push({ name: pName, type: pType });
-          numDicts.set(nd.tvar, { paramName: pName, ops: new Set(nd.ops) });
-          locals.set(pName, pType);
-        }
-        const defScope: ElabScope = {
-          ...emptyElabScope(skolemMap),
-          locals,
-          numDicts,
-        };
-        const innerBody = elaborateExpr(expr.expr, defScope, declType, rawDeclHm);
-        if (innerBody._tag === "Lam") {
-          body = {
-            ...innerBody,
-            params: [...dictParams, ...innerBody.params],
-          };
-          finalDeclType = KFun([...dictParams.map((p) => p.type), ...declType.params], declType.ret);
-        } else {
-          body = innerBody;
-        }
-      } else {
-        body = elaborateExpr(expr.expr, emptyElabScope(skolemMap), declType, rawDeclHm);
-      }
+      const { body, finalType: finalDeclType } = elaborateConstrainedBody(
+        expr.expr,
+        declType,
+        rawDeclHm,
+        dictParams,
+        emptyElabScope(skolemMap),
+        dictParams.length > 0
+          ? { name: expr.name, tvars, dictParamNames: dictParams.map((p) => p.paramName) }
+          : undefined,
+      );
 
       const valueDecl: KernelValueDecl = {
         _tag: "KValueDecl",
@@ -2675,6 +3312,106 @@ export function elaborateToKernelModule(
         span: expr.span,
       };
       pushDecl(valueDecl, expr);
+    } else if (expr._tag === "Instance") {
+      const cls = classDecls.get(expr.className);
+      const instMeta = instanceByExpr.get(expr.id);
+      if (!cls || !instMeta) {
+        pushDecl(
+          {
+            _tag: "KUnsupportedDecl",
+            construct: "Instance",
+            name: expr.className,
+            reason: `Type class '${expr.className}' is not declared in this module.`,
+            span: expr.span,
+          },
+          expr,
+        );
+        continue;
+      }
+
+      const superEvs = evidence?.instanceSupers.get(expr.id);
+      if (cls.supers.length > 0 && (!superEvs || superEvs.length !== cls.supers.length)) {
+        pushDecl(
+          {
+            _tag: "KUnsupportedDecl",
+            construct: "Instance(missing-superclass)",
+            name: expr.className,
+            reason: `Superclass dictionary evidence is unavailable for instance '${expr.className}'.`,
+            span: expr.span,
+          },
+          expr,
+        );
+        continue;
+      }
+
+      const instLocals = new Map<string, KernelType>();
+      const instClassDicts = new Map<string, string>();
+      const ctxKernelParams: KernelParam[] = [];
+      for (const spec of instMeta.contextDictParams) {
+        ctxKernelParams.push({ name: spec.paramName, type: spec.paramType });
+        instLocals.set(spec.paramName, spec.paramType);
+        instClassDicts.set(`${spec.ownerNodeId}:${spec.paramIndex}`, spec.paramName);
+      }
+      const instScope: ElabScope = {
+        ...emptyElabScope(),
+        locals: instLocals,
+        classDictParams: instClassDicts,
+      };
+
+      const recordFields: { label: string; value: KernelTerm }[] = [
+        { label: `$class_${expr.className}`, value: { _tag: "Unit", span: expr.span } },
+      ];
+      let superFailed = false;
+      for (let i = 0; i < cls.supers.length; i++) {
+        const sup = cls.supers[i]!;
+        const supTerm = buildEvidenceTerm(superEvs![i]!, instScope, expr.span);
+        if (!supTerm) {
+          superFailed = true;
+          break;
+        }
+        recordFields.push({ label: `$super_${sup.className}`, value: supTerm });
+      }
+      if (superFailed) {
+        pushDecl(
+          {
+            _tag: "KUnsupportedDecl",
+            construct: "Instance(superclass-evidence)",
+            name: expr.className,
+            reason: `Could not elaborate superclass dictionary for instance '${expr.className}'.`,
+            span: expr.span,
+          },
+          expr,
+        );
+        continue;
+      }
+
+      for (const impl of expr.methods) {
+        const expectedMethodType = instMeta.methodTypes.get(impl.name);
+        if (!expectedMethodType) continue;
+        recordFields.push({
+          label: impl.name,
+          value: elaborateExpr(impl.expr, instScope, expectedMethodType),
+        });
+      }
+      recordFields.sort((a, b) => a.label.localeCompare(b.label));
+
+      const dictRecord: KernelTerm = { _tag: "Record", fields: recordFields, span: expr.span };
+      const body: KernelTerm =
+        ctxKernelParams.length > 0
+          ? { _tag: "Lam", params: ctxKernelParams, body: dictRecord, span: expr.span }
+          : dictRecord;
+      const allTvars = [...instMeta.tvars, ...instMeta.extraTvars];
+      pushDecl(
+        {
+          _tag: "KValueDecl",
+          name: instMeta.dictName,
+          ...(allTvars.length > 0 ? { tvars: allTvars } : {}),
+          type: instMeta.declType,
+          body,
+          span: expr.span,
+        },
+        expr,
+      );
     } else if (expr._tag === "DefLayer") {
       const svcDecl = expr.body.kind === "provide" ? serviceDeclMap.get(expr.body.service) : undefined;
       const opByName = svcDecl ? new Map(svcDecl.ops.map((o) => [o.name, o])) : undefined;
@@ -2774,8 +3511,7 @@ export function elaborateToKernelModule(
     } else if (
       expr._tag !== "TypeDef" &&
       expr._tag !== "DefService" &&
-      expr._tag !== "DefClass" &&
-      expr._tag !== "Instance"
+      expr._tag !== "DefClass"
     ) {
       const rawExprHm = nodeTypes.get(expr.id);
       const exprType = rawExprHm ? hmTypeToKernelType(rawExprHm) : getNodeType(expr.id);

@@ -2,7 +2,7 @@
  * Scheme operations: generalize, instantiate, and related helpers.
  */
 import { Effect, Ref } from "effect";
-import type { Type, Scheme, Row, ERow } from "./types.js";
+import type { Type, Scheme, Row, ERow, Constraint } from "./types.js";
 import { ftvType, frvType, fevType, Scheme as mkScheme } from "./types.js";
 import { applyType, freeVarsEnv, type TypeEnv, type Subst } from "./substitution.js";
 import { InferContext } from "./context.js";
@@ -50,6 +50,7 @@ export const generalizeBinding = (
   env: TypeEnv,
   t: Type,
   pendingStart: number,
+  owner?: { readonly id: string; readonly name: string },
 ): Effect.Effect<Scheme, InferenceError, InferContext> =>
   Effect.gen(function* () {
     const ctx = yield* InferContext;
@@ -75,6 +76,7 @@ export const generalizeBinding = (
 
     const generalizedVars = new Set(scheme.tvars);
     const schemeConstraints = [];
+    const typeclassConstraints: Constraint[] = [];
     const deferredPending: PendingConstraint[] = [];
 
     for (const pendingConstraint of bindingPending) {
@@ -84,9 +86,39 @@ export const generalizeBinding = (
 
       if (usesGeneralizedVars && onlyGeneralizedVars) {
         schemeConstraints.push(pendingConstraint.constraint);
+        if (pendingConstraint.constraint.className !== "$Numeric") {
+          const paramIndex = typeclassConstraints.length;
+          typeclassConstraints.push(pendingConstraint.constraint);
+          if (owner) {
+            yield* ctx.recordSiteEvidence(
+              pendingConstraint.origin.nodeId,
+              pendingConstraint.constraintIndex ?? 0,
+              {
+                kind: "param",
+                ownerNodeId: owner.id,
+                paramIndex,
+                className: pendingConstraint.constraint.className,
+                constraintArgs: pendingConstraint.constraint.args,
+              },
+            );
+          }
+        }
       } else {
         deferredPending.push(pendingConstraint);
       }
+    }
+
+    if (owner && typeclassConstraints.length > 0) {
+      yield* Ref.update(ctx.bindingConstraints, (m) => {
+        const next = new Map(m);
+        next.set(owner.id, {
+          ownerNodeId: owner.id,
+          name: owner.name,
+          tvars: scheme.tvars,
+          constraints: typeclassConstraints,
+        });
+        return next;
+      });
     }
 
     if (deferredPending.length !== bindingPending.length) {
@@ -151,15 +183,21 @@ export const instantiateWithConstraints = (
 
     const sub: Subst = { tvars: tSub, rvars: rSub, evars: eSub };
 
-    // Push constraints with fresh vars applied
+    // Push constraints with fresh vars applied, indexing non-`$Numeric` typeclass
+    // obligations 0..k-1 so recorded site evidence aligns with callee dict params.
     if (scheme.constraints.length > 0) {
-      const freshConstraints: PendingConstraint[] = scheme.constraints.map((c) => ({
-        constraint: {
-          className: c.className,
-          args: c.args.map((a) => applyType(sub, a)),
-        },
-        origin,
-      }));
+      let tcIndex = 0;
+      const freshConstraints: PendingConstraint[] = scheme.constraints.map((c) => {
+        const constraintIndex = c.className === "$Numeric" ? undefined : tcIndex++;
+        return {
+          constraint: {
+            className: c.className,
+            args: c.args.map((a) => applyType(sub, a)),
+          },
+          origin,
+          ...(constraintIndex !== undefined ? { constraintIndex } : {}),
+        };
+      });
       yield* Ref.update(ctx.pendingConstraints, (list) => [...list, ...freshConstraints]);
     }
 

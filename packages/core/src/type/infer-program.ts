@@ -13,13 +13,13 @@ import { sourceTraceOf } from "../evaluator/source-trace.js";
 import type { Type, Row, Scheme as SchemeType } from "./types.js";
 import { tNil, fnType } from "./types.js";
 import { applyType, applyEnv, type TypeEnv } from "./substitution.js";
-import { InferContext, type EffectAllowance } from "./context.js";
+import { InferContext, type ConstraintEvidence, type EffectAllowance } from "./context.js";
 import { InferenceError } from "./errors.js";
 import type { CoreExpr, Span, TypeExpr } from "./core-expr.js";
 import type { DSLTypeProvider } from "./dsl-provider.js";
 import type { SExpr } from "../reader/index.js";
-import { resolveConstraints } from "./typeclass.js";
-import { inferExpr, typeExprToType } from "./infer-core.js";
+import { resolveConstraintWithEvidence, type AmbientConstraintParam } from "./typeclass.js";
+import { inferExpr, originOf, typeExprToType } from "./infer-core.js";
 import { generalize, generalizeBinding, instantiate } from "./scheme-ops.js";
 import {
   checkOperationalEffectAgainst,
@@ -193,6 +193,10 @@ const probeArgumentType = (
     const substBefore = yield* Ref.get(ctx.subst);
     const pendingBefore = yield* Ref.get(ctx.pendingConstraints);
     const holesBefore = yield* Ref.get(ctx.holes);
+    const evidenceBefore = new Map(
+      [...(yield* Ref.get(ctx.constraintEvidence))].map(([k, v]) => [k, [...v]]),
+    );
+    const bindingsBefore = new Map(yield* Ref.get(ctx.bindingConstraints));
 
     const probe = Effect.gen(function* () {
       if (arg._tag === "Lam" && !arg.restParam && paramHint?._tag === "TFun") {
@@ -220,6 +224,8 @@ const probeArgumentType = (
     yield* Ref.set(ctx.subst, substBefore);
     yield* Ref.set(ctx.pendingConstraints, pendingBefore);
     yield* Ref.set(ctx.holes, holesBefore);
+    yield* Ref.set(ctx.constraintEvidence, evidenceBefore);
+    yield* Ref.set(ctx.bindingConstraints, bindingsBefore);
     return result._tag === "Success" ? result.success.value : undefined;
   });
 
@@ -852,7 +858,7 @@ const inferProgramCore = (
                 }
               }
 
-              const inferredDefs: Array<{ name: string; ordinal: number; type: Type; pendingStart: number; annotation?: import("./core-expr.js").Span; declaration: import("./core-expr.js").Span }> = [];
+              const inferredDefs: Array<{ id: string; name: string; ordinal: number; type: Type; pendingStart: number; annotation?: import("./core-expr.js").Span; declaration: import("./core-expr.js").Span }> = [];
               for (const defExpr of component) moduleSet.add(defExpr.name);
               yield* Ref.set(ctx.moduleNames, new Set(moduleSet));
               yield* Ref.set(ctx.globalNames, new Set(seedEnv.keys()));
@@ -904,6 +910,7 @@ const inferProgramCore = (
                 const sAfterDef = yield* Ref.get(ctx.subst);
                 const boundType = applyType(sAfterDef, defT);
                 inferredDefs.push({
+                  id: defExpr.id,
                   name: defExpr.name,
                   ordinal: defOrdinals.get(defExpr)!,
                   declaration: defExpr.span,
@@ -929,7 +936,7 @@ const inferProgramCore = (
               for (const inferredDef of inferredDefs) {
                 schemes.set(
                   inferredDef.name,
-                  {...yield* generalizeBinding(baseGenEnv, inferredDef.type, inferredDef.pendingStart),declaration:inferredDef.declaration,...(inferredDef.annotation ? {annotation:inferredDef.annotation} : {})},
+                  {...yield* generalizeBinding(baseGenEnv, inferredDef.type, inferredDef.pendingStart, { id: inferredDef.id, name: inferredDef.name }),declaration:inferredDef.declaration,...(inferredDef.annotation ? {annotation:inferredDef.annotation} : {})},
                 );
               }
 
@@ -1035,11 +1042,11 @@ const inferProgramCore = (
       if (pending.length > 0) {
         const sFinal = yield* Ref.get(ctx.subst);
         const resolvedPending = pending.map((pc) => ({
+          ...pc,
           constraint: {
             className: pc.constraint.className,
             args: pc.constraint.args.map((a) => applyType(sFinal, a)),
           },
-          origin: pc.origin,
         }));
 
         for (const pc of resolvedPending) {
@@ -1050,14 +1057,81 @@ const inferProgramCore = (
           const hasUnresolved = pc.constraint.args.some((a) => a._tag === "TVar");
           if (hasUnresolved) continue;
 
+          const resolveOne = Effect.flatMap(
+            resolveConstraintWithEvidence(pc.constraint, pc.origin),
+            (res) =>
+              res.evidence
+                ? ctx.recordSiteEvidence(pc.origin.nodeId, pc.constraintIndex ?? 0, res.evidence)
+                : Effect.void,
+          );
           if (options.onFormError === undefined) {
-            yield* resolveConstraints([pc.constraint], pc.origin);
+            yield* resolveOne;
           } else {
-            const attempt = yield* Effect.result(resolveConstraints([pc.constraint], pc.origin));
+            const attempt = yield* Effect.result(resolveOne);
             if (attempt._tag === "Failure") {
               yield* options.onFormError(attempt.failure);
             }
           }
+        }
+      }
+
+      // Non-fatally record superclass evidence for every `Instance` in this unit
+      // whose class declares `:extends` superclasses (additive metadata for kernel
+      // dictionary elaboration; never fails HM if an unused instance lacks a super).
+      const sSupers = yield* Ref.get(ctx.subst);
+      const classReg = yield* Ref.get(ctx.classRegistry);
+      const instReg = yield* Ref.get(ctx.instanceRegistry);
+      for (const expr of exprs) {
+        if (expr._tag !== "Instance") continue;
+        const classInfo = classReg.get(expr.className);
+        if (!classInfo || classInfo.supers.length === 0) continue;
+        const inst = (instReg.get(expr.className) ?? []).find((i) => i.id === expr.id);
+        if (!inst) continue;
+        const resolvedArgs = inst.args.map((a) => applyType(sSupers, a));
+        const ambientParams: AmbientConstraintParam[] = inst.constraints.map((c, paramIndex) => ({
+          ownerNodeId: expr.id,
+          paramIndex,
+          constraint: {
+            className: c.className,
+            args: c.args.map((a) => applyType(sSupers, a)),
+          },
+        }));
+        const superTvars = new Map<string, Type>();
+        for (let i = 0; i < classInfo.typeParams.length && i < resolvedArgs.length; i++) {
+          superTvars.set(
+            `__class_${classInfo.name}_${classInfo.typeParams[i]!.name}`,
+            resolvedArgs[i]!,
+          );
+        }
+        const superSub = { tvars: superTvars, rvars: new Map(), evars: new Map() };
+        const superEvs: ConstraintEvidence[] = [];
+        let allResolved = true;
+        for (const sc of classInfo.supers) {
+          const instantiated = {
+            className: sc.className,
+            args: sc.args.map((a) => applyType(superSub, a)),
+          };
+          const attempt = yield* Effect.result(
+            resolveConstraintWithEvidence(
+              instantiated,
+              originOf(expr, "instance-super"),
+              0,
+              ambientParams,
+            ),
+          );
+          if (attempt._tag === "Success" && attempt.success.evidence) {
+            superEvs.push(attempt.success.evidence);
+          } else {
+            allResolved = false;
+            break;
+          }
+        }
+        if (allResolved) {
+          yield* Ref.update(ctx.instanceSupers, (m) => {
+            const next = new Map(m);
+            next.set(expr.id, superEvs);
+            return next;
+          });
         }
       }
 

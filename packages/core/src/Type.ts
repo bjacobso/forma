@@ -77,6 +77,9 @@ export {
   makeInferContext,
   type NodeTypeMap,
   type CapturedKernelUnit,
+  type ConstraintEvidence,
+  type BindingConstraintInfo,
+  type EvidenceMap,
   type InferDiagnostic,
   type DiagnosticList,
   type ADTInfo,
@@ -114,9 +117,13 @@ export {
 
   // Typeclasses
   resolveConstraint,
+  resolveConstraintWithEvidence,
   resolveConstraints,
   checkCoherence,
+  zonkEvidenceMap,
   builtinScheme,
+  type AmbientConstraintParam,
+  type ResolvedConstraintResult,
   type BuiltinSchemeProvider,
 
   // Lowering

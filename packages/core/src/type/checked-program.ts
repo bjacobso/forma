@@ -7,6 +7,7 @@ import type { InferenceError } from "./errors.js";
 import { hasHoles } from "./holes.js";
 import { inferProgramAll } from "./infer.js";
 import { applyType } from "./substitution.js";
+import { readZonkedEvidenceMap } from "./typeclass.js";
 
 /** One inference run owns this tree, its node identities and final substitution. */
 export function checkLoweredProgram(
@@ -43,6 +44,7 @@ export function checkLoweredProgram(
     const zonkedNodeTypes = hasSubst
       ? new Map([...nodeTypes].map(([id, t]) => [id, applyType(subst, t)]))
       : new Map(nodeTypes);
-    return { core: coreExprs, types, nodeTypes: zonkedNodeTypes, diagnostics, subst };
+    const evidence = yield* readZonkedEvidenceMap(ctxService, subst);
+    return { core: coreExprs, types, nodeTypes: zonkedNodeTypes, evidence, diagnostics, subst };
   });
 }

@@ -121,15 +121,18 @@ proposed or in-progress work (planned items are not compatibility commitments).
   Stage 1 of RFC 0038 hardens it to fail closed (fixed builtin table, labelled
   variant types, rejection of unsupported constructs, isolation from `type/`),
   Stage 2 elaboration adds automatic zonking on `Type.inferSource` /
-  `checkLoweredProgram`, checked `Keyword` literals, pattern/collection/variadic/`$Numeric`-dictionary
-  elaboration, let-polymorphism, literal unions, builtin `Option`/`Result` ADTs,
+  `checkLoweredProgram`, checked `Keyword` literals, pattern/collection/variadic
+  and unified `$Numeric`/typeclass dictionary elaboration (including superclasses,
+  conditional contexts, and ground higher-kinded instances with zero new kernel
+  constructs), let-polymorphism, literal unions, builtin `Option`/`Result` ADTs,
   `KLayerDecl`, and declarative-slot `Declare` terms, and opt-in experimental
   `forma check --kernel` runs the kernel over single-file and multi-module graphs
   (reporting `kernel/unsupported-construct` coverage gaps as warnings with exit 0
   and any other `kernel/*` disagreement as an error with exit 1).
   It is **not on by default and is not yet a full trust boundary**; default-on
-  gating, typeclass/hook-form coverage, an independent second checker, and
-  end-to-end verification of surface/prelude hooks remain planned.
+  gating, hook-form and `form`-declaration coverage, lexically scoped coherent
+  instances, an independent second checker, and end-to-end verification of
+  surface/prelude hooks remain planned.
 - **Target manifests and cross-backend conformance**
   ([RFC 0037](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0037-target-manifests-and-conformance.md),
   proposed; Stage 1 parity fixes and `conformance/backend-parity/` suite in
@@ -275,13 +278,14 @@ synthesized by the elaborator. Stage 1 made the kernel fail closed (all 21
 planted lies rejected; **47 / 95** valid fixtures accepted with the final
 substitution applied, 38 without, none through an external outside the kernel's
 builtin table). Stage 2 elaboration applies the final substitution automatically
-on `Type.inferSource` / `checkLoweredProgram`, adds checked `Keyword` literals,
-and raises acceptance to **79 / 95 (83.2%)** valid fixtures across 183 corpus
-files (with **46 / 46** planted lies rejected and zero auto-synthesized
-externals outside `KERNEL_BUILTINS`), closing 11 of 14 gap categories
-completely. The 16 valid fixtures it still rejects (`typeclass-and-instance`:
-10 — all valid programs with 0 HM missing-instance deferrals remaining,
-hook-typed `dsl-form`: 5, `form-declaration`: 1) are recorded by gap category
+on `Type.inferSource` / `checkLoweredProgram`, adds checked `Keyword` literals
+and dictionary-passing elaboration for type classes (with zero new kernel
+constructs), and raises acceptance to **89 / 95 (93.7%)** valid fixtures across
+183 corpus files (with **54 / 54** planted lies rejected, **0** corpus
+disagreements under `--kernel`, and zero auto-synthesized externals outside
+`KERNEL_BUILTINS`), closing 12 of 14 gap categories completely (including
+`conformance/fixtures` 62 / 62). The 6 valid fixtures it still rejects
+(hook-typed `dsl-form`: 5, `form-declaration`: 1) are recorded by gap category
 with a per-folder summary in `conformance/kernel-coverage/` under a
 two-directional test (and verified for parity against the `--kernel` CLI path). Under `forma check --kernel`,
 `kernel/unsupported-construct` coverage gaps warn with exit 0 while any other

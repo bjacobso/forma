@@ -559,12 +559,23 @@ describe("Trusted Core Kernel: all 21 planted lies are rejected", () => {
     }
   });
 
-  test("X21: bridge rejects instance declarations instead of silently skipping unchecked bodies (kernel/unsupported-construct)", () => {
+  test("X21: rejects instance method body mutated to wrong return type (kernel/type-mismatch)", () => {
+    // 1. Valid instance elaborates to a checked dictionary KValueDecl (never skipped,
+    //    never synthesizing `eq` into externals) and passes checkKernelModule.
+    const validMod = elaborate(SRC.instance, "X21/valid");
+    expect(validMod.externals?.["eq"]).toBeUndefined();
+    expect(validMod.decls.some((d) => d._tag === "KUnsupportedDecl")).toBe(false);
+    const validDict = validMod.decls.find(
+      (d): d is KernelValueDecl => d._tag === "KValueDecl" && d.name.startsWith("__dict_Eq_"),
+    );
+    expect(validDict).toBeDefined();
+    expect(checkKernelModule(validMod).ok).toBe(true);
+
+    // 2. Mutate the instance method body to return String where class Eq requires Bool.
     const checked = lowerAndInfer(SRC.instance);
     const inst = checked.core.find((c) => c._tag === "Instance");
     expect(inst).toBeDefined();
 
-    // Mutate the instance method body to return String where class Eq requires Bool.
     let mutated = 0;
     const corruptLamBody = (node: unknown): void => {
       if (!node || typeof node !== "object") return;
@@ -590,14 +601,7 @@ describe("Trusted Core Kernel: all 21 planted lies are rejected", () => {
 
     const result = checkKernelModule(lie);
     expect(result.ok).toBe(false);
-    expect(
-      result.diagnostics.some(
-        (d) => d.code === "kernel/unsupported-construct" && d.entry === "Instance",
-      ),
-    ).toBe(true);
-    expect(
-      result.diagnostics.some((d) => d.code === "kernel/unbound-var" && d.entry === "eq"),
-    ).toBe(true);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
   });
 });
 
@@ -1271,6 +1275,241 @@ person`,
     };
     expect(
       checkKernelModule(badUnion).diagnostics.some((d) => d.code === "kernel/type-mismatch"),
+    ).toBe(true);
+  });
+
+  // -------------------------------------------------------------------------
+  // Typeclass dictionary passing (`DefClass`, `Instance`, constrained defs)
+  // -------------------------------------------------------------------------
+
+  test("X35a: rejects typeclass dictionary with a method of the wrong type (kernel/type-mismatch)", () => {
+    const base = elaborate(SRC.instance, "X35a/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const dictDecl = lie.decls.find(
+      (d): d is KernelValueDecl => d._tag === "KValueDecl" && d.name.startsWith("__dict_Eq_"),
+    )!;
+    const rec = dictDecl.body as unknown as { fields: Array<{ label: string; value: unknown }> };
+    const eqField = rec.fields.find((f) => f.label === "eq")!;
+    eqField.value = {
+      _tag: "Lam",
+      params: [
+        { name: "a", type: KInt },
+        { name: "b", type: KInt },
+      ],
+      body: { _tag: "String", value: "not-a-bool" },
+    };
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X35b: rejects typeclass dictionary missing a required method (kernel/type-mismatch, kernel/missing-field)", () => {
+    const multiMethodSrc = `(typeclass (Show a) (: show (-> a String)) (: show-list (-> (List a) String)))
+(instance (Show Int)
+  (define show [x] (str x))
+  (define show-list [xs] (str xs)))
+(show 42)`;
+    const base = elaborate(multiMethodSrc, "X35b/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    // 1. Dictionary record omits `show-list` while its declared record type requires it.
+    const lieMissingInRecord = structuredClone(base);
+    const dictDecl = lieMissingInRecord.decls.find(
+      (d): d is KernelValueDecl => d._tag === "KValueDecl" && d.name.startsWith("__dict_Show_"),
+    )!;
+    const rec = dictDecl.body as unknown as { fields: Array<{ label: string; value: unknown }> };
+    rec.fields = rec.fields.filter((f) => f.label !== "show-list");
+    const res1 = checkKernelModule(lieMissingInRecord);
+    expect(res1.ok).toBe(false);
+    expect(res1.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+
+    // 2. Dictionary type AND body omit `show`, while the call site still projects `.show`.
+    const lieMissingAtProj = structuredClone(base);
+    const dictDecl2 = lieMissingAtProj.decls.find(
+      (d): d is KernelValueDecl => d._tag === "KValueDecl" && d.name.startsWith("__dict_Show_"),
+    )!;
+    const recType = dictDecl2.type as unknown as { fields: Array<{ label: string }> };
+    recType.fields = recType.fields.filter((f) => f.label !== "show");
+    const recBody = dictDecl2.body as unknown as { fields: Array<{ label: string }> };
+    recBody.fields = recBody.fields.filter((f) => f.label !== "show");
+    const res2 = checkKernelModule(lieMissingAtProj);
+    expect(res2.ok).toBe(false);
+    expect(
+      res2.diagnostics.some((d) => d.code === "kernel/missing-field" && d.entry === "show"),
+    ).toBe(true);
+  });
+
+  test("X35c: rejects call site handed the dictionary of a different instance of the same class (Eq String where Eq Int needed) (kernel/type-mismatch)", () => {
+    const src = `(typeclass (Eq a) (: eq (-> a a Bool)))
+(instance (Eq Int) (define eq [a b] (= a b)))
+(instance (Eq String) (define eq [a b] (= a b)))
+(eq 1 2)`;
+    const base = elaborate(src, "X35c/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const dictDecls = base.decls.filter(
+      (d): d is KernelValueDecl => d._tag === "KValueDecl" && d.name.startsWith("__dict_Eq_"),
+    );
+    expect(dictDecls).toHaveLength(2);
+    const eqStrDict = dictDecls[1]!.name;
+
+    const lie = structuredClone(base);
+    const callDecl = getValueDecl(lie, "__expr_0") as unknown as {
+      body: { fn: { record: { name: string } } };
+    };
+    callDecl.body.fn.record.name = eqStrDict;
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X35d: rejects dictionary of a different class with a same-named method and identical signature (kernel/type-mismatch)", () => {
+    const src = `(typeclass (Printable a) (: render (-> a String)))
+(define print-it [x] (render x))
+(typeclass (Serializable a) (: render (-> a String)))
+(instance (Printable Int) (define render [n] (str n)))
+(instance (Serializable Int) (define render [n] (str n)))
+(print-it 42)`;
+    const base = elaborate(src, "X35d/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const serialDict = base.decls.find(
+      (d): d is KernelValueDecl =>
+        d._tag === "KValueDecl" && d.name.startsWith("__dict_Serializable_"),
+    )!;
+    expect(serialDict).toBeDefined();
+
+    // Swap `Printable Int` dictionary argument at `(print-it 42)` for `Serializable Int`.
+    const lie = structuredClone(base);
+    const callDecl = getValueDecl(lie, "__expr_0") as unknown as {
+      body: { args: Array<{ name?: string }> };
+    };
+    expect(callDecl.body.args[0]!.name).not.toBe(serialDict.name);
+    callDecl.body.args[0]!.name = serialDict.name;
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X35e: rejects constrained function whose elaboration drops its dictionary parameter while still projecting from it (kernel/unbound-var)", () => {
+    const src = `(typeclass (Show a) (: show (-> a String)))
+(define show-value [x] (show x))
+nil`;
+    const base = elaborate(src, "X35e/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const showVal = getValueDecl(lie, "show-value") as unknown as {
+      type: { params: unknown[] };
+      body: { params: unknown[] };
+    };
+    // Drop the leading dictionary parameter from both signature and lambda, leaving the body projection intact.
+    showVal.type.params = showVal.type.params.slice(1);
+    showVal.body.params = showVal.body.params.slice(1);
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/unbound-var")).toBe(true);
+  });
+
+  test("X35f: rejects Ord Int dictionary whose superclass $super_Eq field holds Eq String instead of Eq Int (kernel/type-mismatch)", () => {
+    const src = `(typeclass (Eq a) (: eq (-> a a Bool)))
+(typeclass (Ord a) :extends [(Eq a)] (: compare (-> a a Float)))
+(instance (Eq Int) (define eq [a b] (= a b)))
+(instance (Eq String) (define eq [a b] (= a b)))
+(instance (Ord Int) (define compare [a b] (if (< a b) -1.0 (if (= a b) 0.0 1.0))))
+(compare 1 2)`;
+    const base = elaborate(src, "X35f/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const eqDicts = base.decls.filter(
+      (d): d is KernelValueDecl => d._tag === "KValueDecl" && d.name.startsWith("__dict_Eq_"),
+    );
+    const eqStrName = eqDicts[1]!.name;
+
+    const lie = structuredClone(base);
+    const ordDict = lie.decls.find(
+      (d): d is KernelValueDecl => d._tag === "KValueDecl" && d.name.startsWith("__dict_Ord_"),
+    )!;
+    const rec = ordDict.body as unknown as { fields: Array<{ label: string; value: { name?: string } }> };
+    const superField = rec.fields.find((f) => f.label === "$super_Eq")!;
+    expect(superField).toBeDefined();
+    superField.value.name = eqStrName;
+
+    const result = checkKernelModule(lie);
+    expect(result.ok).toBe(false);
+    expect(result.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X35g: rejects conditional instance dictionary used without passing its required context dictionary (kernel/arity-mismatch, kernel/type-mismatch)", () => {
+    const src = `(typeclass (Eq a) (: eq (-> a a Bool)))
+(instance (Eq Int) (define eq [a b] (= a b)))
+(instance [(Eq a)] (Eq (List a))
+  (define eq [xs ys]
+    (if (= (count xs) 0)
+      (= (count ys) 0)
+      (if (= (count ys) 0)
+        false
+        (eq (first xs) (first ys))))))
+(eq [1] [2])`;
+    const base = elaborate(src, "X35g/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    // 1. Pass zero context arguments to `__dict_Eq_1[Int]` instead of `[__dict_Eq_0]`.
+    const lieEmptyArgs = structuredClone(base);
+    const call1 = getValueDecl(lieEmptyArgs, "__expr_0") as unknown as {
+      body: { fn: { record: { args: unknown[] } } };
+    };
+    call1.body.fn.record.args = [];
+    const res1 = checkKernelModule(lieEmptyArgs);
+    expect(res1.ok).toBe(false);
+    expect(res1.diagnostics.some((d) => d.code === "kernel/arity-mismatch")).toBe(true);
+
+    // 2. Use unapplied `__dict_Eq_1[Int]` directly as a record without calling it.
+    const lieUnapplied = structuredClone(base);
+    const call2 = getValueDecl(lieUnapplied, "__expr_0") as unknown as {
+      body: { fn: { record: { fn: unknown } } };
+    };
+    call2.body.fn.record = call2.body.fn.record.fn as { fn: unknown };
+    const res2 = checkKernelModule(lieUnapplied);
+    expect(res2.ok).toBe(false);
+    expect(res2.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+  });
+
+  test("X35h: rejects forged Functor List dictionary method and fails closed on abstract higher-kinded constrained functions", () => {
+    // 1. Corrupt Functor List's `fmap` body to return String instead of List<Int>.
+    const hktInstSrc = `(typeclass (Functor (f : (-> * *))) (: fmap (-> (-> a b) (f a) (f b))))
+(instance (Functor List) (define fmap [f xs] (map f xs)))
+(fmap (fn [x] (+ x 1)) [1 2 3])`;
+    const base = elaborate(hktInstSrc, "X35h/base");
+    expect(checkKernelModule(base).ok).toBe(true);
+
+    const lie = structuredClone(base);
+    const dict = lie.decls.find(
+      (d): d is KernelValueDecl => d._tag === "KValueDecl" && d.name.startsWith("__dict_Functor_"),
+    )!;
+    const rec = dict.body as unknown as { fields: Array<{ label: string; value: { body: unknown } }> };
+    rec.fields.find((f) => f.label === "fmap")!.value.body = { _tag: "String", value: "not-a-list" };
+    const res1 = checkKernelModule(lie);
+    expect(res1.ok).toBe(false);
+    expect(res1.diagnostics.some((d) => d.code === "kernel/type-mismatch")).toBe(true);
+
+    // 2. Abstract higher-kinded constrained polymorphic function stays fail-closed (TApp(non-con)).
+    const abstractHktSrc = `(typeclass (Functor (f : (-> * *))) (: fmap (-> (-> a b) (f a) (f b))))
+(define bump-all [xs] (fmap (fn [x] (+ x 1)) xs))
+nil`;
+    const abstractMod = elaborate(abstractHktSrc, "X35h/abstract-hkt");
+    const res2 = checkKernelModule(abstractMod);
+    expect(res2.ok).toBe(false);
+    expect(
+      res2.diagnostics.some(
+        (d) => d.code === "kernel/unsupported-construct" && d.entry === "TApp(non-con)",
+      ),
     ).toBe(true);
   });
 });

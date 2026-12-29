@@ -15,6 +15,7 @@ import { KStar, KArrow } from "./kind.js";
 import { collectKnownTypeNames, formatTypeSuggestion, isTypeVar, originOf, typeExprToType } from "./infer-core.js";
 import { isIntersectType } from "./assign.js";
 import type { InferFn } from "./infer-binding.js";
+import { findAmbientEvidence, orderedTypeArgVars, type AmbientConstraintParam } from "./typeclass.js";
 
 export interface DeclarationInferResult {
   readonly type: Type;
@@ -465,6 +466,7 @@ export const inferInstance = (
     }
 
     // Type-check each method implementation against the class's expected type
+    const pendingStart = (yield* Ref.get(ctx.pendingConstraints)).length;
     for (const method of expr.methods) {
       const expectedType = classInfo.methods.get(method.name);
       if (!expectedType) {
@@ -500,8 +502,60 @@ export const inferInstance = (
       );
     }
 
+    // Record instance dictionary-parameter metadata and discharge any method-body
+    // constraints satisfied by the instance's own context parameters.
+    const sAfterMethods = yield* Ref.get(ctx.subst);
+    const resolvedInstArgs = typeArgs.map((a) => applyType(sAfterMethods, a));
+    const resolvedInstConstraints: Constraint[] = constraints.map((c) => ({
+      className: c.className,
+      args: c.args.map((a) => applyType(sAfterMethods, a)),
+    }));
+    const instTvars = orderedTypeArgVars(resolvedInstArgs);
+    yield* Ref.update(ctx.bindingConstraints, (m) => {
+      const next = new Map(m);
+      next.set(expr.id, {
+        ownerNodeId: expr.id,
+        name: expr.className,
+        tvars: instTvars,
+        constraints: resolvedInstConstraints,
+        instanceArgs: resolvedInstArgs,
+      });
+      return next;
+    });
+    if (resolvedInstConstraints.length > 0) {
+      const ambientParams: AmbientConstraintParam[] = resolvedInstConstraints.map((c, paramIndex) => ({
+        ownerNodeId: expr.id,
+        paramIndex,
+        constraint: c,
+      }));
+      const pendingAll = yield* Ref.get(ctx.pendingConstraints);
+      const retained = pendingAll.slice(0, pendingStart);
+      const methodPending = pendingAll.slice(pendingStart);
+      const remaining = [];
+      let dischargedAny = false;
+      for (const pc of methodPending) {
+        if (pc.constraint.className !== "$Numeric") {
+          const resolvedPc: Constraint = {
+            className: pc.constraint.className,
+            args: pc.constraint.args.map((a) => applyType(sAfterMethods, a)),
+          };
+          const hit = findAmbientEvidence(resolvedPc, ambientParams, classReg);
+          if (hit) {
+            yield* ctx.recordSiteEvidence(pc.origin.nodeId, pc.constraintIndex ?? 0, hit);
+            dischargedAny = true;
+            continue;
+          }
+        }
+        remaining.push(pc);
+      }
+      if (dischargedAny) {
+        yield* Ref.set(ctx.pendingConstraints, [...retained, ...remaining]);
+      }
+    }
+
     // Register instance
     const instanceInfo: InstanceInfo = {
+      id: expr.id,
       className: expr.className,
       args: typeArgs,
       constraints,

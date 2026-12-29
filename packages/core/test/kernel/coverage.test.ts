@@ -88,7 +88,11 @@ function checkFixtureWithKernel(relPath: string, source: string) {
   } catch {
     checked = lowerAndCheck(source, true);
   }
-  const mod = elaborateToKernelModule(checked.core, { nodeTypes: checked.nodeTypes }, { moduleName: relPath });
+  const mod = elaborateToKernelModule(
+    checked.core,
+    { nodeTypes: checked.nodeTypes, evidence: checked.evidence },
+    { moduleName: relPath },
+  );
   const result = checkKernelModule(mod);
   return {
     checkerOk: true as const,
