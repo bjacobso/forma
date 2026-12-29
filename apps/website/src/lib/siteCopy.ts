@@ -12,6 +12,12 @@ export const revisionMeta = {
   description: "Edit two copies of a Markdown expense policy and see how Forma detects conflicts, prose edits and changes to shared rules.",
 };
 
+export const storeMeta = {
+  title: "Effect Meta-IDE Store - Forma",
+  description:
+    "Interactive in-browser content-addressed transactional store for Forma Effect programs with EvidenceCache, branch policies, CAS rebase, and live Effect TypeScript output.",
+};
+
 /** Strips inline-code backticks so markdown-ish copy can be used as metadata. */
 export function plainText(text: string): string {
   return text.replaceAll("`", "");

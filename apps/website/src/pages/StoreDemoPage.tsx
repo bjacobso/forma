@@ -20,6 +20,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { TargetCodeView } from "../components/TargetCodeView";
 import { useDocumentMeta } from "../lib/documentMeta";
+import { storeMeta } from "../lib/siteCopy";
 import { createStoreDemoController, shortHash } from "../storeDemo/controller";
 import type {
   AgentId,
@@ -35,11 +36,7 @@ import type {
 type OutputTab = "effect-ts" | "lisp" | "diff";
 
 export function StoreDemoPage() {
-  useDocumentMeta({
-    title: "Effect Meta-IDE Store - Forma",
-    description:
-      "Interactive in-browser content-addressed transactional store for Forma Effect programs with EvidenceCache, branch policies, CAS rebase, and live Effect TypeScript output.",
-  });
+  useDocumentMeta(storeMeta);
 
   const controllerRef = useRef<StoreDemoController | null>(null);
   if (controllerRef.current === null) {
