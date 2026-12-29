@@ -53,6 +53,17 @@ describe("builtin contracts", () => {
     ['(conj ["a"] "b")', 'List<String>', ['a', 'b']],
     ['(concat ["a"] ["b" "c"])', 'List<String>', ['a', 'b', 'c']],
     ['(quot -7 3)', 'Int', -2],
+    ['(upper "ada")', 'String', 'ADA'],
+    ['(upcase "ada")', 'String', 'ADA'],
+    ['(lower "ADA")', 'String', 'ada'],
+    ['(downcase "ADA")', 'String', 'ada'],
+    ['(join ["a" "b" "c"] "-")', 'String', 'a-b-c'],
+    ['(sum [1 2 3])', 'Int', 6],
+    ['(sum [1.5 2.25])', 'Float', new Evaluator.KFloat(3.75)],
+    ['(contains? "forma" "orm")', 'Bool', true],
+    ['(includes? "forma" "orm")', 'Bool', true],
+    ['(includes? [1 2 3] 2)', 'Bool', true],
+    ['(includes? {:a 1} :a)', 'Bool', true],
   ] as const)("infers the result type and runs %s", async (text, type, value) => {
     expect(await Effect.runPromise(Type.inferSourceStr(text))).toBe(type);
     for (const interpreter of [false, true]) expect(run(text, interpreter)).toEqual(value);
@@ -66,6 +77,10 @@ describe("builtin contracts", () => {
     ['(quot 7.5 2)', 'Int'],
     ['(reverse "abc")', '(List Int)'],
     ['(sqrt "9")', 'Float'],
+    ['(upper 1)', 'String'],
+    ['(lower 1)', 'String'],
+    ['(join [1 2] "-")', 'String'],
+    ['(sum ["a"])', 'Int'],
   ])("rejects incompatible checked calls: %s", async (text, resultType) => {
     await expect(Effect.runPromise(Type.inferSourceStr(text))).rejects.toThrow();
     const result = Mechanics.generateEffectProgram(`(: bad (-> Int ${resultType})) (define bad [unused] ${text})`);

@@ -1026,6 +1026,19 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
         KFun([KCon("Unknown"), KCon("Unknown"), KCon("Unknown")], KCon("Unknown")),
       ),
     ).toBe(true);
+
+    // Paired string spelling aliases and sum are present in KERNEL_BUILTINS.
+    for (const name of ["upper", "upcase", "lower", "downcase"]) {
+      const sig = KERNEL_BUILTINS.get(name);
+      expect(sig, `missing KERNEL_BUILTINS entry '${name}'`).toBeDefined();
+      expect(isBuiltinInstance(sig!, KFun([KString], KString)), name).toBe(true);
+      expect(isBuiltinInstance(sig!, KFun([KInt], KString)), `${name} rejects Int`).toBe(false);
+    }
+    const sumSig = KERNEL_BUILTINS.get("sum");
+    expect(sumSig, "missing KERNEL_BUILTINS entry 'sum'").toBeDefined();
+    expect(isBuiltinInstance(sumSig!, KFun([KList(KInt)], KInt))).toBe(true);
+    expect(isBuiltinInstance(sumSig!, KFun([KList(KFloat)], KFloat))).toBe(true);
+    expect(isBuiltinInstance(sumSig!, KFun([KList(KString)], KString))).toBe(false);
   });
 
   test("KVariant compares tags, payloads, and open/closed row tails", () => {

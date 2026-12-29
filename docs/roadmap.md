@@ -250,11 +250,11 @@ structural vs. reference equality on records and `Option`, `Object.is` vs.
 IEEE `===` on `Float`, `str` on `Unit`, first-class builtins crashing the
 interpreter, nullary `(and)` emitting `return ;`, and differing recursion stack
 limits (~700 vs. ~9,000 frames, with no tail-call elimination). Stage 1 fixes
-the concrete parity bugs: on the 80 committed cases the backends agreed on 53
-before and agree on 78 after, with 0 undeclared disagreements. The 2 remaining
-divergences (mutual-recursion depth, and `decode` skipping schema validation in
-the interpreter) are declared in `conformance/backend-parity/` under a
-two-directional test.
+the concrete parity bugs: on the first 80 committed cases the backends agreed
+on 53 before and 78 after. The interpreter's `decode` now validates against the
+schema, so of the 86 cases committed today 85 agree with 0 undeclared
+disagreements. The 1 remaining divergence (mutual-recursion depth) is declared
+in `conformance/backend-parity/` under a two-directional test.
 Proposed full fix (machine-readable target manifests, pre-emission checks, and
 shared lowering):
 [RFC 0037](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0037-target-manifests-and-conformance.md).
