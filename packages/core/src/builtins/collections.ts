@@ -1,8 +1,9 @@
 import { isNumeric } from "../evaluator/types.js";
 import { Effect } from "effect";
 import type { BuiltinFn, KValue } from "../evaluator/types.js";
-import { asList, asKFn, asNumber, asInt, isKList, isKMap, mapKey, TypeCheckError } from "../evaluator/types.js";
+import { asList, asKFn, asNumber, asInt, mapKey, TypeCheckError } from "../evaluator/types.js";
 import { KernelTypeError, ArityError } from "../diagnostic/errors.js";
+import { sharedBuiltins } from "./shared.js";
 
 export const list: BuiltinFn = (args) => {
   return Effect.succeed(args);
@@ -71,17 +72,13 @@ export const rest: BuiltinFn = (args) => {
 export const reverse: BuiltinFn = (args) => {
   if (args.length !== 1)
     return Effect.fail(new ArityError({ name: "reverse", expected: 1, got: args.length }));
-  return Effect.succeed([...asList(args[0]!, "reverse")].reverse());
+  return Effect.succeed(sharedBuiltins.get("reverse")!([asList(args[0]!, "reverse")]) as readonly KValue[]);
 };
 
 export const count: BuiltinFn = (args) => {
   if (args.length !== 1)
     return Effect.fail(new ArityError({ name: "count", expected: 1, got: args.length }));
-  const v = args[0]!;
-  if (isKList(v)) return Effect.succeed(v.length);
-  if (isKMap(v)) return Effect.succeed(v.size);
-  if (typeof v === "string") return Effect.succeed(v.length);
-  return Effect.succeed(0);
+  return Effect.succeed((sharedBuiltins.get("count")!(args) as number | undefined) ?? 0);
 };
 
 export const nth: BuiltinFn = (args) => {
@@ -96,17 +93,11 @@ export const nth: BuiltinFn = (args) => {
 export const conj: BuiltinFn = (args) => {
   if (args.length < 2)
     return Effect.fail(new ArityError({ name: "conj", expected: "2+", got: args.length }));
-  const coll = asList(args[0]!, "conj");
-  return Effect.succeed([...coll, ...args.slice(1)]);
+  return Effect.succeed(sharedBuiltins.get("conj")!([asList(args[0]!, "conj"), ...args.slice(1)]) as readonly KValue[]);
 };
 
 export const concat: BuiltinFn = (args) => {
-  const result: KValue[] = [];
-  for (const a of args) {
-    const lst = asList(a, "concat");
-    result.push(...lst);
-  }
-  return Effect.succeed(result as readonly KValue[]);
+  return Effect.succeed(sharedBuiltins.get("concat")!(args.map((a) => asList(a, "concat"))) as readonly KValue[]);
 };
 
 export const sortBy: BuiltinFn = (args, apply) => {
@@ -203,12 +194,7 @@ export const everyQ: BuiltinFn = (args, apply) => {
 export const emptyQ: BuiltinFn = (args) => {
   if (args.length !== 1)
     return Effect.fail(new ArityError({ name: "empty?", expected: 1, got: args.length }));
-  const v = args[0]!;
-  if (isKList(v)) return Effect.succeed(v.length === 0);
-  if (isKMap(v)) return Effect.succeed(v.size === 0);
-  if (typeof v === "string") return Effect.succeed(v.length === 0);
-  if (v === null) return Effect.succeed(true);
-  return Effect.succeed(false);
+  return Effect.succeed(sharedBuiltins.get("empty?")!(args) as boolean);
 };
 
 export const distinct: BuiltinFn = (args) => {

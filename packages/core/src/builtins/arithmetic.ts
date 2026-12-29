@@ -1,7 +1,11 @@
 import { Effect } from "effect";
 import type { BuiltinFn, KValue } from "../evaluator/types.js";
-import { asNumber, asInt, isKFloat, numericResult, checkedInt, KFloat, TypeCheckError } from "../evaluator/types.js";
+import { asNumber, asInt, isKFloat, KFloat, TypeCheckError } from "../evaluator/types.js";
 import { ArityError, KernelTypeError } from "../diagnostic/errors.js";
+import { sharedBuiltins, ZeroDivisorError } from "./shared.js";
+
+const runShared = (name: string, args: readonly unknown[], intResult = false): number =>
+  sharedBuiltins.get(name)!(args, intResult) as number;
 
 function numericBuiltin(name: string, minimum: number, exact: number | undefined, compute: (args: readonly KValue[]) => KValue): BuiltinFn {
   return (args) => {
@@ -9,49 +13,52 @@ function numericBuiltin(name: string, minimum: number, exact: number | undefined
       return Effect.fail(new ArityError({ name, expected: exact ?? `${minimum}+`, got: args.length }));
     try { return Effect.succeed(compute(args)); }
     catch (error) {
-      if (!(error instanceof TypeCheckError)) throw error;
-      return Effect.fail(new KernelTypeError({ message: error.message, expected: error.expected, got: error.got }));
+      if (error instanceof TypeCheckError) {
+        return Effect.fail(new KernelTypeError({ message: error.message, expected: error.expected, got: error.got }));
+      }
+      if (error instanceof RangeError) {
+        return Effect.fail(new KernelTypeError({
+          message: `${name}: ${error.message}`,
+          expected: error instanceof ZeroDivisorError ? "nonzero divisor" : "Int in the safe integer range",
+          got: error.message,
+        }));
+      }
+      throw error;
     }
   };
 }
 
-function fold(args: readonly KValue[], initial: number, name: string, step: (a: number, b: number) => number): KValue {
-  let result = initial, float = args.some(isKFloat);
-  for (const arg of args) {
-    result = step(result, asNumber(arg, name));
-    if (!float) checkedInt(result, name);
-  }
-  return numericResult(result, float, name);
+function variadicNumeric(name: string, minimum: number, leadingZero = false): BuiltinFn {
+  return numericBuiltin(name, minimum, undefined, (args) => {
+    const float = args.some(isKFloat);
+    const nums = args.map((arg) => asNumber(arg, name));
+    const result = runShared(name, leadingZero ? [0, ...nums] : nums, !float);
+    return float ? new KFloat(result) : result;
+  });
 }
 
-export const add = numericBuiltin("+", 0, undefined, args => fold(args, 0, "+", (a,b) => a+b));
-export const mul = numericBuiltin("*", 0, undefined, args => fold(args, 1, "*", (a,b) => a*b));
-export const sub = numericBuiltin("-", 1, undefined, args => {
-  let result = asNumber(args[0]!, "-"), float = args.some(isKFloat);
-  if (args.length === 1) result = -result;
-  else for (const arg of args.slice(1)) {
-    result -= asNumber(arg, "-");
-    if (!float) checkedInt(result, "-");
-  }
-  return numericResult(result, float, "-");
-});
-export const div = numericBuiltin("/", 1, undefined, args => new KFloat(args.slice(1).reduce<number>((a,b) => a/asNumber(b,"/"), asNumber(args[0]!,"/"))));
-export const mod = numericBuiltin("mod", 2, 2, args => {
-  const left = asInt(args[0]!, "mod"), right = asInt(args[1]!, "mod");
-  if (right === 0) throw new TypeCheckError("mod", "nonzero divisor", "0");
-  return checkedInt(left % right, "mod");
-});
-export const quot = numericBuiltin("quot", 2, 2, args => {
+// Preserve legacy fold-from-0 semantics on pure Float -0.0 (recorded as a
+// declared difference in interpreter-agreement.test.ts; fix separately).
+export const add = variadicNumeric("+", 0, true);
+export const mul = variadicNumeric("*", 0);
+export const sub = variadicNumeric("-", 1);
+export const div = numericBuiltin("/", 1, undefined, (args) => new KFloat(runShared("/", args.map((arg) => asNumber(arg, "/")))));
+export const mod = numericBuiltin("mod", 2, 2, (args) => runShared("mod", [asInt(args[0]!, "mod"), asInt(args[1]!, "mod")], true));
+export const quot = numericBuiltin("quot", 2, 2, (args) => {
   const left = asInt(args[0]!, "quot"), right = asInt(args[1]!, "quot");
   if (right === 0) throw new TypeCheckError("quot", "nonzero divisor", "0");
-  return checkedInt(Math.trunc(left / right), "quot");
+  return runShared("quot", [left, right], true);
 });
-export const sqrt = numericBuiltin("sqrt", 1, 1, args => new KFloat(Math.sqrt(asNumber(args[0]!, "sqrt"))));
-export const abs = numericBuiltin("abs", 1, 1, args => numericResult(Math.abs(asNumber(args[0]!,"abs")), isKFloat(args[0]), "abs"));
-export const min = numericBuiltin("min", 1, undefined, args => fold(args, Infinity, "min", Math.min));
-export const max = numericBuiltin("max", 1, undefined, args => fold(args, -Infinity, "max", Math.max));
-export const round = numericBuiltin("round", 1, 1, args => checkedInt(Math.floor(asNumber(args[0]!,"round") + 0.5), "round"));
-export const ceil = numericBuiltin("ceil", 1, 1, args => checkedInt(Math.ceil(asNumber(args[0]!,"ceil")), "ceil"));
-export const floor = numericBuiltin("floor", 1, 1, args => checkedInt(Math.floor(asNumber(args[0]!,"floor")), "floor"));
+export const sqrt = numericBuiltin("sqrt", 1, 1, (args) => new KFloat(runShared("sqrt", [asNumber(args[0]!, "sqrt")])));
+export const abs = numericBuiltin("abs", 1, 1, (args) => {
+  const float = isKFloat(args[0]);
+  const result = runShared("abs", [asNumber(args[0]!, "abs")], !float);
+  return float ? new KFloat(result) : result;
+});
+export const min = variadicNumeric("min", 1);
+export const max = variadicNumeric("max", 1);
+export const round = numericBuiltin("round", 1, 1, (args) => runShared("round", [asNumber(args[0]!, "round")], true));
+export const ceil = numericBuiltin("ceil", 1, 1, (args) => runShared("ceil", [asNumber(args[0]!, "ceil")], true));
+export const floor = numericBuiltin("floor", 1, 1, (args) => runShared("floor", [asNumber(args[0]!, "floor")], true));
 
 export const arithmeticBuiltins: Record<string, BuiltinFn> = { "+": add, "-": sub, "*": mul, "/": div, mod, quot, sqrt, abs, min, max, round, ceil, floor };
