@@ -27,6 +27,13 @@ export function effectType(expr: SExpr | undefined): boolean {
     head(expr) === "->" && effectType(expr.items.at(-1));
 }
 
+function declName(e: SExpr): string | undefined {
+  if (e._tag !== "List") return undefined;
+  const typeQualified = head(e) === "type" && e.items.length === 4 && (name(e.items[1]) === ":linear" || name(e.items[1]) === ":affine");
+  const header = e.items[typeQualified ? 2 : 1];
+  return name(header) ?? head(header);
+}
+
 export function analyzeMechanicsSources(sources: readonly MechanicsAnalysisSource[]): MechanicsAnalysis | undefined {
   if (!sources.some(s => hasEffectDeclarations(s.expressions))) return undefined;
   const expressions = sources.flatMap(s => s.expressions);
@@ -44,7 +51,7 @@ export function analyzeMechanicsSources(sources: readonly MechanicsAnalysisSourc
   const owned = new Set([...roots, ...helpers, ...schemas.filter(e => local.has(e))]);
   // Pull in only referenced metadata from other prelude/module units. Compiler
   // and domain preludes also contain type declarations owned by their checkers.
-  const metadata = new Map(schemas.flatMap(e => e._tag === "List" && name(e.items[1]) ? [[name(e.items[1])!, e] as const] : []));
+  const metadata = new Map(schemas.flatMap(e => { const n = declName(e); return n ? [[n, e] as const] : []; }));
   const visit = (e: SExpr): void => {
     if (e._tag === "Sym") {
       const definition = metadata.get(e.name);
@@ -52,7 +59,7 @@ export function analyzeMechanicsSources(sources: readonly MechanicsAnalysisSourc
     } else if (e._tag === "Map") e.pairs.forEach(([,v]) => visit(v));
     else if (e._tag === "List" || e._tag === "Vector") e.items.forEach(visit);
   };
-  const names = new Set([...owned].flatMap(e => e._tag === "List" && name(e.items[1]) ? [name(e.items[1])!] : []));
+  const names = new Set([...owned].flatMap(e => { const n = declName(e); return n ? [n] : []; }));
   for (const [n, e] of signatures) if (effectNames.has(n) || names.has(n)) owned.add(e);
   [...owned].forEach(visit);
   // A signed declaration in a later document can use a mechanics-owned schema
@@ -69,7 +76,7 @@ export function analyzeMechanicsSources(sources: readonly MechanicsAnalysisSourc
       visit(helper);
       changed = true;
     }
-    const ownedNames = new Set([...owned].flatMap(e => e._tag === "List" && name(e.items[1]) ? [name(e.items[1])!] : []));
+    const ownedNames = new Set([...owned].flatMap(e => { const n = declName(e); return n ? [n] : []; }));
     const referencesOwned = (e: SExpr): boolean => e._tag === "Sym" ? ownedNames.has(e.name.split(".")[0]!) :
       e._tag === "Map" ? e.pairs.some(([,v]) => referencesOwned(v)) :
       e._tag === "List" || e._tag === "Vector" ? head(e) !== "quote" && e.items.some(referencesOwned) : false;
@@ -84,11 +91,19 @@ export function analyzeMechanicsSources(sources: readonly MechanicsAnalysisSourc
       changed = true;
     }
   }
+  // Own `lattice` forms when a source has no remaining non-mechanics forms so
+  // the non-mechanics pass does not run a duplicate check; otherwise keep them
+  // visible to both passes while still passing them into `checkEffectForms`.
+  for (const source of effectSources) {
+    if (source.expressions.every(e => owned.has(e) || head(e) === "lattice")) {
+      for (const e of source.expressions) if (head(e) === "lattice") owned.add(e);
+    }
+  }
   const diagnostics: Diagnostic[] = [];
   // Validate/recover one form at a time before normalizing in the full scope.
   // Full-scope normalization is needed for signatures, constructors and layers.
   const usable = expressions.filter(e => {
-    if (!owned.has(e)) return false;
+    if (!owned.has(e) || head(e) === "lattice") return false;
     try { normalizeEffectProgram([...signatures.values(), e]); return true; }
     catch (error) {
       const sourceId = sources.find(s => s.expressions.includes(e))!.sourceId;
@@ -127,10 +142,13 @@ export function analyzeMechanicsSources(sources: readonly MechanicsAnalysisSourc
         return { ...expr, loc };
     }
   };
-  const ownedWithSourceId = usable.map((e) => {
-    const src = sources.find((s) => s.expressions.includes(e));
-    return src ? tagSourceId(e, src.sourceId) : e;
-  });
+  const usableSet = new Set(usable);
+  const ownedWithSourceId = expressions
+    .filter((e) => usableSet.has(e) || head(e) === "lattice")
+    .map((e) => {
+      const src = sources.find((s) => s.expressions.includes(e));
+      return src ? tagSourceId(e, src.sourceId) : e;
+    });
   const primarySource = sources.at(-1);
   const hm = checkEffectForms(ownedWithSourceId, primarySource?.source, { sourceId: primarySource?.sourceId ?? "source" });
   const checked = projectCheckedMechanics(declarations, hm, primarySource?.sourceId ?? "source");

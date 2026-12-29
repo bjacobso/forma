@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Proposed (no implementation changes land in this change) |
+| Status | Stage 1 implemented (2026-12-28); Stages 2–4 proposed |
 | Created | 2026-12-28 |
 | Related | [RFC 0003](./0003-direct-style-effects.md), [RFC 0012](./0012-checked-evaluation.md), [RFC 0016](./0016-host-call-journals.md), [RFC 0017](./0017-diagnostic-catalog.md), [RFC 0036](./0036-direction-one-checked-core.md), [RFC 0038](./0038-fail-closed-kernel.md) |
 | Scope | CLI/host/Effect reachability, failure-channel tracking, higher-order and annotated boundary propagation, explicit `Dynamic` replacing silent `Unknown`, polymorphic/top-level/pattern linearity, `forma-journal/v1` redaction, and the adversarial acceptance suite |
@@ -17,7 +17,7 @@ An adversarial audit run on 2026-12-28 found two severe problems:
 1. **Neither feature is reachable from `forma check` as documented.** The CLI's module resolver rejects both `Classified` and `(type :linear ...)` with `module/private-name` before either pass runs. On the host path, programs declaring a `service` fail with `flow/unknown-level` even on valid baselines, combining `:linear` with `service` fails pattern constructor resolution, and `forma build --target effect-ts` crashes on `lattice`.
 2. **Where the passes do run (the library `inferSource` path), they accept 25 of 34 adversarial programs (74%).** Twenty-four are classified as leaks (13 demonstrated by execution via `checkedRun`, 11 argued statically because Effect programs with `service`/`lattice` cannot run there; 4 of the 24 depend on whether unlabelled sinks are treated as public), 1 is unclear, 9 are sound, and 2 safe control programs are rejected over-strictly.
 
-**No code for this RFC lands in this change.** This RFC documents the measured audit results, specifies the rule and wiring changes required to make both passes reachable and sound, and makes the adversarial suite recorded in `conformance/flow-soundness/` the staged acceptance gate.
+**Status update (2026-12-28):** Stage 1 (CLI, module-resolver, host `service`, and Effect TypeScript reachability) has landed: `forma check`, `Modules.resolveModuleGraph`/`checkModuleGraph`, host `Engine.typecheck`, and `forma build --target effect-ts` now accept the documented `lattice`, `Classified`, and `(type :linear|:affine ...)` syntax and enforce all 6 baseline programs identically to `Type.inferSource`, with all 42 fixtures in `conformance/flow-soundness/` matching between the module path and library path. **No soundness rules changed in Stage 1**: both passes remain experimental and **must not** be relied upon as a security boundary, with all 24 known leaks (20 unambiguous + 4 unlabelled-sink), 1 unclear case, and 2 over-strict safe twins still open for Stages 2–4.
 
 ## Motivation and measured evidence
 
@@ -131,14 +131,14 @@ Once the rules pass the adversarial suite, migrate linearity (`0`/`1`/`ω` binde
 
 ## Staged rollout and acceptance criteria
 
-No code for this RFC lands in this change.
+Stage 1 landed on 2026-12-28; Stages 2–4 remain proposed.
 
-| Stage | Scope | Pass / fail acceptance criteria |
-| --- | --- | --- |
-| **Stage 1 (CLI, host, and Effect reachability)** | Fix `modules/graph.ts` for `Classified`, `lattice`, and `:linear`/`:affine`; fix host `service` + `lattice` and `:linear` + `service`; make `generateEffectProgram` erase `lattice` cleanly after checking. | **Pass:** All 6 baseline programs (`b1`–`b6`) produce the documented accept/reject diagnostics across `inferSource`, host `typecheck`/`checkedRun`, and CLI `forma check`; `forma build --target effect-ts` does not crash on `b1`/`b2`. **Fail:** Any baseline fails with `module/private-name`, `flow/unknown-level`, or a codegen crash. |
-| **Stage 2 (Core soundness — Groups A–E)** | Failure-channel tracking in `info-flow.ts` and `linearity.ts`; annotated/HOF/`Ref`/`layer`/record-sink flow rules; polymorphic linear instantiation checks; top-level and pattern linear registration; forbid `Unknown` unifying with linear/classified types. | **Pass:** All 20 unambiguous leaks (`F01`–`F03`, `F05`–`F06`, `F12`–`F14`, `F17`–`F18`, `L01`–`L03`, `L05`–`L06`, `L08`–`L11`, `L13`) in `conformance/flow-soundness/` are rejected with located `flow/` or `linear/` diagnostics; all 9 previously sound cases and all control twins retain expected verdicts; `pnpm check` passes. **Fail:** Any of the 20 leaks remains accepted. |
-| **Stage 3 (Unlabelled sinks, explicit `Dynamic`, journal redaction, precision)** | Enforce explicit unlabelled-sink policy (`F07`–`F10`); replace silent `Unknown` with explicit `Dynamic`; wire classification-aware redaction into `forma-journal/v1`; fix vector-destructuring and per-field record precision. | **Pass:** All 24 leak cases (`F01`–`F20`, `L01`–`L14` except decided `L04`) rejected; 0 plaintext PII values recorded in `forma-journal/v1` on `F08`; both previously over-strict safe twins accepted; audit extended to `:affine`, typestate `:returns`, and non-chain lattices. **Fail:** Any classified value appears unredacted in a journal or passes through `Dynamic` without checked narrowing. |
-| **Stage 4 (Kernel integration)** | Move `0`/`1`/`ω` multiplicities and flow labels into `KernelType`/`KernelTerm` checked by [RFC 0038](./0038-fail-closed-kernel.md). | **Pass:** Corrupted `KernelModule`s that drop a linear handle or lower a flow label are rejected by `checkKernelModule`. **Fail:** Flow or linearity guarantees still depend on an unverified post-pass outside the kernel. |
+| Stage | Scope | Status | Pass / fail acceptance criteria |
+| --- | --- | --- | --- |
+| **Stage 1 (CLI, host, and Effect reachability)** | Fix `modules/graph.ts` (and `modules/compile-time.ts`/`check.ts`/`link.ts`/`runtime.ts`) for `Classified`, `lattice`, `Opaque`, and `:linear`/`:affine`; fix host `service` + `lattice`, lowered `__service` `:methods` parsing in `info-flow.ts`, and `:linear` + `service`; make `normalizeEffectProgram` / `generateEffectProgram` erase `lattice`/`Classified` cleanly after checking. | **Implemented (2026-12-28)** | **Pass:** All 6 baseline programs (`b1`–`b6`) produce the documented accept/reject diagnostics across `inferSource`, `Modules.checkModuleGraph`, host `Engine.typecheck`, and CLI `forma check`; all 42 conformance fixtures agree between module and library paths; `forma build --target effect-ts` rejects `b1` with `flow/level-violation` and compiles `b2` cleanly. **Fail:** Any baseline fails with `module/private-name`, `flow/unknown-level`, or a codegen crash. |
+| **Stage 2 (Core soundness — Groups A–E)** | Failure-channel tracking in `info-flow.ts` and `linearity.ts`; annotated/HOF/`Ref`/`layer`/record-sink flow rules; polymorphic linear instantiation checks; top-level and pattern linear registration; forbid `Unknown` unifying with linear/classified types. | **Proposed** | **Pass:** All 20 unambiguous leaks (`F01`–`F03`, `F05`–`F06`, `F12`–`F14`, `F17`–`F18`, `L01`–`L03`, `L05`–`L06`, `L08`–`L11`, `L13`) in `conformance/flow-soundness/` are rejected with located `flow/` or `linear/` diagnostics; all 9 previously sound cases and all control twins retain expected verdicts; `pnpm check` passes. **Fail:** Any of the 20 leaks remains accepted. |
+| **Stage 3 (Unlabelled sinks, explicit `Dynamic`, journal redaction, precision)** | Enforce explicit unlabelled-sink policy (`F07`–`F10`); replace silent `Unknown` with explicit `Dynamic`; wire classification-aware redaction into `forma-journal/v1`; fix vector-destructuring and per-field record precision. | **Proposed** | **Pass:** All 24 leak cases (`F01`–`F20`, `L01`–`L14` except decided `L04`) rejected; 0 plaintext PII values recorded in `forma-journal/v1` on `F08`; both previously over-strict safe twins accepted; audit extended to `:affine`, typestate `:returns`, and non-chain lattices. **Fail:** Any classified value appears unredacted in a journal or passes through `Dynamic` without checked narrowing. |
+| **Stage 4 (Kernel integration)** | Move `0`/`1`/`ω` multiplicities and flow labels into `KernelType`/`KernelTerm` checked by [RFC 0038](./0038-fail-closed-kernel.md). | **Proposed** | **Pass:** Corrupted `KernelModule`s that drop a linear handle or lower a flow label are rejected by `checkKernelModule`. **Fail:** Flow or linearity guarantees still depend on an unverified post-pass outside the kernel. |
 
 ## Known gaps and expected failures
 
@@ -149,11 +149,11 @@ The conformance test enforces a **two-directional contract**:
 - **No silent regressions:** Any case classified `sound` must continue to be rejected with its expected `flow/` or `linear/` diagnostic; accepting it fails CI.
 - **No unrecorded fixes:** Any case classified `known-leak` or `over-strict` *also* fails CI once its behavior changes — so fixing a soundness hole in Stage 2 or Stage 3 requires promoting that case from `known-leak` to `sound` (or removing `over-strict`) in the same PR.
 
-Because no implementation changes for this RFC land in this change, the initial committed fixture manifest records the measured baseline: **24 known leaks** (20 unambiguous + 4 unlabelled-sink), **9 sound**, **1 unclear**, and **2 over-strict safe twins**, alongside the CLI reachability failure.
+After Stage 1 (2026-12-28), the CLI/module reachability entries in `conformance/flow-soundness/expectations.json` are marked `"fixed"` and all 42 fixtures agree between the module path and `Type.inferSource`. The soundness classifications remain unchanged: **24 known leaks** (20 unambiguous + 4 unlabelled-sink), **9 sound** adversarial cases (15 sound total including the 6 baselines), **1 unclear**, and **2 over-strict safe twins**.
 
 ## Non-goals
 
-- **No code for this RFC lands in this change.**
+- Stage 1 intentionally does not change the soundness rules of either pass (soundness fixes belong to Stages 2–4).
 - This RFC does not claim termination-sensitive noninterference, timing/cache side-channel defense, or in-process memory isolation (untrusted execution safety remains an OS/worker boundary per [RFC 0012](./0012-checked-evaluation.md)).
 - This RFC does not claim soundness for `:affine` types, typestate `:returns`, or non-chain lattices until they are audited and added to `conformance/flow-soundness/`.
 

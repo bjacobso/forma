@@ -1,6 +1,5 @@
-import { numericResult, KFloat } from "../evaluator/types.js";
-import { isKFloat } from "../evaluator/types.js";
-import { KKeyword, mapKey, quotedDatum } from "../evaluator/types.js";
+import { KFloat, isKFloat, KKeyword, mapKey, quotedDatum } from "../evaluator/types.js";
+import { checkFormaInt, sharedBuiltins, ZeroDivisorError } from "../builtins/shared.js";
 /**
  * Stack-based bytecode virtual machine for the Lisp kernel.
  *
@@ -612,11 +611,10 @@ function executeVM(
 
     function numericOutput(value: number, float: boolean, context: string): KValue | KernelTypeError {
       if (float) return new KFloat(value);
-      if (Number.isSafeInteger(value)) return value === 0 ? 0 : value;
-      try { return numericResult(value, false, context); }
+      try { return checkFormaInt(value); }
       catch (error) {
-        if (!(error instanceof TypeCheckError)) throw error;
-        return new KernelTypeError({ message: error.message, expected: error.expected, got: error.got, ...errorContext() });
+        if (!(error instanceof RangeError)) throw error;
+        return new KernelTypeError({ message: `${context}: expected Int in the safe integer range, got ${value}`, expected: "Int in the safe integer range", got: String(value), ...errorContext() });
       }
     }
 
@@ -970,10 +968,20 @@ function executeVM(
           if (b instanceof KernelTypeError) return yield* withStackTrace(b);
           const a = expectNumber(av, "mod");
           if (a instanceof KernelTypeError) return yield* withStackTrace(a);
-          if (typeof av !== "number" || typeof bv !== "number" || b === 0) return yield* withStackTrace(new KernelTypeError({ message: "mod requires Int operands and a nonzero divisor", expected: "Int operands and nonzero divisor", got: "invalid mod operands", ...errorContext() }));
-          const result = numericOutput(a % b, typeof av !== "number" || typeof bv !== "number", "mod");
-          if (result instanceof KernelTypeError) return yield* withStackTrace(result);
-          stack.push(result);
+          if (typeof av !== "number" || typeof bv !== "number") return yield* withStackTrace(new KernelTypeError({ message: "mod requires Int operands and a nonzero divisor", expected: "Int operands and nonzero divisor", got: "invalid mod operands", ...errorContext() }));
+          try {
+            stack.push(sharedBuiltins.get("mod")!([a, b], true) as number);
+          } catch (error) {
+            if (error instanceof RangeError) {
+              return yield* withStackTrace(new KernelTypeError({
+                message: error instanceof ZeroDivisorError ? "mod requires Int operands and a nonzero divisor" : `mod: ${error.message}`,
+                expected: error instanceof ZeroDivisorError ? "Int operands and nonzero divisor" : "Int in the safe integer range",
+                got: error.message,
+                ...errorContext(),
+              }));
+            }
+            throw error;
+          }
           break;
         }
         case Op.NEGATE: {

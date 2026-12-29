@@ -189,6 +189,12 @@ export function bindingSymbol(identity: BindingIdentity): string {
 }
 const scalar = (e?: SExpr): string | undefined =>
   e?._tag === "Sym" ? e.name : undefined;
+const isTypeQualifier = (e?: SExpr): boolean => {
+  const q = scalar(e);
+  return q === ":linear" || q === ":affine";
+};
+const isQualifiedTypeDecl = (e: Extract<SExpr, { _tag: "List" }>): boolean =>
+  headSym(e) === "type" && e.items.length === 4 && isTypeQualifier(e.items[1]);
 const declarationKinds = new Map<string, ModuleDeclarationKind>([
   ["define", "value"],
   ["type", "type"],
@@ -231,6 +237,8 @@ export const coreTypeNames = new Set([
   "Tagged",
   "Id",
   "Brand",
+  "Opaque",
+  "Classified",
   "Result",
   "->",
   "Effect",
@@ -493,7 +501,8 @@ function resolveModuleGraphUnlocated(
       const h = headSym(e),
         kind = declarationKinds.get(h ?? "");
       if (e._tag !== "List" || !kind) continue;
-      const header = e.items[1],
+      const typeQualified = kind === "type" && isQualifiedTypeDecl(e);
+      const header = e.items[typeQualified ? 2 : 1],
         name =
           scalar(header) ??
           (header?._tag === "List" ? scalar(header.items[0]) : undefined);
@@ -516,7 +525,7 @@ function resolveModuleGraphUnlocated(
           "module/duplicate-declaration",
           `Duplicate declaration ${name} in ${id}.`,
         );
-      const tagged = e.items[2],
+      const tagged = e.items[typeQualified ? 3 : 2],
         arms =
           kind === "type" &&
           headSym(tagged!) === "Tagged" &&
@@ -1009,6 +1018,17 @@ function resolveModuleGraphUnlocated(
           "Module directives must appear at file top level.",
         );
       if (h === "quote") return e;
+      if (h === "lattice") return e;
+      if (type && h === "Classified") {
+        return {
+          ...e,
+          items: [
+            items[0]!,
+            ...(items[1] ? [walk(items[1], locals, true)] : []),
+            ...items.slice(2),
+          ],
+        };
+      }
       if (h === "quasiquote") {
         // Only unquotes resolve executable references.
         const quoted = (q: SExpr): SExpr =>
@@ -1123,7 +1143,8 @@ function resolveModuleGraphUnlocated(
         return { ...e, items: resolved };
       }
       if (h === "type" || h === "class" || h === "error") {
-        const header = items[1]!,
+        const typeQualified = h === "type" && isQualifiedTypeDecl(e);
+        const header = items[typeQualified ? 2 : 1]!,
           local =
             header._tag === "List"
               ? new Set([
@@ -1141,7 +1162,7 @@ function resolveModuleGraphUnlocated(
                 ],
               }
             : resolve(header, locals);
-        const body = items[2];
+        const body = items[typeQualified ? 3 : 2];
         const resolvedBody =
           headSym(body!) === "Tagged" && body?._tag === "List"
             ? {
@@ -1171,9 +1192,10 @@ function resolveModuleGraphUnlocated(
           ...e,
           items: [
             items[0]!,
+            ...(typeQualified ? [items[1]!] : []),
             resolvedHeader,
             ...(resolvedBody ? [resolvedBody] : []),
-            ...items.slice(3),
+            ...items.slice(typeQualified ? 4 : 3),
           ],
         };
       }
@@ -1362,8 +1384,12 @@ function resolveModuleGraphUnlocated(
       for (const expression of expanded) {
         if (expression._tag !== "List") continue;
         const kind = declarationKinds.get(headSym(expression) ?? "");
-        if (kind && expression.items[1]?._tag === "Sym")
-          introduce(expression.items[1], kind);
+        const target =
+          kind === "type" && isQualifiedTypeDecl(expression)
+            ? expression.items[2]
+            : expression.items[1];
+        if (kind && target?._tag === "Sym")
+          introduce(target, kind);
         const linked = state.forms.get(headSym(expression) ?? "");
         if (linked?.descriptor.surface) {
           const holes = matchFormSyntax(linked.descriptor.surface, expression);

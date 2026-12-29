@@ -53,7 +53,7 @@ export function normalizeCoreProgram(rawExprs: readonly SExpr[], coerce = true, 
   }));
   if (!coerce) return resolved;
   // Imported type declarations only describe shapes; malformed ones are reported by their own module.
-  const context = contextTypes.flatMap(e => { try { return [normalizeCore(e, true)]; } catch { return []; } });
+  const context = stripLatticeFormsForRuntime(contextTypes).flatMap(e => { try { return [normalizeCore(e, true)]; } catch { return []; } });
   return coerceProgram(resolved, new Map(), context);
 }
 

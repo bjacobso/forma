@@ -89,6 +89,7 @@ const definition = (e: SExpr): boolean =>
     "form",
     "typeclass",
     "instance",
+    "lattice",
   ].includes(headSym(e) ?? "");
 const referencedSymbols = (expressions: readonly SExpr[]): Set<string> => {
   const symbols = new Set<string>();

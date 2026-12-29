@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { BuiltinFn, KValue } from "../evaluator/types.js";
 import { KDictionary, isKDictionary, asList, isKMap, isKList, mapKey, mapKeyValue, kEquals } from "../evaluator/types.js";
 import { ArityError, KernelTypeError } from "../diagnostic/errors.js";
+import { sharedBuiltins } from "./shared.js";
 
 export const get: BuiltinFn = (args) => {
   if (args.length < 2 || args.length > 3)
@@ -251,8 +252,9 @@ export const contains: BuiltinFn = args => {
   if (args.length !== 2) return Effect.fail(new ArityError({name: "contains?", expected: 2, got: args.length}));
   const collection = args[0]!, key = args[1]!;
   if (isKMap(collection)) return Effect.succeed(mapKey(key) !== undefined && collection.has(mapKey(key)!));
-  if (Array.isArray(collection)) return Effect.succeed(collection.some(value => kEquals(value, key)));
-  if (typeof collection === "string" && typeof key === "string") return Effect.succeed(collection.includes(key));
+  if (Array.isArray(collection) || (typeof collection === "string" && typeof key === "string")) {
+    return Effect.succeed(sharedBuiltins.get("includes?")!([collection, key]) as boolean);
+  }
   return Effect.fail(new KernelTypeError({message: "contains? requires a collection", expected: "collection", got: typeof collection}));
 };
 

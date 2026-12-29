@@ -14,10 +14,12 @@ import {
 } from "../src/type/index.js";
 import {
   checkModuleGraph,
-  ModuleError,
+  linkEffectModules,
   resolveModuleGraph,
   sourceModuleResolver,
 } from "../src/Modules.js";
+import * as Engine from "../src/Engine.js";
+import { generateEffectProgram } from "../src/Mechanics.js";
 
 type Behavior = "accept" | "reject";
 type SoundExpect = Behavior | "undecided";
@@ -94,6 +96,20 @@ function makeBuiltinScheme(
     ]),
   );
   return (name) => map.get(name) ?? builtinScheme(name);
+}
+
+function makeHostBuiltinDescriptors(
+  specs: readonly HostBuiltinSpec[] | undefined,
+): readonly Engine.HostBuiltinDescriptor[] | undefined {
+  if (!specs || specs.length === 0) return undefined;
+  return specs.map((spec) => ({
+    name: spec.name,
+    typeScheme: {
+      kind: "function",
+      params: spec.params.map((p) => ({ kind: "type", name: p })),
+      result: { kind: "type", name: spec.result },
+    },
+  }));
 }
 
 function readFixture(relPath: string): string {
@@ -247,47 +263,224 @@ describe("conformance/flow-soundness (library inferSource path)", () => {
   }
 });
 
-describe("conformance/flow-soundness CLI / module-resolver reachability gap", () => {
-  for (const entry of MANIFEST.cliReachabilityGap.cases) {
-    test(`[${entry.status}] module resolver path for documented ${entry.feature} syntax (${entry.path})`, () => {
-      const source = readFixture(entry.path);
-      let caught: unknown;
-      let checkedCodes: string[] = [];
-      try {
-        const graph = resolveModuleGraph({ id: entry.path, source }, sourceModuleResolver([]));
-        const checked = checkModuleGraph(graph);
-        checkedCodes = checked.diagnostics
-          .filter((d) => d.severity !== "warning")
-          .map((d) => d.code ?? "<no-code>");
-      } catch (error) {
-        caught = error;
-      }
+describe("conformance/flow-soundness CLI / module-resolver reachability (RFC 0039 Stage 1)", () => {
+  test("cliReachabilityGap manifest entries are all marked fixed", () => {
+    for (const entry of MANIFEST.cliReachabilityGap.cases) {
+      expect(entry.status).toBe("fixed");
+    }
+  });
 
-      if (entry.status === "known-gap") {
-        if (caught === undefined) {
-          expect.fail(
-            `CLI/module reachability gap for ${entry.feature} (${entry.path}) no longer throws ${entry.currentErrorCode} ` +
-              `(checkModuleGraph diagnostics: [${checkedCodes.join(", ")}]). ` +
-              `Set status: "fixed" for this entry in conformance/flow-soundness/expectations.json and ` +
-              `update conformance/flow-soundness/README.md.`,
-          );
+  const baselineCases = MANIFEST.cases.filter((c) => c.suite === "baseline");
+
+  for (const entry of baselineCases) {
+    test(`baseline ${entry.path} behaves identically on module path and Engine.typecheck`, () => {
+      const source = readFixture(entry.path);
+      const graph = resolveModuleGraph({ id: entry.path, source }, sourceModuleResolver([]));
+      const modChecked = checkModuleGraph(graph);
+      const modErrors = modChecked.diagnostics.filter((d) => d.severity !== "warning");
+      const modCodes = modErrors.map((d) => d.code ?? "<no-code>");
+
+      const engineChecked = Engine.typecheck({ sourceId: entry.path, source });
+      const engineErrors = engineChecked.diagnostics.filter((d) => d.severity !== "warning");
+      const engineCodes = engineErrors.map((d) => d.code ?? "<no-code>");
+
+      if (entry.currentBehavior === "accept") {
+        expect(modErrors, `${entry.path} module path errors`).toEqual([]);
+        expect(engineErrors, `${entry.path} Engine.typecheck errors`).toEqual([]);
+      } else {
+        expect(modErrors.length, `${entry.path} should be rejected on module path`).toBeGreaterThan(0);
+        expect(engineErrors.length, `${entry.path} should be rejected on Engine.typecheck`).toBeGreaterThan(0);
+        for (const expectedCode of entry.expectedDiagnosticCodes) {
+          expect(modCodes).toContain(expectedCode);
+          expect(engineCodes).toContain(expectedCode);
         }
-        expect(caught).toBeInstanceOf(ModuleError);
-        const diag = (caught as ModuleError).diagnostic;
-        expect(
-          diag.code,
-          `Expected ${entry.currentErrorCode} for ${entry.path} on module resolver path, got ${diag.code}: ${diag.message}`,
-        ).toBe(entry.currentErrorCode);
-        expect(diag.message).toContain(entry.expectedMessageSubstring);
-        return;
+        // Diagnostics must point at author source with unmangled names.
+        for (const diag of [...modErrors, ...engineErrors]) {
+          expect(diag.span?.sourceId).toBe(entry.path);
+          expect(diag.span?.startLine).toBeGreaterThan(0);
+          expect(diag.message).not.toContain("__forma_");
+          if (diag.help) expect(diag.help).not.toContain("__forma_");
+        }
       }
+    });
+  }
+
+  test("baseline diagnostics point at exact author source excerpts on module path", () => {
+    const checkBaseline = (relPath: string) => {
+      const source = readFixture(relPath);
+      const graph = resolveModuleGraph({ id: relPath, source }, sourceModuleResolver([]));
+      const checked = checkModuleGraph(graph);
+      return { source, errors: checked.diagnostics.filter((d) => d.severity !== "warning") };
+    };
+
+    const b1 = checkBaseline("baseline/b1-direct-leak.lisp");
+    expect(b1.errors).toHaveLength(1);
+    expect(b1.errors[0]!.code).toBe("flow/level-violation");
+    expect(b1.errors[0]!.message).toContain("Logger.info");
+    expect(b1.source.slice(b1.errors[0]!.span!.startOffset, b1.errors[0]!.span!.endOffset)).toBe("nurse.ssn");
+
+    const b3 = checkBaseline("baseline/b3-linear-twice.lisp");
+    expect(b3.errors).toHaveLength(1);
+    expect(b3.errors[0]!.code).toBe("linear/already-consumed");
+    expect(b3.errors[0]!.message).toContain("Token");
+    expect(b3.source.slice(b3.errors[0]!.span!.startOffset, b3.errors[0]!.span!.endOffset)).toBe("tok");
+
+    const b5 = checkBaseline("baseline/b5-linear-dropped.lisp");
+    expect(b5.errors).toHaveLength(1);
+    expect(b5.errors[0]!.code).toBe("linear/unconsumed");
+    expect(b5.errors[0]!.message).toContain("Token");
+    expect(b5.source.slice(b5.errors[0]!.span!.startOffset, b5.errors[0]!.span!.endOffset)).toBe("tok");
+
+    const b6 = checkBaseline("baseline/b6-implicit-flow.lisp");
+    expect(b6.errors).toHaveLength(2);
+    expect(b6.errors.every((e) => e.code === "flow/level-violation")).toBe(true);
+    expect(b6.source.slice(b6.errors[0]!.span!.startOffset, b6.errors[0]!.span!.endOffset)).toBe('"match"');
+    expect(b6.source.slice(b6.errors[1]!.span!.startOffset, b6.errors[1]!.span!.endOffset)).toBe('"no-match"');
+  });
+
+  test("module path handles Opaque, :affine, typestate :returns, exports, and colliding level names", () => {
+    const linearSource = `
+      (type :linear Handle (Opaque))
+      (type :affine SoftTok (Tagged (STok Int)))
+      (type Draft (Tagged Draft))
+      (type Paid (Tagged Paid))
+      (type :linear (Order s)
+        (Tagged
+          (DraftOrder {:id Int} :returns (Order Draft))
+          (PaidOrder {:id Int} :returns (Order Paid))))
+      (: pay (-> (Order Draft) (Order Paid)))
+      (define pay [o] (match o (DraftOrder d) (PaidOrder {:id d.id})))
+      (: drop-affine (-> SoftTok Int))
+      (define drop-affine [t] 0)
+      (export Handle SoftTok Draft Paid Order pay drop-affine)
+    `;
+    const gLinear = resolveModuleGraph({ id: "linear-features.lisp", source: linearSource }, sourceModuleResolver([]));
+    const cLinear = checkModuleGraph(gLinear);
+    expect(cLinear.diagnostics.filter((d) => d.severity !== "warning")).toEqual([]);
+
+    const collideSource = `
+      (lattice Sensitivity [Public < Secret])
+      (type Secret {:val Int})
+      (: pub-sink (-> (Classified String Public) String))
+      (define pub-sink [s] s)
+      (: leak (-> (Classified String Secret) String))
+      (define leak [x] (pub-sink x))
+      (export Secret pub-sink leak)
+    `;
+    const gCollide = resolveModuleGraph({ id: "collide.lisp", source: collideSource }, sourceModuleResolver([]));
+    const cCollide = checkModuleGraph(gCollide);
+    expect(cCollide.diagnostics.map((d) => d.code)).toEqual(["flow/level-violation"]);
+  });
+
+  test("host service path accepts :linear Tagged types alongside service declarations", () => {
+    const withEffectOp = `
+      (type :linear TxHandle (Tagged (Tx Int)))
+      (service DB (: query (-> Int (Effect Int [] []))))
+      (: begin (-> Int (Effect TxHandle [] [])))
+      (define begin [id] (succeed (Tx id)))
+      (: use-tx (-> TxHandle (Effect Int [] [DB.query])))
+      (define use-tx [tx] (match tx (TxHandle.Tx n) (DB.query n)))
+    `;
+    const withPureHelper = `
+      (type :linear TxHandle (Tagged (Tx Int)))
+      (service DB (: query (-> Int (Effect Int [] []))))
+      (: f (-> TxHandle Int))
+      (define f [tx] (match tx (TxHandle.Tx n) n))
+    `;
+    expect(Engine.typecheck({ sourceId: "lin-svc-op.lisp", source: withEffectOp }).diagnostics).toEqual([]);
+    expect(Engine.typecheck({ sourceId: "lin-svc-fn.lisp", source: withPureHelper }).diagnostics).toEqual([]);
+
+    const generated = generateEffectProgram(withEffectOp, { sourceId: "lin-svc-op.lisp" });
+    expect(generated.ok).toBe(true);
+    expect(generated.diagnostics).toEqual([]);
+    expect(generated.code).toContain("TxHandle");
+  });
+
+  test("Effect TypeScript generation checks lattice/Classified programs and erases lattice cleanly", () => {
+    const b1 = readFixture("baseline/b1-direct-leak.lisp");
+    const genB1 = generateEffectProgram(b1, { sourceId: "baseline/b1-direct-leak.lisp" });
+    expect(genB1.ok).toBe(false);
+    expect(genB1.diagnostics.map((d) => d.code)).toContain("flow/level-violation");
+    expect(genB1.code).toBeUndefined();
+
+    const b2 = readFixture("baseline/b2-declassify-ok.lisp");
+    const genB2 = generateEffectProgram(b2, { sourceId: "baseline/b2-declassify-ok.lisp" });
+    expect(genB2.ok).toBe(true);
+    expect(genB2.diagnostics).toEqual([]);
+    expect(genB2.code).toContain("export const Nurse");
+    expect(genB2.code).toContain("export const logNurse");
+    expect(genB2.code).not.toContain("Classified");
+    expect(genB2.code).not.toContain("Sensitivity");
+
+    // Linked module path also erases lattice/Classified cleanly.
+    const gB2 = resolveModuleGraph(
+      { id: "b2.lisp", source: `${b2}\n(export Nurse Compliance Logger log-nurse)\n` },
+      sourceModuleResolver([]),
+    );
+    const linked = linkEffectModules(gB2);
+    expect(linked.ok).toBe(true);
+    expect(linked.diagnostics).toEqual([]);
+  });
+});
+
+describe("conformance/flow-soundness module-path vs library-path parity (all 42 fixtures)", () => {
+  // Every fixture in conformance/flow-soundness/ can be checked as a file module;
+  // flow/f08-host-call-journal.lisp supplies its host builtin `send-public` via
+  // ModuleCoreOptions.bindings and ModuleCheckOptions.builtinScheme, matching
+  // Engine.moduleCoreOptions and the library-path test above.
+  for (const entry of MANIFEST.cases) {
+    test(`[${entry.classification}] module path matches library path for ${entry.path}`, () => {
+      const source = readFixture(entry.path);
+      const extraBuiltins = makeBuiltinScheme(entry.hostBuiltins);
+      const hostBindings = entry.hostBuiltins?.length
+        ? new Set(entry.hostBuiltins.map((b) => b.name))
+        : undefined;
+
+      const graph = resolveModuleGraph(
+        { id: entry.path, source },
+        sourceModuleResolver([]),
+        hostBindings ? { bindings: hostBindings } : {},
+      );
+      const checked = checkModuleGraph(
+        graph,
+        extraBuiltins ? { builtinScheme: extraBuiltins } : {},
+      );
+      const errorDiags = checked.diagnostics.filter((d) => d.severity !== "warning");
+      const observedBehavior: Behavior = errorDiags.length === 0 ? "accept" : "reject";
+      const observedCodes = errorDiags.map((d) => d.code ?? "<no-code>");
 
       expect(
-        caught,
-        `CLI/module reachability regressed for ${entry.feature} (${entry.path}): threw ${caught}`,
-      ).toBeUndefined();
-      for (const expectedCode of entry.expectedDiagnosticCodesWhenFixed) {
-        expect(checkedCodes).toContain(expectedCode);
+        observedBehavior,
+        `${entry.path} drifted between module path (${observedBehavior}: [${observedCodes.join(", ")}]) and library path (${entry.currentBehavior})`,
+      ).toBe(entry.currentBehavior);
+
+      if (entry.currentBehavior === "reject") {
+        for (const expectedCode of entry.expectedDiagnosticCodes) {
+          expect(
+            observedCodes,
+            `${entry.path} module path missing expected code ${expectedCode}; got [${observedCodes.join(", ")}]`,
+          ).toContain(expectedCode);
+        }
+      }
+
+      // Also verify Engine.typecheck agrees with the library path (covers the host service route).
+      const hostBuiltinsDesc = makeHostBuiltinDescriptors(entry.hostBuiltins);
+      const engineResult = Engine.typecheck({
+        sourceId: entry.path,
+        source,
+        ...(hostBuiltinsDesc ? { hostBuiltins: hostBuiltinsDesc } : {}),
+      });
+      const engineErrors = engineResult.diagnostics.filter((d) => d.severity !== "warning");
+      const engineBehavior: Behavior = engineErrors.length === 0 ? "accept" : "reject";
+      const engineCodes = engineErrors.map((d) => d.code ?? "<no-code>");
+      expect(
+        engineBehavior,
+        `${entry.path} drifted between Engine.typecheck (${engineBehavior}: [${engineCodes.join(", ")}]) and library path (${entry.currentBehavior})`,
+      ).toBe(entry.currentBehavior);
+      if (entry.currentBehavior === "reject") {
+        for (const expectedCode of entry.expectedDiagnosticCodes) {
+          expect(engineCodes).toContain(expectedCode);
+        }
       }
     });
   }

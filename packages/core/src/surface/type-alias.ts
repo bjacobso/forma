@@ -7,11 +7,14 @@ import { splitTypeMetadata } from "./domain.js";
 export function typeDefinition(expr: SExpr): readonly [string, SExpr] | undefined {
   if (expr._tag !== "List") return;
   if (["error", "class"].includes(head(expr) ?? "") && name(expr.items[1])) return [name(expr.items[1])!, expr.items[2]?._tag === "Map" ? expr.items[2] : {_tag:"Map",loc:expr.loc,pairs:[]}];
-  if (head(expr) !== "type" || !expr.items[2]) return;
-  const header = expr.items[1]!;
-  if (header._tag === "Sym") return [header.name, expr.items[2]];
+  if (head(expr) !== "type") return;
+  const qualified = expr.items.length === 4 && (name(expr.items[1]) === ":linear" || name(expr.items[1]) === ":affine");
+  const header = expr.items[qualified ? 2 : 1];
+  const body = expr.items[qualified ? 3 : 2];
+  if (!header || !body) return;
+  if (header._tag === "Sym") return [header.name, body];
   if (header._tag !== "List" || !name(header.items[0])) return;
-  return [name(header.items[0])!, list(expr, [sym(expr, "__type-function"), vector(header, header.items.slice(1)), expr.items[2]])];
+  return [name(header.items[0])!, list(expr, [sym(expr, "__type-function"), vector(header, header.items.slice(1)), body])];
 }
 
 function substitute(type: SExpr, bindings: ReadonlyMap<string, SExpr>): SExpr {

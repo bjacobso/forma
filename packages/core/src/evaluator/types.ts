@@ -4,6 +4,7 @@ import type { SExpr } from "../reader/index.js";
 import { isFloatLiteral } from "../reader/types.js";
 import type { Env } from "../Env.js";
 import type { KernelError } from "../diagnostic/errors.js";
+import { checkFormaInt, formaEquals, isFormaTruthy } from "../builtins/shared.js";
 
 /**
  * Kernel value — the runtime type of evaluated expressions.
@@ -46,10 +47,11 @@ export function printFloat(value: number): string {
 }
 
 export function checkedInt(value: number, context: string): number {
-  if (!Number.isSafeInteger(value)) {
-    throw new TypeCheckError(context, "Int in the safe integer range", String(value));
+  try { return checkFormaInt(value); }
+  catch (error) {
+    if (error instanceof RangeError) throw new TypeCheckError(context, "Int in the safe integer range", String(value));
+    throw error;
   }
-  return value === 0 ? 0 : value;
 }
 
 export function asInt(value: KValue, context: string): number {
@@ -314,58 +316,12 @@ export function isKTailCall(v: unknown): v is KTailCall {
  * Truthiness: null and false are falsy, everything else is truthy.
  */
 export function isTruthy(v: KValue): boolean {
-  return v !== null && v !== false;
+  return isFormaTruthy(v);
 }
 
 /**
  * Structural equality for KValues.
  */
-function containsNaN(value: KValue): boolean {
-  if (isKFloat(value)) return Number.isNaN(value.value);
-  if (Array.isArray(value)) return value.some(containsNaN);
-  if (value instanceof Map) {
-    for (const item of value.values()) if (containsNaN(item)) return true;
-  }
-  return false;
-}
-
 export function kEquals(a: KValue, b: KValue): boolean {
-  if (isNumeric(a) && isNumeric(b)) return asNumber(a, "=") === asNumber(b, "=");
-  if (a === b) return !containsNaN(a);
-  if (a === null || b === null) return false;
-  if (typeof a !== typeof b) return false;
-  if (typeof a === "number" || typeof a === "string" || typeof a === "boolean") {
-    return a === b;
-  }
-  if (isKKeyword(a) && isKKeyword(b) || isKSymbol(a) && isKSymbol(b)) return a.name === b.name;
-  if (isKBuiltin(a) && isKBuiltin(b)) return a.name === b.name;
-  if (isKBuiltin(a) || isKBuiltin(b)) return false;
-  if (isKFn(a) || isKFn(b)) return false; // functions are never equal
-  if (isKMeta(a) && isKMeta(b as KValue)) {
-    const bMeta = b as KMeta;
-    if (a.entries.length !== bMeta.entries.length) return false;
-    return a.entries.every(([slot, values], index) => {
-      const other = bMeta.entries[index];
-      return (
-        other !== undefined &&
-        slot === other[0] &&
-        values.length === other[1].length &&
-        values.every((value, valueIndex) => kEquals(value, other[1][valueIndex]!))
-      );
-    });
-  }
-  if (isKList(a) && isKList(b as KValue)) {
-    const bArr = b as readonly KValue[];
-    if (a.length !== bArr.length) return false;
-    return a.every((v, i) => kEquals(v, bArr[i]!));
-  }
-  if (isKMap(a) && isKMap(b as KValue)) {
-    const bMap = b as ReadonlyMap<string, KValue>;
-    if (a.size !== bMap.size) return false;
-    for (const [k, v] of a) {
-      if (!bMap.has(k) || !kEquals(v, bMap.get(k)!)) return false;
-    }
-    return true;
-  }
-  return false;
+  return formaEquals(a, b);
 }

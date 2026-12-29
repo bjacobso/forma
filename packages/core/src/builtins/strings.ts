@@ -4,6 +4,9 @@ import { Effect } from "effect";
 import type { BuiltinFn, KValue } from "../evaluator/types.js";
 import { asString, isKKeyword, isKSymbol, KKeyword, KSymbol } from "../evaluator/types.js";
 import { ArityError } from "../diagnostic/errors.js";
+import {
+  sharedBuiltins,
+} from "./shared.js";
 
 
 function stringify(v: KValue): string {
@@ -23,32 +26,32 @@ export const str: BuiltinFn = (args) => {
 export const upper: BuiltinFn = (args) => {
   if (args.length !== 1)
     return Effect.fail(new ArityError({ name: "upper", expected: 1, got: args.length }));
-  return Effect.succeed(asString(args[0]!, "upper").toUpperCase());
+  return Effect.succeed(sharedBuiltins.get("upcase")!([asString(args[0]!, "upper")]) as string);
 };
 
 export const lower: BuiltinFn = (args) => {
   if (args.length !== 1)
     return Effect.fail(new ArityError({ name: "lower", expected: 1, got: args.length }));
-  return Effect.succeed(asString(args[0]!, "lower").toLowerCase());
+  return Effect.succeed(sharedBuiltins.get("downcase")!([asString(args[0]!, "lower")]) as string);
 };
 
 export const trim: BuiltinFn = (args) => {
   if (args.length !== 1)
     return Effect.fail(new ArityError({ name: "trim", expected: 1, got: args.length }));
-  return Effect.succeed(asString(args[0]!, "trim").trim());
+  return Effect.succeed(sharedBuiltins.get("trim")!([asString(args[0]!, "trim")]) as string);
 };
 
 export const containsQ: BuiltinFn = (args) => {
   if (args.length !== 2)
     return Effect.fail(new ArityError({ name: "contains?", expected: 2, got: args.length }));
-  return Effect.succeed(asString(args[0]!, "contains?").includes(asString(args[1]!, "contains?")));
+  return Effect.succeed(sharedBuiltins.get("includes?")!([asString(args[0]!, "contains?"), asString(args[1]!, "contains?")]) as boolean);
 };
 
 export const startsWithQ: BuiltinFn = (args) => {
   if (args.length !== 2)
     return Effect.fail(new ArityError({ name: "starts-with?", expected: 2, got: args.length }));
   return Effect.succeed(
-    asString(args[0]!, "starts-with?").startsWith(asString(args[1]!, "starts-with?")),
+    sharedBuiltins.get("starts-with?")!([asString(args[0]!, "starts-with?"), asString(args[1]!, "starts-with?")]) as boolean,
   );
 };
 
@@ -56,7 +59,7 @@ export const endsWithQ: BuiltinFn = (args) => {
   if (args.length !== 2)
     return Effect.fail(new ArityError({ name: "ends-with?", expected: 2, got: args.length }));
   return Effect.succeed(
-    asString(args[0]!, "ends-with?").endsWith(asString(args[1]!, "ends-with?")),
+    sharedBuiltins.get("ends-with?")!([asString(args[0]!, "ends-with?"), asString(args[1]!, "ends-with?")]) as boolean,
   );
 };
 
@@ -87,7 +90,7 @@ export const keyword: BuiltinFn = args => {
 
 export const split: BuiltinFn = args => {
   if (args.length !== 2) return Effect.fail(new ArityError({name:"split",expected:2,got:args.length}));
-  return Effect.succeed(asString(args[0]!, "split").split(asString(args[1]!, "split")));
+  return Effect.succeed(sharedBuiltins.get("split")!([asString(args[0]!, "split"), asString(args[1]!, "split")]) as readonly string[]);
 };
 
 export const stringBuiltins: Record<string, BuiltinFn> = {
