@@ -34,7 +34,8 @@ import {
   type MatchShape,
 } from "./checked-contract.js";
 import { elaborateEffectProgram, type EffectProgramElaboration } from "./elaborate.js";
-import { arrayItems, isRecord, requirementService, stringItems, widenLiteral, type MType } from "./types.js";
+import { isIntMType } from "./hm-projection.js";
+import { arrayItems, isRecord, requirementService, stringItems } from "./types.js";
 
 const DEFAULT_ENTRY = "__repl";
 const DEFAULT_STEP_LIMIT = 100_000;
@@ -1481,13 +1482,6 @@ function toDurationInput(value: unknown): Duration.Input {
   if (Duration.isDuration(value)) return value;
   if (typeof value === "number") return Duration.millis(value);
   return value as Duration.Input;
-}
-
-function isIntMType(type: MType | undefined): boolean {
-  if (!type) return false;
-  const unwrapped = type.kind === "effect" ? type.success : type;
-  const widened = widenLiteral(unwrapped);
-  return widened.kind === "prim" && widened.name === "Int";
 }
 
 function formatLogArg(value: unknown): string {
