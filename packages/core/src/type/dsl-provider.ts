@@ -53,6 +53,8 @@ export interface DSLTypeProvider {
   typeApplication?(env: import("./substitution.js").TypeEnv, expr: import("./core-expr.js").CDSLForm, expected?: Type): import("effect").Effect.Effect<Type | undefined, import("./errors.js").InferenceError, import("./context.js").InferContext>;
   /** Helper definitions evaluated in the meta environment, rather than as program values. */
   isMetaDefinition?(name: string): boolean;
+  /** Whether a form uses only static declarative typed slots (zero unchecked hooks). */
+  isDeclarativeSlotForm?(name: string): boolean;
   readonly descriptorPrelude?: import("../descriptor/bootstrap.js").BootstrappedPrelude;
 
   /**

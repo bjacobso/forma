@@ -337,6 +337,12 @@ function lowerModule(span: Span, items: readonly SExpr[]): CoreExpr {
   return CLit(span, LNil);
 }
 
+const declarativeSlotForms = new WeakSet<CoreExpr>();
+
+export function isDeclarativeSlotFormNode(expr: CoreExpr): boolean {
+  return declarativeSlotForms.has(expr);
+}
+
 /**
  * Lower a DSL form into a CDSLForm node.
  *
@@ -361,5 +367,9 @@ function lowerDSLForm(span: Span, name: string, authored: SExpr): CoreExpr {
     expectedType: slot.expectedType,
   }));
 
-  return { ...CDSLForm(span, name, children), rawExpr: expr };
+  const node = { ...CDSLForm(span, name, children), rawExpr: expr };
+  if (_dslProvider.isDeclarativeSlotForm?.(name)) {
+    declarativeSlotForms.add(node);
+  }
+  return node;
 }
