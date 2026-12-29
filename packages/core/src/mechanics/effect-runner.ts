@@ -14,7 +14,6 @@ import {
   Context,
   Duration,
   Effect,
-  Equal,
   Exit,
   Fiber,
   Layer,
@@ -25,6 +24,7 @@ import {
   Stream,
 } from "effect";
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
+import { formaEquals, isFormaTruthy, sharedBuiltins } from "../builtins/shared.js";
 import {
   isElseCondition,
   keywordName,
@@ -679,22 +679,22 @@ class EffectInterpreter {
           return this.evalDoOrLet(node, env);
         case "If": {
           const cond = this.evalValue(node["condition"], env);
-          return isTruthy(cond)
+          return isFormaTruthy(cond)
             ? this.evalEffect(node["then"], env)
             : this.evalEffect(node["else"], env);
         }
         case "When":
-          return isTruthy(this.evalValue(node["condition"], env))
+          return isFormaTruthy(this.evalValue(node["condition"], env))
             ? this.evalEffect(node["body"], env)
             : Effect.void;
         case "Unless":
-          return !isTruthy(this.evalValue(node["condition"], env))
+          return !isFormaTruthy(this.evalValue(node["condition"], env))
             ? this.evalEffect(node["body"], env)
             : Effect.void;
         case "Cond": {
           for (const clause of arrayItems(node["clauses"])) {
             if (!isRecord(clause)) continue;
-            if (isElseCondition(clause["condition"]) || isTruthy(this.evalValue(clause["condition"], env))) {
+            if (isElseCondition(clause["condition"]) || isFormaTruthy(this.evalValue(clause["condition"], env))) {
               return this.evalEffect(clause["body"], env);
             }
           }
@@ -1124,8 +1124,7 @@ class EffectInterpreter {
       case "equality": {
         const left = this.evalValue(args[0], env);
         const right = this.evalValue(args[1], env);
-        const eq = deepEquals(left, right);
-        return call.operator === "=" ? eq : !eq;
+        return sharedBuiltins.get(call.operator)!([left, right], false);
       }
       case "special":
         return this.evalSpecial(call.name, node, args, env);
@@ -1225,12 +1224,12 @@ class EffectInterpreter {
         };
       }
       case "if":
-        return isTruthy(this.evalValue(args[0], env))
+        return isFormaTruthy(this.evalValue(args[0], env))
           ? this.evalValue(args[1], env)
           : this.evalValue(args[2], env);
       case "cond": {
         for (let i = 0; i + 1 < args.length; i += 2) {
-          if (isElseCondition(args[i]) || isTruthy(this.evalValue(args[i], env))) {
+          if (isElseCondition(args[i]) || isFormaTruthy(this.evalValue(args[i], env))) {
             return this.evalValue(args[i + 1], env);
           }
         }
@@ -1251,7 +1250,7 @@ class EffectInterpreter {
         let last: unknown = true;
         for (const item of args) {
           last = this.evalValue(item, env);
-          if (!isTruthy(last)) return last;
+          if (!isFormaTruthy(last)) return last;
         }
         return last;
       }
@@ -1259,7 +1258,7 @@ class EffectInterpreter {
         let last: unknown = undefined;
         for (const item of args) {
           last = this.evalValue(item, env);
-          if (isTruthy(last)) return last;
+          if (isFormaTruthy(last)) return last;
         }
         return last;
       }
@@ -1295,65 +1294,20 @@ class EffectInterpreter {
   }
 
   private evalArithmetic(operator: string, args: readonly unknown[], intResult: boolean): number {
-    const nums = args as readonly number[];
-    const check = (value: number): number => (intResult ? formaInt(value) : value);
-    switch (operator) {
-      case "+":
-        if (nums.length === 0) return 0;
-        return nums.slice(1).reduce((a, b) => check(a + b), check(nums[0]!));
-      case "-":
-        if (nums.length === 0) return 0;
-        if (nums.length === 1) return check(-nums[0]!);
-        return nums.slice(1).reduce((a, b) => check(a - b), check(nums[0]!));
-      case "*":
-        if (nums.length === 0) return 1;
-        return nums.slice(1).reduce((a, b) => check(a * b), check(nums[0]!));
-      case "/":
-        if (nums.length === 0) return 1;
-        return nums.slice(1).reduce((a, b) => a / b, nums[0]!);
-      case "max":
-        return check(Math.max(...nums));
-      case "min":
-        return check(Math.min(...nums));
-      default:
-        throw new RunnerCrash(`Unsupported arithmetic operator '${operator}'.`);
-    }
+    const shared = sharedBuiltins.get(operator);
+    if (!shared) throw new RunnerCrash(`Unsupported arithmetic operator '${operator}'.`);
+    return shared(args, intResult) as number;
   }
 
   private evalBuiltin(name: string, args: readonly unknown[], intResult: boolean): unknown {
+    const shared = sharedBuiltins.get(name);
+    if (shared) return shared(args, intResult);
     switch (name) {
-      case "mod": {
-        const a = formaInt(args[0] as number);
-        const b = formaInt(args[1] as number);
-        if (b === 0) throw new RangeError("mod requires a nonzero divisor");
-        return formaInt(a % b);
-      }
-      case "/":
-        return (args[0] as number) / (args[1] as number);
-      case "quot":
-        return formaInt(Math.trunc((args[0] as number) / (args[1] as number)));
-      case "<":
-        return (args[0] as number) < (args[1] as number);
-      case "<=":
-        return (args[0] as number) <= (args[1] as number);
-      case ">":
-        return (args[0] as number) > (args[1] as number);
-      case ">=":
-        return (args[0] as number) >= (args[1] as number);
-      case "not":
-        return !isTruthy(args[0]);
-      case "count":
-        return (args[0] as string | readonly unknown[]).length;
-      case "empty?":
-        return (args[0] as readonly unknown[]).length === 0;
+      // Higher-order list operations (synchronous JS callbacks; pure evaluator uses Effect-returning apply)
       case "map":
         return (args[1] as readonly unknown[]).map(args[0] as (x: unknown) => unknown);
       case "filter":
-        return (args[1] as readonly unknown[]).filter((x) => isTruthy((args[0] as (v: unknown) => unknown)(x)));
-      case "reverse":
-        return [...(args[0] as readonly unknown[])].reverse();
-      case "sqrt":
-        return Math.sqrt(args[0] as number);
+        return (args[1] as readonly unknown[]).filter((x) => isFormaTruthy((args[0] as (v: unknown) => unknown)(x)));
       case "reduce":
         return (args[2] as readonly unknown[]).reduce(
           (acc, item) => (args[0] as (a: unknown, b: unknown) => unknown)(acc, item),
@@ -1361,18 +1315,22 @@ class EffectInterpreter {
         );
       case "find":
         return Option.fromUndefinedOr(
-          (args[1] as readonly unknown[]).find((x) => isTruthy((args[0] as (v: unknown) => unknown)(x))),
+          (args[1] as readonly unknown[]).find((x) => isFormaTruthy((args[0] as (v: unknown) => unknown)(x))),
         );
       case "any?":
-        return (args[1] as readonly unknown[]).some((x) => isTruthy((args[0] as (v: unknown) => unknown)(x)));
+        return (args[1] as readonly unknown[]).some((x) => isFormaTruthy((args[0] as (v: unknown) => unknown)(x)));
       case "every?":
-        return (args[1] as readonly unknown[]).every((x) => isTruthy((args[0] as (v: unknown) => unknown)(x)));
-      case "concat":
-        return [...(args[0] as readonly unknown[]), ...(args[1] as readonly unknown[])];
-      case "conj":
-        return [...(args[0] as readonly unknown[]), args[1]];
+        return (args[1] as readonly unknown[]).every((x) => isFormaTruthy((args[0] as (v: unknown) => unknown)(x)));
+      // Effect Option representation (Option.Option vs pure evaluator's tagged Map / raw nil)
       case "first":
         return Option.fromUndefinedOr((args[0] as readonly unknown[])[0]);
+      case "get-or-else":
+        return Option.getOrElse(args[0] as Option.Option<unknown>, () => args[1]);
+      case "is-some":
+        return Option.isSome(args[0] as Option.Option<unknown>);
+      case "is-none":
+        return Option.isNone(args[0] as Option.Option<unknown>);
+      // Plain JS object Map/Record representation (pure evaluator uses ReadonlyMap with mapKey encoding)
       case "keys":
         return Object.keys(args[0] as Record<string, unknown>);
       case "vals":
@@ -1384,30 +1342,7 @@ class EffectInterpreter {
       }
       case "has-key?":
         return Object.hasOwn(args[0] as Record<string, unknown>, String(args[1]));
-      case "upcase":
-        return String(args[0]).toUpperCase();
-      case "downcase":
-        return String(args[0]).toLowerCase();
-      case "trim":
-        return String(args[0]).trim();
-      case "starts-with?":
-        return String(args[0]).startsWith(String(args[1]));
-      case "ends-with?":
-        return String(args[0]).endsWith(String(args[1]));
-      case "includes?":
-        return Array.isArray(args[0])
-          ? args[0].some((x) => deepEquals(x, args[1]))
-          : String(args[0]).includes(String(args[1]));
-      case "split":
-        return String(args[0]).split(String(args[1]));
-      case "join":
-        return (args[0] as readonly string[]).join(String(args[1]));
-      case "get-or-else":
-        return Option.getOrElse(args[0] as Option.Option<unknown>, () => args[1]);
-      case "is-some":
-        return Option.isSome(args[0] as Option.Option<unknown>);
-      case "is-none":
-        return Option.isNone(args[0] as Option.Option<unknown>);
+      // Effect library Duration and Schedule constructors
       case "millis":
         return Duration.millis(args[0] as number);
       case "seconds":
@@ -1424,22 +1359,9 @@ class EffectInterpreter {
         return Schedule.recurs(args[0] as number);
       case "jittered":
         return Schedule.jittered(args[0] as Schedule.Schedule<unknown, unknown, unknown>);
+      // JS-representation stringification
       case "to-string":
         return String(args[0]);
-      case "abs": {
-        const value = Math.abs(args[0] as number);
-        return intResult ? formaInt(value) : value;
-      }
-      case "round":
-        return formaInt(Math.floor((args[0] as number) + 0.5));
-      case "ceil":
-        return formaInt(Math.ceil(args[0] as number));
-      case "floor":
-        return formaInt(Math.floor(args[0] as number));
-      case "sum": {
-        const total = (args[0] as readonly number[]).reduce((a, b) => a + b, 0);
-        return intResult ? formaInt(total) : total;
-      }
       default:
         throw new RunnerCrash(`Unsupported builtin '${name}'.`);
     }
@@ -1455,7 +1377,7 @@ class EffectInterpreter {
         return Stream.map(args[0] as Stream.Stream<unknown>, args[1] as (x: unknown) => unknown);
       case "stream-filter":
         return Stream.filter(args[0] as Stream.Stream<unknown>, (x) =>
-          isTruthy((args[1] as (v: unknown) => unknown)(x)),
+          isFormaTruthy((args[1] as (v: unknown) => unknown)(x)),
         );
       case "stream-take":
         return Stream.take(args[0] as Stream.Stream<unknown>, args[1] as number);
@@ -1532,7 +1454,7 @@ function matchPattern(
   }
 
   const expected = parsed.value !== undefined ? parsed.value : parsed.tag;
-  return deepEquals(subject, expected) ? { ok: true, binding: parsed.binding, value: subject } : { ok: false };
+  return formaEquals(subject, expected) ? { ok: true, binding: parsed.binding, value: subject } : { ok: false };
 }
 
 function errorMatchesTag(err: unknown, tag: string): boolean {
@@ -1542,10 +1464,6 @@ function errorMatchesTag(err: unknown, tag: string): boolean {
     if (err instanceof Error && err.name === tag) return true;
   }
   return false;
-}
-
-function isTruthy(value: unknown): boolean {
-  return value !== false && value !== null && value !== undefined;
 }
 
 function toEffectResult(value: unknown): AnyEffect {
@@ -1565,28 +1483,11 @@ function toDurationInput(value: unknown): Duration.Input {
   return value as Duration.Input;
 }
 
-function formaInt(value: number): number {
-  if (!Number.isSafeInteger(value)) {
-    throw new RangeError("Int outside the safe integer range");
-  }
-  return value === 0 ? 0 : value;
-}
-
 function isIntMType(type: MType | undefined): boolean {
   if (!type) return false;
   const unwrapped = type.kind === "effect" ? type.success : type;
   const widened = widenLiteral(unwrapped);
   return widened.kind === "prim" && widened.name === "Int";
-}
-
-function hasNaN(value: unknown): boolean {
-  if (typeof value === "number") return Number.isNaN(value);
-  if (typeof value !== "object" || value === null) return false;
-  return Object.values(value).some(hasNaN);
-}
-
-function deepEquals(left: unknown, right: unknown): boolean {
-  return Equal.equals(left, right) && !hasNaN(left);
 }
 
 function formatLogArg(value: unknown): string {
