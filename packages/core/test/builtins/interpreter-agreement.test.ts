@@ -189,6 +189,9 @@ const CASES: readonly AgreementCase[] = [
   { id: "add-neg-zero-1", builtin: "+", type: "Bool", expr: "(< (/ 1.0 (+ -0.0)) 0.0)" },
   { id: "add-neg-zero-2", builtin: "+", type: "Bool", expr: "(< (/ 1.0 (+ -0.0 -0.0)) 0.0)" },
   { id: "add-neg-zero-3", builtin: "+", type: "Bool", expr: "(< (/ 1.0 (+ -0.0 -0.0 -0.0)) 0.0)" },
+  { id: "add-neg-zero-pos-zero", builtin: "+", type: "Bool", expr: "(< (/ 1.0 (+ -0.0 0.0)) 0.0)" },
+  { id: "add-pos-zero-neg-zero", builtin: "+", type: "Bool", expr: "(< (/ 1.0 (+ 0.0 -0.0)) 0.0)" },
+  { id: "add-unary-int", builtin: "+", type: "Int", expr: "(+ 5)" },
 
   { id: "sub-basic", builtin: "-", type: "Int", expr: "(- 10 3 2)" },
   { id: "sub-unary-int-zero", builtin: "-", type: "Bool", expr: "(< (/ 1.0 (- 0)) 0.0)" },
@@ -197,6 +200,8 @@ const CASES: readonly AgreementCase[] = [
 
   { id: "mul-basic", builtin: "*", type: "Int", expr: "(* 2 3 4)" },
   { id: "mul-nullary", builtin: "*", type: "Int", expr: "(*)" },
+  { id: "mul-unary-int", builtin: "*", type: "Int", expr: "(* 5)" },
+  { id: "mul-unary-neg-zero", builtin: "*", type: "Bool", expr: "(< (/ 1.0 (* -0.0)) 0.0)" },
   { id: "mul-int-neg-zero", builtin: "*", type: "Bool", expr: "(< (/ 1.0 (* 0 -1)) 0.0)" },
   { id: "mul-float-neg-zero", builtin: "*", type: "Bool", expr: "(< (/ 1.0 (* 0.0 -1.0)) 0.0)" },
   { id: "mul-overflow", builtin: "*", type: "Int", expr: "(* 9007199254740991 2)" },
@@ -253,6 +258,7 @@ const CASES: readonly AgreementCase[] = [
 
   { id: "sum-empty", builtin: "sum", type: "Int", expr: "(sum (: [] (List Int)))" },
   { id: "sum-ints", builtin: "sum", type: "Int", expr: "(sum [1 2 3])" },
+  { id: "sum-floats", builtin: "sum", type: "Float", expr: "(sum [1.5 2.25])" },
   { id: "sum-overflow", builtin: "sum", type: "Int", expr: "(sum [9007199254740991 1])" },
 
   // Slice (b): Comparison, equality & logic
@@ -303,7 +309,9 @@ const CASES: readonly AgreementCase[] = [
   { id: "split-no-match", builtin: "split", type: "(List String)", expr: '(split "abc" ",")' },
 
   { id: "upcase-unicode", builtin: "upcase", type: "String", expr: '(upcase "straße 😀")' },
+  { id: "upper-unicode", builtin: "upper", type: "String", expr: '(upper "straße 😀")' },
   { id: "downcase-unicode", builtin: "downcase", type: "String", expr: '(downcase "STRASSE 😀")' },
+  { id: "lower-unicode", builtin: "lower", type: "String", expr: '(lower "STRASSE 😀")' },
   { id: "join-strings", builtin: "join", type: "String", expr: '(join ["a" "😀" "b"] "-")' },
 
   // Slice (d): First-order collections
@@ -312,11 +320,16 @@ const CASES: readonly AgreementCase[] = [
   { id: "count-empty-string", builtin: "count", type: "Int", expr: '(count "")' },
   { id: "count-non-bmp-string", builtin: "count", type: "Int", expr: '(count "a😀b")' },
   { id: "count-record", builtin: "count", type: "Int", expr: "(count {:a 1 :b 2})" },
+  { id: "count-empty-record", builtin: "count", type: "Int", expr: "(count {})" },
+  { id: "count-map", builtin: "count", type: "Int", expr: '(count (: {"a" 1 "b" 2} (Map String Int)))' },
 
   { id: "empty-list-true", builtin: "empty?", type: "Bool", expr: "(empty? (: [] (List Int)))" },
   { id: "empty-list-false", builtin: "empty?", type: "Bool", expr: "(empty? [1])" },
   { id: "empty-string-true", builtin: "empty?", type: "Bool", expr: '(empty? "")' },
   { id: "empty-record", builtin: "empty?", type: "Bool", expr: "(empty? {})" },
+  { id: "empty-record-false", builtin: "empty?", type: "Bool", expr: "(empty? {:a 1})" },
+  { id: "empty-map-true", builtin: "empty?", type: "Bool", expr: "(empty? (: {} (Map String Int)))" },
+  { id: "empty-map-false", builtin: "empty?", type: "Bool", expr: '(empty? (: {"a" 1} (Map String Int)))' },
 
   { id: "reverse-empty", builtin: "reverse", type: "(List Int)", expr: "(reverse (: [] (List Int)))" },
   { id: "reverse-nested-records", builtin: "reverse", type: "(List {:a {:b Int}})", expr: "(reverse [{:a {:b 1}} {:a {:b 2}}])" },
@@ -330,34 +343,17 @@ const CASES: readonly AgreementCase[] = [
   { id: "includes-string", builtin: "includes?", type: "Bool", expr: '(includes? "a😀b" "😀")' },
   { id: "includes-list-record", builtin: "includes?", type: "Bool", expr: "(includes? [{:a 1} {:a 2}] {:a 2})" },
   { id: "includes-list-nan", builtin: "includes?", type: "Bool", expr: "(includes? [(sqrt -1.0)] (sqrt -1.0))" },
+  { id: "includes-record", builtin: "includes?", type: "Bool", expr: "(includes? {:a 1 :b 2} :a)" },
+  { id: "includes-map", builtin: "includes?", type: "Bool", expr: '(includes? (: {"a" 1} (Map String Int)) "a")' },
+
+  { id: "contains-string", builtin: "contains?", type: "Bool", expr: '(contains? "a😀b" "😀")' },
+  { id: "contains-list-record", builtin: "contains?", type: "Bool", expr: "(contains? [{:a 1} {:a 2}] {:a 2})" },
+  { id: "contains-list-nan", builtin: "contains?", type: "Bool", expr: "(contains? [(sqrt -1.0)] (sqrt -1.0))" },
+  { id: "contains-record", builtin: "contains?", type: "Bool", expr: "(contains? {:a 1 :b 2} :a)" },
+  { id: "contains-map", builtin: "contains?", type: "Bool", expr: '(contains? (: {"a" 1} (Map String Int)) "a")' },
 ];
 
 const DECLARED_DIFFERENCES: readonly DeclaredDifference[] = [
-  {
-    id: "add-neg-zero-1",
-    builtin: "+",
-    reason:
-      "Known bug in pure defaultBuiltins['+']: folds from initial 0 so 0 + (-0.0) yields +0.0, whereas Effect interpreter starts from args[0] (-0.0).",
-    pureVm: { exit: "success", value: false },
-    effect: { exit: "success", value: true },
-  },
-  {
-    id: "add-neg-zero-2",
-    builtin: "+",
-    reason:
-      "Known bug in pure defaultBuiltins['+']: pure VM inlines 2-arg + to Op.ADD (-0.0 + -0.0 = -0.0, matching Effect), while compile-time tree evaluator calls defaultBuiltins['+'] which folds from 0 (+0.0).",
-    pureVm: { exit: "success", value: true },
-    pureTree: { exit: "success", value: false },
-    effect: { exit: "success", value: true },
-  },
-  {
-    id: "add-neg-zero-3",
-    builtin: "+",
-    reason:
-      "Known bug in pure defaultBuiltins['+']: 3-arg + invokes defaultBuiltins['+'] in both VM and tree evaluator, folding from 0 (+0.0), whereas Effect interpreter starts from args[0] (-0.0).",
-    pureVm: { exit: "success", value: false },
-    effect: { exit: "success", value: true },
-  },
   {
     id: "quot-zero-divisor",
     builtin: "quot",
@@ -365,91 +361,6 @@ const DECLARED_DIFFERENCES: readonly DeclaredDifference[] = [
       "Pure evaluator rejects zero divisor in quot as nonzero-divisor (div-zero); Effect interpreter delegates to checkFormaInt(Math.trunc(a / 0)) -> safe-integer range (int-range) to match generated Effect TypeScript (pinned in backend-parity).",
     pureVm: { exit: "error", kind: "div-zero" },
     effect: { exit: "error", kind: "int-range" },
-  },
-  {
-    id: "count-record",
-    builtin: "count",
-    reason:
-      "Known gap: pure evaluator returns Map.size (2) for records; Effect interpreter evaluates plain-object .length -> undefined (null) to match generated Effect TypeScript.",
-    pureVm: { exit: "success", value: 2 },
-    effect: { exit: "success", value: null },
-  },
-  {
-    id: "empty-record",
-    builtin: "empty?",
-    reason:
-      "Known gap: pure evaluator returns true for empty Map {}; Effect interpreter evaluates plain-object .length === 0 -> false to match generated Effect TypeScript.",
-    pureVm: { exit: "success", value: true },
-    effect: { exit: "success", value: false },
-  },
-  {
-    id: "upcase-unicode",
-    builtin: "upcase",
-    reason:
-      "Legacy spelling split (recorded in builtins/contracts.ts): defaultBuiltins registers `upper` instead of `upcase`, so `upcase` is unbound in the pure evaluator.",
-    pureVm: { exit: "error", kind: "unbound" },
-    effect: { exit: "success", value: "STRASSE 😀" },
-  },
-  {
-    id: "downcase-unicode",
-    builtin: "downcase",
-    reason:
-      "Legacy spelling split (recorded in builtins/contracts.ts): defaultBuiltins registers `lower` instead of `downcase`, so `downcase` is unbound in the pure evaluator.",
-    pureVm: { exit: "error", kind: "unbound" },
-    effect: { exit: "success", value: "strasse 😀" },
-  },
-  {
-    id: "join-strings",
-    builtin: "join",
-    reason:
-      "Legacy gap (recorded in builtins/contracts.ts): `join` is absent from defaultBuiltins and unbound in the pure evaluator.",
-    pureVm: { exit: "error", kind: "unbound" },
-    effect: { exit: "success", value: "a-😀-b" },
-  },
-  {
-    id: "sum-empty",
-    builtin: "sum",
-    reason: "Effect-only builtin (recorded in builtins/contracts.ts): `sum` is absent from defaultBuiltins.",
-    pureVm: { exit: "error", kind: "unbound" },
-    effect: { exit: "success", value: 0 },
-  },
-  {
-    id: "sum-ints",
-    builtin: "sum",
-    reason: "Effect-only builtin (recorded in builtins/contracts.ts): `sum` is absent from defaultBuiltins.",
-    pureVm: { exit: "error", kind: "unbound" },
-    effect: { exit: "success", value: 6 },
-  },
-  {
-    id: "sum-overflow",
-    builtin: "sum",
-    reason: "Effect-only builtin (recorded in builtins/contracts.ts): `sum` is absent from defaultBuiltins.",
-    pureVm: { exit: "error", kind: "unbound" },
-    effect: { exit: "error", kind: "int-range" },
-  },
-  {
-    id: "includes-string",
-    builtin: "includes?",
-    reason:
-      "Legacy spelling split (recorded in builtins/contracts.ts): defaultBuiltins registers `contains?` instead of `includes?`.",
-    pureVm: { exit: "error", kind: "unbound" },
-    effect: { exit: "success", value: true },
-  },
-  {
-    id: "includes-list-record",
-    builtin: "includes?",
-    reason:
-      "Legacy spelling split (recorded in builtins/contracts.ts): defaultBuiltins registers `contains?` instead of `includes?`.",
-    pureVm: { exit: "error", kind: "unbound" },
-    effect: { exit: "success", value: true },
-  },
-  {
-    id: "includes-list-nan",
-    builtin: "includes?",
-    reason:
-      "Legacy spelling split (recorded in builtins/contracts.ts): defaultBuiltins registers `contains?` instead of `includes?`.",
-    pureVm: { exit: "error", kind: "unbound" },
-    effect: { exit: "success", value: false },
   },
 ];
 

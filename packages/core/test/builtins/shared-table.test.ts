@@ -90,22 +90,17 @@ const EFFECT_TS_SPECIAL_EMISSIONS: Readonly<Record<string, string>> = {
  * Shared builtins not directly registered under the same name in `defaultBuiltins`.
  */
 const SHARED_ABSENT_FROM_DEFAULT_BUILTINS: Readonly<Record<string, string>> = {
-  upcase: "legacy spelling split: defaultBuiltins registers `upper` (delegating to formaUpcase)",
-  downcase: "legacy spelling split: defaultBuiltins registers `lower` (delegating to formaDowncase)",
-  join: "legacy gap recorded in builtins/contracts.ts (HM/Effect only)",
   not: "expanded by preludes/kernel.lisp macro in pure VM (shares isFormaTruthy)",
-  sum: "Effect-only pure numeric builtin (shares checkFormaInt)",
-  "includes?": "legacy spelling split: defaultBuiltins registers `contains?` (delegating to formaIncludes)",
 };
 
 /**
  * Shared builtins whose HM scheme lives in `effectBuiltinScheme` rather than core `builtinScheme`.
  */
 const SHARED_EFFECT_ONLY_HM_SCHEMES: Readonly<Record<string, string>> = {
-  sum: "defined in type/infer-effect.ts effectBuiltinScheme",
   not: "defined in type/infer-effect.ts effectBuiltinScheme (core uses __not)",
   "empty?": "defined in type/infer-effect.ts effectBuiltinScheme and infer-collections.ts",
-  "includes?": "defined in type/infer-effect.ts effectBuiltinScheme",
+  "includes?": "defined in type/infer-effect.ts effectBuiltinScheme and infer-collections.ts",
+  "contains?": "defined in type/infer-effect.ts effectBuiltinScheme and infer-collections.ts (alias of includes?)",
 };
 
 describe("shared builtin table consistency", () => {

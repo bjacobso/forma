@@ -1577,6 +1577,29 @@ class Generator {
     }
   }
 
+  private isRecordLikeType(type: MType | undefined, seen: ReadonlySet<string> = new Set()): boolean {
+    if (!type) return false;
+    if (type.kind === "named") {
+      if (seen.has(type.name)) return false;
+      const resolved = resolve(type, this.info.env);
+      if (resolved === type) return false;
+      return this.isRecordLikeType(resolved, new Set([...seen, type.name]));
+    }
+    switch (type.kind) {
+      case "struct":
+      case "map":
+      case "class":
+      case "intersect":
+        return true;
+      case "brand":
+        return this.isRecordLikeType(type.base, seen);
+      case "union":
+        return type.members.length > 0 && type.members.every((member) => this.isRecordLikeType(member, seen));
+      default:
+        return false;
+    }
+  }
+
   private isEffectValue(value: JsonValue | undefined): boolean {
     return isRecord(value) && this.info.valueTypes.get(value)?.kind === "effect";
   }
@@ -1667,13 +1690,17 @@ class Generator {
     if (name === "mod") {
       this.needsMod = true;
       body = `__formaMod(${params.join(", ")})`;
-    } else if (name === "includes?" && overload.params[0]) {
+    } else if ((name === "count" || name === "empty?") && overload.params[0] && this.isRecordLikeType(overload.params[0])) {
+      body = name === "count" ? `Object.keys(${params[0]!}).length` : `Object.keys(${params[0]!}).length === 0`;
+    } else if ((name === "includes?" || name === "contains?") && overload.params[0]) {
       const receiverType = resolve(overload.params[0], this.info.env);
       if (receiverType.kind === "array" && (!this.isScalarEqualityType(receiverType.item) || this.mayBeFloat(receiverType.item))) {
         this.use("Equal");
         this.needsEq = true;
         const itemVar = scope.bind("builtin:item", "item");
         body = `${params[0]!}.some((${itemVar}) => __formaEq(${itemVar}, ${params[1]!}))`;
+      } else if (this.isRecordLikeType(receiverType)) {
+        body = `Object.hasOwn(${params[0]!}, ${params[1]!})`;
       }
     } else if (["abs", "floor", "ceil", "round", "quot", "sum"].includes(name) && overload.result.kind === "prim" && overload.result.name === "Int") {
       this.needsIntCheck = true;
@@ -1785,29 +1812,36 @@ class Generator {
           fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
         };
         const contextualArgs = call.overload.contextualArgs ?? [];
-        let code = call.overload.emit(
-          args.map((item, index) =>
-            // Callbacks are contextually typed by the method they are passed to.
-            contextualArgs.includes(index) || this.isCallback(item) ? this.contextualValue(item, names, indent) : this.value(item, names, indent),
-          ),
-          emit,
+        const emittedArgs = args.map((item, index) =>
+          // Callbacks are contextually typed by the method they are passed to.
+          contextualArgs.includes(index) || this.isCallback(item) ? this.contextualValue(item, names, indent) : this.value(item, names, indent),
         );
         if (call.name === "mod") {
           this.needsMod = true;
-          return atom(`__formaMod(${args.map(arg => this.value(arg, names, indent).code).join(", ")})`);
+          return atom(`__formaMod(${emittedArgs.map((arg) => arg.code).join(", ")})`);
         }
-        if (call.name === "includes?") {
+        if (call.name === "count" || call.name === "empty?") {
+          const receiverType = isRecord(args[0]) ? this.unwrapEffectType(this.info.valueTypes.get(args[0])) : undefined;
+          if (this.isRecordLikeType(receiverType)) {
+            const countCode = `Object.keys(${emittedArgs[0]!.code}).length`;
+            return call.name === "count" ? atom(countCode) : { code: `${countCode} === 0`, prec: Prec.Equality };
+          }
+        }
+        if (call.name === "includes?" || call.name === "contains?") {
           const receiverType = isRecord(args[0]) ? this.unwrapEffectType(this.info.valueTypes.get(args[0])) : undefined;
           const resolvedReceiver = receiverType ? resolve(receiverType, this.info.env) : undefined;
           if (resolvedReceiver?.kind === "array" && (!this.isScalarEqualityType(resolvedReceiver.item) || this.mayBeFloat(resolvedReceiver.item))) {
             this.use("Equal");
             this.needsEq = true;
             const itemVar = scope.bind("builtin:item", "item");
-            const receiver = wrap(this.value(args[0], names, indent), Prec.Postfix);
-            const target = this.value(args[1], names, indent).code;
-            return atom(`${receiver}.some((${itemVar}) => __formaEq(${itemVar}, ${target}))`);
+            const receiver = wrap(emittedArgs[0]!, Prec.Postfix);
+            return atom(`${receiver}.some((${itemVar}) => __formaEq(${itemVar}, ${emittedArgs[1]!.code}))`);
+          }
+          if (this.isRecordLikeType(receiverType)) {
+            return atom(`Object.hasOwn(${emittedArgs[0]!.code}, ${emittedArgs[1]!.code})`);
           }
         }
+        let code = call.overload.emit(emittedArgs, emit);
         if (["abs", "floor", "ceil", "round", "quot", "sum"].includes(call.name) && call.overload.result.kind === "prim" && call.overload.result.name === "Int") {
           this.needsIntCheck = true;
           return atom(`__formaInt(${code})`);

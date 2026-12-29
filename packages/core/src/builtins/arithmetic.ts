@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { BuiltinFn, KValue } from "../evaluator/types.js";
-import { asNumber, asInt, isKFloat, KFloat, TypeCheckError } from "../evaluator/types.js";
+import { asList, asNumber, asInt, isKFloat, KFloat, TypeCheckError } from "../evaluator/types.js";
 import { ArityError, KernelTypeError } from "../diagnostic/errors.js";
 import { sharedBuiltins, ZeroDivisorError } from "./shared.js";
 
@@ -28,18 +28,16 @@ function numericBuiltin(name: string, minimum: number, exact: number | undefined
   };
 }
 
-function variadicNumeric(name: string, minimum: number, leadingZero = false): BuiltinFn {
+function variadicNumeric(name: string, minimum: number): BuiltinFn {
   return numericBuiltin(name, minimum, undefined, (args) => {
     const float = args.some(isKFloat);
     const nums = args.map((arg) => asNumber(arg, name));
-    const result = runShared(name, leadingZero ? [0, ...nums] : nums, !float);
+    const result = runShared(name, nums, !float);
     return float ? new KFloat(result) : result;
   });
 }
 
-// Preserve legacy fold-from-0 semantics on pure Float -0.0 (recorded as a
-// declared difference in interpreter-agreement.test.ts; fix separately).
-export const add = variadicNumeric("+", 0, true);
+export const add = variadicNumeric("+", 0);
 export const mul = variadicNumeric("*", 0);
 export const sub = variadicNumeric("-", 1);
 export const div = numericBuiltin("/", 1, undefined, (args) => new KFloat(runShared("/", args.map((arg) => asNumber(arg, "/")))));
@@ -60,5 +58,12 @@ export const max = variadicNumeric("max", 1);
 export const round = numericBuiltin("round", 1, 1, (args) => runShared("round", [asNumber(args[0]!, "round")], true));
 export const ceil = numericBuiltin("ceil", 1, 1, (args) => runShared("ceil", [asNumber(args[0]!, "ceil")], true));
 export const floor = numericBuiltin("floor", 1, 1, (args) => runShared("floor", [asNumber(args[0]!, "floor")], true));
+export const sum = numericBuiltin("sum", 1, 1, (args) => {
+  const list = asList(args[0]!, "sum");
+  const float = list.some(isKFloat);
+  const nums = list.map((item) => asNumber(item, "sum"));
+  const result = runShared("sum", [nums], !float);
+  return float ? new KFloat(result) : result;
+});
 
-export const arithmeticBuiltins: Record<string, BuiltinFn> = { "+": add, "-": sub, "*": mul, "/": div, mod, quot, sqrt, abs, min, max, round, ceil, floor };
+export const arithmeticBuiltins: Record<string, BuiltinFn> = { "+": add, "-": sub, "*": mul, "/": div, mod, quot, sqrt, abs, min, max, round, ceil, floor, sum };

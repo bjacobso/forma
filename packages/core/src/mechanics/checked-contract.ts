@@ -90,6 +90,17 @@ const recordCall = (name: string) => (args: readonly BuiltinEmitArg[], context: 
 const binaryEmit = (operator: string, prec: number) => ([a, b]: readonly BuiltinEmitArg[]): string =>
   `${emitOperand(a, prec)} ${operator} ${emitOperand(b, prec + 1)}`;
 
+const upcaseEmissions: readonly BuiltinEmission[] = [
+  { params: [tString], result: tString, emit: ([s]) => `${emitReceiver(s)}.toUpperCase()` },
+];
+const downcaseEmissions: readonly BuiltinEmission[] = [
+  { params: [tString], result: tString, emit: ([s]) => `${emitReceiver(s)}.toLowerCase()` },
+];
+const includesEmissions: readonly BuiltinEmission[] = [
+  { params: [tString, tString], result: tBool, emit: ([s, p]) => emitCall(`${emitReceiver(s)}.includes`, p) },
+  { params: [bArray(bVar(0)), bVar(0)], result: tBool, emit: ([xs, x]) => emitCall(`${emitReceiver(xs)}.includes`, x) },
+];
+
 /** Solver-neutral builtin emission overloads for Effect TypeScript codegen. */
 export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> = new Map<
   string,
@@ -154,18 +165,15 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
   ["vals", [{ params: [bMap(bVar(0))], result: bArray(bVar(0)), emit: recordCall("values") }]],
   ["dissoc", [{ params: [bMap(bVar(0)), tString], result: bMap(bVar(0)), emit: recordCall("remove") }]],
   ["has-key?", [{ params: [bMap(bVar(0)), tString], result: tBool, emit: recordCall("has") }]],
-  ["upcase", [{ params: [tString], result: tString, emit: ([s]) => `${emitReceiver(s)}.toUpperCase()` }]],
-  ["downcase", [{ params: [tString], result: tString, emit: ([s]) => `${emitReceiver(s)}.toLowerCase()` }]],
+  ["upcase", upcaseEmissions],
+  ["upper", upcaseEmissions],
+  ["downcase", downcaseEmissions],
+  ["lower", downcaseEmissions],
   ["trim", [{ params: [tString], result: tString, emit: ([s]) => `${emitReceiver(s)}.trim()` }]],
   ["starts-with?", [{ params: [tString, tString], result: tBool, emit: ([s, p]) => emitCall(`${emitReceiver(s)}.startsWith`, p) }]],
   ["ends-with?", [{ params: [tString, tString], result: tBool, emit: ([s, p]) => emitCall(`${emitReceiver(s)}.endsWith`, p) }]],
-  [
-    "includes?",
-    [
-      { params: [tString, tString], result: tBool, emit: ([s, p]) => emitCall(`${emitReceiver(s)}.includes`, p) },
-      { params: [bArray(bVar(0)), bVar(0)], result: tBool, emit: ([xs, x]) => emitCall(`${emitReceiver(xs)}.includes`, x) },
-    ],
-  ],
+  ["includes?", includesEmissions],
+  ["contains?", includesEmissions],
   ["split", [{ params: [tString, tString], result: bArray(tString), emit: ([s, sep]) => emitCall(`${emitReceiver(s)}.split`, sep) }]],
   ["join", [{ params: [bArray(tString), tString], result: tString, emit: ([xs, sep]) => emitCall(`${emitReceiver(xs)}.join`, sep) }]],
   [

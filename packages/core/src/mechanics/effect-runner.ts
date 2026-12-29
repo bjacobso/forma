@@ -21,10 +21,12 @@ import {
   Result,
   Ref,
   Schedule,
+  Schema,
   Stream,
 } from "effect";
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import { formaEquals, isFormaTruthy, sharedBuiltins } from "../builtins/shared.js";
+import { authorNames } from "../diagnostic/diagnostic.js";
 import {
   isElseCondition,
   keywordName,
@@ -33,6 +35,7 @@ import {
   type CheckedEffectInfo,
   type MatchShape,
 } from "./checked-contract.js";
+import { inlineBrands, isFiniteMapKey, recursiveSchemaNames } from "./effect-schema.js";
 import { elaborateEffectProgram, type EffectProgramElaboration } from "./elaborate.js";
 import { arrayItems, isRecord, requirementService, stringItems, widenLiteral, type MType } from "./types.js";
 
@@ -272,6 +275,12 @@ class EffectInterpreter {
   private readonly functionDefs = new Map<string, JsonRecord>();
   private readonly valueDefs = new Map<string, JsonRecord>();
   private readonly layerDefs = new Map<string, JsonRecord>();
+  private readonly schemaDefs = new Map<string, { readonly kind: "SchemaDef" | "ClassDef" | "ErrorDef"; readonly schema: JsonValue }>();
+  private readonly builtSchemas = new Map<string, Schema.Top>();
+  private readonly buildingSchemas = new Set<string>();
+  private schemaGraphReady = false;
+  private rawSchemaMap = new Map<string, JsonValue>();
+  private recursiveSchemas: ReadonlySet<string> = new Set();
   private readonly serviceTags = new Map<string, DynamicServiceTag>();
   private readonly serviceValueMethods = new Map<string, ReadonlySet<string>>();
   private readonly externalServices: Readonly<Record<string, EffectServiceMock>>;
@@ -309,6 +318,11 @@ class EffectInterpreter {
           break;
         case "LayerDef":
           this.layerDefs.set(name, payload);
+          break;
+        case "SchemaDef":
+        case "ClassDef":
+        case "ErrorDef":
+          this.schemaDefs.set(name, { kind: payload["kind"], schema: payload["schema"] ?? null });
           break;
         case "ServiceDef": {
           this.serviceTags.set(name, Context.Service<unknown, Record<string, unknown>>(name));
@@ -1005,10 +1019,206 @@ class EffectInterpreter {
       }
       case "decode": {
         const raw = this.evalValue(args[1], env);
-        return Effect.succeed(raw);
+        const schemaNode = isRecord(args[0]) ? args[0]["type"] : undefined;
+        const runtimeSchema = this.resolveDecodeSchema(schemaNode);
+        return Schema.decodeUnknownEffect(runtimeSchema as Schema.Codec<unknown, unknown>)(raw) as unknown as AnyEffect;
       }
       default:
         return Effect.die(new RunnerCrash(`Unsupported Effect combinator '${name}'.`));
+    }
+  }
+
+  private ensureSchemaGraph(): void {
+    if (this.schemaGraphReady) return;
+    this.schemaGraphReady = true;
+    const allSchemas: JsonValue[] = [];
+    for (const entry of this.schemaDefs.values()) allSchemas.push(entry.schema);
+    for (const brand of inlineBrands(allSchemas)) {
+      if (!this.schemaDefs.has(brand.name)) {
+        this.schemaDefs.set(brand.name, { kind: "SchemaDef", schema: brand.schema });
+      }
+    }
+    const schemaOnly: { readonly name: string; readonly schema: JsonValue }[] = [];
+    for (const [name, entry] of this.schemaDefs) {
+      this.rawSchemaMap.set(name, entry.schema);
+      if (entry.kind === "SchemaDef") schemaOnly.push({ name, schema: entry.schema });
+    }
+    this.recursiveSchemas = recursiveSchemaNames(schemaOnly);
+  }
+
+  private resolveDecodeSchema(node: JsonValue | undefined): Schema.Top {
+    this.ensureSchemaGraph();
+    return this.buildRuntimeSchema(node, false);
+  }
+
+  private resolveNamedSchema(name: string): Schema.Top {
+    const cached = this.builtSchemas.get(name);
+    if (cached) return cached;
+    const entry = this.schemaDefs.get(name);
+    if (!entry) return Schema.Unknown;
+    this.buildingSchemas.add(name);
+    let built: Schema.Top;
+    try {
+      if (entry.kind === "SchemaDef") {
+        built = this.buildRuntimeSchema(entry.schema, true);
+      } else {
+        const rawFields = isRecord(entry.schema) ? arrayItems(entry.schema["fields"]).filter(isRecord) : [];
+        const fields: Record<string, Schema.Top> = {};
+        if (entry.kind === "ErrorDef") fields["_tag"] = Schema.Literal(authorNames(name));
+        for (const field of rawFields) {
+          if (typeof field["name"] === "string") {
+            fields[field["name"]] = this.buildRuntimeSchema(field["schema"], false);
+          }
+        }
+        built = Schema.Struct(fields as Schema.Struct.Fields);
+      }
+    } finally {
+      this.buildingSchemas.delete(name);
+    }
+    this.builtSchemas.set(name, built);
+    return built;
+  }
+
+  private buildRuntimeSchema(node: JsonValue | undefined, top: boolean): Schema.Top {
+    if (!isRecord(node)) return Schema.Unknown;
+    switch (node["kind"]) {
+      case "Primitive":
+        switch (node["name"]) {
+          case "String": return Schema.String;
+          case "Int": return Schema.Int;
+          case "Float": return Schema.Number;
+          case "Bool": return Schema.Boolean;
+          case "Unit": return Schema.Void;
+          case "Null": return Schema.Null;
+          case "Json": return Schema.Json;
+          case "Bytes": return Schema.Uint8Array;
+          case "DateTime": return Schema.Date;
+          default: return Schema.Unknown;
+        }
+      case "Struct": {
+        const fields: Record<string, Schema.Top> = {};
+        for (const field of arrayItems(node["fields"])) {
+          if (isRecord(field) && typeof field["name"] === "string") {
+            fields[field["name"]] = this.buildRuntimeSchema(field["schema"], false);
+          }
+        }
+        return Schema.Struct(fields as Schema.Struct.Fields);
+      }
+      case "Array":
+        return Schema.Array(this.buildRuntimeSchema(node["item"], false));
+      case "Option":
+        return Schema.Option(this.buildRuntimeSchema(node["item"], false));
+      case "Optional":
+        return Schema.optionalKey(this.buildRuntimeSchema(node["item"], false));
+      case "Map": {
+        const keyNode = node["key"];
+        const keySchema = keyNode ? this.buildRuntimeSchema(keyNode, false) : Schema.String;
+        const valSchema = this.buildRuntimeSchema(node["value"], false);
+        const finite = keyNode !== undefined && isFiniteMapKey(keyNode, this.rawSchemaMap);
+        return Schema.Record(
+          keySchema as Schema.Record.Key,
+          (finite ? Schema.optionalKey(valSchema) : valSchema) as Schema.Top,
+        );
+      }
+      case "Ref": {
+        const refName = node["name"];
+        if (typeof refName !== "string") return Schema.Unknown;
+        if (/^[a-z]/.test(refName) && !refName.includes("__forma_")) return Schema.Unknown;
+        if (this.buildingSchemas.has(refName) || (this.recursiveSchemas.has(refName) && this.buildingSchemas.size > 0)) {
+          return Schema.suspend(() => this.resolveNamedSchema(refName));
+        }
+        return this.resolveNamedSchema(refName);
+      }
+      case "Var":
+        return Schema.Unknown;
+      case "Brand": {
+        const brandName = node["name"];
+        if (!top && typeof brandName === "string" && this.schemaDefs.has(brandName)) {
+          return this.resolveNamedSchema(brandName);
+        }
+        const applyBrand = Schema.brand as unknown as (id: string) => (s: Schema.Top) => Schema.Top;
+        return applyBrand(String(brandName ?? "Brand"))(this.buildRuntimeSchema(node["schema"], false));
+      }
+      case "Literal": {
+        const values = arrayItems(node["values"]).filter(
+          (v): v is string | number | boolean =>
+            typeof v === "string" || typeof v === "number" || typeof v === "boolean",
+        );
+        if (values.length === 0) return Schema.Never;
+        return values.length === 1 ? Schema.Literal(values[0]!) : Schema.Literals(values);
+      }
+      case "Tuple":
+        return Schema.Tuple(
+          arrayItems(node["items"]).map((item) => this.buildRuntimeSchema(item, false)) as Schema.Tuple.Elements,
+        );
+      case "Union":
+        return Schema.Union(
+          arrayItems(node["variants"]).map((variant) => this.buildRuntimeSchema(variant, false)),
+        );
+      case "Intersect": {
+        const fields: Record<string, Schema.Top> = {};
+        const collect = (member: JsonValue | undefined): void => {
+          if (!isRecord(member)) return;
+          if (member["kind"] === "Intersect") {
+            for (const sub of arrayItems(member["members"])) collect(sub);
+            return;
+          }
+          if (member["kind"] === "Struct") {
+            for (const field of arrayItems(member["fields"])) {
+              if (isRecord(field) && typeof field["name"] === "string") {
+                fields[field["name"]] = this.buildRuntimeSchema(field["schema"], false);
+              }
+            }
+            return;
+          }
+          if (member["kind"] === "Annotated" && isRecord(member["schema"])) {
+            collect(member["schema"]);
+            return;
+          }
+          const built = this.buildRuntimeSchema(member, false) as { readonly fields?: Record<string, Schema.Top> };
+          if (built && typeof built.fields === "object" && built.fields !== null) {
+            Object.assign(fields, built.fields);
+          }
+        };
+        for (const member of arrayItems(node["members"])) collect(member);
+        return Schema.Struct(fields as Schema.Struct.Fields);
+      }
+      case "TaggedUnion": {
+        const discriminator = typeof node["discriminator"] === "string" ? node["discriminator"] : "tag";
+        const variants: Schema.Top[] = [];
+        for (const variant of arrayItems(node["variants"])) {
+          if (!isRecord(variant) || typeof variant["tag"] !== "string") continue;
+          const fields: Record<string, Schema.Top> = { [discriminator]: Schema.Literal(variant["tag"]) };
+          const body = variant["schema"];
+          if (isRecord(body) && body["kind"] === "Struct") {
+            for (const field of arrayItems(body["fields"])) {
+              if (isRecord(field) && typeof field["name"] === "string" && field["name"] !== discriminator) {
+                fields[field["name"]] = this.buildRuntimeSchema(field["schema"], false);
+              }
+            }
+          } else {
+            const built = this.buildRuntimeSchema(body, false) as { readonly fields?: Record<string, Schema.Top> };
+            if (built && typeof built.fields === "object" && built.fields !== null) {
+              Object.assign(fields, built.fields);
+              fields[discriminator] = Schema.Literal(variant["tag"]);
+            }
+          }
+          variants.push(Schema.Struct(fields as Schema.Struct.Fields));
+        }
+        if (variants.length === 0) return Schema.Never;
+        return variants.length === 1 ? variants[0]! : Schema.Union(variants);
+      }
+      case "Annotated": {
+        const metadata = isRecord(node["metadata"]) ? node["metadata"] : {};
+        const inner = node["schema"];
+        const base: Schema.Top =
+          isRecord(inner) && inner["kind"] === "Array" && Number(metadata["min-length"] ?? 0) >= 1
+            ? Schema.NonEmptyArray(this.buildRuntimeSchema(inner["item"], false))
+            : this.buildRuntimeSchema(inner, top);
+        return applyRuntimeSchemaMetadata(base, metadata);
+      }
+      default:
+        return Schema.Unknown;
     }
   }
 
@@ -1408,6 +1618,32 @@ class EffectInterpreter {
         throw new RunnerCrash(`Unsupported stream function '${name}'.`);
     }
   }
+}
+
+function applyRuntimeSchemaMetadata(
+  base: Schema.Top,
+  metadata: Readonly<Record<string, JsonValue>>,
+): Schema.Top {
+  let checked: Schema.Top = base;
+  const annotations: Record<string, string> = {};
+  const addCheck = (filter: unknown): void => {
+    checked = (checked as unknown as { readonly check: (f: unknown) => Schema.Top }).check(filter);
+  };
+  for (const [key, value] of Object.entries(metadata)) {
+    if (key === "doc" || key === "description") annotations["description"] = String(value);
+    if (key === "title") annotations["title"] = String(value);
+    if (key === "identifier") annotations["identifier"] = String(value);
+    if (key === "pattern") addCheck(Schema.isPattern(new RegExp(String(value), "u")));
+    if (key === "finite" && value === true) addCheck(Schema.isFinite());
+    if (key === "unique" && value === true) addCheck(Schema.isUnique());
+    if (key === "min-length") addCheck(Schema.isMinLength(Number(value)));
+    if (key === "max-length") addCheck(Schema.isMaxLength(Number(value)));
+    if (key === "min") addCheck(Schema.isGreaterThanOrEqualTo(Number(value)));
+    if (key === "max") addCheck(Schema.isLessThanOrEqualTo(Number(value)));
+    if (key === "gt") addCheck(Schema.isGreaterThan(Number(value)));
+    if (key === "lt") addCheck(Schema.isLessThan(Number(value)));
+  }
+  return Object.keys(annotations).length === 0 ? checked : checked.annotate(annotations);
 }
 
 function matchPattern(

@@ -221,6 +221,54 @@ describe("in-process Effect runner (runEffectProgram)", () => {
     expect(limited.exit).toBe("timeout");
   });
 
+  it("validates schemas in decode including recursive schemas, refinements, and catchTag SchemaError", async () => {
+    const recursiveSource = readFileSync(
+      resolve(repoRoot, "conformance/effect-typescript/cases/recursive-schemas/program.lisp"),
+      "utf8",
+    );
+    const harness = `${recursiveSource}
+(service Input (: raw (Effect Json)))
+(: __repl (Effect String [InvalidProperty] [Input.raw]))
+(define __repl
+  (do! [raw Input.raw
+        prop (parse-property raw)]
+    (succeed (get prop :label))))`;
+
+    const validRun = await runEffectProgram(harness, {
+      services: {
+        Input: {
+          raw: () => ({
+            name: "ok-slug",
+            label: "Valid",
+            tags: ["a", "b"],
+            "visible-when": { kind: "not", rule: { kind: "present", attribute: "other-slug" } },
+          }),
+        },
+      },
+    });
+    expect(validRun).toEqual({ exit: "success", value: "Valid", logs: [] });
+
+    const invalidRun = await runEffectProgram(harness, {
+      services: {
+        Input: {
+          raw: () => ({
+            name: "ok-slug",
+            label: "Valid",
+            tags: ["a", "b"],
+            "visible-when": { kind: "not", rule: { kind: "present", attribute: "INVALID!" } },
+          }),
+        },
+      },
+    });
+    expect(invalidRun).toEqual({
+      exit: "failure",
+      errors: [{ _tag: "InvalidProperty", message: "property does not match the schema" }],
+      defects: [],
+      interrupted: false,
+      logs: [],
+    });
+  });
+
   it("is 100% browser/Worker-safe (zero node:*, zero eval, zero new Function)", () => {
     const runnerSource = readFileSync(
       resolve(repoRoot, "packages/core/src/mechanics/effect-runner.ts"),

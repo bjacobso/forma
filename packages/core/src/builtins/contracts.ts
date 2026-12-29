@@ -31,13 +31,13 @@ function group(names: string, runtime: boolean, hm: boolean, effect: boolean, re
   for (const name of names.split(" ")) entries.push([name, { runtime, hm, effect, ...(reason ? { reason } : {}) }]);
 }
 
-group("+ - * / min max mod abs floor ceil round < <= > >= map filter count first trim starts-with? ends-with? split", true, true, true);
+group("+ - * / min max mod abs floor ceil round sum < <= > >= map filter count first upcase upper downcase lower trim starts-with? ends-with? split join", true, true, true);
 group("= != subset-match? Some Option.Some Ok Result.Ok Err Result.Err str format keyword sym keyword? symbol? rest nth id fail meta meta/get type/base keyword/name", true, true, false,
   "Kernel or hook builtin; Effect uses its own syntax/constructors or has no pure lowering yet.");
 group("reduce conj concat reverse sqrt quot", true, true, true);
-group("every? empty? keys vals dissoc", true, false, true,
-  "Legacy runtime/Effect operation; no HM scheme yet (outside the six stage-1 contracts).");
-group("upper lower contains? list sort-by group-by flat-map some distinct into get get-in path assoc merge select-keys nil? string? number? boolean? list? map? fn? apply pipe __dictionary __map-get", true, false, false,
+group("every? empty? contains? includes? keys vals dissoc", true, false, true,
+  "Legacy runtime/Effect operation; no core builtinScheme yet (checked via infer-collections / effectBuiltinScheme).");
+group("list sort-by group-by flat-map some distinct into get get-in path assoc merge select-keys nil? string? number? boolean? list? map? fn? apply pipe __dictionary __map-get", true, false, false,
   "Unchecked runtime operation or internal lowering helper; no ordinary HM scheme or Effect builtin entry yet.");
 group("gensym sexpr-list? sexpr-vector? sexpr-items sexpr-sym-name syntax-error", true, false, false,
   "Expansion-time syntax helpers, intentionally outside ordinary value checking and Effect lowering.");
@@ -49,10 +49,7 @@ group("attribute-type declaration-hole type/kind", false, true, false,
   "Host-provided declaration-hook operations, not default runtime functions.");
 group("pow uppercase lowercase length starts-with ends-with contains substring subs index-of replace is-nil is-string is-number is-boolean is-list is-map type", false, true, false,
   "Legacy HM-only spelling: not supplied by the default runtime; recorded gap, not a checked-runtime guarantee.");
-// These spellings also have Effect translations, but no default runtime.
-group("upcase downcase join", false, true, true,
-  "HM/Effect spelling missing from the default runtime; recorded legacy gap.");
-group("not find any? has-key? includes? get-or-else is-some is-none millis seconds minutes spaced exponential fixed recurs jittered to-string sum", false, false, true,
+group("not find any? has-key? get-or-else is-some is-none millis seconds minutes spaced exponential fixed recurs jittered to-string", false, false, true,
   "Effect-only operation; uses generated JavaScript or the Effect library, not the default evaluator registry.");
 
 // Keep one entry per name. Checked arities are deliberately the intersection
