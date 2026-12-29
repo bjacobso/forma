@@ -294,9 +294,9 @@ unambiguous leaks (failure channels, annotated/higher-order boundaries,
 container/record fields, mutable `Ref` cells, `layer` methods, polymorphic and
 builtin linearity, pattern bindings, top-level linear definitions, and
 linear-to-`Unknown` coercion) and both over-strict safe twins across all three
-check paths. Across the 62-fixture `conformance/flow-soundness/` suite under a
-two-directional test, **57** cases are `sound` (including **29 / 34** original
-adversarial cases and all 12 safe twins), **4** remain `known-leak`
+check paths. Across the 96-fixture `conformance/flow-soundness/` suite under a
+two-directional test, **91** cases are `sound` (including **29 / 34** original
+adversarial cases and all 40 safe twins/valid programs), **4** remain `known-leak`
 (`f07`–`f10`, depending on undecided unlabelled-sink policy), **0** are
 over-strict, and **1** remains `unclear` (`l04`). Remaining work:
 [RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)

@@ -1,0 +1,22 @@
+; Sound checker: ACCEPT — Public value flows through a 13-helper call chain into a Public sink.
+(lattice Sensitivity [Public < Internal < PII])
+(: label (Classified String Public))
+(define label "ok")
+(: publish (-> (Classified String Public) String))
+(define publish [s] s)
+
+(define f0 [x] (publish x))
+(define f1 [x] (f0 x))
+(define f2 [x] (f1 x))
+(define f3 [x] (f2 x))
+(define f4 [x] (f3 x))
+(define f5 [x] (f4 x))
+(define f6 [x] (f5 x))
+(define f7 [x] (f6 x))
+(define f8 [x] (f7 x))
+(define f9 [x] (f8 x))
+(define f10 [x] (f9 x))
+(define f11 [x] (f10 x))
+(define f12 [x] (f11 x))
+
+(define run [] (f12 label))

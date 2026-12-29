@@ -25,14 +25,18 @@ for the root-cause analysis, Stage 2 rules, and staged remediation plan.
 - `baseline/` — 6 baseline programs (`b1`–`b6`) exercising documented direct
   leaks, declassification, implicit flow, single use, double consumption, and
   dropped linear bindings.
-- `flow/` — 25 adversarial information-flow programs (`f01`–`f20` plus Stage 2
-  reject fixtures `f21`, `f23`, `f25`, `f27`, `f29`) and 6 safe control twins
-  (`f15-twin-safe` plus Stage 2 near-miss accept fixtures `f22`, `f24`, `f26`,
-  `f28`, `f30`).
-- `linearity/` — 19 adversarial linearity programs (`l01`–`l14` plus Stage 2
-  reject fixtures `l15`, `l17`, `l19`, `l21`, `l23`) and 6 safe control twins
-  (`l07-twin-safe` plus Stage 2 near-miss accept fixtures `l16`, `l18`, `l20`,
-  `l22`, `l24`).
+- `flow/` — 29 adversarial information-flow programs (`f01`–`f20`, Stage 2
+  reject fixtures `f21`, `f23`, `f25`, `f27`, `f29`, and deep-chain / recursion
+  reject fixtures `f43`, `f45`, `f47`, `f49`) and 22 safe control/valid programs
+  (`f15-twin-safe`, Stage 2 near-miss accept fixtures `f22`, `f24`, `f26`, `f28`,
+  `f30`, realistic non-adversarial programs `f31`–`f42`, and deep-chain /
+  recursion safe twins `f44`, `f46`, `f48`, `f50`).
+- `linearity/` — 21 adversarial linearity programs (`l01`–`l14`, Stage 2 reject
+  fixtures `l15`, `l17`, `l19`, `l21`, `l23`, and deep polymorphic chain reject
+  fixtures `l36`, `l38`) and 18 safe control/valid programs (`l07-twin-safe`,
+  Stage 2 near-miss accept fixtures `l16`, `l18`, `l20`, `l22`, `l24`, realistic
+  non-adversarial programs `l25`–`l34`, and deep polymorphic chain safe twins
+  `l35`, `l37`).
 - `expectations.json` — recorded expectation, current observed behavior,
   classification, gap category, confirmed source location, and open design
   questions for every fixture, plus the module-resolver reachability gap.
@@ -40,7 +44,7 @@ for the root-cause analysis, Stage 2 rules, and staged remediation plan.
 The suite is executed by `packages/core/test/flow-soundness.test.ts` through
 `Type.inferSource` (the library path), `Modules.resolveModuleGraph` +
 `Modules.checkModuleGraph` (the file-module path), and `Engine.typecheck` (the
-host path), asserting that all 62 fixtures agree across all three paths. For
+host path), asserting that all 96 fixtures agree across all three paths. For
 `flow/f08-host-call-journal.lisp`, the tests pass the `send-public : String -> Bool`
 host builtin through `builtinScheme` / `ModuleCoreOptions.bindings` /
 `hostBuiltins` (the same mechanism `Engine.typecheck` uses for host builtins;
@@ -59,13 +63,13 @@ pnpm --filter @forma-language/core exec vitest run test/flow-soundness.test.ts
 
 ### By classification
 
-| Classification | Total | Baseline (6) | Adversarial (44) | Safe twins (12) | Fixtures |
+| Classification | Total | Baseline (6) | Adversarial (50) | Safe twins (40) | Fixtures |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `sound` | 57 | 6 | 39 | 12 | `b1`–`b6`; `f01`–`f06`, `f11`–`f30` (incl. `f15-twin-safe`); `l01`–`l03`, `l05`–`l24` (incl. `l07-twin-safe`) |
+| `sound` | 91 | 6 | 45 | 40 | `b1`–`b6`; `f01`–`f06`, `f11`–`f50` (incl. `f15-twin-safe`); `l01`–`l03`, `l05`–`l38` (incl. `l07-twin-safe`) |
 | `known-leak` | 4 | 0 | 4 | 0 | `f07`, `f08`, `f09`, `f10` |
 | `known-over-strict` | 0 | 0 | 0 | 0 | — |
 | `unclear` | 1 | 0 | 1 | 0 | `l04` |
-| **Total** | **62** | **6** | **44** | **12** | |
+| **Total** | **96** | **6** | **50** | **40** | |
 
 Across the original 34 adversarial audit programs, **29 / 34** are now `sound`
 (all 20 unambiguous leaks closed, plus the 9 previously sound cases), **0 / 2**
