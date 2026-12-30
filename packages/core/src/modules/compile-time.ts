@@ -8,6 +8,7 @@ import { Env } from "../Env.js";
 import { preludeSnapshotCache } from "../preludes/snapshot-cache.js";
 import { defaultBuiltins } from "../Builtins.js";
 import { evaluateCompileTimeExprs } from "../evaluator/eval.js";
+import { elaborationStepLimit } from "../evaluator/elaboration-limit.js";
 import { expandKernelExprsSync } from "../evaluator/frontend.js";
 import {
   isKFn,
@@ -428,7 +429,7 @@ export function prepareCompileTimeModule(
           evaluateCompileTimeExprs(normalizeCoreProgram(expanded), {
             env: environment ?? env,
             builtins,
-            stepLimit: 100_000,
+            stepLimit: elaborationStepLimit(),
           }),
         ),
       );
@@ -539,7 +540,7 @@ export function prepareCompileTimeModule(
           evaluateCompileTimeExprs(normalizeCoreProgram([expression]), {
             env,
             builtins: defaultBuiltins,
-            stepLimit: 100_000,
+            stepLimit: elaborationStepLimit(),
           }),
         ).value,
       );
@@ -567,7 +568,7 @@ export function prepareCompileTimeModule(
       evaluateCompileTimeExprs(normalizeCoreProgram(macroExpressions), {
         env,
         builtins: defaultBuiltins,
-        stepLimit: 100_000,
+        stepLimit: elaborationStepLimit(),
       }),
     ).env;
     if (cacheKey && !cached) preludeSnapshotCache?.set(cacheKey,env);
