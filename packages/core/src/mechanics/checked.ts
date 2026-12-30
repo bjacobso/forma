@@ -893,6 +893,7 @@ class IrProjector {
       }
       case "interrupt":
       case "sleep":
+      case "clock-now":
       case "log":
         args.forEach((a) => this.value(a, scope));
         return req(hmEff, node);

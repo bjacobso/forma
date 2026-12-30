@@ -17,7 +17,7 @@
     (if (= initial.status :done)
       false
       (do
-        (step :wait-window (sleep (millis 0)))
+        (step :wait-48h (sleep (hours 48)))
         (let [latest (step :reload-task (Tasks.load task-id))]
           (if (= latest.status :open)
             (do

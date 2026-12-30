@@ -49,7 +49,7 @@ group("attribute-type declaration-hole type/kind", false, true, false,
   "Host-provided declaration-hook operations, not default runtime functions.");
 group("pow uppercase lowercase length starts-with ends-with contains substring subs index-of replace is-nil is-string is-number is-boolean is-list is-map type", false, true, false,
   "Legacy HM-only spelling: not supplied by the default runtime; recorded gap, not a checked-runtime guarantee.");
-group("not find any? has-key? get-or-else is-some is-none millis seconds minutes spaced exponential fixed recurs jittered to-string", false, false, true,
+group("not find any? has-key? get-or-else is-some is-none millis seconds minutes hours days spaced exponential fixed recurs jittered to-string", false, false, true,
   "Effect-only operation; uses generated JavaScript or the Effect library, not the default evaluator registry.");
 
 // Keep one entry per name. Checked arities are deliberately the intersection

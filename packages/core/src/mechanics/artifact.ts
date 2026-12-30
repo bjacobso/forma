@@ -1000,6 +1000,7 @@ export const effectCombinators: ReadonlyMap<string, CombinatorSpec> = new Map<st
   ["join", { args: ["value"] }],
   ["interrupt", { args: ["value"] }],
   ["sleep", { args: ["value"] }],
+  ["clock-now", { args: [] }],
   ["timeout", { args: ["effect", "value"] }],
   ["retry", { args: ["effect"], options: ["times", "schedule"] }],
   ["repeat", { args: ["effect"], options: ["times", "schedule"] }],

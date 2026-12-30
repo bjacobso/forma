@@ -104,6 +104,7 @@ export function propertyAccess(target: string, name: string): string {
 /** Effect modules the generated module may import; declarations cannot take these names. */
 export const effectModules: readonly string[] = [
   "Cause",
+  "Clock",
   "Config",
   "Context",
   "Duration",

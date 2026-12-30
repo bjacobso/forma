@@ -40,6 +40,7 @@ export interface EffectTestEntry {
   readonly name: string;
   readonly entryName: string;
   readonly span: { readonly sourceId: string; readonly startOffset: number; readonly endOffset: number };
+  readonly usesManualClock?: boolean;
 }
 
 export interface StepOverrideDescriptor {
@@ -72,6 +73,8 @@ export const SYNTHETIC_TEST_HELPERS = new Set([
   "__test_park_completed",
   "__test_override_begin",
   "__test_override_end",
+  "__test_clock_advance",
+  "__test_clock_set",
 ]);
 
 const SYNTHETIC_TEST_TYPES = new Set([
@@ -130,6 +133,8 @@ const TEST_ONLY_HEADS = new Set([
   "journal-truncate",
   "park",
   "run-parkable",
+  "clock-advance",
+  "clock-set",
 ]);
 
 function containsTestOnlyForms(exprs: readonly SExpr[]): boolean {
@@ -294,6 +299,10 @@ function syntheticTestPrelude(existingNames: ReadonlySet<string>): readonly SExp
   op("__test_override_begin", sList([sSym("->"), sSym("String"), effIntPure]), ["scopeId"], sList([sSym("succeed"), sNum(0)]));
   op("__test_override_end", sList([sSym("->"), sSym("Int"), effUnitPure]), ["id"], sList([sSym("succeed"), sSym("nil")]));
 
+  // Virtual clock test controls
+  op("__test_clock_advance", sList([sSym("->"), sSym("Duration"), effUnitPure]), ["d"], sList([sSym("succeed"), sSym("nil")]));
+  op("__test_clock_set", sList([sSym("->"), sSym("Int"), effUnitPure]), ["ts"], sList([sSym("succeed"), sSym("nil")]));
+
   return forms;
 }
 
@@ -302,6 +311,7 @@ interface RewriteState {
   readonly defaultSourceId: string;
   readonly overrides: StepOverrideDescriptor[];
   readonly errors: EffectProgramDiagnostic[];
+  usesManualClock: boolean;
 }
 
 function makeDiag(
@@ -345,6 +355,14 @@ function rewriteTestExpr(e: SExpr, state: RewriteState): SExpr {
   }
   if (h === "is-subset") {
     return list(e, [sym(e.items[0]!, "__test_subset"), ...e.items.slice(1).map((x) => rewriteTestExpr(x, state))]);
+  }
+  if (h === "clock-advance" && e.items.length === 2) {
+    state.usesManualClock = true;
+    return list(e, [sym(e.items[0]!, "__test_clock_advance"), rewriteTestExpr(e.items[1]!, state)]);
+  }
+  if (h === "clock-set" && e.items.length === 2) {
+    state.usesManualClock = true;
+    return list(e, [sym(e.items[0]!, "__test_clock_set"), rewriteTestExpr(e.items[1]!, state)]);
   }
   if (h === "is-fail" && e.items.length === 3 && e.items[1]?._tag === "Sym") {
     const errSym = e.items[1];
@@ -627,7 +645,24 @@ export function prepareEffectTestForms(
   const seenNames = new Set<string>();
   const tests: EffectTestEntry[] = [];
   const out: SExpr[] = [...syntheticTestPrelude(existingNames)];
-  const state: RewriteState = { counter: 0, defaultSourceId: sourceId, overrides: [], errors: [] };
+  const state: RewriteState = { counter: 0, defaultSourceId: sourceId, overrides: [], errors: [], usesManualClock: false };
+
+  // Detect module-level helpers that call clock-advance / clock-set.
+  let moduleUsesManualClock = false;
+  for (const e of authored) {
+    if (e._tag === "List" && head(e) !== "test") {
+      const checkManual = (x: SExpr): boolean => {
+        if (x._tag === "Vector") return x.items.some(checkManual);
+        if (x._tag === "Map") return x.pairs.some(([, v]) => checkManual(v));
+        if (x._tag !== "List" || x.items.length === 0) return false;
+        const ch = head(x);
+        if (ch === "quote" || ch === "quasiquote") return false;
+        if (ch === "clock-advance" || ch === "clock-set") return true;
+        return x.items.some(checkManual);
+      };
+      if (checkManual(e)) moduleUsesManualClock = true;
+    }
+  }
 
   for (const e of authored) {
     if (e._tag === "List" && head(e) === "test") {
@@ -673,13 +708,14 @@ export function prepareEffectTestForms(
 
       const entryName = `__forma_test_${tests.length}`;
       const testSourceId = e.loc.sourceId ?? sourceId;
+      state.usesManualClock = false;
+      const rewrittenBody = rawBody.map((item) => rewriteTestExpr(item, state));
       tests.push({
         name: testName,
         entryName,
         span: { sourceId: testSourceId, startOffset: e.loc.start, endOffset: e.loc.end },
+        ...(state.usesManualClock || moduleUsesManualClock ? { usesManualClock: true } : {}),
       });
-
-      const rewrittenBody = rawBody.map((item) => rewriteTestExpr(item, state));
       const errVec = vector(e, allErrors.map((en) => sym(e, en)));
       const sig = list(e, [
         sym(e, ":"),

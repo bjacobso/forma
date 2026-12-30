@@ -70,7 +70,7 @@ describe("Named steps, service-call journal, step pre-fills, and parked outcome 
     const journal = recorded.journal!;
     expect(journal.header.format).toBe("forma-journal/v1");
     expect(journal.header.mode).toBe("effect-service");
-    expect(journal.entries).toHaveLength(3);
+    expect(journal.entries).toHaveLength(4);
     expect(journal.entries[0]).toMatchObject({
       seq: 0,
       effect: "Tasks",
@@ -91,12 +91,20 @@ describe("Named steps, service-call journal, step pre-fills, and parked outcome 
     });
     expect(journal.entries[1]).toMatchObject({
       seq: 1,
+      effect: "Clock",
+      name: "sleep",
+      step: { name: "wait-window", occurrence: 0 },
+      args: [{ kind: "int", value: 0 }],
+      outcome: { ok: true, value: { kind: "nil" } },
+    });
+    expect(journal.entries[2]).toMatchObject({
+      seq: 2,
       effect: "Tasks",
       name: "load",
       step: { name: "reload-task", occurrence: 0 },
     });
-    expect(journal.entries[2]).toMatchObject({
-      seq: 2,
+    expect(journal.entries[3]).toMatchObject({
+      seq: 3,
       effect: "Mailer",
       name: "send",
       step: { name: "send-reminder", occurrence: 0 },

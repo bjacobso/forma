@@ -11,6 +11,7 @@
  * @module
  */
 import {
+  Clock,
   Context,
   Duration,
   Effect,
@@ -24,6 +25,7 @@ import {
   Schema,
   Stream,
 } from "effect";
+import { TestClock } from "effect/testing";
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import { formaEquals, isFormaTruthy, sharedBuiltins } from "../builtins/shared.js";
 import { authorNames } from "../diagnostic/diagnostic.js";
@@ -89,6 +91,14 @@ export interface RunEffectProgramOptions {
   readonly journal?: EffectJournalRequest;
   /** Optional externally-supplied step outcomes keyed by `"name"` or `"name#occurrence"`. */
   readonly stepOutcomes?: Readonly<Record<string, StepOutcomeOverride>>;
+  /**
+   * Virtual clock mode for `sleep`, `timeout`, `retry` schedules, and `clock-now`.
+   * - `true`: automatic (uses `"manual"` `TestClock` when the test calls `clock-advance`/`clock-set`, `"auto"` otherwise).
+   * - `"auto"`: auto-advancing discrete-event virtual clock (completes long sleeps/timeouts/schedules immediately in virtual time).
+   * - `"manual"`: manual Effect `TestClock` controlled by `clock-advance` / `clock-set`.
+   * - `false` / `undefined`: live wall clock (defaults to `true` when `options.test` is set).
+   */
+  readonly virtualClock?: boolean | "auto" | "manual";
 }
 
 export interface EffectTestSummary {
@@ -211,11 +221,22 @@ export async function runElaboratedEffectProgram(
   },
   options: RunEffectProgramOptions = {},
 ): Promise<EffectRunExit> {
-  const resolvedTestEntry =
+  const matchedTest =
     options.test !== undefined
-      ? elaboration.tests?.find((t) => t.name === options.test)?.entryName
+      ? elaboration.tests?.find((t) => t.name === options.test)
       : undefined;
+  const resolvedTestEntry = matchedTest?.entryName;
   const entry = resolvedTestEntry ?? options.entry ?? DEFAULT_ENTRY;
+  const resolvedClockMode: "live" | "auto" | "manual" =
+    options.virtualClock === "manual"
+      ? "manual"
+      : options.virtualClock === "auto"
+        ? "auto"
+        : options.virtualClock === true || (options.virtualClock === undefined && options.test !== undefined)
+          ? matchedTest?.usesManualClock
+            ? "manual"
+            : "auto"
+          : "live";
   const stepLimit = options.stepLimit ?? DEFAULT_STEP_LIMIT;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const logs: string[] = [];
@@ -305,6 +326,11 @@ export async function runElaboratedEffectProgram(
   let entryEffect: AnyEffect;
   try {
     entryEffect = interpreter.buildEntry(entry);
+    if (resolvedClockMode === "manual") {
+      entryEffect = Effect.provide(entryEffect, TestClock.layer()) as unknown as AnyEffect;
+    } else if (resolvedClockMode === "auto") {
+      entryEffect = Effect.provideService(entryEffect, Clock.Clock, makeAutoVirtualClock()) as unknown as AnyEffect;
+    }
   } catch (error) {
     if (error instanceof StepLimitExceeded) {
       return { exit: "timeout", defects: [error.message], logs };
@@ -1125,6 +1151,22 @@ class EffectInterpreter {
           if (opName === "__test_park_event") {
             return this.parkWithWait({ kind: "event", event: String(args[0] ?? "") });
           }
+          if (opName === "__test_clock_advance") {
+            const dur = toDurationInput(args[0]);
+            return Effect.gen(function* () {
+              yield* settleVirtualFibers;
+              yield* TestClock.adjust(dur);
+              yield* settleVirtualFibers;
+            }) as unknown as AnyEffect;
+          }
+          if (opName === "__test_clock_set") {
+            const ts = Math.trunc(Number(args[0] ?? 0));
+            return Effect.gen(function* () {
+              yield* settleVirtualFibers;
+              yield* TestClock.setTime(ts);
+              yield* settleVirtualFibers;
+            }) as unknown as AnyEffect;
+          }
           return this.callOperation(opName, args);
         }
         case "Step": {
@@ -1578,17 +1620,84 @@ class EffectInterpreter {
       case "sleep": {
         const durVal = this.evalValue(args[0], env);
         const dur = toDurationInput(durVal);
+        const durationObj = Duration.isDuration(dur) ? dur : Duration.millis(Number(durVal ?? 0));
         for (let i = this.overrideStack.length - 1; i >= 0; i--) {
           const sleepOv = this.overrideStack[i]!.sleep;
           if (sleepOv) {
             const callEnv = new Map(sleepOv.env);
             if (sleepOv.param !== "_") {
-              callEnv.set(sleepOv.param, Duration.isDuration(dur) ? dur : Duration.millis(Number(durVal ?? 0)));
+              callEnv.set(sleepOv.param, durationObj);
             }
             return this.evalEffect(sleepOv.node, callEnv);
           }
         }
-        return Effect.sleep(dur) as unknown as AnyEffect;
+        const ms = Math.max(0, Math.trunc(Duration.toMillis(durationObj)));
+        return Effect.flatMap(Effect.context<never>(), (ctx) => {
+          const stepOpt = Context.getOption(ctx, CurrentStepTag);
+          const currentStep = Option.isSome(stepOpt) ? stepOpt.value : undefined;
+          const replayer = this.activeReplayer();
+          const recorders = this.activeRecorders();
+          const encodedArgs: readonly import("./effect-journal.js").EffectJournalValue[] = [{ kind: "int", value: ms }];
+          if (replayer) {
+            const match = replayer.matchReplay("Clock", "sleep", currentStep, encodedArgs, node["span"]);
+            if (match.action === "fail") {
+              return Effect.die(new JournalControlError(match.error));
+            }
+            if (match.action === "replay") {
+              for (const rec of recorders) {
+                if (rec !== replayer) {
+                  rec.recordCall("Clock", "sleep", currentStep, encodedArgs, match.entry.outcome);
+                }
+              }
+              return Effect.void;
+            }
+          }
+          const liveSleep = Effect.sleep(durationObj) as unknown as AnyEffect;
+          if (recorders.length === 0) return liveSleep;
+          return Effect.tap(liveSleep, () =>
+            Effect.sync(() => {
+              const outcome: EffectJournalOutcome = { ok: true, value: { kind: "nil" } };
+              for (const rec of recorders) {
+                rec.recordCall("Clock", "sleep", currentStep, encodedArgs, outcome);
+              }
+            }),
+          ) as unknown as AnyEffect;
+        }) as unknown as AnyEffect;
+      }
+      case "clock-now": {
+        return Effect.flatMap(Effect.context<never>(), (ctx) => {
+          const stepOpt = Context.getOption(ctx, CurrentStepTag);
+          const currentStep = Option.isSome(stepOpt) ? stepOpt.value : undefined;
+          const replayer = this.activeReplayer();
+          const recorders = this.activeRecorders();
+          if (replayer) {
+            const match = replayer.matchReplay("Clock", "now", currentStep, [], node["span"]);
+            if (match.action === "fail") {
+              return Effect.die(new JournalControlError(match.error));
+            }
+            if (match.action === "replay") {
+              for (const rec of recorders) {
+                if (rec !== replayer) {
+                  rec.recordCall("Clock", "now", currentStep, [], match.entry.outcome);
+                }
+              }
+              const val = match.entry.outcome.ok && match.entry.outcome.value.kind === "int"
+                ? match.entry.outcome.value.value
+                : 0;
+              return Effect.succeed(val);
+            }
+          }
+          return Effect.flatMap(Clock.currentTimeMillis, (rawMs) => {
+            const ms = Math.trunc(rawMs);
+            if (recorders.length > 0) {
+              const outcome: EffectJournalOutcome = { ok: true, value: { kind: "int", value: ms } };
+              for (const rec of recorders) {
+                rec.recordCall("Clock", "now", currentStep, [], outcome);
+              }
+            }
+            return Effect.succeed(ms);
+          });
+        }) as unknown as AnyEffect;
       }
       case "timeout":
         return Effect.timeout(
@@ -2232,6 +2341,10 @@ class EffectInterpreter {
         return Duration.seconds(args[0] as number);
       case "minutes":
         return Duration.minutes(args[0] as number);
+      case "hours":
+        return Duration.hours(args[0] as number);
+      case "days":
+        return Duration.days(args[0] as number);
       case "spaced":
         return Schedule.spaced(toDurationInput(args[0]));
       case "exponential":
@@ -2399,6 +2512,78 @@ function formatLogArg(value: unknown): string {
   } catch {
     return String(value);
   }
+}
+
+const settleVirtualFibers: AnyEffect = Effect.promise(
+  () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
+) as unknown as AnyEffect;
+
+/**
+ * Auto-advancing discrete-event virtual clock for tests that do not manually
+ * step time via `clock-advance`/`clock-set`. Advances virtual time to the
+ * earliest pending timer once all runnable fibers settle, so `sleep`,
+ * `timeout`, `retry` schedules, and `race` finish in virtual time without
+ * real-time waiting.
+ */
+function makeAutoVirtualClock(): Clock.Clock {
+  let nowMs = 0;
+  let seq = 0;
+  let pumpScheduled = false;
+  const pending: { readonly wakeAt: number; readonly seq: number; readonly resolve: () => void; cancelled: boolean }[] = [];
+
+  const pump = (): void => {
+    pumpScheduled = false;
+    for (let i = pending.length - 1; i >= 0; i--) {
+      if (pending[i]!.cancelled) pending.splice(i, 1);
+    }
+    if (pending.length === 0) return;
+    pending.sort((a, b) => a.wakeAt - b.wakeAt || a.seq - b.seq);
+    const nextWake = pending[0]!.wakeAt;
+    if (nextWake > nowMs) nowMs = nextWake;
+    const due: typeof pending = [];
+    while (pending.length > 0 && pending[0]!.wakeAt <= nowMs) {
+      const item = pending.shift()!;
+      if (!item.cancelled) due.push(item);
+    }
+    for (const item of due) item.resolve();
+    if (pending.length > 0 && !pumpScheduled) {
+      pumpScheduled = true;
+      setTimeout(pump, 0);
+    }
+  };
+
+  const schedulePump = (): void => {
+    if (!pumpScheduled) {
+      pumpScheduled = true;
+      setTimeout(pump, 0);
+    }
+  };
+
+  return {
+    currentTimeMillisUnsafe: () => nowMs,
+    currentTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
+    monotonicTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
+    currentTimeMillis: Effect.sync(() => nowMs),
+    currentTimeNanos: Effect.sync(() => BigInt(nowMs) * 1_000_000n),
+    monotonicTimeNanos: Effect.sync(() => BigInt(nowMs) * 1_000_000n),
+    sleep: (duration: Duration.Duration) => {
+      const ms = Math.max(0, Math.trunc(Duration.toMillis(duration)));
+      if (ms === 0) return Effect.yieldNow;
+      return Effect.callback<void>((resume) => {
+        const entry = {
+          wakeAt: nowMs + ms,
+          seq: seq++,
+          resolve: () => resume(Effect.void),
+          cancelled: false,
+        };
+        pending.push(entry);
+        schedulePump();
+        return Effect.sync(() => {
+          entry.cancelled = true;
+        });
+      });
+    },
+  };
 }
 
 function formatParkWaitRecord(wait: ParkedWait): {

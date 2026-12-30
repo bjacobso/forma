@@ -62,6 +62,8 @@ const EFFECT_RUNNER_EXCEPTIONS: Readonly<Record<string, string>> = {
   millis: "constructs Effect Duration",
   seconds: "constructs Effect Duration",
   minutes: "constructs Effect Duration",
+  hours: "constructs Effect Duration",
+  days: "constructs Effect Duration",
   spaced: "constructs Effect Schedule",
   exponential: "constructs Effect Schedule",
   fixed: "constructs Effect Schedule",

@@ -205,7 +205,7 @@ export const builtinEmissions: ReadonlyMap<string, readonly BuiltinEmission[]> =
       ],
     ],
   ),
-  ...(["millis", "seconds", "minutes"] as const).map(
+  ...(["millis", "seconds", "minutes", "hours", "days"] as const).map(
     (unit): [string, readonly BuiltinEmission[]] => [
       unit,
       [

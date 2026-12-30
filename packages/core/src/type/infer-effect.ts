@@ -119,7 +119,9 @@ export function effectBuiltinScheme(
       }
       case "millis":
       case "seconds":
-      case "minutes": {
+      case "minutes":
+      case "hours":
+      case "days": {
         const aId = "__dur_a";
         const a = TVar(aId);
         return mkScheme([aId], [], fnType([a], TCon("Duration")), [], [{ className: "$Numeric", args: [a] }]);
@@ -156,6 +158,7 @@ export const EFFECT_COMBINATORS: ReadonlySet<string> = new Set([
   "join",
   "interrupt",
   "sleep",
+  "clock-now",
   "timeout",
   "retry",
   "repeat",
@@ -615,6 +618,13 @@ export const inferEffectCombinator = (
         }
         yield* checkDurationArg(env, expr.args[0]!, inferExpr);
         return buildOperationalEffect(tNil);
+      }
+
+      case "clock-now": {
+        if (expr.args.length !== 0) {
+          return yield* ctx.fail(origin, { code: "typecheck/arity", message: "clock-now expects 0 arguments" });
+        }
+        return buildOperationalEffect(tInt);
       }
 
       case "timeout": {

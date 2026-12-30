@@ -600,6 +600,7 @@ export function testFilesEffect(
                         const exit = await runElaboratedEffectProgram(effectChecked.elaboration, {
                           test: test.name,
                           stepLimit: STEP_LIMIT,
+                          virtualClock: true,
                         });
                         const rawDiagnostics = effectExitDiagnostics(exit, test.span, effectChecked.sources);
                         const diagnostics = remapDiagnosticsForMarkdown(
