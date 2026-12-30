@@ -1,4 +1,5 @@
 [
+  { "text": "Effect", "link": "/effect" },
   { "text": "Your DSL", "link": "/playground/custom" },
   { "text": "GitHub", "link": "https://github.com/bjacobso/forma" },
   { "text": "Atom feed", "link": "/feed.xml" }

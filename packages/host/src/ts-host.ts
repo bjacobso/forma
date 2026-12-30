@@ -261,6 +261,7 @@ export class TsLanguageHost implements LanguageHost {
     if (request.projects) session.language.projects = request.projects;
     if (request.packages) session.language.packages = request.packages;
     if (request.fileResolver) session.language.fileResolver = request.fileResolver;
+    if (request.elaborationStepLimit !== undefined) session.language.elaborationStepLimit = request.elaborationStepLimit;
     if (request.variables) {
       session.language.configurationEnv = session.language.configurationEnv.extend(
         variablesToBindings(request.variables),
