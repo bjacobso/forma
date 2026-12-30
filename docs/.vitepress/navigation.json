@@ -1,7 +1,6 @@
 [
   { "text": "Docs", "link": "/authoring", "activeMatch": "^/(?!$|preludes/|blog/)" },
   { "text": "Preludes", "link": "/preludes/" },
-  { "text": "Examples", "link": "/playground/demo" },
   { "text": "Blog", "link": "/blog/" },
   { "text": "Playground", "link": "/playground" }
 ]

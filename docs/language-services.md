@@ -466,6 +466,22 @@ if (result.ok) {
 }
 ```
 
+Pass `{ codecAliases: true }` as the second argument to this
+`@forma-language/forma/mechanics` generator to import one name as both
+an Effect codec and a TypeScript type.
+
+```ts
+import { Schema } from "effect"
+import { Tree } from "./schema.js"
+const tree: Tree = Schema.decodeUnknownSync(Tree)({ name: "root", children: [] })
+```
+
+The value `Tree` is the existing `TreeSchema` codec. Aliases use generated
+TypeScript names, including escapes such as `Date_`. They apply to host
+bindings and recursive schemas too. The separate `types.ts` and
+`schema.json` outputs stay unchanged. If an alias would shadow another
+codec export, generation reports `schema/duplicate-name`.
+
 To reuse a host codec, bind a declared type by its original Forma name. The
 module path is relative to the generated files. For example, with a host
 schema named `DisplayName` and an opaque data field:

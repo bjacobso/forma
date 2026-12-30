@@ -199,6 +199,23 @@ made both checks reachable from `forma check`, host `service` files, and
 The passes still accept 25 of 34 adversarial cases (24 leaks, 1 unclear) and
 reject 2 safe control twins; Stages 2–4 propose the soundness fixes.
 
+### One checked core, many analyses (proposed)
+
+[RFC 0040](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0040-one-checked-core-many-analyses.md)
+proposes letting projects require additional evidence without changing what
+accepted programs do. The next steps are to
+
+1. Pin optional record field behavior in the interpreter and Effect TypeScript
+   before moving the decision to omit a field into explicit lowering.
+2. Adapt the experimental finite workflow checker to a read-only input. Compare
+   its verdicts and traces with the existing checker and verify that running it
+   leaves program output and host calls unchanged.
+3. Try contract evolution as a second consumer before designing a public API.
+   Test that required checks block on missing or inconclusive evidence.
+
+These experiments leave the kernel rollout and flow soundness work in place.
+Analysis profiles and third-party analyzers are future proposals.
+
 ### Everyday checker gaps
 
 [RFC 0019](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0019-everyday-checker-gaps.md)
