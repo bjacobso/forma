@@ -280,11 +280,11 @@ substitution applied, 38 without, none through an external outside the kernel's
 builtin table). Stage 2 elaboration applies the final substitution automatically
 on `Type.inferSource` / `checkLoweredProgram`, adds checked `Keyword` literals
 and dictionary-passing elaboration for type classes (with zero new kernel
-constructs), and raises acceptance to **89 / 95 (93.7%)** valid fixtures across
-183 corpus files (with **54 / 54** planted lies rejected, **0** corpus
+constructs), and raises acceptance to **91 / 97 (93.8%)** valid fixtures across
+189 corpus files (with **54 / 54** planted lies rejected, **0** corpus
 disagreements under `--kernel`, and zero auto-synthesized externals outside
 `KERNEL_BUILTINS`), closing 12 of 14 gap categories completely (including
-`conformance/fixtures` 62 / 62). The 6 valid fixtures it still rejects
+`conformance/fixtures` 64 / 64). The 6 valid fixtures it still rejects
 (hook-typed `dsl-form`: 5, `form-declaration`: 1) are recorded by gap category
 with a per-folder summary in `conformance/kernel-coverage/` under a
 two-directional test (and verified for parity against the `--kernel` CLI path). Under `forma check --kernel`,

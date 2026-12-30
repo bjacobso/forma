@@ -1,0 +1,10 @@
+{
+  "name": "Typecheck user instance overlapping a prelude instance",
+  "category": "typecheck",
+  "sourceId": "parity/typecheck-typeclass-prelude-instance-error",
+  "prelude": { "file": "prelude.lisp" },
+  "source": { "file": "source.lisp" },
+  "operation": { "kind": "typecheck" },
+  "comparison": { "mode": "diagnostics" },
+  "expected": { "file": "expected.json" }
+}

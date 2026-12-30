@@ -1,0 +1,9 @@
+{
+  "name": "Typecheck overlapping generic and concrete list instances",
+  "category": "typecheck",
+  "sourceId": "parity/typecheck-typeclass-unifying-instances-error",
+  "source": { "file": "source.lisp" },
+  "operation": { "kind": "typecheck" },
+  "comparison": { "mode": "diagnostics" },
+  "expected": { "file": "expected.json" }
+}

@@ -1,0 +1,8 @@
+{
+  "normalized": {
+    "diagnostics": [],
+    "type": "List<String>"
+  },
+  "success": true,
+  "expectation": { "kind": "success" }
+}
