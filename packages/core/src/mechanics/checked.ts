@@ -12,9 +12,10 @@ import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js"
 import type { Diagnostic, Span } from "../diagnostic/diagnostic.js";
 import type { CheckedEffectProgram as HmCheckedEffectProgram } from "../type/effect-check.js";
 import { isEffectFormName } from "./artifact.js";
+import { builtinSpecs } from "../builtins/spec.js";
 import {
   builtinArithmeticOperators, builtinEmissions, builtinErrors, constantDependencies, keywordName, parsePattern, recordKey,
-  type BuiltinEmission, type CallableSignature, type CheckedEffectDiagnostic, type CheckedEffectInfo, type CheckedEffectSourceSpan,
+  emissionView, type ProjectedBuiltin, type CallableSignature, type CheckedEffectDiagnostic, type CheckedEffectInfo, type CheckedEffectSourceSpan,
   type CheckedOperationSignature, type EffectType, type LayerInfo, type MatchShape, type ResolvedCall, type ServiceMethodSignature,
 } from "./checked-contract.js";
 import { inlineBrands, recursiveSchemaNames, schemaReferences } from "./effect-schema.js";
@@ -1059,7 +1060,7 @@ class IrProjector {
         ? (candidates.find((o) => isIntType(o.result)) ?? candidates[0]!)
         : (candidates.find((o) => !isIntType(o.result)) ?? candidates[0]!);
       if (targetFn?.kind !== "function" || targetFn.params.length !== base.params.length) throw invariant(node);
-      const resolved: BuiltinEmission = { ...base, params: targetFn.params, result: targetFn.result };
+      const resolved = emissionView({ ...base, params: targetFn.params, result: targetFn.result });
       this.info.calls.set(node, { kind: "builtin", name, overload: resolved });
       return { kind: "function", params: resolved.params, result: resolved.result };
     }
@@ -1113,6 +1114,13 @@ class IrProjector {
     }
     const resolveAs = (call: ResolvedCall) => { this.info.calls.set(node, call); };
 
+    const equality = builtinSpecs.get(name)?.equality;
+    if (equality) {
+      resolveAs({ kind: "equality", operator: equality.op });
+      this.value(args[0], scope);
+      this.value(args[1], scope);
+      return tBool;
+    }
     switch (name) {
       case "fn": {
         resolveAs({ kind: "special", name });
@@ -1180,8 +1188,6 @@ class IrProjector {
         }
         return hmRes ? this.alias(hmRes, result) : this.fallbackType("detached-or-error-ir", node, () => result);
       }
-      case "=":
-      case "!=": resolveAs({ kind: "equality", operator: name }); this.value(args[0], scope); this.value(args[1], scope); return tBool;
       case "get": {
         const resolved = resolve(this.value(args[0], scope), this.env);
         if (resolved.kind === "map") { resolveAs({ kind: "get", access: "map" }); this.value(args[1], scope, resolved.key ?? tString); return { kind: "option", item: resolved.value }; }
@@ -1253,7 +1259,7 @@ class IrProjector {
       const item = widenLiteral(list.item);
       const result = projectNumericReduceResult(String(args[0]["name"]), req(hmRes, node), seed, item);
       this.value(args[0], scope, { kind: "function", params: [result, item], result });
-      resolveAs({ kind: "builtin", name, overload: builtinEmissions.get(name)![0]! });
+      resolveAs({ kind: "builtin", name, overload: emissionView(builtinEmissions.get(name)![0]!) });
       return result;
     }
     const arithOp = builtinArithmeticOperators.get(name);
@@ -1341,7 +1347,7 @@ class IrProjector {
   }
 
   private projectBuiltinCall(
-    node: JsonRecord, name: string, overloads: readonly BuiltinEmission[], args: readonly JsonValue[],
+    node: JsonRecord, name: string, overloads: readonly ProjectedBuiltin[], args: readonly JsonValue[],
     scope: ValueScope, expected: MType | undefined, hmRes: MType | undefined,
   ): MType {
     const argTypes: (MType | undefined)[] = args.map((arg) => (isContextualArg(arg) ? undefined : this.value(arg, scope)));
@@ -1390,7 +1396,7 @@ class IrProjector {
     };
     const fallback = fallbackResult();
     const resultType = pureHmRes ? this.alias(pureHmRes, fallback) : this.fallbackType("detached-or-error-ir", node, () => fallback);
-    this.info.calls.set(node, { kind: "builtin", name, overload: { ...chosen, result: resultType } });
+    this.info.calls.set(node, { kind: "builtin", name, overload: emissionView({ ...chosen, result: resultType }) });
     return resultType;
   }
 

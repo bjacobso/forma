@@ -1,314 +1,215 @@
 import { readFileSync } from "node:fs";
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import ts from "typescript";
+import { builtinContracts } from "../../src/builtins/contracts.js";
 import { defaultBuiltins } from "../../src/builtins/index.js";
+import { withGensymScope } from "../../src/builtins/macro.js";
 import { sharedBuiltins } from "../../src/builtins/shared.js";
+import { acceptsArity, builtinSpecs, type BuiltinSpec, type BuiltinType } from "../../src/builtins/spec.js";
+import { TypeCheckError } from "../../src/evaluator/types.js";
 import { KERNEL_BUILTINS } from "../../src/kernel/builtins.js";
-import { builtinArithmeticOperators, builtinEmissions } from "../../src/mechanics/checked-contract.js";
+import { builtinArithmeticOperators, builtinEmissions, emissionView } from "../../src/mechanics/checked-contract.js";
 import { builtinScheme } from "../../src/type/builtin-schemes.js";
+import { CApp, CVar } from "../../src/type/core-expr.js";
+import { collectionOperations } from "../../src/type/infer-collections.js";
+import { detectTypeNarrowing } from "../../src/type/infer-core.js";
 import { effectBuiltinScheme } from "../../src/type/infer-effect.js";
+import { tBool, tNil, tNum, tStr } from "../../src/type/types.js";
 
-function parseSwitchCases(relativePath: string, fnName: string): Set<string> {
-  const source = readFileSync(new URL(relativePath, import.meta.url), "utf8");
-  const sf = ts.createSourceFile(relativePath, source, ts.ScriptTarget.Latest);
+// Only the runner's hand-written dispatch still needs source inspection.
+const runner = ts.createSourceFile("runner.ts",
+  readFileSync(new URL("../../src/mechanics/effect-runner.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest);
+function runnerCases(method: string): Set<string> {
   const names = new Set<string>();
   const collect = (node: ts.Node): void => {
-    if (ts.isCaseClause(node) && ts.isStringLiteral(node.expression)) {
-      names.add(node.expression.text);
-    }
+    if (ts.isCaseClause(node) && ts.isStringLiteral(node.expression)) names.add(node.expression.text);
     ts.forEachChild(node, collect);
   };
   const visit = (node: ts.Node): void => {
-    if (
-      (ts.isFunctionDeclaration(node) && node.name?.text === fnName) ||
-      (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === fnName)
-    ) {
-      collect(node);
-      return;
-    }
-    ts.forEachChild(node, visit);
+    if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === method) collect(node);
+    else ts.forEachChild(node, visit);
   };
-  visit(sf);
+  visit(runner);
   return names;
 }
 
-/**
- * Builtins handled directly inside `effect-runner.ts`'s `evalBuiltin` switch
- * rather than `sharedBuiltins`, with the reason each cannot be shared yet.
- */
-const EFFECT_RUNNER_EXCEPTIONS: Readonly<Record<string, string>> = {
-  // Higher-order list ops: effect-runner invokes synchronous JS callbacks whereas
-  // defaultBuiltins threads Effect-returning `apply` through `Effect.gen`.
-  map: "synchronous JS callback vs Effect-returning apply in defaultBuiltins",
-  filter: "synchronous JS callback vs Effect-returning apply in defaultBuiltins",
-  reduce: "synchronous JS callback vs Effect-returning apply in defaultBuiltins",
-  "every?": "synchronous JS callback vs Effect-returning apply in defaultBuiltins",
-  "any?": "synchronous JS callback vs Effect-returning apply in defaultBuiltins",
-  find: "synchronous JS callback and returns Effect Option.Option",
+function namesWhere(predicate: (spec: BuiltinSpec) => boolean): Set<string> {
+  return new Set([...builtinSpecs].filter(([, spec]) => predicate(spec)).map(([name]) => name));
+}
 
-  // Effect Option representation (`Option.Option` vs pure evaluator's tagged Map / raw nil).
-  first: "returns Effect Option.Option in Effect interpreter vs raw element/nil in pure evaluator",
-  "get-or-else": "operates on Effect Option.Option",
-  "is-some": "operates on Effect Option.Option",
-  "is-none": "operates on Effect Option.Option",
+function variables(type: BuiltinType): string[] {
+  if (typeof type === "string") return /^[a-z]$/.test(type) ? [type] : [];
+  return ("con" in type ? type.args : [...type.params, type.result]).flatMap(variables);
+}
 
-  // Plain JS object Map/Record representation (pure evaluator uses ReadonlyMap + mapKey).
-  keys: "plain JS object keys vs ReadonlyMap with KKeyword mapKeyValue in pure evaluator",
-  vals: "plain JS object values vs ReadonlyMap in pure evaluator",
-  dissoc: "plain JS object 2-arg delete vs variadic ReadonlyMap/KDictionary in pure evaluator",
-  "has-key?": "plain JS object Object.hasOwn check (Effect-only)",
-
-  // Effect library Duration & Schedule constructors (live Effect runtime objects).
-  millis: "constructs Effect Duration",
-  seconds: "constructs Effect Duration",
-  minutes: "constructs Effect Duration",
-  hours: "constructs Effect Duration",
-  days: "constructs Effect Duration",
-  spaced: "constructs Effect Schedule",
-  exponential: "constructs Effect Schedule",
-  fixed: "constructs Effect Schedule",
-  recurs: "constructs Effect Schedule",
-  jittered: "constructs Effect Schedule",
-
-  // JS-representation-specific string conversion.
-  "to-string": "JS String(x) depends on Effect runtime representation (undefined, unboxed float)",
-};
-
-/**
- * Shared builtins emitted by special-cased paths in `effect-typescript.ts`
- * instead of `builtinEmissions`.
- */
-const EFFECT_TS_SPECIAL_EMISSIONS: Readonly<Record<string, string>> = {
-  "+": "emitted via builtinArithmeticOperators (`case \"arithmetic\"`)",
-  "-": "emitted via builtinArithmeticOperators (`case \"arithmetic\"`)",
-  "*": "emitted via builtinArithmeticOperators (`case \"arithmetic\"`)",
-  min: "emitted via builtinArithmeticOperators (`case \"arithmetic\"`)",
-  max: "emitted via builtinArithmeticOperators (`case \"arithmetic\"`)",
-  "=": "emitted via `case \"equality\"` (`===` / `__formaEq`)",
-  "!=": "emitted via `case \"equality\"` (`!==` / `!__formaEq`)",
-};
-
-/**
- * Shared builtins not directly registered under the same name in `defaultBuiltins`.
- */
-const SHARED_ABSENT_FROM_DEFAULT_BUILTINS: Readonly<Record<string, string>> = {
-  not: "expanded by preludes/kernel.lisp macro in pure VM (shares isFormaTruthy)",
-};
-
-/**
- * Shared builtins whose HM scheme lives in `effectBuiltinScheme` rather than core `builtinScheme`.
- */
-const SHARED_EFFECT_ONLY_HM_SCHEMES: Readonly<Record<string, string>> = {
-  not: "defined in type/infer-effect.ts effectBuiltinScheme (core uses __not)",
-  "empty?": "defined in type/infer-effect.ts effectBuiltinScheme and infer-collections.ts",
-  "includes?": "defined in type/infer-effect.ts effectBuiltinScheme and infer-collections.ts",
-  "contains?": "defined in type/infer-effect.ts effectBuiltinScheme and infer-collections.ts (alias of includes?)",
-};
-
-describe("shared builtin table consistency", () => {
-  test("shared.ts is browser-safe and respects inward dependency boundaries", () => {
-    const source = readFileSync(new URL("../../src/builtins/shared.ts", import.meta.url), "utf8");
-    const codeOnly = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-    expect(codeOnly).not.toMatch(/from\s+["']node:/);
-    expect(codeOnly).not.toMatch(/from\s+["']\.\.\/mechanics\//);
-    expect(codeOnly).not.toMatch(/from\s+["']\.\.\/type\//);
-    expect(codeOnly).not.toMatch(/from\s+["']\.\.\/kernel\//);
-    expect(codeOnly).not.toMatch(/\beval\s*\(/);
-    expect(codeOnly).not.toMatch(/\bnew\s+Function\b/);
+describe("builtin specifications", () => {
+  test.each(["shared", "spec"])("%s is browser-safe and respects the kernel boundary", (file) => {
+    const source = readFileSync(new URL(`../../src/builtins/${file}.ts`, import.meta.url), "utf8");
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    expect(code).not.toMatch(/["'](?:node:|\.\.\/(?:mechanics|type|kernel)\/)/);
+    expect(code).not.toMatch(/\beval\s*\(|\bnew\s+Function\b/);
+    if (file === "spec") expect(code).not.toMatch(/\bimport\b/);
   });
 
-  test("every Effect interpreter builtin is served by sharedBuiltins or declared in EFFECT_RUNNER_EXCEPTIONS", () => {
-    const runnerBuiltinCases = parseSwitchCases("../../src/mechanics/effect-runner.ts", "evalBuiltin");
-    const runnerArithCases = parseSwitchCases("../../src/mechanics/effect-runner.ts", "evalArithmetic");
-    const runnerSpecialCases = parseSwitchCases("../../src/mechanics/effect-runner.ts", "evalSpecial");
-
-    // evalArithmetic delegates entirely to sharedBuiltins — zero leftover inline cases.
-    expect([...runnerArithCases]).toEqual([]);
-
-    // evalSpecial handles only known special/value forms so builtins cannot bypass the table.
-    expect([...runnerSpecialCases].sort()).toEqual([
-      ":",
-      "and",
-      "cond",
-      "fn",
-      "if",
-      "let",
-      "match",
-      "or",
-      "some",
-      "str",
+  test("checks runtime references in both directions, including aliases and special forms", () => {
+    expect(new Set(Object.keys(defaultBuiltins))).toEqual(namesWhere(s => s.runtime.evaluator === "default"));
+    expect(new Set(sharedBuiltins.keys())).toEqual(namesWhere(s => s.runtime.runner === "shared"));
+    const inline = runnerCases("evalBuiltin");
+    expect(inline).toEqual(namesWhere(s =>
+      ["callback", "option", "object", "duration", "schedule", "stringify"].includes(s.runtime.runner)));
+    expect(runnerCases("evalArithmetic")).toEqual(new Set());
+    expect(runnerCases("evalSpecial")).toEqual(new Set([
+      ":", "cond", "fn", "if", "let", "match", ...namesWhere(s => s.runtime.runner === "special"),
+    ]));
+    const reachable = new Set([
+      ...builtinEmissions.keys(), ...builtinArithmeticOperators.keys(), ...namesWhere(s => !!s.equality),
     ]);
-
-    // No case in effect-runner's evalBuiltin duplicates a sharedBuiltins entry.
-    for (const name of runnerBuiltinCases) {
-      expect(
-        sharedBuiltins.has(name),
-        `effect-runner.ts evalBuiltin still has inline case '${name}' even though sharedBuiltins serves it`,
-      ).toBe(false);
-      expect(
-        name in EFFECT_RUNNER_EXCEPTIONS,
-        `effect-runner.ts evalBuiltin handles '${name}', which is neither in sharedBuiltins nor in EFFECT_RUNNER_EXCEPTIONS`,
-      ).toBe(true);
-    }
-
-    // No stale entries in EFFECT_RUNNER_EXCEPTIONS.
-    for (const [name, reason] of Object.entries(EFFECT_RUNNER_EXCEPTIONS)) {
-      expect(reason.length, `exception '${name}' must explain why it is not shared`).toBeGreaterThan(0);
-      expect(
-        sharedBuiltins.has(name),
-        `EFFECT_RUNNER_EXCEPTIONS entry '${name}' is already in sharedBuiltins — remove it`,
-      ).toBe(false);
-      expect(
-        runnerBuiltinCases.has(name),
-        `stale EFFECT_RUNNER_EXCEPTIONS entry '${name}' is not a case in effect-runner.ts evalBuiltin`,
-      ).toBe(true);
-    }
-
-    // Every builtin resolved by checked-contract (builtinEmissions, builtinArithmeticOperators, equality)
-    // must be served by either sharedBuiltins or effect-runner's evalBuiltin exceptions.
-    const effectReachable = new Set<string>([
-      ...builtinEmissions.keys(),
-      ...builtinArithmeticOperators.keys(),
-      "=",
-      "!=",
-    ]);
-    for (const name of effectReachable) {
-      expect(
-        sharedBuiltins.has(name) || runnerBuiltinCases.has(name),
-        `Effect builtin '${name}' is in checked-contract/equality but neither in sharedBuiltins nor in effect-runner.ts`,
-      ).toBe(true);
-    }
-
-    // Every sharedBuiltins entry must actually be reachable by the Effect interpreter.
-    for (const name of sharedBuiltins.keys()) {
-      expect(
-        effectReachable.has(name),
-        `sharedBuiltins entry '${name}' is not reachable in Effect checked-contract/equality`,
-      ).toBe(true);
+    expect(reachable).toEqual(new Set([...inline, ...sharedBuiltins.keys()]));
+    for (const name of reachable) expect(effectBuiltinScheme()(name), name).toBeDefined();
+    for (const [name, fn] of sharedBuiltins) {
+      expect(fn, name).toBe(sharedBuiltins.get(builtinSpecs.get(name)!.name));
     }
   });
 
-  test("every shared builtin has an HM type scheme", () => {
-    const coreHmCases = parseSwitchCases("../../src/type/builtin-schemes.ts", "builtinScheme");
-    const effectHmCases = parseSwitchCases("../../src/type/infer-effect.ts", "effectBuiltinScheme");
-    const effectScheme = effectBuiltinScheme(builtinScheme);
-
-    for (const name of sharedBuiltins.keys()) {
-      expect(
-        effectScheme(name),
-        `shared builtin '${name}' has no HM type scheme in builtinScheme or effectBuiltinScheme`,
-      ).toBeDefined();
-
-      if (coreHmCases.has(name)) {
-        expect(
-          name in SHARED_EFFECT_ONLY_HM_SCHEMES,
-          `stale SHARED_EFFECT_ONLY_HM_SCHEMES entry '${name}' now has a core builtinScheme`,
-        ).toBe(false);
+  test("every facet is implemented or has a named reason in the spec", () => {
+    const extraScheme = effectBuiltinScheme(() => undefined);
+    expect(collectionOperations).toEqual(namesWhere(s => s.call === "collection"));
+    expect(new Set(KERNEL_BUILTINS.keys())).toEqual(namesWhere(s => s.kernel !== "outside-core"));
+    expect(builtinSpecs.size).toBe(160);
+    for (const [name, spec] of builtinSpecs) {
+      const { runtime, checking, signature, arity, kernel } = spec;
+      expect([spec.name, ...spec.aliases], name).toContain(name);
+      for (const alias of spec.aliases) expect(builtinSpecs.get(alias), alias).toBe(spec);
+      expect(spec.purity, name).toBeTruthy();
+      expect(Array.isArray(spec.failures), name).toBe(true);
+      expect(typeof arity === "number" ? arity : arity.min, name).toBeGreaterThanOrEqual(0);
+      if (signature) {
+        const used = variables(signature);
+        if (signature.rest) used.push(...variables(signature.rest.type));
+        expect(new Set(used), name).toEqual(new Set(Object.keys(signature.variables ?? {})));
+        if (signature.numeric) expect(used, name).toContain(signature.numeric);
+        if (typeof arity === "number") expect(arity, name).toBe(signature.params.length);
+      }
+      const core = builtinScheme(name);
+      const extra = extraScheme(name);
+      expect(!!core, name).toBe(checking === "core");
+      expect(!!extra, name).toBe(checking === "effect");
+      if (core || extra) {
+        expect(signature, name).toBeDefined();
+        if (extra && !spec.overloads.length) expect(runtime.runner, name).toBe("access");
       } else {
-        expect(
-          effectHmCases.has(name) && name in SHARED_EFFECT_ONLY_HM_SCHEMES,
-          `shared builtin '${name}' is missing from core builtinScheme and not declared in SHARED_EFFECT_ONLY_HM_SCHEMES`,
-        ).toBe(true);
+        // Call-specific typing, syntax, and operations outside value checking.
+        expect(["collection", "intrinsic", "syntax", "unchecked", "expansion", "schema"], name).toContain(checking);
+        if (checking === "collection" || checking === "intrinsic") expect(spec.call, name).toBeTruthy();
       }
-    }
-
-    for (const name of Object.keys(SHARED_EFFECT_ONLY_HM_SCHEMES)) {
-      expect(sharedBuiltins.has(name), `stale SHARED_EFFECT_ONLY_HM_SCHEMES entry '${name}'`).toBe(true);
-    }
-
-    // Every builtin in effectBuiltinScheme must be handled by Effect runtime (sharedBuiltins,
-    // EFFECT_RUNNER_EXCEPTIONS, or dedicated `assoc` call kind).
-    const runnerBuiltinCases = parseSwitchCases("../../src/mechanics/effect-runner.ts", "evalBuiltin");
-    for (const name of effectHmCases) {
-      expect(
-        sharedBuiltins.has(name) || runnerBuiltinCases.has(name) || name === "assoc",
-        `effectBuiltinScheme defines '${name}', which is neither in sharedBuiltins nor handled by effect-runner.ts`,
-      ).toBe(true);
+      if (kernel === "outside-core") expect(core, name).toBeUndefined();
+      else expect(KERNEL_BUILTINS.get(name)?.source, name).toBe(kernel);
+      if (runtime.evaluator !== "default") {
+        expect(["constant", "macro", "intrinsic", "host", "hm-only", "effect-only"], name).toContain(runtime.evaluator);
+      }
+      const ordinary = builtinEmissions.has(name) || builtinArithmeticOperators.has(name);
+      if (!ordinary && !spec.equality) {
+        // Dedicated calls or a phase-specific reason for no Effect lowering.
+        expect(["special", "constant", "access", "normalized", "effect-node", "combinator",
+          "core-only", "expansion", "schema", "host", "hm-only"], name).toContain(runtime.runner);
+      }
+      const contract = builtinContracts.get(name);
+      expect(!!contract, name).toBe(runtime.evaluator === "default" || !!core || ordinary);
+      if (!contract) expect(["syntax", "intrinsic", "collection"], name).toContain(checking);
+      else expect(contract.implementation, name).toBe(defaultBuiltins[name]);
     }
   });
 
-  test("every shared builtin has a builtinEmissions entry or declared special Effect TS emission", () => {
-    for (const name of sharedBuiltins.keys()) {
-      const hasEmission = builtinEmissions.has(name);
-      const isSpecial = name in EFFECT_TS_SPECIAL_EMISSIONS;
-      expect(
-        hasEmission || isSpecial,
-        `shared builtin '${name}' has neither a builtinEmissions entry nor an EFFECT_TS_SPECIAL_EMISSIONS declaration`,
-      ).toBe(true);
-      expect(
-        hasEmission && isSpecial,
-        `shared builtin '${name}' has a builtinEmissions entry — remove it from EFFECT_TS_SPECIAL_EMISSIONS`,
-      ).toBe(false);
+  test("the projection is data; only the two binder strategies require custom target code", () => {
+    expect(builtinEmissions.size).toBe(55);
+    expect(builtinArithmeticOperators.size).toBe(6);
+    expect(structuredClone(builtinEmissions)).toEqual(builtinEmissions);
+    expect(structuredClone(builtinSpecs)).toEqual(builtinSpecs);
+    const custom: string[] = [];
+    let count = 0;
+    for (const [name, overloads] of builtinEmissions) {
+      const spec = builtinSpecs.get(name)!;
+      expect(overloads.length).toBe(spec.overloads.length);
+      for (const overload of overloads) {
+        count++;
+        expect(overload.params.length, name).toBe(spec.signature!.params.length);
+        const { strategy } = overload;
+        if (strategy.kind === "custom") custom.push(`${name}:${strategy.typescript}`);
+        if (strategy.kind === "method") {
+          expect([strategy.receiver, ...strategy.args].sort(), name).toEqual([...overload.params.keys()]);
+        }
+        for (const index of overload.contextualArgs ?? []) expect(overload.params[index]).toBeDefined();
+      }
     }
+    expect(count).toBe(63);
+    expect(custom.sort()).toEqual(["get-or-else:lazy-default", "sum:sum", "sum:sum"]);
+  });
 
-    for (const [name, reason] of Object.entries(EFFECT_TS_SPECIAL_EMISSIONS)) {
-      expect(reason.length, `special emission '${name}' must explain its emission path`).toBeGreaterThan(0);
-      expect(sharedBuiltins.has(name), `stale EFFECT_TS_SPECIAL_EMISSIONS entry '${name}'`).toBe(true);
-    }
+  test("preserves first-class, direct, row and unchecked arity differences", () => {
+    const plus = builtinSpecs.get("+")!;
+    expect(plus.signature!.params).toHaveLength(2);
+    expect(acceptsArity(plus.arity, 0)).toBe(true);
+    const assoc = builtinSpecs.get("assoc")!;
+    expect(assoc.arity).toBe(3);
+    expect([2, 3, 4, 5].map(n => acceptsArity(assoc.collectionArity!, n))).toEqual([false, true, false, true]);
+    const keyword = builtinSpecs.get("keyword")!;
+    expect(acceptsArity(keyword.arity, 3)).toBe(true);
+    expect(acceptsArity(keyword.uncheckedArity!, 3)).toBe(false);
+  });
 
-    // All arithmetic operators must be served by sharedBuiltins.
-    for (const op of builtinArithmeticOperators.keys()) {
-      expect(sharedBuiltins.has(op), `builtinArithmeticOperators entry '${op}' must be in sharedBuiltins`).toBe(true);
+  test("all evaluator implementations agree with the declared unchecked arities", () => {
+    // Include both sides of every bound and two key/value groups. Nil may
+    // trigger a type error, but only after the function accepts the count.
+    for (const [name, fn] of Object.entries(defaultBuiltins)) {
+      const spec = builtinSpecs.get(name)!;
+      for (let count = 0; count <= 5; count++) {
+        const valid = acceptsArity(spec.uncheckedArity ?? spec.arity, count);
+        const label = `${name} with ${count} arguments`;
+        try {
+          const result = Effect.runSync(Effect.result(withGensymScope(fn(Array(count).fill(null), () => Effect.succeed(null)))));
+          if (!valid && spec.onArityMismatch === "return-false") {
+            expect(result._tag === "Success" && result.success === false, label).toBe(true);
+          } else {
+            expect(result._tag === "Failure" && result.failure._tag === "ArityError", label).toBe(!valid);
+          }
+        } catch (error) {
+          if (!valid || !(error instanceof TypeCheckError)) throw error;
+        }
+      }
     }
   });
 
-  test("defaultBuiltins coverage of sharedBuiltins matches explicit exception list", () => {
-    const runtimeNames = new Set(Object.keys(defaultBuiltins));
-    for (const name of sharedBuiltins.keys()) {
-      const inRuntime = runtimeNames.has(name);
-      const inAbsent = name in SHARED_ABSENT_FROM_DEFAULT_BUILTINS;
-      expect(
-        inRuntime || inAbsent,
-        `shared builtin '${name}' is absent from defaultBuiltins and not listed in SHARED_ABSENT_FROM_DEFAULT_BUILTINS`,
-      ).toBe(true);
-      expect(
-        inRuntime && inAbsent,
-        `shared builtin '${name}' is now in defaultBuiltins — remove it from SHARED_ABSENT_FROM_DEFAULT_BUILTINS`,
-      ).toBe(false);
-    }
-    for (const name of Object.keys(SHARED_ABSENT_FROM_DEFAULT_BUILTINS)) {
-      expect(sharedBuiltins.has(name), `stale SHARED_ABSENT_FROM_DEFAULT_BUILTINS entry '${name}'`).toBe(true);
-    }
+  test("legacy raw lowering is still callable without storing functions in checked data", () => {
+    const lowering = builtinContracts.get("mod")!.lowering;
+    if (!lowering || typeof lowering === "string") throw new Error("Missing mod lowering");
+    const plan = builtinEmissions.get("mod")![0]!;
+    expect(structuredClone(emissionView(plan))).toEqual(plan);
+    const { strategy, ...metadata } = plan;
+    const { emit, ...publicMetadata } = { ...lowering[0]! };
+    expect(publicMetadata).toEqual(metadata);
+    expect(lowering[0]!.strategy).toEqual(strategy);
+    expect(emit([{ code: "a", prec: 13 }, { code: "b * c", prec: 13 }], {
+      use: () => {}, resultType: () => "number", fresh: name => name,
+    })).toBe("a % (b * c)");
   });
 
-  test("KERNEL_BUILTINS names are a subset of known builtins and cover core shared builtins", () => {
-    const coreHmCases = parseSwitchCases("../../src/type/builtin-schemes.ts", "builtinScheme");
-    const effectHmCases = parseSwitchCases("../../src/type/infer-effect.ts", "effectBuiltinScheme");
-    const kernelIntrinsics = new Set(["__vector", "succeed", "__float"]);
-
-    const knownBuiltins = new Set<string>([
-      ...Object.keys(defaultBuiltins),
-      ...sharedBuiltins.keys(),
-      ...coreHmCases,
-      ...effectHmCases,
-      ...builtinEmissions.keys(),
-      ...builtinArithmeticOperators.keys(),
-      ...kernelIntrinsics,
-    ]);
-
-    for (const [name, entry] of KERNEL_BUILTINS) {
-      expect(
-        knownBuiltins.has(name),
-        `KERNEL_BUILTINS entry '${name}' is not in any known builtin layer`,
-      ).toBe(true);
-      if (entry.source === "core-intrinsic") {
-        expect(kernelIntrinsics.has(name), `unexpected core-intrinsic '${name}' in KERNEL_BUILTINS`).toBe(true);
-      } else {
-        expect(
-          coreHmCases.has(name),
-          `KERNEL_BUILTINS entry '${name}' has source '${entry.source}' but is missing from builtinScheme`,
-        ).toBe(true);
-      }
+  test("only the four existing unary predicates narrow variable arguments", () => {
+    const span = { start: 0, end: 1 };
+    const x = CVar(span, "x");
+    const proofs = new Map<string, ReturnType<typeof detectTypeNarrowing>>();
+    for (const name of builtinSpecs.keys()) {
+      const fn = CVar(span, name);
+      const proof = detectTypeNarrowing(CApp(span, fn, [x]));
+      if (proof) proofs.set(name, proof);
+      expect(detectTypeNarrowing(CApp(span, fn, [x, x]))).toBeUndefined();
+      expect(detectTypeNarrowing(CApp(span, fn, [CApp(span, x, [])]))).toBeUndefined();
     }
-
-    // Every shared builtin with a core HM scheme must also be in KERNEL_BUILTINS.
-    for (const name of sharedBuiltins.keys()) {
-      if (coreHmCases.has(name)) {
-        expect(
-          KERNEL_BUILTINS.has(name),
-          `shared builtin '${name}' has a core HM scheme but is missing from KERNEL_BUILTINS`,
-        ).toBe(true);
-      }
-    }
+    expect(Object.fromEntries(proofs)).toEqual({
+      "is-nil": { varName: "x", narrowedType: tNil },
+      "is-string": { varName: "x", narrowedType: tStr },
+      "is-number": { varName: "x", narrowedType: tNum },
+      "is-boolean": { varName: "x", narrowedType: tBool },
+    });
   });
 });
