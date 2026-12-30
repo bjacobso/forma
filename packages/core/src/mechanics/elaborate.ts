@@ -23,7 +23,9 @@ import {
   isSyntheticEffectTestDeclaration,
   prepareEffectTestForms,
   remapEffectTestDiagnostics,
+  validateStepOverrides,
   type EffectTestEntry,
+  type StepOverrideDescriptor,
 } from "./effect-test-support.js";
 
 export interface EffectProgramSpan {
@@ -61,6 +63,7 @@ export interface EffectProgramElaboration {
   readonly check?: CheckedEffectInfo;
   readonly program?: CheckedEffectProgram;
   readonly tests?: readonly EffectTestEntry[];
+  readonly stepOverrides?: readonly StepOverrideDescriptor[];
 }
 
 export interface EffectProgramTypeScript extends EffectProgramElaboration {
@@ -153,12 +156,17 @@ export function elaborateEffectProgram(
   }
   const result = elaborateEffectForms(prepared.exprs, source, options);
   if (!prepared.hasTests) return result;
-  const diagnostics = remapEffectTestDiagnostics(result.diagnostics, prepared.tests);
+  const overrideDiags =
+    result.check && prepared.overrides.length > 0
+      ? validateStepOverrides(result.declarations, result.check, prepared.overrides, (_sid, s, e) => locate(s, e))
+      : [];
+  const diagnostics = remapEffectTestDiagnostics([...result.diagnostics, ...overrideDiags], prepared.tests);
   return {
     ...result,
     ok: !diagnostics.some((d) => d.severity === "error"),
     diagnostics,
     tests: prepared.tests,
+    ...(prepared.overrides.length > 0 ? { stepOverrides: prepared.overrides } : {}),
   };
 }
 

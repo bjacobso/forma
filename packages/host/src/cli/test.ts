@@ -339,6 +339,18 @@ function effectExitDiagnostics(
     }
     return diags;
   }
+  if (exit.exit === "parked") {
+    const stepLabel = exit.step ? ` at step :${exit.step.name}#${exit.step.occurrence}` : "";
+    return [
+      {
+        code: "evaluate/diagnostic",
+        severity: "error",
+        phase: "evaluate",
+        message: `Unhandled parked outcome${stepLabel}; wrap with (run-parkable ...) to inspect and resume.`,
+        span: fallbackSpan,
+      },
+    ];
+  }
   return exit.defects.map((defect) => ({
     code: exit.exit === "timeout" ? "limit/steps" : "evaluate/diagnostic",
     severity: "error" as const,

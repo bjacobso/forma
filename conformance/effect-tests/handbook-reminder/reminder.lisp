@@ -13,9 +13,15 @@
 
 (: send-reminder (-> String (Effect Bool [MailError] [Tasks.load Mailer.send])))
 (define send-reminder [task-id]
-  (let [task (Tasks.load task-id)]
-    (if (= task.status :open)
+  (let [initial (step :load-initial (Tasks.load task-id))]
+    (if (= initial.status :done)
+      false
       (do
-        (Mailer.send task.assignee (str "Reminder: complete handbook task " task.id))
-        true)
-      false)))
+        (step :wait-window (sleep (millis 0)))
+        (let [latest (step :reload-task (Tasks.load task-id))]
+          (if (= latest.status :open)
+            (do
+              (step :send-reminder
+                (Mailer.send latest.assignee (str "Reminder: complete handbook task " latest.id)))
+              true)
+            false))))))

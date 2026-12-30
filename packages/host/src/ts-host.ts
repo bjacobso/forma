@@ -1834,11 +1834,19 @@ export class TsLanguageHost implements LanguageHost {
                 ...(span ? { span } : {}),
               }])));
             }
-          } else {
+          } else if ("diagnostics" in step.entry.outcome) {
             const diagnostics = span
               ? step.entry.outcome.diagnostics.map((d) => (d.span ? d : { ...d, span }))
               : step.entry.outcome.diagnostics;
             resume(Effect.fail(hostCallDiagnosticsErrorFromDiagnostics(diagnostics)));
+          } else {
+            resume(Effect.fail(hostCallDiagnosticsErrorFromDiagnostics([{
+              code: "journal/invalid",
+              severity: "error",
+              message: `Journal entry ${step.entry.seq} contains an Effect error outcome, not host-call diagnostics.`,
+              phase: "host-effect",
+              ...(span ? { span } : {}),
+            }])));
           }
           return Effect.void;
         }

@@ -642,6 +642,7 @@ class IrProjector {
         return projectPureEffect(type, hmEff, this.env);
       }
       case "Bind": return this.effect(node["value"], scope, expectedSuccess);
+      case "Step": return this.effect(node["body"], scope, expectedSuccess);
       case "Fail": {
         const errNode = node["error"];
         const failEff = (fallbackErrors: Provenance): EffectType =>

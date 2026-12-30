@@ -1019,7 +1019,7 @@ export const effectCombinators: ReadonlyMap<string, CombinatorSpec> = new Map<st
 ]);
 
 /** Effect body forms the elaborator handles itself rather than through `effectCombinators`. */
-export const effectCoreFormNames: readonly string[] = ["succeed", "fail", "catch", "handle", "do!", "do", "<-", "when", "unless"];
+export const effectCoreFormNames: readonly string[] = ["succeed", "fail", "catch", "handle", "do!", "do", "<-", "step", "when", "unless"];
 
 /** Names that build effects and so only make sense in an effect body. */
 export function isEffectFormName(name: string): boolean {
@@ -1098,6 +1098,20 @@ function effectCoreExprToJson(context: BodyContext, expr: SExpr): JsonValue {
         return effectCatchToJson(context, expr);
       case "handle":
         return effectHandleToJson(context, expr);
+      case "step": {
+        const n = expr.items[1];
+        const stepName = n?._tag === "Str" ? n.value : n?._tag === "Sym" && n.name.startsWith(":") ? n.name.slice(1) : undefined;
+        if (!stepName || expr.items.length < 3) {
+          return report(context, expr, "artifact/effect-body", "step expects a literal name and body.");
+        }
+        return {
+          kind: "Step",
+          name: stepName,
+          body: effectBodyFormsToJson(context, expr.items.slice(2)),
+          effect,
+          span: spanJson(sourceId, expr),
+        };
+      }
       case "<-":
         if (expr.items.length !== 2) {
           return report(context, expr, "artifact/effect-body", "<- expects exactly one effect.");

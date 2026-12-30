@@ -571,6 +571,35 @@ it("runs the checked-in handbook reminder conformance fixture", () => {
   expect(res.status, res.stdout + res.stderr).toBe(0);
   const data = JSON.parse(res.stdout);
   expect(data.ok).toBe(true);
-  expect(data.results.length).toBeGreaterThanOrEqual(3);
+  expect(data.results).toHaveLength(5);
   expect(data.results.every((r: { status: string }) => r.status === "passed")).toBe(true);
+});
+
+it("round-trips Effect service-call journals through host forma-journal/v1 parser", async () => {
+  const { Mechanics } = await import("@forma-language/core");
+  const { parseJournalJsonl, serializeJournalJsonl } = await import("../src/journal.js");
+  const source = `
+(error MailError {:reason String})
+(service Mailer (: send (-> String (Effect Unit [MailError]))))
+(: main (Effect Unit [MailError]))
+(define main
+  (handle (step :notify (Mailer.send "ada@example.com"))
+    (Mailer.send [_] (fail (MailError {:reason "offline"})))))
+`;
+  const exit = await Mechanics.runEffectProgram(source, { entry: "main", journal: { mode: "record" } });
+  expect(exit.exit).toBe("failure");
+  if (exit.exit !== "failure") return;
+  expect(exit.journal).toBeDefined();
+  const jsonl = Mechanics.serializeEffectJournalJsonl(exit.journal!);
+  const hostParsed = parseJournalJsonl(jsonl);
+  expect(hostParsed.header.format).toBe("forma-journal/v1");
+  expect(hostParsed.header.mode).toBe("effect-service");
+  expect(hostParsed.entries).toHaveLength(1);
+  expect(hostParsed.entries[0]).toMatchObject({
+    effect: "Mailer",
+    name: "send",
+    step: { name: "notify", occurrence: 0 },
+    outcome: { ok: false, error: { tag: "MailError" } },
+  });
+  expect(parseJournalJsonl(serializeJournalJsonl(hostParsed))).toEqual(hostParsed);
 });

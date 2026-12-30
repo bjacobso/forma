@@ -42,8 +42,22 @@ import {
   isMechanicsSchemaPrimitive,
   recursiveSchemaNames,
 } from "./effect-schema.js";
+import {
+  createEffectJournalHeader,
+  decodeTypedJournalValue,
+  EffectJournalRuntime,
+  encodeTypedJournalValue,
+  parseEffectJournalJsonl,
+  serializeEffectJournalJsonl,
+  truncateEffectJournal,
+  type EffectJournalOutcome,
+  type EffectJournalRequest,
+  type EffectServiceJournal,
+  type ParkedWait,
+  type StepIdentity,
+} from "./effect-journal.js";
 import { elaborateEffectProgram, type EffectProgramElaboration } from "./elaborate.js";
-import type { EffectTestEntry } from "./effect-test-support.js";
+import type { EffectTestEntry, StepOverrideDescriptor } from "./effect-test-support.js";
 import { isIntMType } from "./hm-projection.js";
 import { arrayItems, isRecord, requirementService, stringItems } from "./types.js";
 
@@ -53,6 +67,10 @@ const DEFAULT_TIMEOUT_MS = 5_000;
 
 export type EffectServiceMockMethod = (...args: readonly unknown[]) => unknown;
 export type EffectServiceMock = Readonly<Record<string, unknown>>;
+
+export type StepOutcomeOverride =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly error: unknown };
 
 export interface RunEffectProgramOptions {
   /** Entry definition name to execute; defaults to `"__repl"`. */
@@ -67,6 +85,10 @@ export interface RunEffectProgramOptions {
   readonly timeoutMs?: number;
   /** Optional externally-supplied service mocks keyed by service name. */
   readonly services?: Readonly<Record<string, EffectServiceMock>>;
+  /** Optional service-call journal recording or replay configuration. */
+  readonly journal?: EffectJournalRequest;
+  /** Optional externally-supplied step outcomes keyed by `"name"` or `"name#occurrence"`. */
+  readonly stepOutcomes?: Readonly<Record<string, StepOutcomeOverride>>;
 }
 
 export interface EffectTestSummary {
@@ -89,21 +111,65 @@ export function listEffectTests(
  * and `runGenerated` in `packages/host/src/cli/mcp-repl.ts`.
  */
 export type EffectRunExit =
-  | { readonly exit: "success"; readonly value: unknown; readonly logs: readonly string[] }
+  | {
+      readonly exit: "success";
+      readonly value: unknown;
+      readonly logs: readonly string[];
+      readonly journal?: EffectServiceJournal;
+    }
+  | {
+      readonly exit: "parked";
+      readonly step?: StepIdentity;
+      readonly wait: ParkedWait;
+      readonly journal: EffectServiceJournal;
+      readonly logs: readonly string[];
+    }
   | {
       readonly exit: "failure";
       readonly errors: readonly unknown[];
       readonly defects: readonly string[];
       readonly interrupted: boolean;
       readonly logs: readonly string[];
+      readonly journal?: EffectServiceJournal;
     }
-  | { readonly exit: "timeout"; readonly defects: readonly string[]; readonly logs: readonly string[] }
-  | { readonly exit: "crash"; readonly defects: readonly string[]; readonly logs: readonly string[] };
+  | {
+      readonly exit: "timeout";
+      readonly defects: readonly string[];
+      readonly logs: readonly string[];
+      readonly journal?: EffectServiceJournal;
+    }
+  | {
+      readonly exit: "crash";
+      readonly defects: readonly string[];
+      readonly logs: readonly string[];
+      readonly journal?: EffectServiceJournal;
+    };
 
 type JsonRecord = { readonly [key: string]: JsonValue };
 type AnyEffect = Effect.Effect<unknown, unknown, never>;
 type AnyLayer = Layer.Layer<never, unknown, never>;
 type DynamicServiceTag = Context.Service<unknown, Record<string, unknown>>;
+
+const CurrentStepTag = Context.Service<unknown, StepIdentity>("@forma/CurrentStep");
+const StepCounterTag = Context.Service<unknown, Map<string, number>>("@forma/StepCounter");
+
+class ParkedSignal {
+  readonly step: StepIdentity | undefined;
+  readonly wait: ParkedWait;
+  readonly journal: EffectServiceJournal | undefined;
+  constructor(step: StepIdentity | undefined, wait: ParkedWait, journal: EffectServiceJournal | undefined) {
+    this.step = step;
+    this.wait = wait;
+    this.journal = journal;
+  }
+}
+
+class JournalControlError {
+  readonly payload: Record<string, unknown>;
+  constructor(payload: Record<string, unknown>) {
+    this.payload = payload;
+  }
+}
 
 class StepLimitExceeded extends Error {
   readonly limit: number;
@@ -140,7 +206,7 @@ export async function runEffectProgram(
  * `new Function`, or `node:*` imports.
  */
 export async function runElaboratedEffectProgram(
-  elaboration: Pick<EffectProgramElaboration, "ok" | "declarations" | "check" | "tests"> & {
+  elaboration: Pick<EffectProgramElaboration, "ok" | "declarations" | "check" | "tests" | "stepOverrides"> & {
     readonly diagnostics: readonly { readonly severity: string; readonly code?: string; readonly message: string }[];
   },
   options: RunEffectProgramOptions = {},
@@ -206,12 +272,34 @@ export async function runElaboratedEffectProgram(
     }
   }
 
+  const rootJournal =
+    options.journal?.mode === "record"
+      ? new EffectJournalRuntime({
+          recordHeader: createEffectJournalHeader(entry, options.sourceId ?? "<program>"),
+        })
+      : options.journal?.mode === "replay"
+        ? new EffectJournalRuntime({
+            ...(options.journal.record
+              ? { recordHeader: createEffectJournalHeader(entry, options.sourceId ?? "<program>") }
+              : {}),
+            replay: {
+              entries: options.journal.journal.entries,
+              onExhausted: options.journal.onExhausted ?? "fail",
+            },
+          })
+        : undefined;
+
   const interpreter = new EffectInterpreter(
     elaboration.declarations,
     check,
     externalServices,
     logs,
     stepLimit,
+    entry,
+    options.sourceId ?? "<program>",
+    elaboration.stepOverrides ?? [],
+    options.stepOutcomes ?? {},
+    rootJournal,
   );
 
   let entryEffect: AnyEffect;
@@ -228,13 +316,16 @@ export async function runElaboratedEffectProgram(
     };
   }
 
-  return executeWithTimeout(entryEffect, timeoutMs, logs);
+  return executeWithTimeout(entryEffect, timeoutMs, logs, rootJournal, entry, options.sourceId ?? "<program>");
 }
 
 async function executeWithTimeout(
   effect: AnyEffect,
   timeoutMs: number,
   logs: readonly string[],
+  rootJournal: EffectJournalRuntime | undefined,
+  entryName: string,
+  sourceId: string,
 ): Promise<EffectRunExit> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
@@ -250,32 +341,42 @@ async function executeWithTimeout(
 
   try {
     const winner = await Promise.race([exitPromise, timeoutPromise]);
+    const snap = rootJournal?.snapshot();
     if (winner === "timeout" || timedOut) {
       await Effect.runPromise(Fiber.interrupt(fiber)).catch(() => undefined);
       return {
         exit: "timeout",
         defects: [`Timed out after ${timeoutMs}ms.`],
         logs,
+        ...(snap ? { journal: snap } : {}),
       };
     }
-    return exitToJson(winner, logs);
+    return exitToJson(winner, logs, snap, entryName, sourceId);
   } catch (error) {
+    const snap = rootJournal?.snapshot();
     if (error instanceof StepLimitExceeded) {
-      return { exit: "timeout", defects: [error.message], logs };
+      return { exit: "timeout", defects: [error.message], logs, ...(snap ? { journal: snap } : {}) };
     }
     return {
       exit: "crash",
       defects: [error instanceof Error ? error.message : String(error)],
       logs,
+      ...(snap ? { journal: snap } : {}),
     };
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
 }
 
-function exitToJson(exit: Exit.Exit<unknown, unknown>, logs: readonly string[]): EffectRunExit {
+function exitToJson(
+  exit: Exit.Exit<unknown, unknown>,
+  logs: readonly string[],
+  journal: EffectServiceJournal | undefined,
+  entryName: string,
+  sourceId: string,
+): EffectRunExit {
   if (Exit.isSuccess(exit)) {
-    return { exit: "success", value: toJsonValue(exit.value), logs };
+    return { exit: "success", value: toJsonValue(exit.value), logs, ...(journal ? { journal } : {}) };
   }
 
   const reasons = exit.cause.reasons;
@@ -288,14 +389,32 @@ function exitToJson(exit: Exit.Exit<unknown, unknown>, logs: readonly string[]):
       errors.push(toJsonValue(reason.error));
     } else if (reason._tag === "Die") {
       const defect = reason.defect;
+      if (defect instanceof ParkedSignal) {
+        return {
+          exit: "parked",
+          ...(defect.step ? { step: defect.step } : {}),
+          wait: defect.wait,
+          journal:
+            defect.journal ??
+            journal ?? {
+              header: createEffectJournalHeader(entryName, sourceId),
+              entries: [],
+            },
+          logs,
+        };
+      }
+      if (defect instanceof JournalControlError) {
+        errors.push(toJsonValue(defect.payload));
+        continue;
+      }
       if (defect instanceof StepLimitExceeded) {
-        return { exit: "timeout", defects: [defect.message], logs };
+        return { exit: "timeout", defects: [defect.message], logs, ...(journal ? { journal } : {}) };
       }
       if (defect instanceof RunnerCrash) {
-        return { exit: "crash", defects: [defect.message], logs };
+        return { exit: "crash", defects: [defect.message], logs, ...(journal ? { journal } : {}) };
       }
       if (defect instanceof Error && defect.message.startsWith("Service not found:")) {
-        return { exit: "crash", defects: [defect.message], logs };
+        return { exit: "crash", defects: [defect.message], logs, ...(journal ? { journal } : {}) };
       }
       defects.push(defect instanceof Error ? defect.message : String(defect));
     } else if (reason._tag === "Interrupt") {
@@ -303,7 +422,7 @@ function exitToJson(exit: Exit.Exit<unknown, unknown>, logs: readonly string[]):
     }
   }
 
-  return { exit: "failure", errors, defects, interrupted, logs };
+  return { exit: "failure", errors, defects, interrupted, logs, ...(journal ? { journal } : {}) };
 }
 
 class EffectInterpreter {
@@ -330,17 +449,41 @@ class EffectInterpreter {
   private readonly evaluatingValues = new Set<string>();
   private readonly builtLayers = new Map<string, AnyLayer>();
 
+  private readonly entryName: string;
+  private readonly sourceId: string;
+  private readonly stepOverridesMeta: readonly StepOverrideDescriptor[];
+  private readonly stepOutcomes: Readonly<Record<string, StepOutcomeOverride>>;
+  private readonly rootStepCounters = new Map<string, number>();
+  private readonly journalStack: EffectJournalRuntime[] = [];
+  private readonly activeJournalsById = new Map<number, EffectJournalRuntime>();
+  private readonly completedJournalsById = new Map<number, EffectServiceJournal>();
+  private readonly overrideStack: {
+    readonly steps: ReadonlyMap<string, { readonly node: JsonValue; readonly env: ReadonlyMap<string, unknown> }>;
+    readonly sleep?: { readonly param: string; readonly node: JsonValue; readonly env: ReadonlyMap<string, unknown> };
+  }[] = [];
+  private runtimeIdSeq = 0;
+
   constructor(
     declarations: readonly PackageableDeclaration[],
     info: CheckedEffectInfo,
     externalServices: Readonly<Record<string, EffectServiceMock>>,
     logs: string[],
     stepLimit: number,
+    entryName: string,
+    sourceId: string,
+    stepOverridesMeta: readonly StepOverrideDescriptor[],
+    stepOutcomes: Readonly<Record<string, StepOutcomeOverride>>,
+    rootJournal: EffectJournalRuntime | undefined,
   ) {
     this.info = info;
     this.externalServices = externalServices;
     this.logs = logs;
     this.stepLimit = stepLimit;
+    this.entryName = entryName;
+    this.sourceId = sourceId;
+    this.stepOverridesMeta = stepOverridesMeta;
+    this.stepOutcomes = stepOutcomes;
+    if (rootJournal) this.journalStack.push(rootJournal);
 
     for (const declaration of declarations) {
       if (!isRecord(declaration.payload)) continue;
@@ -427,8 +570,10 @@ class EffectInterpreter {
 
   buildEntry(entryName: string): AnyEffect {
     const ext = this.externalLayer();
-    const wrapExternal = (eff: AnyEffect): AnyEffect =>
-      ext ? (Effect.provide(eff, ext) as unknown as AnyEffect) : eff;
+    const wrapRoot = (eff: AnyEffect): AnyEffect => {
+      const withStepCounter = Effect.provideService(eff, StepCounterTag, this.rootStepCounters) as unknown as AnyEffect;
+      return ext ? (Effect.provide(withStepCounter, ext) as unknown as AnyEffect) : withStepCounter;
+    };
 
     const effDef = this.effectDefs.get(entryName);
     if (effDef) {
@@ -438,12 +583,12 @@ class EffectInterpreter {
           `Entry '${entryName}' expects ${params.length} argument(s); call it in a zero-argument expression.`,
         );
       }
-      return wrapExternal(this.evalEffect(effDef["body"], new Map()));
+      return wrapRoot(this.evalEffect(effDef["body"], new Map()));
     }
 
     const valDef = this.valueDefs.get(entryName);
     if (valDef) {
-      return wrapExternal(
+      return wrapRoot(
         Effect.suspend(() => {
           const val = this.evalValue(valDef["value"], new Map());
           if (Effect.isEffect(val)) return val as unknown as AnyEffect;
@@ -640,6 +785,12 @@ class EffectInterpreter {
   }
 
   private callFunction(name: string, args: readonly unknown[]): unknown {
+    if (name === "journal-truncate") {
+      const raw = String(args[0] ?? "");
+      const count = Number(args[1] ?? 0);
+      const parsed = parseEffectJournalJsonl(raw);
+      return serializeEffectJournalJsonl(truncateEffectJournal(parsed, count));
+    }
     const fn = this.functionDefs.get(name);
     if (!fn) {
       throw new RunnerCrash(`Unknown function '${name}'.`);
@@ -672,6 +823,166 @@ class EffectInterpreter {
     } finally {
       this.evaluatingValues.delete(name);
     }
+  }
+
+  private activeReplayer(): EffectJournalRuntime | undefined {
+    for (let i = this.journalStack.length - 1; i >= 0; i--) {
+      if (this.journalStack[i]!.isReplaying) return this.journalStack[i]!;
+    }
+    return undefined;
+  }
+
+  private activeRecorders(): readonly EffectJournalRuntime[] {
+    return this.journalStack.filter((j) => j.isRecording);
+  }
+
+  private resolveInternalErrorName(authorTag: string): string {
+    if (this.info.errorFields.has(authorTag)) return authorTag;
+    for (const key of this.info.errorFields.keys()) {
+      if (authorNames(key) === authorTag) return key;
+    }
+    return authorTag;
+  }
+
+  private encodeDeclaredErrorOutcome(err: unknown): EffectJournalOutcome {
+    const rec = err !== null && typeof err === "object" ? (err as Record<string, unknown>) : {};
+    const rawTag = typeof rec["_tag"] === "string" ? rec["_tag"] : err instanceof Error ? err.name : "Error";
+    const internalTag = this.resolveInternalErrorName(authorNames(rawTag));
+    const fields = this.info.errorFields.get(internalTag);
+    const value = fields
+      ? encodeTypedJournalValue(
+          rec,
+          { kind: "struct", fields },
+          this.info.env,
+          this.info.errorFields,
+        )
+      : encodeTypedJournalValue(rec, undefined, this.info.env, this.info.errorFields);
+    return {
+      ok: false,
+      error: {
+        tag: authorNames(rawTag),
+        value,
+      },
+    };
+  }
+
+  private decodeDeclaredErrorOutcome(tag: string, value: import("./effect-journal.js").EffectJournalValue): Record<string, unknown> {
+    const internalTag = this.resolveInternalErrorName(tag);
+    const fields = this.info.errorFields.get(internalTag);
+    const decoded = fields
+      ? decodeTypedJournalValue(value, { kind: "struct", fields }, this.info.env, this.info.errorFields)
+      : decodeTypedJournalValue(value, undefined, this.info.env, this.info.errorFields);
+    if (decoded !== null && typeof decoded === "object" && !Array.isArray(decoded)) {
+      return { _tag: internalTag, ...(decoded as Record<string, unknown>) };
+    }
+    return { _tag: internalTag, value: decoded };
+  }
+
+  private evalServiceCall(
+    serviceName: string,
+    methodName: string,
+    args: readonly unknown[],
+    isValue: boolean,
+    span: JsonValue | undefined,
+  ): AnyEffect {
+    const authorService = authorNames(serviceName);
+    const sig = this.info.services.get(serviceName)?.get(methodName);
+    const tag = this.getServiceTag(serviceName);
+
+    return Effect.flatMap(Effect.context<never>(), (ctx) => {
+      const stepOpt = Context.getOption(ctx, CurrentStepTag);
+      const currentStep = Option.isSome(stepOpt) ? stepOpt.value : undefined;
+
+      const replayer = this.activeReplayer();
+      const recorders = this.activeRecorders();
+      const needsJournal = replayer !== undefined || recorders.length > 0;
+      const encodedArgs = needsJournal
+        ? args.map((arg, i) =>
+            encodeTypedJournalValue(arg, sig?.params[i]?.type, this.info.env, this.info.errorFields),
+          )
+        : [];
+
+      if (replayer) {
+        const match = replayer.matchReplay(authorService, methodName, currentStep, encodedArgs, span);
+        if (match.action === "fail") {
+          return Effect.die(new JournalControlError(match.error));
+        }
+        if (match.action === "replay") {
+          // Propagate replayed entry into any enclosing recording runtimes (e.g. run-parkable).
+          for (const rec of recorders) {
+            if (rec !== replayer) {
+              rec.recordCall(authorService, methodName, currentStep, encodedArgs, match.entry.outcome);
+            }
+          }
+          const outcome = match.entry.outcome;
+          if (outcome.ok) {
+            const decoded = decodeTypedJournalValue(
+              outcome.value,
+              sig?.effect.success,
+              this.info.env,
+              this.info.errorFields,
+            );
+            return Effect.succeed(decoded);
+          }
+          return Effect.fail(this.decodeDeclaredErrorOutcome(outcome.error.tag, outcome.error.value));
+        }
+      }
+
+      const liveCall = Effect.flatMap(tag, (service) => {
+        const member = service[methodName];
+        if (member === undefined) {
+          return Effect.die(new RunnerCrash(`Service '${serviceName}' does not implement method '${methodName}'.`));
+        }
+        if (isValue) {
+          return Effect.isEffect(member)
+            ? (member as unknown as AnyEffect)
+            : typeof member === "function"
+              ? toEffectResult((member as EffectServiceMockMethod)())
+              : Effect.succeed(member);
+        }
+        if (typeof member !== "function") {
+          return Effect.die(new RunnerCrash(`Service member '${serviceName}.${methodName}' is not callable.`));
+        }
+        return toEffectResult((member as EffectServiceMockMethod)(...args));
+      }) as unknown as AnyEffect;
+
+      if (recorders.length === 0) return liveCall;
+
+      return Effect.tapError(
+        Effect.tap(liveCall, (resultValue) =>
+          Effect.sync(() => {
+            const encodedVal = encodeTypedJournalValue(
+              resultValue,
+              sig?.effect.success,
+              this.info.env,
+              this.info.errorFields,
+            );
+            const outcome: EffectJournalOutcome = { ok: true, value: encodedVal };
+            for (const rec of recorders) {
+              rec.recordCall(authorService, methodName, currentStep, encodedArgs, outcome);
+            }
+          }),
+        ),
+        (err) =>
+          Effect.sync(() => {
+            if (err instanceof ParkedSignal || err instanceof JournalControlError) return;
+            const outcome = this.encodeDeclaredErrorOutcome(err);
+            for (const rec of recorders) {
+              rec.recordCall(authorService, methodName, currentStep, encodedArgs, outcome);
+            }
+          }),
+      ) as unknown as AnyEffect;
+    }) as unknown as AnyEffect;
+  }
+
+  private parkWithWait(wait: ParkedWait): AnyEffect {
+    return Effect.flatMap(Effect.context<never>(), (ctx) => {
+      const stepOpt = Context.getOption(ctx, CurrentStepTag);
+      const step = Option.isSome(stepOpt) ? stepOpt.value : undefined;
+      const recorders = this.activeRecorders();
+      const topRecorder = recorders.at(-1);
+      return Effect.die(new ParkedSignal(step, wait, topRecorder?.snapshot()));
+    }) as unknown as AnyEffect;
   }
 
   private evalEffect(node: JsonValue | undefined, env: ReadonlyMap<string, unknown>): AnyEffect {
@@ -741,31 +1052,113 @@ class EffectInterpreter {
               ),
             );
           }
+          if (opName === "__test_journal_begin") {
+            return Effect.sync(() => {
+              const id = ++this.runtimeIdSeq;
+              const rt = new EffectJournalRuntime({
+                recordHeader: createEffectJournalHeader(this.entryName, this.sourceId),
+              });
+              this.activeJournalsById.set(id, rt);
+              this.journalStack.push(rt);
+              return id;
+            });
+          }
+          if (opName === "__test_journal_pop") {
+            return Effect.sync(() => {
+              const id = Number(args[0]);
+              const rt = this.activeJournalsById.get(id);
+              if (rt) {
+                this.activeJournalsById.delete(id);
+                const idx = this.journalStack.lastIndexOf(rt);
+                if (idx >= 0) this.journalStack.splice(idx, 1);
+                const snap = rt.snapshot();
+                if (snap) this.completedJournalsById.set(id, snap);
+              }
+              return undefined;
+            });
+          }
+          if (opName === "__test_journal_finish") {
+            return Effect.sync(() => {
+              const id = Number(args[0]);
+              const snap =
+                this.completedJournalsById.get(id) ?? {
+                  header: createEffectJournalHeader(this.entryName, this.sourceId),
+                  entries: [],
+                };
+              this.completedJournalsById.delete(id);
+              return serializeEffectJournalJsonl(snap);
+            });
+          }
+          if (opName === "__test_replay_begin") {
+            return Effect.sync(() => {
+              const id = ++this.runtimeIdSeq;
+              const parsed = parseEffectJournalJsonl(String(args[0] ?? ""));
+              const onExhausted = String(args[1]) === "live" ? "live" : "fail";
+              const rt = new EffectJournalRuntime({
+                replay: { entries: parsed.entries, onExhausted },
+              });
+              this.activeJournalsById.set(id, rt);
+              this.journalStack.push(rt);
+              return id;
+            });
+          }
+          if (opName === "__test_replay_pop") {
+            return Effect.sync(() => {
+              const id = Number(args[0]);
+              const rt = this.activeJournalsById.get(id);
+              if (rt) {
+                this.activeJournalsById.delete(id);
+                const idx = this.journalStack.lastIndexOf(rt);
+                if (idx >= 0) this.journalStack.splice(idx, 1);
+              }
+              return undefined;
+            });
+          }
+          if (opName === "__test_park_duration") {
+            const d = toDurationInput(args[0]);
+            const ms = Duration.isDuration(d) ? Math.trunc(Duration.toMillis(d)) : Math.trunc(Number(args[0] ?? 0));
+            return this.parkWithWait({ kind: "duration", ms });
+          }
+          if (opName === "__test_park_until") {
+            return this.parkWithWait({ kind: "until", timestamp: Math.trunc(Number(args[0] ?? 0)) });
+          }
+          if (opName === "__test_park_event") {
+            return this.parkWithWait({ kind: "event", event: String(args[0] ?? "") });
+          }
           return this.callOperation(opName, args);
+        }
+        case "Step": {
+          const stepName = String(node["name"]);
+          return Effect.flatMap(Effect.context<never>(), (ctx) => {
+            const counterOpt = Context.getOption(ctx, StepCounterTag);
+            const counters = Option.isSome(counterOpt) ? counterOpt.value : this.rootStepCounters;
+            const occurrence = counters.get(stepName) ?? 0;
+            counters.set(stepName, occurrence + 1);
+            const stepId: StepIdentity = { name: stepName, occurrence };
+
+            const exactKey = `${stepName}#${occurrence}`;
+            for (let i = this.overrideStack.length - 1; i >= 0; i--) {
+              const frame = this.overrideStack[i]!;
+              const ov = frame.steps.get(exactKey) ?? frame.steps.get(stepName);
+              if (ov) {
+                return Effect.provideService(this.evalEffect(ov.node, ov.env), CurrentStepTag, stepId);
+              }
+            }
+
+            const extOv = this.stepOutcomes[exactKey] ?? this.stepOutcomes[stepName];
+            if (extOv) {
+              return extOv.ok ? Effect.succeed(extOv.value) : Effect.fail(extOv.error);
+            }
+
+            return Effect.provideService(this.evalEffect(node["body"], env), CurrentStepTag, stepId);
+          }) as unknown as AnyEffect;
         }
         case "ServiceCall": {
           const serviceName = String(node["service"]);
           const methodName = String(node["method"]);
           const args = arrayItems(node["args"]).map((arg) => this.evalValue(arg, env));
           const isValue = node["value"] === true || (this.serviceValueMethods.get(serviceName)?.has(methodName) ?? false);
-          const tag = this.getServiceTag(serviceName);
-          return Effect.flatMap(tag, (service) => {
-            const member = service[methodName];
-            if (member === undefined) {
-              return Effect.die(new RunnerCrash(`Service '${serviceName}' does not implement method '${methodName}'.`));
-            }
-            if (isValue) {
-              return Effect.isEffect(member)
-                ? (member as unknown as AnyEffect)
-                : typeof member === "function"
-                  ? toEffectResult((member as EffectServiceMockMethod)())
-                  : Effect.succeed(member);
-            }
-            if (typeof member !== "function") {
-              return Effect.die(new RunnerCrash(`Service member '${serviceName}.${methodName}' is not callable.`));
-            }
-            return toEffectResult((member as EffectServiceMockMethod)(...args));
-          }) as unknown as AnyEffect;
+          return this.evalServiceCall(serviceName, methodName, args, isValue, node["span"]);
         }
         case "Bind": {
           const boundName = typeof node["name"] === "string" ? node["name"] : "_";
@@ -908,6 +1301,144 @@ class EffectInterpreter {
     const body = node["body"];
     const forms = arrayItems(node["forms"]);
 
+    const firstVal = bindings[0]?.["value"];
+    if (isRecord(firstVal) && firstVal["kind"] === "OperationCall") {
+      const firstOp = String(firstVal["operation"]);
+
+      // `journal-record` and `journal-replay` start fresh step-occurrence counters for the run.
+      if (firstOp === "__test_journal_begin" || firstOp === "__test_replay_begin") {
+        const innerGen = this.evalDoOrLetBody(bindings, body, forms, env);
+        return Effect.provideService(innerGen, StepCounterTag, new Map<string, number>()) as unknown as AnyEffect;
+      }
+
+      // `run-parkable`: records journal up to park and catches ParkedSignal into a structured ParkOutcome.
+      if (firstOp === "__test_park_begin") {
+        const ensuringNode = bindings[1]?.["value"];
+        const innerNode =
+          isRecord(ensuringNode) && ensuringNode["kind"] === "Combinator"
+            ? arrayItems(ensuringNode["args"])[0]
+            : ensuringNode;
+        return Effect.suspend(() => {
+          const rt = new EffectJournalRuntime({
+            recordHeader: createEffectJournalHeader(this.entryName, this.sourceId),
+          });
+          this.journalStack.push(rt);
+          const pop = Effect.sync(() => {
+            const idx = this.journalStack.lastIndexOf(rt);
+            if (idx >= 0) this.journalStack.splice(idx, 1);
+          });
+          const runInner = Effect.provideService(
+            Effect.ensuring(this.evalEffect(innerNode, env), pop),
+            StepCounterTag,
+            new Map<string, number>(),
+          );
+          return Effect.flatMap(Effect.exit(runInner), (exit) => {
+            if (Exit.isSuccess(exit)) {
+              const snap = rt.snapshot() ?? {
+                header: createEffectJournalHeader(this.entryName, this.sourceId),
+                entries: [],
+              };
+              return Effect.succeed({
+                status: "completed",
+                value: Option.some(exit.value),
+                step: "",
+                occurrence: -1,
+                wait: { kind: "none", ms: 0, timestamp: 0, event: "" },
+                journal: serializeEffectJournalJsonl(snap),
+              });
+            }
+            for (const reason of exit.cause.reasons) {
+              if (reason._tag === "Die" && reason.defect instanceof ParkedSignal) {
+                const parked = reason.defect;
+                const snap =
+                  parked.journal ??
+                  rt.snapshot() ?? {
+                    header: createEffectJournalHeader(this.entryName, this.sourceId),
+                    entries: [],
+                  };
+                return Effect.succeed({
+                  status: "parked",
+                  value: Option.none(),
+                  step: parked.step?.name ?? "",
+                  occurrence: parked.step?.occurrence ?? -1,
+                  wait: formatParkWaitRecord(parked.wait),
+                  journal: serializeEffectJournalJsonl(snap),
+                });
+              }
+            }
+            return Effect.failCause(exit.cause);
+          });
+        }) as unknown as AnyEffect;
+      }
+
+      // `handle` with `(step ...)` or `(sleep ...)` override clauses.
+      if (firstOp === "__test_override_begin") {
+        const arg0 = arrayItems(firstVal["args"])[0];
+        const scopeId =
+          isRecord(arg0) && arg0["kind"] === "Literal" && typeof arg0["value"] === "string" ? arg0["value"] : "";
+        const ensuringNode = bindings[1]?.["value"];
+        const ifNode =
+          isRecord(ensuringNode) && ensuringNode["kind"] === "Combinator"
+            ? arrayItems(ensuringNode["args"])[0]
+            : undefined;
+        const mainNode = isRecord(ifNode) && ifNode["kind"] === "If" ? ifNode["then"] : undefined;
+        const deadDo = isRecord(ifNode) && ifNode["kind"] === "If" ? ifNode["else"] : undefined;
+        const deadBindings =
+          isRecord(deadDo) && deadDo["kind"] === "Do"
+            ? arrayItems(deadDo["bindings"]).filter(isRecord)
+            : [];
+
+        const stepMap = new Map<string, { readonly node: JsonValue; readonly env: ReadonlyMap<string, unknown> }>();
+        let sleepOverride:
+          | { readonly param: string; readonly node: JsonValue; readonly env: ReadonlyMap<string, unknown> }
+          | undefined;
+
+        for (const desc of this.stepOverridesMeta) {
+          if (desc.scopeId !== scopeId) continue;
+          const rawNode = deadBindings[desc.index]?.["value"];
+          if (rawNode === undefined) continue;
+          if (desc.kind === "step" && desc.stepName) {
+            const key = desc.occurrence !== undefined ? `${desc.stepName}#${desc.occurrence}` : desc.stepName;
+            stepMap.set(key, { node: rawNode, env });
+          } else if (desc.kind === "sleep") {
+            const param = desc.sleepParam ?? "_";
+            const unwrapped =
+              param !== "_" &&
+              isRecord(rawNode) &&
+              (rawNode["kind"] === "Let" || rawNode["kind"] === "Do") &&
+              rawNode["body"] !== undefined
+                ? rawNode["body"]
+                : rawNode;
+            sleepOverride = { param, node: unwrapped, env };
+          }
+        }
+
+        return Effect.flatMap(Effect.context<never>(), (ctx) => {
+          const frame = { steps: stepMap, ...(sleepOverride ? { sleep: sleepOverride } : {}) };
+          this.overrideStack.push(frame);
+          const pop = Effect.sync(() => {
+            const idx = this.overrideStack.lastIndexOf(frame);
+            if (idx >= 0) this.overrideStack.splice(idx, 1);
+          });
+          const eff = Effect.ensuring(this.evalEffect(mainNode, env), pop);
+          const inStep = Option.isSome(Context.getOption(ctx, CurrentStepTag));
+          if (!inStep && this.journalStack.length === 0) {
+            return Effect.provideService(eff, StepCounterTag, new Map<string, number>());
+          }
+          return eff;
+        }) as unknown as AnyEffect;
+      }
+    }
+
+    return this.evalDoOrLetBody(bindings, body, forms, env);
+  }
+
+  private evalDoOrLetBody(
+    bindings: readonly JsonRecord[],
+    body: JsonValue | undefined,
+    forms: readonly JsonValue[],
+    env: ReadonlyMap<string, unknown>,
+  ): AnyEffect {
     return Effect.gen(
       function* (this: EffectInterpreter) {
         const scoped = new Map(env);
@@ -1044,8 +1575,21 @@ class EffectInterpreter {
         return Fiber.join(this.evalValue(args[0], env) as Fiber.Fiber<unknown, unknown>) as unknown as AnyEffect;
       case "interrupt":
         return Fiber.interrupt(this.evalValue(args[0], env) as Fiber.Fiber<unknown, unknown>) as unknown as AnyEffect;
-      case "sleep":
-        return Effect.sleep(toDurationInput(this.evalValue(args[0], env))) as unknown as AnyEffect;
+      case "sleep": {
+        const durVal = this.evalValue(args[0], env);
+        const dur = toDurationInput(durVal);
+        for (let i = this.overrideStack.length - 1; i >= 0; i--) {
+          const sleepOv = this.overrideStack[i]!.sleep;
+          if (sleepOv) {
+            const callEnv = new Map(sleepOv.env);
+            if (sleepOv.param !== "_") {
+              callEnv.set(sleepOv.param, Duration.isDuration(dur) ? dur : Duration.millis(Number(durVal ?? 0)));
+            }
+            return this.evalEffect(sleepOv.node, callEnv);
+          }
+        }
+        return Effect.sleep(dur) as unknown as AnyEffect;
+      }
       case "timeout":
         return Effect.timeout(
           this.evalEffect(args[0], env),
@@ -1528,14 +2072,7 @@ class EffectInterpreter {
         return this.callOperation(call.name, args.map((arg) => this.evalValue(arg, env)));
       case "service": {
         const evaluatedArgs = args.map((arg) => this.evalValue(arg, env));
-        const tag = this.getServiceTag(call.service);
-        return Effect.flatMap(tag, (service) => {
-          const member = service[call.method];
-          if (typeof member !== "function") {
-            return Effect.die(new RunnerCrash(`Service member '${call.service}.${call.method}' is not callable.`));
-          }
-          return toEffectResult((member as EffectServiceMockMethod)(...evaluatedArgs));
-        });
+        return this.evalServiceCall(call.service, call.method, evaluatedArgs, false, node["span"]);
       }
       case "local": {
         const callee = this.evalVar(call.name, env);
@@ -1862,6 +2399,21 @@ function formatLogArg(value: unknown): string {
   } catch {
     return String(value);
   }
+}
+
+function formatParkWaitRecord(wait: ParkedWait): {
+  readonly kind: string;
+  readonly ms: number;
+  readonly timestamp: number;
+  readonly event: string;
+} {
+  if (wait.kind === "duration") {
+    return { kind: "duration", ms: wait.ms, timestamp: 0, event: "" };
+  }
+  if (wait.kind === "until") {
+    return { kind: "until", ms: 0, timestamp: wait.timestamp, event: "" };
+  }
+  return { kind: "event", ms: 0, timestamp: 0, event: wait.event };
 }
 
 function makeTestAssertion(

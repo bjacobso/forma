@@ -87,4 +87,24 @@ export {
   isEffectModuleGraphSources,
   type CheckedEffectTestModule,
   type EffectTestEntry,
+  type StepOverrideDescriptor,
 } from "./mechanics/effect-test-support.js";
+
+export {
+  EFFECT_JOURNAL_FORMAT,
+  EffectJournalRuntime,
+  createEffectJournalHeader,
+  decodeTypedJournalValue,
+  encodeTypedJournalValue,
+  parseEffectJournalJsonl,
+  serializeEffectJournalJsonl,
+  truncateEffectJournal,
+  type EffectJournalEntry,
+  type EffectJournalHeader,
+  type EffectJournalOutcome,
+  type EffectJournalRequest,
+  type EffectJournalValue,
+  type EffectServiceJournal,
+  type ParkedWait,
+  type StepIdentity,
+} from "./mechanics/effect-journal.js";
