@@ -318,7 +318,8 @@ Stages 2–4.
 
 `CheckedEffectProgram` couples codegen to TypeScript through duplicate
 value-position vs. effect-position AST shapes, TypeScript-only
-`overload.emit` string closures in `checked-contract.ts`, five non-serializable
+`overload.emit` string closures in `checked-contract.ts` (since reduced to three
+custom emissions by the builtin spec table), five non-serializable
 `WeakMap` side-tables (where direct-style lifting mis-tagged pure `List` nodes
 as `effect` and broke `effect-typescript.ts` itself), implicit `Int -> Float`
 widening, expression-nested control flow, and byte-offset inner spans.
