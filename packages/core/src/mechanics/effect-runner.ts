@@ -43,6 +43,7 @@ import {
   recursiveSchemaNames,
 } from "./effect-schema.js";
 import { elaborateEffectProgram, type EffectProgramElaboration } from "./elaborate.js";
+import type { EffectTestEntry } from "./effect-test-support.js";
 import { isIntMType } from "./hm-projection.js";
 import { arrayItems, isRecord, requirementService, stringItems } from "./types.js";
 
@@ -56,6 +57,8 @@ export type EffectServiceMock = Readonly<Record<string, unknown>>;
 export interface RunEffectProgramOptions {
   /** Entry definition name to execute; defaults to `"__repl"`. */
   readonly entry?: string;
+  /** Optional named `(test "name" ...)` declaration to execute instead of `entry`. */
+  readonly test?: string;
   /** Source identifier used for elaboration diagnostics; defaults to `"<program>"`. */
   readonly sourceId?: string;
   /** Maximum interpreter steps before returning `{ exit: "timeout", ... }`; defaults to `100_000`. */
@@ -64,6 +67,21 @@ export interface RunEffectProgramOptions {
   readonly timeoutMs?: number;
   /** Optional externally-supplied service mocks keyed by service name. */
   readonly services?: Readonly<Record<string, EffectServiceMock>>;
+}
+
+export interface EffectTestSummary {
+  readonly name: string;
+  readonly span?: { readonly sourceId: string; readonly startOffset: number; readonly endOffset: number };
+}
+
+/** List all tests discovered in an elaborated Effect program. */
+export function listEffectTests(
+  input: Pick<EffectProgramElaboration, "tests"> | readonly PackageableDeclaration[],
+): readonly EffectTestSummary[] {
+  if (!Array.isArray(input) && "tests" in input) {
+    return (input.tests ?? []).map((t: EffectTestEntry) => ({ name: t.name, span: t.span }));
+  }
+  return [];
 }
 
 /**
@@ -122,10 +140,16 @@ export async function runEffectProgram(
  * `new Function`, or `node:*` imports.
  */
 export async function runElaboratedEffectProgram(
-  elaboration: Pick<EffectProgramElaboration, "ok" | "declarations" | "diagnostics" | "check">,
+  elaboration: Pick<EffectProgramElaboration, "ok" | "declarations" | "check" | "tests"> & {
+    readonly diagnostics: readonly { readonly severity: string; readonly code?: string; readonly message: string }[];
+  },
   options: RunEffectProgramOptions = {},
 ): Promise<EffectRunExit> {
-  const entry = options.entry ?? DEFAULT_ENTRY;
+  const resolvedTestEntry =
+    options.test !== undefined
+      ? elaboration.tests?.find((t) => t.name === options.test)?.entryName
+      : undefined;
+  const entry = resolvedTestEntry ?? options.entry ?? DEFAULT_ENTRY;
   const stepLimit = options.stepLimit ?? DEFAULT_STEP_LIMIT;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const logs: string[] = [];
@@ -141,35 +165,45 @@ export async function runElaboratedEffectProgram(
     };
   }
 
+  if (options.test !== undefined && !resolvedTestEntry) {
+    return {
+      exit: "crash",
+      defects: [`Unknown Effect test '${options.test}'.`],
+      logs,
+    };
+  }
+
   const check = elaboration.check;
   const externalServices = options.services ?? {};
 
   // Check static requirements on the entry definition before running so unprovided
   // services always produce a clean, actionable structured error.
-  const entryOperation = check.operations.get(entry);
-  const entryConstant = check.constants.get(entry);
-  const staticRequirements = new Set<string>();
-  if (entryOperation?.result.kind === "effect" || entryOperation?.result.kind === "stream") {
-    for (const req of entryOperation.result.requirements.keys()) {
-      staticRequirements.add(requirementService(req));
+  if (options.test === undefined) {
+    const entryOperation = check.operations.get(entry);
+    const entryConstant = check.constants.get(entry);
+    const staticRequirements = new Set<string>();
+    if (entryOperation?.result.kind === "effect" || entryOperation?.result.kind === "stream") {
+      for (const req of entryOperation.result.requirements.keys()) {
+        staticRequirements.add(requirementService(req));
+      }
+    } else if (entryConstant?.kind === "effect" || entryConstant?.kind === "stream") {
+      for (const req of entryConstant.requirements.keys()) {
+        staticRequirements.add(requirementService(req));
+      }
     }
-  } else if (entryConstant?.kind === "effect" || entryConstant?.kind === "stream") {
-    for (const req of entryConstant.requirements.keys()) {
-      staticRequirements.add(requirementService(req));
+    const missingStatic = [...staticRequirements].filter((svc) => !(svc in externalServices));
+    if (missingStatic.length > 0) {
+      const layerNames = [...check.layers.keys()];
+      const hint =
+        layerNames.length > 0
+          ? ` Provide them with a layer (available layers: ${layerNames.join(", ")}), e.g. (provide <expr> ${layerNames[0]}).`
+          : " Define a layer with (layer Name :provides Service ...) and apply it with (provide <expr> Name).";
+      return {
+        exit: "crash",
+        defects: [`Unprovided service requirement(s): ${missingStatic.join(", ")}.${hint}`],
+        logs,
+      };
     }
-  }
-  const missingStatic = [...staticRequirements].filter((svc) => !(svc in externalServices));
-  if (missingStatic.length > 0) {
-    const layerNames = [...check.layers.keys()];
-    const hint =
-      layerNames.length > 0
-        ? ` Provide them with a layer (available layers: ${layerNames.join(", ")}), e.g. (provide <expr> ${layerNames[0]}).`
-        : " Define a layer with (layer Name :provides Service ...) and apply it with (provide <expr> Name).";
-    return {
-      exit: "crash",
-      defects: [`Unprovided service requirement(s): ${missingStatic.join(", ")}.${hint}`],
-      logs,
-    };
   }
 
   const interpreter = new EffectInterpreter(
@@ -659,6 +693,54 @@ class EffectInterpreter {
         case "OperationCall": {
           const opName = String(node["operation"]);
           const args = arrayItems(node["args"]).map((arg) => this.evalValue(arg, env));
+          if (opName === "__test_is") {
+            return isFormaTruthy(args[0])
+              ? Effect.void
+              : Effect.fail(makeTestAssertion("expected true, actual false", node["span"], { actual: false, expected: true }));
+          }
+          if (opName === "__test_eq") {
+            return formaEquals(args[0], args[1])
+              ? Effect.void
+              : Effect.fail(
+                  makeTestAssertion(
+                    `expected ${formatAssertionValue(args[1])}, actual ${formatAssertionValue(args[0])}`,
+                    node["span"],
+                    { actual: toJsonValue(args[0]), expected: toJsonValue(args[1]) },
+                  ),
+                );
+          }
+          if (opName === "__test_neq") {
+            return !formaEquals(args[0], args[1])
+              ? Effect.void
+              : Effect.fail(
+                  makeTestAssertion(
+                    `expected value not equal to ${formatAssertionValue(args[1])}`,
+                    node["span"],
+                    { actual: toJsonValue(args[0]), unexpected: toJsonValue(args[1]) },
+                  ),
+                );
+          }
+          if (opName === "__test_subset") {
+            return isSubsetMatch(args[0], args[1])
+              ? Effect.void
+              : Effect.fail(
+                  makeTestAssertion(
+                    `expected subset ${formatAssertionValue(args[1])}, actual ${formatAssertionValue(args[0])}`,
+                    node["span"],
+                    { actual: toJsonValue(args[0]), expected: toJsonValue(args[1]) },
+                  ),
+                );
+          }
+          if (opName === "__test_expected_fail") {
+            const tag = String(args[0] ?? "Error");
+            return Effect.fail(
+              makeTestAssertion(
+                `expected failure ${tag}, got success ${formatAssertionValue(args[1])}`,
+                node["span"],
+                { expectedError: tag, actualValue: toJsonValue(args[1]) },
+              ),
+            );
+          }
           return this.callOperation(opName, args);
         }
         case "ServiceCall": {
@@ -1780,6 +1862,51 @@ function formatLogArg(value: unknown): string {
   } catch {
     return String(value);
   }
+}
+
+function makeTestAssertion(
+  message: string,
+  span: JsonValue | undefined,
+  details?: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  return {
+    _tag: "TestAssertion",
+    message,
+    ...(isRecord(span) ? { span } : {}),
+    ...(details ? { details } : {}),
+  };
+}
+
+function formatAssertionValue(value: unknown): string {
+  if (value === undefined || value === null) return "nil";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  try {
+    return JSON.stringify(toJsonValue(value));
+  } catch {
+    return String(value);
+  }
+}
+
+function isSubsetMatch(actual: unknown, expected: unknown): boolean {
+  if (formaEquals(actual, expected)) return true;
+  if (Array.isArray(actual) && Array.isArray(expected)) {
+    if (actual.length !== expected.length) return false;
+    return expected.every((item, i) => isSubsetMatch(actual[i], item));
+  }
+  if (
+    actual !== null &&
+    expected !== null &&
+    typeof actual === "object" &&
+    typeof expected === "object" &&
+    !Array.isArray(actual) &&
+    !Array.isArray(expected)
+  ) {
+    const a = actual as Record<string, unknown>;
+    const e = expected as Record<string, unknown>;
+    return Object.entries(e).every(([k, v]) => Object.hasOwn(a, k) && isSubsetMatch(a[k], v));
+  }
+  return false;
 }
 
 function toJsonValue(value: unknown): unknown {

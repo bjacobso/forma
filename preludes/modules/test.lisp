@@ -1,6 +1,6 @@
 ; Ordinary file-module macros. Tests stay dormant when this module is checked
 ; or imported. `forma test` selects one top-level test body per evaluation.
-(export test test-rejects test-ir is is= is-not= is-subset)
+(export test test-rejects test-ir is is= is-not= is-subset is-fail)
 
 (define assertion-fail fail)
 
@@ -58,3 +58,6 @@
     `(let [~a ~actual ~e ~expected]
        (if (subset-match? ~a ~e) true
          (do (assertion-fail (str "expected subset " ~e ", actual " ~a)) true)))))
+
+(macro (is-fail error-type expr)
+  `(do (assertion-fail "is-fail requires an Effect test.") ~expr))

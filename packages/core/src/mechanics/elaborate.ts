@@ -19,6 +19,12 @@ import { projectCheckedMechanics } from "./checked.js";
 import { checkEffectForms } from "../type/effect-check.js";
 import { generateCheckedEffectTypeScriptModule } from "./effect-typescript.js";
 import { expandEffectLibrary } from "./effect-library.js";
+import {
+  isSyntheticEffectTestDeclaration,
+  prepareEffectTestForms,
+  remapEffectTestDiagnostics,
+  type EffectTestEntry,
+} from "./effect-test-support.js";
 
 export interface EffectProgramSpan {
   readonly sourceId: string;
@@ -54,6 +60,7 @@ export interface EffectProgramElaboration {
   readonly diagnostics: readonly EffectProgramDiagnostic[];
   readonly check?: CheckedEffectInfo;
   readonly program?: CheckedEffectProgram;
+  readonly tests?: readonly EffectTestEntry[];
 }
 
 export interface EffectProgramTypeScript extends EffectProgramElaboration {
@@ -136,7 +143,23 @@ export function elaborateEffectProgram(
       })),
     };
   }
-  return elaborateEffectForms(library.exprs, source, options);
+  const prepared = prepareEffectTestForms(library.exprs, sourceId);
+  if (!prepared.ok) {
+    return {
+      ok: false,
+      declarations: [],
+      diagnostics: prepared.diagnostics,
+    };
+  }
+  const result = elaborateEffectForms(prepared.exprs, source, options);
+  if (!prepared.hasTests) return result;
+  const diagnostics = remapEffectTestDiagnostics(result.diagnostics, prepared.tests);
+  return {
+    ...result,
+    ok: !diagnostics.some((d) => d.severity === "error"),
+    diagnostics,
+    tests: prepared.tests,
+  };
 }
 
 /**
@@ -216,7 +239,13 @@ export function generateEffectProgram(
 ): EffectProgramTypeScript {
   const elaboration = elaborateEffectProgram(source, options);
   if (!elaboration.ok || !elaboration.program) return elaboration;
-  const module = generateCheckedEffectTypeScriptModule(elaboration.program);
+  const prodProgram = elaboration.tests?.length
+    ? {
+        ...elaboration.program,
+        declarations: elaboration.program.declarations.filter((d) => !isSyntheticEffectTestDeclaration(d)),
+      }
+    : elaboration.program;
+  const module = generateCheckedEffectTypeScriptModule(prodProgram);
   return { ...elaboration, code: module.code, operationNames: module.operationNames };
 }
 
