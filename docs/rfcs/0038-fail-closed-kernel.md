@@ -150,6 +150,11 @@ Replace every fail-open fallback with an explicit diagnostic (registered in [RFC
 - Move `elaborateToKernelModule` and all HM-to-kernel translation helpers out of `packages/core/src/kernel/` into `packages/core/src/type/` (for example, `packages/core/src/type/elaborate-kernel.ts`).
 - Enforce (via TypeScript project boundaries / CI import check) that `packages/core/src/kernel/` has **zero imports** from `../type/`, `../expander/`, `../surface/`, or `../mechanics/`.
 - Follow the LCF pattern: mint an opaque `CheckedKernelModule` capability only from `checkKernelModule` on zero diagnostics, so no elaborator or hook can construct one directly.
+- Test inference independence with a fixed serialized module. Submit it directly
+  and through the normal elaborator path, then compare kernel verdicts. Repeat
+  with a forged dictionary argument once dictionary terms exist. Both paths
+  must reject it even if an [RFC 0040](./0040-one-checked-core-many-analyses.md)
+  analyzer reports success. Analyzer reports stay outside the kernel inputs.
 
 ### 5. Coverage, pipeline wiring, independent checker, and trust ledger (Stages 2–4)
 
