@@ -59,5 +59,9 @@
        (if (subset-match? ~a ~e) true
          (do (assertion-fail (str "expected subset " ~e ", actual " ~a)) true)))))
 
+;; is-fail — assert that an Effect test expression fails with a declared error
+;; and return the caught error value.
+;;
+;; (is-fail NotFound nil)
 (macro (is-fail error-type expr)
   `(do (assertion-fail "is-fail requires an Effect test.") ~expr))

@@ -90,7 +90,6 @@ type Module =
   | "Schedule"
   | "Stream"
   | "Cause"
-  | "Clock"
   | "Config"
   | "Context"
   | "Duration"
@@ -1339,8 +1338,8 @@ class Generator {
       case "log":
         return call("Effect.log", args.map((_, index) => value(index)));
       case "clock-now":
-        this.use("Clock");
-        return "Clock.currentTimeMillis";
+        this.use("Effect");
+        return "Effect.clockWith((clock) => clock.currentTimeMillis)";
       case "ref-make": {
         this.use("Ref");
         const type = this.info.effectTypes.get(node)?.success;

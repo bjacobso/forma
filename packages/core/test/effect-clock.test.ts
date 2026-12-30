@@ -157,7 +157,7 @@ describe("Virtual clock for Effect tests (Part 3 / RFC 0041)", () => {
     });
   });
 
-  it("emits Clock.currentTimeMillis and Duration.hours / Duration.days in generated Effect TypeScript", () => {
+  it("emits Effect.clockWith and Duration.hours / Duration.days in generated Effect TypeScript", () => {
     const source = `
 (: stamp (Effect Int))
 (define stamp
@@ -168,7 +168,7 @@ describe("Virtual clock for Effect tests (Part 3 / RFC 0041)", () => {
 `;
     const gen = Mechanics.generateEffectProgram(source, { sourceId: "stamp.lisp" });
     expect(gen.ok, JSON.stringify(gen.diagnostics)).toBe(true);
-    expect(gen.code).toContain("Clock.currentTimeMillis");
+    expect(gen.code).toContain("Effect.clockWith((clock) => clock.currentTimeMillis)");
     expect(gen.code).toContain("Duration.hours(2)");
     expect(gen.code).toContain("Duration.days(1)");
   });

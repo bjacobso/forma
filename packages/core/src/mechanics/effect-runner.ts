@@ -25,7 +25,6 @@ import {
   Schema,
   Stream,
 } from "effect";
-import { TestClock } from "effect/testing";
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import { formaEquals, isFormaTruthy, sharedBuiltins } from "../builtins/shared.js";
 import { authorNames } from "../diagnostic/diagnostic.js";
@@ -310,6 +309,13 @@ export async function runElaboratedEffectProgram(
           })
         : undefined;
 
+  const virtualClockController =
+    resolvedClockMode === "manual"
+      ? makeVirtualClock("manual")
+      : resolvedClockMode === "auto"
+        ? makeVirtualClock("auto")
+        : undefined;
+
   const interpreter = new EffectInterpreter(
     elaboration.declarations,
     check,
@@ -321,15 +327,14 @@ export async function runElaboratedEffectProgram(
     elaboration.stepOverrides ?? [],
     options.stepOutcomes ?? {},
     rootJournal,
+    virtualClockController,
   );
 
   let entryEffect: AnyEffect;
   try {
     entryEffect = interpreter.buildEntry(entry);
-    if (resolvedClockMode === "manual") {
-      entryEffect = Effect.provide(entryEffect, TestClock.layer()) as unknown as AnyEffect;
-    } else if (resolvedClockMode === "auto") {
-      entryEffect = Effect.provideService(entryEffect, Clock.Clock, makeAutoVirtualClock()) as unknown as AnyEffect;
+    if (virtualClockController) {
+      entryEffect = Effect.provideService(entryEffect, Clock.Clock, virtualClockController.clock) as unknown as AnyEffect;
     }
   } catch (error) {
     if (error instanceof StepLimitExceeded) {
@@ -479,6 +484,7 @@ class EffectInterpreter {
   private readonly sourceId: string;
   private readonly stepOverridesMeta: readonly StepOverrideDescriptor[];
   private readonly stepOutcomes: Readonly<Record<string, StepOutcomeOverride>>;
+  private readonly virtualClock: VirtualClockController | undefined;
   private readonly rootStepCounters = new Map<string, number>();
   private readonly journalStack: EffectJournalRuntime[] = [];
   private readonly activeJournalsById = new Map<number, EffectJournalRuntime>();
@@ -500,6 +506,7 @@ class EffectInterpreter {
     stepOverridesMeta: readonly StepOverrideDescriptor[],
     stepOutcomes: Readonly<Record<string, StepOutcomeOverride>>,
     rootJournal: EffectJournalRuntime | undefined,
+    virtualClock: VirtualClockController | undefined,
   ) {
     this.info = info;
     this.externalServices = externalServices;
@@ -509,6 +516,7 @@ class EffectInterpreter {
     this.sourceId = sourceId;
     this.stepOverridesMeta = stepOverridesMeta;
     this.stepOutcomes = stepOutcomes;
+    this.virtualClock = virtualClock;
     if (rootJournal) this.journalStack.push(rootJournal);
 
     for (const declaration of declarations) {
@@ -1152,20 +1160,18 @@ class EffectInterpreter {
             return this.parkWithWait({ kind: "event", event: String(args[0] ?? "") });
           }
           if (opName === "__test_clock_advance") {
+            if (!this.virtualClock) {
+              return Effect.die(new RunnerCrash("clock-advance requires virtualClock mode."));
+            }
             const dur = toDurationInput(args[0]);
-            return Effect.gen(function* () {
-              yield* settleVirtualFibers;
-              yield* TestClock.adjust(dur);
-              yield* settleVirtualFibers;
-            }) as unknown as AnyEffect;
+            return this.virtualClock.advance(dur);
           }
           if (opName === "__test_clock_set") {
+            if (!this.virtualClock) {
+              return Effect.die(new RunnerCrash("clock-set requires virtualClock mode."));
+            }
             const ts = Math.trunc(Number(args[0] ?? 0));
-            return Effect.gen(function* () {
-              yield* settleVirtualFibers;
-              yield* TestClock.setTime(ts);
-              yield* settleVirtualFibers;
-            }) as unknown as AnyEffect;
+            return this.virtualClock.setTime(ts);
           }
           return this.callOperation(opName, args);
         }
@@ -2514,28 +2520,42 @@ function formatLogArg(value: unknown): string {
   }
 }
 
+interface VirtualClockController {
+  readonly clock: Clock.Clock;
+  readonly advance: (duration: Duration.Input) => AnyEffect;
+  readonly setTime: (timestampMs: number) => AnyEffect;
+}
+
 const settleVirtualFibers: AnyEffect = Effect.promise(
   () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
 ) as unknown as AnyEffect;
 
 /**
- * Auto-advancing discrete-event virtual clock for tests that do not manually
- * step time via `clock-advance`/`clock-set`. Advances virtual time to the
- * earliest pending timer once all runnable fibers settle, so `sleep`,
- * `timeout`, `retry` schedules, and `race` finish in virtual time without
- * real-time waiting.
+ * Runtime-neutral discrete-event virtual `Clock.Clock` for Effect tests
+ * (zero `node:*` imports; safe in browsers, Workers, and Node).
+ *
+ * - `"auto"` mode: advances virtual time automatically to the earliest pending
+ *   timer once runnable fibers settle, so `sleep`, `timeout`, `retry`
+ *   schedules, and `race` complete in virtual time with zero real-time waiting.
+ * - `"manual"` mode: holds pending timers until `advance` (`clock-advance`) or
+ *   `setTime` (`clock-set`) steps time chronologically, waking due timers in
+ *   order and settling fibers between each wake.
  */
-function makeAutoVirtualClock(): Clock.Clock {
+function makeVirtualClock(mode: "auto" | "manual"): VirtualClockController {
   let nowMs = 0;
   let seq = 0;
   let pumpScheduled = false;
   const pending: { readonly wakeAt: number; readonly seq: number; readonly resolve: () => void; cancelled: boolean }[] = [];
 
-  const pump = (): void => {
-    pumpScheduled = false;
+  const pruneCancelled = (): void => {
     for (let i = pending.length - 1; i >= 0; i--) {
       if (pending[i]!.cancelled) pending.splice(i, 1);
     }
+  };
+
+  const pump = (): void => {
+    pumpScheduled = false;
+    pruneCancelled();
     if (pending.length === 0) return;
     pending.sort((a, b) => a.wakeAt - b.wakeAt || a.seq - b.seq);
     const nextWake = pending[0]!.wakeAt;
@@ -2553,13 +2573,40 @@ function makeAutoVirtualClock(): Clock.Clock {
   };
 
   const schedulePump = (): void => {
+    if (mode !== "auto") return;
     if (!pumpScheduled) {
       pumpScheduled = true;
       setTimeout(pump, 0);
     }
   };
 
-  return {
+  const stepUntil = (targetMs: number): AnyEffect =>
+    Effect.gen(function* () {
+      yield* settleVirtualFibers;
+      if (targetMs < nowMs) {
+        nowMs = targetMs;
+        yield* settleVirtualFibers;
+        return;
+      }
+      for (let guard = 0; guard < 10_000; guard++) {
+        pruneCancelled();
+        pending.sort((a, b) => a.wakeAt - b.wakeAt || a.seq - b.seq);
+        if (pending.length === 0 || pending[0]!.wakeAt > targetMs) break;
+        const nextWake = pending[0]!.wakeAt;
+        if (nextWake > nowMs) nowMs = nextWake;
+        const due: typeof pending = [];
+        while (pending.length > 0 && pending[0]!.wakeAt <= nowMs) {
+          const item = pending.shift()!;
+          if (!item.cancelled) due.push(item);
+        }
+        for (const item of due) item.resolve();
+        yield* settleVirtualFibers;
+      }
+      if (targetMs > nowMs) nowMs = targetMs;
+      yield* settleVirtualFibers;
+    }) as unknown as AnyEffect;
+
+  const clock: Clock.Clock = {
     currentTimeMillisUnsafe: () => nowMs,
     currentTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
     monotonicTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
@@ -2583,6 +2630,16 @@ function makeAutoVirtualClock(): Clock.Clock {
         });
       });
     },
+  };
+
+  return {
+    clock,
+    advance: (duration: Duration.Input) => {
+      const d = Duration.isDuration(duration) ? duration : Duration.fromInputUnsafe(duration);
+      const deltaMs = Math.max(0, Math.trunc(Duration.toMillis(d)));
+      return stepUntil(nowMs + deltaMs);
+    },
+    setTime: (timestampMs: number) => stepUntil(Math.trunc(timestampMs)),
   };
 }
 

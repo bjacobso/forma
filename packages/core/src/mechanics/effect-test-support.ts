@@ -25,7 +25,7 @@ import {
   sourceModuleResolver,
 } from "../modules/graph.js";
 import type { PackageTable } from "../modules/packages.js";
-import { checkModuleGraph } from "../modules/check.js";
+import { checkModuleGraph } from "../Modules.js";
 import { inferredModuleSignatures } from "../modules/signatures.js";
 import type {
   EffectProgramDiagnostic,
