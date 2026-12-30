@@ -37,6 +37,10 @@ export function homeSnippets(): Record<string, string> {
 `;
   const generated = generateEffectProgram(shift);
   if (!generated.program || !generated.code) throw new Error(JSON.stringify(generated.diagnostics));
+  const payrollGenerated = generateEffectProgram(payrollSource);
+  if (!payrollGenerated.program || !payrollGenerated.code) {
+    throw new Error(JSON.stringify(payrollGenerated.diagnostics));
+  }
   return {
     "shift.lisp": shift,
     "shift.ts": generated.code,
@@ -44,6 +48,7 @@ export function homeSnippets(): Record<string, string> {
     "library.lisp": `${librarySource}\n`,
     "account.lisp": `${accountSource}\n`,
     "payroll.lisp": `${payrollSource}\n`,
+    "payroll.ts": payrollGenerated.code,
     "library-experiment.json": `${JSON.stringify(libraryExperiment(), null, 2)}\n`,
     "entities.lisp": entitySchemaSource,
     "entities.ir.json": schemaDeclarationsJson(),
