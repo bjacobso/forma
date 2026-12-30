@@ -21,6 +21,7 @@
  * @module
  */
 import { Equal } from "effect";
+import { builtinSpecs } from "./spec.js";
 
 /** Thrown when an Int operation is given a zero divisor. */
 export class ZeroDivisorError extends RangeError {}
@@ -140,8 +141,9 @@ const formaIncludes: SharedBuiltinFn = ([coll, x]) =>
         ? Object.hasOwn(coll, String(x))
         : false;
 
-/** Canonical shared pure builtin table keyed by Forma builtin name. */
-export const sharedBuiltins: ReadonlyMap<string, SharedBuiltinFn> = new Map<string, SharedBuiltinFn>([
+/** Runtime bodies are keyed by the canonical name. Keep the spec independent
+ * of these functions so that the kernel never imports Effect. */
+const implementations = new Map<string, SharedBuiltinFn>([
   // Numeric & arithmetic
   ["+", (args, int = false) => foldNumeric(args as readonly number[], 0, int, (a, b) => a + b)],
   ["-", (args, int = false) => args.length === 1
@@ -183,9 +185,7 @@ export const sharedBuiltins: ReadonlyMap<string, SharedBuiltinFn> = new Map<stri
 
   // Strings (UTF-16 code units)
   ["upcase", formaUpcase],
-  ["upper", formaUpcase],
   ["downcase", formaDowncase],
-  ["lower", formaDowncase],
   ["trim", ([s]) => String(s).trim()],
   ["starts-with?", ([s, p]) => String(s).startsWith(String(p))],
   ["ends-with?", ([s, p]) => String(s).endsWith(String(p))],
@@ -199,5 +199,13 @@ export const sharedBuiltins: ReadonlyMap<string, SharedBuiltinFn> = new Map<stri
   ["concat", (args) => { const out: unknown[] = []; for (const xs of args as readonly (readonly unknown[])[]) out.push(...xs); return out; }],
   ["conj", ([xs, ...rest]) => [...(xs as readonly unknown[]), ...rest]],
   ["includes?", formaIncludes],
-  ["contains?", formaIncludes],
 ]);
+
+const shared = new Map<string, SharedBuiltinFn>();
+for (const [name, implementation] of implementations) {
+  const spec = builtinSpecs.get(name);
+  if (spec?.runtime.runner !== "shared" || spec.name !== name) throw new Error(`Undeclared shared implementation for ${name}`);
+  shared.set(name, implementation);
+  for (const alias of spec.aliases) shared.set(alias, implementation);
+}
+export const sharedBuiltins: ReadonlyMap<string, SharedBuiltinFn> = shared;

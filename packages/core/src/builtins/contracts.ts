@@ -1,16 +1,10 @@
-/**
- * Builtin availability inventory. The parity test compares this table with all
- * three registries; adding a name requires recording its supported passes.
- * Presence is not a claim of semantic parity for the legacy entries. The six
- * RFC 0019 contracts below additionally have cross-pass execution fixtures.
- * Runtime means the shared evaluator/VM function registry, not special forms,
- * constructor constants, prelude bindings, or host-provided hook operations.
- */
+/** Public availability view. Special forms and intrinsics aren't function registrations. */
 import type { BuiltinFn } from "../evaluator/types.js";
 import type { Scheme } from "../type/types.js";
-import { builtinArithmeticOperators, builtinEmissions, type BuiltinEmission } from "../mechanics/checked-contract.js";
+import { builtinArithmeticOperators, builtinEmissions, emissionView, type BuiltinEmission } from "../mechanics/checked-contract.js";
 import { defaultBuiltins } from "./index.js";
 import { builtinScheme } from "../type/builtin-schemes.js";
+import { builtinSpecs, type BuiltinSpec, type BuiltinType } from "./spec.js";
 
 export interface BuiltinContract {
   readonly runtime: boolean;
@@ -26,49 +20,38 @@ export interface ResolvedBuiltinContract extends BuiltinContract {
   readonly lowering: readonly BuiltinEmission[] | string | undefined;
 }
 
-const entries: [string, BuiltinContract][] = [];
-function group(names: string, runtime: boolean, hm: boolean, effect: boolean, reason?: string): void {
-  for (const name of names.split(" ")) entries.push([name, { runtime, hm, effect, ...(reason ? { reason } : {}) }]);
+// Preserve the existing public descriptions of incomplete registrations.
+function reason(spec: BuiltinSpec, runtime: boolean, hm: boolean, effect: boolean): string | undefined {
+  if (runtime && hm && effect) return undefined;
+  if (hm && runtime) return "Kernel or hook builtin; Effect uses its own syntax/constructors or has no pure lowering yet.";
+  if (hm && spec.runtime.evaluator === "host") return "Host-provided declaration-hook operations, not default runtime functions.";
+  if (hm && spec.runtime.evaluator === "hm-only") return "Legacy HM-only spelling: not supplied by the default runtime; recorded gap, not a checked-runtime guarantee.";
+  if (hm) return "Constructor constants or normalized core syntax, not runtime function-registry entries.";
+  if (effect && runtime) return "Legacy runtime/Effect operation; no core builtinScheme yet (checked via infer-collections / effectBuiltinScheme).";
+  if (effect) return "Effect-only operation; uses generated JavaScript or the Effect library, not the default evaluator registry.";
+  if (spec.checking === "expansion") return "Expansion-time syntax helpers, intentionally outside ordinary value checking and Effect lowering.";
+  if (spec.checking === "schema") return "Runtime schema/metadata operations; descriptors and Effect schema syntax have separate checking paths.";
+  return "Unchecked runtime operation or internal lowering helper; no ordinary HM scheme or Effect builtin entry yet.";
 }
 
-group("+ - * / min max mod abs floor ceil round sum < <= > >= map filter count first upcase upper downcase lower trim starts-with? ends-with? split join", true, true, true);
-group("= != subset-match? Some Option.Some Ok Result.Ok Err Result.Err str format keyword sym keyword? symbol? rest nth id fail meta meta/get type/base keyword/name", true, true, false,
-  "Kernel or hook builtin; Effect uses its own syntax/constructors or has no pure lowering yet.");
-group("reduce conj concat reverse sqrt quot", true, true, true);
-group("every? empty? contains? includes? keys vals dissoc", true, false, true,
-  "Legacy runtime/Effect operation; no core builtinScheme yet (checked via infer-collections / effectBuiltinScheme).");
-group("list sort-by group-by flat-map some distinct into get get-in path assoc merge select-keys nil? string? number? boolean? list? map? fn? apply pipe __dictionary __map-get", true, false, false,
-  "Unchecked runtime operation or internal lowering helper; no ordinary HM scheme or Effect builtin entry yet.");
-group("gensym sexpr-list? sexpr-vector? sexpr-items sexpr-sym-name syntax-error", true, false, false,
-  "Expansion-time syntax helpers, intentionally outside ordinary value checking and Effect lowering.");
-group("schema/any schema/string schema/number schema/boolean schema/nil schema/literal schema/optional schema/list schema/map schema/strict schema/transform validate assert-valid decode encode type/metadata", true, false, false,
-  "Runtime schema/metadata operations; descriptors and Effect schema syntax have separate checking paths.");
-group("None Option.None __not", false, true, false,
-  "Constructor constants or normalized core syntax, not runtime function-registry entries.");
-group("attribute-type declaration-hole type/kind", false, true, false,
-  "Host-provided declaration-hook operations, not default runtime functions.");
-group("pow uppercase lowercase length starts-with ends-with contains substring subs index-of replace is-nil is-string is-number is-boolean is-list is-map type", false, true, false,
-  "Legacy HM-only spelling: not supplied by the default runtime; recorded gap, not a checked-runtime guarantee.");
-group("not find any? has-key? get-or-else is-some is-none millis seconds minutes spaced exponential fixed recurs jittered to-string", false, false, true,
-  "Effect-only operation; uses generated JavaScript or the Effect library, not the default evaluator registry.");
+function checkedDisplay(type: BuiltinType, specialization: BuiltinSpec["checked"]): string {
+  if (typeof type === "string") return type === "a" && specialization === "Float" ? "Float" : type;
+  const [head, args] = "con" in type ? [type.con, type.args] : ["->", [...type.params, type.result]];
+  return `(${head} ${args.map((item) => checkedDisplay(item, specialization)).join(" ")})`;
+}
 
-// Keep one entry per name. Checked arities are deliberately the intersection
-// of the passes: unchecked runtime concat is variadic and conj accepts 2+.
-const checked: Readonly<Record<string, string>> = {
-  reverse: "(-> (List a) (List a))",
-  sqrt: "(-> Float Float)",
-  reduce: "(-> (-> b a b) b (List a) b)",
-  conj: "(-> (List a) a (List a))",
-  concat: "(-> (List a) (List a) (List a))",
-  quot: "(-> Int Int Int)",
-};
-
-export const builtinContracts: ReadonlyMap<string, ResolvedBuiltinContract> = new Map(
-  entries.map(([name, entry]) => [name, {
-    ...entry,
-    ...(checked[name] ? { checked: checked[name] } : {}),
-    implementation: defaultBuiltins[name],
-    scheme: builtinScheme(name),
-    lowering: builtinEmissions.get(name) ?? builtinArithmeticOperators.get(name),
-  }]),
-);
+const contracts = new Map<string, ResolvedBuiltinContract>();
+for (const [name, spec] of builtinSpecs) {
+  const runtime = spec.runtime.evaluator === "default";
+  const hm = spec.checking === "core";
+  const lowering = builtinEmissions.get(name)?.map(plan => emissionView(plan, "contract")) ?? builtinArithmeticOperators.get(name);
+  const effect = lowering !== undefined;
+  if (!runtime && !hm && !effect) continue;
+  const gap = reason(spec, runtime, hm, effect);
+  contracts.set(name, {
+    runtime, hm, effect, ...(gap && { reason: gap }),
+    ...(spec.checked && { checked: checkedDisplay(spec.signature!, spec.checked) }),
+    implementation: defaultBuiltins[name], scheme: builtinScheme(name), lowering,
+  });
+}
+export const builtinContracts: ReadonlyMap<string, ResolvedBuiltinContract> = contracts;

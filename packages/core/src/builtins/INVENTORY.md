@@ -1,8 +1,123 @@
-# Builtin Inventory (Snapshot: 2026-12-29)
+# Builtin Inventory (Snapshot: 2026-12-30)
 
-> Working document. Snapshot of all builtin definitions across `packages/core/src/` as of **2026-12-29**, after introducing `packages/core/src/builtins/shared.ts` (37 shared pure builtins) and resolving interpreter-agreement fixes.
+> Pre-migration audit of `packages/core/src/` on **2026-12-30**. Count spellings, including aliases, once. The 151 contract names, three kernel intrinsics, `none`, `and`, `or` and the previously omitted collection spelling `values` give **158**. Effect syntax with its own IR nodes is listed separately below. Counts describe registrations, not agreement on every input.
 
-## The Five Layers
+## How to read the six facets in the matrix
+
+The following rules apply to **every row**, including absent cells. They distinguish
+what can be generated from what needs implementation code.
+
+1. **Runtime** (first two columns): 111 default functions; 60 ordinary Effect names
+   (37 shared, 23 interpreter-specific). Registration and aliases can be references.
+   The bodies and VM opcodes stay code: representation conversion, diagnostics,
+   short-circuiting, host callbacks and the live Effect library require it. The
+   23 are six synchronous callback operations, four Option operations, four
+   object operations, eight Duration/Schedule constructors and `to-string`.
+2. **HM**: all 82 core and 24 additional Effect schemes can be data, including
+   numeric predicates, ordered quantifiers, rest arguments and constants. `coll`
+   marks 11 additional call rules (eight overlap schemes): membership, literal
+   keys, rows, closedness, dictionary types and unions require inference.
+   `infer-core.ts` also handles numeric promotion/arity, equality joins, numeric
+   reducers, `__dictionary`, `__float`, `__vector`, `succeed` and `apply`;
+   `get`/`__map-get` lower to record access (`infer-record.ts`). These algorithms
+   cannot be reconstructed from a first-class function type.
+3. **Kernel**: 85 fixed entries, all representable (82 core schemes plus the
+   three intrinsics). Use the first-class binary numeric signature, list-only
+   `count`, strict `Unknown`/`Never`, variadic-any `format`/`str`, variadic-fixed
+   `keyword` and homogeneous `__vector`. No automatic admission of row overloads
+   or Effect helpers. `Option`/`Result` also have trusted type declarations.
+4. **Emission**: 53 names / 61 overload slots in `builtinEmissions`, six
+   arithmetic names (including `/` again), two equality names. The shape audit
+   below covers all 60 ordinary names and the dedicated paths.
+5. **Contract** (`builtins/contracts.ts`): present for every row except
+   `__float`, `__vector`, `succeed`, `and`, `or`, `none`, `values`. Its flags
+   follow the default, core and ordinary emission/arithmetic columns respectively
+   (111 / 82 / 58); equality and syntax don't count as ordinary lowering.
+   All flags and arities can be data. The six checked displays are `reverse`,
+   `sqrt` (Float specialization), `reduce`, `conj`, `concat`, `quot`. Keep
+   unchecked arities separate, including `format` (1+), `keyword` (1–2),
+   `meta/get` (2–3) and the variadics below. `keyword?` and `symbol?` return
+   false on wrong arity in the evaluator. `join` takes two arguments as a
+   string operation and one in the unrelated Fiber combinator.
+6. **True-branch narrowing** (`infer-core.ts`, `detectTypeNarrowing`): only
+   `is-nil` → Unit, `is-string` → String, `is-number` → Float (`tNum`),
+   `is-boolean` → Bool, all on argument 0. These four are data. All other
+   rows prove nothing here, including similarly named runtime predicates.
+
+### Emission audit before migration
+
+Count the raw closure once per **overload slot**, including aliases. Parentheses,
+import use and identifiers are target concerns. Overrides are counted separately.
+
+| Raw shape | Slots | Names and strategy |
+| --- | ---: | --- |
+| First-argument method | 13 | `upcase`, `upper`, `downcase`, `lower`, `trim`, `starts-with?`, `ends-with?`, `split`, `join`, `includes?` ×2, `contains?` ×2 |
+| Method on argument 1 | 4 | `map`, `filter`, `any?` (`some`), `every?` (`every`); reorder callback |
+| Static call | 23 | Record `keys`, `vals`, `dissoc`, `has-key?`; Option `is-some`, `is-none`; Duration `millis`, `seconds`, `minutes`; Schedule `spaced`, `fixed`, `exponential` ×2 each (number/Duration), `recurs`, `jittered`; `to-string`, `sqrt`, `abs` ×2, `ceil`, `floor` |
+| Operator | 7 | Binary `mod` (`%`), `/`, `<`, `<=`, `>`, `>=`; unary `not` |
+| Property | 3 | `count` ×2 (list/string length); `empty?` (length compared with zero) |
+| Composed shapes | 8 | `quot` (truncate division), `round` (floor after adding 0.5), `first` (Option around index), `find` (Option around method), `reduce` (method on argument 2 with explicit result type), `reverse` (copy then method), `concat`/`conj` (spread both/first) |
+| Custom binders | 3 | `get-or-else` (contextually typed lazy default, parenthesize object body); `sum` ×2 (fresh accumulator/item names and zero seed). Keep target-specific rendering. |
+
+No raw closure calls a Forma helper. **Eleven names** have overrides in both
+`builtinFunction` and direct `application` in `effect-typescript.ts`:
+
+- `mod`/`quot` always use `__formaMod`/`__formaQuot` (including zero checks).
+- `abs`, `round`, `floor`, `ceil`, `sum` wrap **prim Int** results with
+  `__formaInt`. `checked.ts` selects Int/Float variants of `abs` and `sum`
+  from the unwrapped HM result; first-class values use the projected function.
+- `count`/`empty?`: property on sequences, `Object.keys` then length on
+  record-like receivers (struct, map, class, intersection, their brands, resolved
+  named aliases and nonempty all-record unions).
+- `includes?`/`contains?`: `Object.hasOwn` on record-like receivers, `.some`
+  with a fresh binder and `__formaEq` on resolved arrays of non-scalars or
+  possible Floats (including numeric variables and unions); otherwise `.includes`.
+  Direct calls inspect checked argument types; lifted calls inspect parameters.
+
+Other paths:
+
+- Six arithmetic forms: `+`, `-`, `*`, `/` fold operators with precedence,
+  unary negation and empty identities; `min`/`max` use static Math calls.
+  Wrap each Int step or result except `/` using `isIntMType` (also lifted binary
+  arrows). Equality `=`/`!=` uses strict operators for two scalar types (String,
+  Int, Float, Bool, Unit, Null, literals, Never, numeric variables and recursively
+  scalar aliases, brands and unions); otherwise `__formaEq` with optional negation.
+- Seven dedicated values: `get` chooses property, Option-wrapped property or
+  `Record.get` by checked access; `assoc` needs contextual object spread with
+  computed key, literal field or class construction. `some`/`none` are static
+  Option calls; `and`/`or` short-circuit with distinct nullary constants. `str`
+  builds a custom escaped template, dropping literal Unit and coalescing
+  potentially nullish interpolations (Unit/Null/unknown/non-numeric variables,
+  aliases, brands and unions). `fail`/`succeed` use dedicated Effect nodes.
+- Outside ordinary values, all nine streams use static Stream calls (concurrency
+  options for `stream-map-effect`, typed seed thunk for `stream-run-fold`).
+  Of the 27 combinators listed below, 18 are straightforward static calls
+  (including contextual lambdas and `ref-make`'s type argument); `add-finalizer`
+  and `or-else-succeed` introduce thunks, `for-each`/`retry`/`repeat` assemble
+  options, `all` formats record/vector effects, `provide` captures context,
+  `config` selects a primitive reader/default and `decode` chooses a schema
+  by checked success type or reference. Three Layer operations use static
+  `mergeAll`, `provide` and `provideMerge` calls, merging multiple dependencies
+  first. These consume effect-specific IR.
+
+### Migration result (2026-12-30)
+
+`spec.ts` is the dependency-free source for all 158 spellings, including the
+registry references, direct/first-class arities, semantic failures, purity and
+the reasons for absent facets. The 37 shared registrations resolve 34 bodies
+and three aliases. HM and the kernel interpret the same signature trees; the
+frozen pre-migration kernel table and declarations are in
+`test/kernel/fixed-builtins.json`. The original acceptance rules are unchanged.
+
+All 61 ordinary overloads are data. `builtin-typescript.ts` renders target
+syntax; `effect-typescript.ts` handles type-directed selection, helpers and
+arithmetic. The only custom overload renderers are `sum` (two slots) and
+`get-or-else` (one). `emit` remains a lazy compatibility accessor for public
+callers. Dedicated syntax, access nodes and Effect combinators still use
+their own IR. This covers builtin strategies only; RFC 0037's complete
+target-neutral program representation remains planned.
+
+## Source locations at audit time
 
 1. **`defaultBuiltins`** (`packages/core/src/builtins/*.ts` — 111 names): runtime `BuiltinFn` implementations used by both the compile-time tree-walking evaluator (`evaluator/eval-core.ts`) and the bytecode VM (`vm/vm.ts` via `Op.CALL_BUILTIN` and `KBuiltin`). In addition, `vm/compile-core.ts` inlines 2-argument calls to 10 binary operators (`+`, `-`, `*`, `/`, `mod`, `=`, `<`, `>`, `<=`, `>=`) into dedicated opcodes (`Op.ADD`, `Op.SUB`, `Op.MUL`, `Op.DIV`, `Op.MOD`, `Op.EQ`, `Op.LT`, `Op.GT`, `Op.LTE`, `Op.GTE`) when unshadowed, and both evaluator and VM special-case `None`/`Option.None` and `__float`. Core macros in `preludes/kernel.lisp` expand `not`, `and`, `or`, `when`, `unless`, `cond`, `->`, `->>` before VM execution.
 2. **`effect-runner`** (`packages/core/src/mechanics/effect-runner.ts`): in-process Effect interpreter with:
@@ -66,11 +181,11 @@ Remaining verified differences between the VM (`Evaluator.evaluateExprs`), compi
    - `defaultBuiltins`: `(decode runtime-schema value)` validates/transforms against a `:schema/type` map.
    - `effect-runner.ts`: `(decode SchemaType value)` is an Effect combinator validating against live Effect `Schema` codecs built exhaustively over `MECHANICS_SCHEMA_KINDS` / `MECHANICS_SCHEMA_PRIMITIVES` (matching generated Effect TypeScript, crashing loudly on unrecognised schema kinds or primitive names).
 6. **Variadic arities in unchecked pure runtime vs. fixed arities in checked Effect**:
-   - `defaultBuiltins` allows variadic `(= 1 1 1)`, `(concat [1] [2] [3])`, `(conj [1] 2 3)`, `(assoc m :a 1 :b 2)`, `(dissoc m :a :b)`, and 3-arg `(get m :k default)`. HM & `effect-runner` accept fixed binary/ternary arities only.
+   - `defaultBuiltins` allows variadic `(= 1 1 1)`, `(concat [1] [2] [3])`, `(conj [1] 2 3)`, `(assoc m :a 1 :b 2)`, `(dissoc m :a :b)`, and 3-arg `(get m :k default)`. The ordinary schemes/Effect paths are binary or ternary. Core row inference additionally accepts multiple key/value pairs for `assoc` and zero or more keys for `dissoc`.
 7. **`not` in unexpanded compile-time eval**:
    - Pure VM expands `(not x)` via `preludes/kernel.lisp` macro to `(if x false true)`. Unexpanded `evaluateCompileTimeExprs` fails with `Unbound symbol: not`. `effect-runner.ts` implements `not` as a builtin (`!isFormaTruthy(x)`).
 
-## Complete Builtin Matrix (157 Names)
+## Complete Builtin Matrix (158 Names)
 
 Columns:
 - **`defaultBuiltins`**: module in `packages/core/src/builtins/` (`+VM` = 2-arg inline opcode in `vm/compile-core.ts`)
@@ -238,6 +353,7 @@ Columns:
 | `uppercase` | — | — | — | `core` | yes | Legacy HM-only spelling (no runtime). |
 | `validate` | `schema` | — | — | — | — | Pure runtime schema validation. |
 | `vals` | `data` | `evalBuiltin` | `builtinEmissions` (`Record.values`) | `effect` + `coll` | — | Representation differs (`Map.values()` vs `Object.values()`), though produces identical arrays for matching entries. |
+| `values` | — | — | — | `coll` | — | Call-only spelling of `vals` in collection inference; no function registration. |
 
 ### Effect-Only Combinators and Stream Operations (Outside the Pure Builtin Table)
 

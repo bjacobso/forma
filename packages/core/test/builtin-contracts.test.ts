@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Effect } from "effect";
-import ts from "typescript";
 import { Reader, Evaluator, Type, Mechanics } from "../src/index.js";
 import { defaultBuiltins } from "../src/builtins/index.js";
 import { builtinContracts } from "../src/builtins/contracts.js";
+import { builtinSpecs } from "../src/builtins/spec.js";
 import { builtinScheme } from "../src/type/builtin-schemes.js";
 import { builtinEmissions, builtinArithmeticOperators } from "../src/mechanics/checked-contract.js";
 import { normalizeCoreProgram } from "../src/surface/core.js";
@@ -19,15 +19,7 @@ const run = (text: string, interpreter: boolean) => {
 
 describe("builtin contracts", () => {
   it("accounts for every registered name and declared pass", () => {
-    // The HM provider is a switch, not an enumerable map. Enumerate its literal
-    // cases with the TS parser so a new case cannot silently escape the audit.
-    const file = ts.createSourceFile("builtin-schemes.ts", readFileSync(new URL("../src/type/builtin-schemes.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest);
-    const hm = new Set<string>();
-    const visit = (node: ts.Node): void => {
-      if (ts.isCaseClause(node) && ts.isStringLiteral(node.expression)) hm.add(node.expression.text);
-      ts.forEachChild(node, visit);
-    };
-    visit(file);
+    const hm = new Set([...builtinSpecs].filter(([, spec]) => spec.checking === "core").map(([name]) => name));
     const runtime = new Set(Object.keys(defaultBuiltins));
     const effect = new Set([...builtinEmissions.keys(), ...builtinArithmeticOperators.keys()]);
     expect([...new Set([...runtime, ...hm, ...effect])].sort()).toEqual([...builtinContracts.keys()].sort());
