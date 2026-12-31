@@ -423,7 +423,7 @@ describe("conformance/flow-soundness CLI / module-resolver reachability (RFC 003
   });
 });
 
-describe("conformance/flow-soundness module-path vs library-path parity (all 42 fixtures)", () => {
+describe(`conformance/flow-soundness module-path vs library-path parity (all ${MANIFEST.cases.length} fixtures)`, () => {
   // Every fixture in conformance/flow-soundness/ can be checked as a file module;
   // flow/f08-host-call-journal.lisp supplies its host builtin `send-public` via
   // ModuleCoreOptions.bindings and ModuleCheckOptions.builtinScheme, matching
@@ -484,4 +484,110 @@ describe("conformance/flow-soundness module-path vs library-path parity (all 42 
       }
     });
   }
+});
+
+describe("RFC 0039 Stage 2 audit regressions (fixed-point, fail-closed limits, branch closures, linearity callbacks)", () => {
+  const checkCodes = (source: string, sourceId: string): string[] =>
+    Effect.runSync(inferSource(source, { sourceId }))
+      .diagnostics.filter((d) => d.severity !== "warning")
+      .map((d) => d.code ?? "<no-code>");
+
+  test("recursive higher-order closure wrapping fails closed with flow/analysis-limit", () => {
+    const source = `
+      (lattice Sensitivity [Public < PII])
+      (: ssn (Classified String PII))
+      (define ssn "000-00-0000")
+      (: wrap-only (-> Int (-> String String) String))
+      (define wrap-only [n f]
+        (if (= n 0)
+            (f ssn)
+            (wrap-only (- n 1) (fn [x] (f x)))))
+      (define run [] (wrap-only 10 (fn [x] x)))
+    `;
+    expect(checkCodes(source, "audit-wrap-limit.lisp")).toContain("flow/analysis-limit");
+  });
+
+  test("recursive global return flowing into a sink inside recursion is caught by fixed-point iteration", () => {
+    const source = `
+      (lattice Sensitivity [Public < PII])
+      (: ssn (Classified String PII))
+      (define ssn "000-00-0000")
+      (: publish (-> (Classified String Public) String))
+      (define publish [s] s)
+      (: rec-then-sink (-> Int String))
+      (define rec-then-sink [n]
+        (if (= n 0)
+            (let [v (rec-then-sink 1)]
+              (let [_ (publish v)]
+                "done"))
+            ssn))
+      (define run [] (rec-then-sink 0))
+    `;
+    expect(checkCodes(source, "audit-rec-sink.lisp")).toContain("flow/level-violation");
+  });
+
+  test("branch-joined closures preserve all reachable callees and catch leaks", () => {
+    const source = `
+      (lattice Sensitivity [Public < PII])
+      (: ssn (Classified String PII))
+      (define ssn "000-00-0000")
+      (: publish (-> (Classified String Public) String))
+      (define publish [s] s)
+      (define bad [flag]
+        (let [f (if flag publish (fn [x] x))]
+          (f ssn)))
+    `;
+    expect(checkCodes(source, "audit-branch-closure.lisp")).toContain("flow/level-violation");
+  });
+
+  test("reduce fixed-point catches multi-step (>2) accumulator field taint shift", () => {
+    const source = `
+      (lattice Sensitivity [Public < PII])
+      (: ssn (Classified String PII))
+      (define ssn "000-00-0000")
+      (: publish (-> (Classified String Public) String))
+      (define publish [s] s)
+      (define step [acc elem] {:a acc.b :b acc.c :c elem})
+      (define run []
+        (let [out (reduce step {:a "ok" :b "ok" :c "ok"} [ssn])]
+          (publish out.a)))
+    `;
+    expect(checkCodes(source, "audit-reduce-3step.lisp")).toContain("flow/level-violation");
+  });
+
+  test("joining a known ADT constructor with an external ADT does not skip sibling match arms", () => {
+    const source = `
+      (lattice Sensitivity [Public < PII])
+      (type Event (Tagged (PublicNote (Classified String Public))
+                          (PrivateNote (Classified String PII))))
+      (: publish (-> (Classified String Public) String))
+      (define publish [s] s)
+      (: check-event (-> Bool Event String))
+      (define check-event [flag ext]
+        (let [e (if flag (PublicNote "ok") ext)]
+          (match e
+            (PublicNote m) (publish m)
+            (PrivateNote s) (publish s))))
+    `;
+    expect(checkCodes(source, "audit-ctor-join.lisp")).toContain("flow/level-violation");
+  });
+
+  test("inline lambda passed to map cannot duplicate a linear resource", () => {
+    const source = `
+      (type :linear Token (Tagged (Tok Int)))
+      (: bad (-> Token (List (List Token))))
+      (define bad [t] (map (fn [x] [x x]) [t]))
+    `;
+    expect(checkCodes(source, "audit-map-inline-dup.lisp")).toContain("linear/already-consumed");
+  });
+
+  test("layer service method cannot drop a linear parameter", () => {
+    const source = `
+      (type :linear Token (Tagged (Tok Int)))
+      (service Gate (: accept (-> Token (Effect Int [] []))))
+      (layer BadGate :provides Gate
+        (define accept [t] (succeed 0)))
+    `;
+    expect(checkCodes(source, "audit-layer-linear-drop.lisp")).toContain("linear/unconsumed");
+  });
 });

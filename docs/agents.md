@@ -74,9 +74,11 @@ store-level proposal application remain planned). The language server resolves m
 `forma:*` libraries, and `forma.json` / `package.json#forma` packages; workspace analysis memoizes
 closed HM SCCs per document. An experimental fail-closed kernel (`packages/core/src/kernel/`, RFC 0038 Stages 1–2; currently accepting 91 / 97 valid corpus fixtures across 189 files with 0 `--kernel` corpus disagreements, including dictionary-passed type classes) is available behind opt-in `forma check --kernel` (warning with exit 0 on `kernel/unsupported-construct` coverage gaps, failing with exit 1 on any other `kernel/*` disagreement) but is off by default and is not yet a full trust boundary; experimental
 linear/affine capability types and the PII information-flow lattice are now
-reachable from `forma check` (RFC 0039 Stage 1) but still have known soundness
-gaps (24 leaks across 34 adversarial cases; Stages 2–4 proposed) and are not
-security guarantees.
+reachable from `forma check` (RFC 0039 Stage 1) and close all 20 unambiguous
+adversarial leaks plus both over-strict safe twins (RFC 0039 Stage 2), while 4
+unlabelled-sink leaks and 1 unclear case remain across the original 34
+adversarial cases (Stages 3–4 proposed) and neither pass is a security
+guarantee.
 A fresh clone uses
 `pnpm install --frozen-lockfile` without a sibling checkout or link step.
 
@@ -132,6 +134,6 @@ A fresh clone uses
 - [Direction: one checked core (RFC 0036)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0036-direction-one-checked-core.md): Proposed language direction covering untrusted elaborators over a fail-closed kernel, one scoped-label row algebra, manifest-governed targets with Effect TypeScript as the sole full runtime, and recommendations for maintainer decisions.
 - [Target manifests and conformance (RFC 0037)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0037-target-manifests-and-conformance.md): Proposed machine-readable per-target manifests, pre-emission capability diagnostics, target-neutral core IR, and cross-backend conformance suite (Stage 1 interpreter vs. Effect TS parity fixes implemented).
 - [Fail-closed kernel (RFC 0038)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0038-fail-closed-kernel.md): Amends RFC 0022 Stage 1 to close kernel soundness holes (fixed builtin table, labelled variant types, fail-closed unsupported constructs, isolation from `type/`) and wires opt-in experimental `forma check --kernel` (Stages 1–2 and opt-in `--kernel` wiring implemented; default-on gate and Stage 4 planned).
-- [Flow and linearity soundness (RFC 0039)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0039-flow-and-linearity-soundness.md): Reachability and soundness plan for the experimental PII information-flow and linear/affine passes, gated by the 34-case adversarial audit suite (Stage 1 CLI/host/Effect reachability implemented; Stages 2–4 soundness fixes proposed).
+- [Flow and linearity soundness (RFC 0039)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0039-flow-and-linearity-soundness.md): Reachability and soundness plan for the experimental PII information-flow and linear/affine passes, gated by `conformance/flow-soundness/` (Stage 1 CLI/host/Effect reachability and Stage 2 core soundness implemented, reducing known leaks from 24 to 4 unlabelled-sink cases; Stages 3–4 proposed).
 - [Named steps, Effect service-call journals, step pre-fills, parked outcomes, and virtual clock (RFC 0041)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0041-effect-steps-service-journals-and-virtual-clock.md): In-process Effect program testing (`forma test`), stable `{ name, occurrence }` step identity, `forma-journal/v1` service-call record/replay, check-time validated step pre-fills, non-continuation parked outcomes, and virtual time (`clock-now`, `hours`, `days`, `clock-advance`, `clock-set`); interpreter-only limits and proposed generated-TS adapters documented.
 - [Runtime value representation (RFC 0042)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0042-runtime-value-representation.md): Proposed shared data representation for the tree evaluator, VM, Effect interpreter and generated TypeScript.

@@ -1,0 +1,22 @@
+; Sound checker: ACCEPT — a linear Token threaded through a chain of 13 polymorphic helpers and consumed once at the end.
+(type :linear Token (Tagged (Tok Int)))
+(: use-token (-> Token Int))
+(define use-token [t] (match t (Tok n) n))
+
+(define h0 [x] x)
+(define h1 [x] (h0 x))
+(define h2 [x] (h1 x))
+(define h3 [x] (h2 x))
+(define h4 [x] (h3 x))
+(define h5 [x] (h4 x))
+(define h6 [x] (h5 x))
+(define h7 [x] (h6 x))
+(define h8 [x] (h7 x))
+(define h9 [x] (h8 x))
+(define h10 [x] (h9 x))
+(define h11 [x] (h10 x))
+(define h12 [x] (h11 x))
+
+(: run (-> Token Int))
+(define run [tok] (use-token (h12 tok)))
+(run (Tok 7))

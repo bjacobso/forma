@@ -15,8 +15,9 @@
   not on by default and is not yet a full trust boundary. Linear/affine
   capability types (`packages/core/src/type/linearity.ts`) and the PII
   information-flow lattice (`packages/core/src/type/info-flow.ts`, #210) are
-  **experimental** passes, now reachable from `forma check` (Stage 1), with
-  known soundness gaps
+  **experimental** passes, now reachable from `forma check` (Stage 1) with Stage
+  2 core soundness fixes landed, while unlabelled sinks, explicit `Dynamic`,
+  journal redaction, and kernel integration remain open
   ([RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)).
 - Type-system extensions in the unified HM checker: direct-style algebraic
   effects and unified tail-resumptive `handle` (RFC 0003 Stage 1, #207),
@@ -193,12 +194,14 @@ memoization; a VS Code extension is on hold.
 
 Linear/affine capability types (`packages/core/src/type/linearity.ts`) and the
 PII information-flow lattice (`packages/core/src/type/info-flow.ts`) are
-**experimental** and must not be treated as security guarantees today. Stage 1
-of [RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)
+**experimental** and must not be treated as security guarantees today. Stages
+1–2 of [RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)
 made both checks reachable from `forma check`, host `service` files, and
-`forma build --target effect-ts` without changing either pass's soundness rules.
-The passes still accept 25 of 34 adversarial cases (24 leaks, 1 unclear) and
-reject 2 safe control twins; Stages 2–4 propose the soundness fixes.
+`forma build --target effect-ts` and closed all 20 unambiguous adversarial leaks
+plus both over-strict safe twins. Four unlabelled-sink leaks (`f07`–`f10`) and
+one unclear pure-trap case (`l04`) remain across the original 34 adversarial
+cases; Stages 3–4 propose unlabelled-sink policy, explicit `Dynamic`, automatic
+journal redaction, and kernel integration.
 
 ### One checked core, many analyses (proposed)
 
@@ -315,22 +318,20 @@ remain planned:
 
 The experimental PII information-flow (`packages/core/src/type/info-flow.ts`)
 and linear/affine (`packages/core/src/type/linearity.ts`) passes are **not a
-security boundary**. Before Stage 1 fixes, both were unreachable from
-`forma check` (`module/private-name` on `Classified` and `(type :linear ...)`),
-failed on host `service` files (`flow/unknown-level` and constructor lookup
-failures), and crashed `forma build --target effect-ts` on `lattice`. Stage 1
-fixed reachability across `forma check`, `Modules.checkModuleGraph`, host
-`Engine.typecheck`, and `forma build --target effect-ts` (all 6 baselines work
-and all 42 conformance fixtures agree between the module path and
-`inferSource`), without changing either pass's soundness rules. On both paths,
-**25 / 34** adversarial programs remain accepted (**24 leaks**: 20 unambiguous
-+ 4 depending on unlabelled-sink policy, with 13 demonstrated by execution;
-**1 unclear**; **9 sound**; **2 safe twins over-strictly rejected**). All 34
-cases, 6 baselines and 2 safe twins are recorded with their current
-classifications in `conformance/flow-soundness/` under a two-directional test.
-Remaining soundness fixes:
+security boundary**. Stage 1 fixed reachability across `forma check`,
+`Modules.checkModuleGraph`, host `Engine.typecheck`, and
+`forma build --target effect-ts`. Stage 2 (2026-12-29) closed all **20**
+unambiguous leaks (failure channels, annotated/higher-order boundaries,
+container/record fields, mutable `Ref` cells, `layer` methods, polymorphic and
+builtin linearity, pattern bindings, top-level linear definitions, and
+linear-to-`Unknown` coercion) and both over-strict safe twins across all three
+check paths. Across the 96-fixture `conformance/flow-soundness/` suite under a
+two-directional test, **91** cases are `sound` (including **29 / 34** original
+adversarial cases and all 40 safe twins/valid programs), **4** remain `known-leak`
+(`f07`–`f10`, depending on undecided unlabelled-sink policy), **0** are
+over-strict, and **1** remains `unclear` (`l04`). Remaining work:
 [RFC 0039](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0039-flow-and-linearity-soundness.md)
-Stages 2–4.
+Stages 3–4.
 
 ### Target-neutral IR
 
