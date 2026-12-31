@@ -396,6 +396,7 @@ const DIRECT_EFFECT_HEADS: ReadonlySet<string> = new Set([
   "handle",
   "do!",
   "<-",
+  "step",
   "when",
   "unless",
   "scoped",
@@ -408,6 +409,7 @@ const DIRECT_EFFECT_HEADS: ReadonlySet<string> = new Set([
   "fork",
   "interrupt",
   "sleep",
+  "clock-now",
   "timeout",
   "retry",
   "repeat",
@@ -443,6 +445,7 @@ const DIRECT_COMBINATOR_SPECS: ReadonlyMap<string, { readonly args: readonly Dir
   ["join", { args: ["value"] }],
   ["interrupt", { args: ["value"] }],
   ["sleep", { args: ["value"] }],
+  ["clock-now", { args: [] }],
   ["timeout", { args: ["effect", "value"] }],
   ["retry", { args: ["effect"] }],
   ["repeat", { args: ["effect"] }],
@@ -676,12 +679,13 @@ function containsHandle(e: SExpr): boolean {
   if (e._tag !== "List" || e.items.length === 0) return false;
   const h = head(e);
   if (h === "quote" || h === "quasiquote") return false;
-  if (h === "handle") return true;
+  if (h === "handle" || h === "step") return true;
   return e.items.some(containsHandle);
 }
 
 interface LiftOptions {
   readonly forHm: boolean;
+  readonly seenSteps?: Set<string>;
 }
 
 function wrapLifted(anchor: SExpr, lifted: readonly (readonly [SExpr, SExpr])[], bodyExpr: SExpr): SExpr {
@@ -946,6 +950,28 @@ function liftToEffect(
       return call(expr, "<-", liftToEffect(expr.items[1]!, env, scope, counter, options));
     }
 
+    if (h === "step") {
+      if (expr.items.length < 3) {
+        throw surfaceError("step expects a literal name and a body.", expr, "artifact/effect-body");
+      }
+      const nameNode = expr.items[1]!;
+      const stepName = nameNode._tag === "Str" ? nameNode.value : name(nameNode)?.startsWith(":") ? name(nameNode)!.slice(1) : undefined;
+      if (!stepName) {
+        throw surfaceError("step name must be a keyword or string literal.", nameNode, "artifact/effect-body");
+      }
+      if (options.seenSteps) {
+        if (options.seenSteps.has(stepName)) {
+          throw surfaceError(`Duplicate step name :${stepName} in one scope.`, expr, "mechanics/duplicate-step");
+        }
+        options.seenSteps.add(stepName);
+      }
+      const liftedBody = liftDirectEffectBody(expr.items.slice(2), env, scope, options, counter);
+      if (options.forHm) {
+        return ensureEffectForHm(liftedBody, expr, env, scope);
+      }
+      return list(expr, [expr.items[0]!, nameNode, ...liftedBody]);
+    }
+
     if (h && !scope.has(h) && (env.serviceMethods.has(h) || env.operations.has(h))) {
       const lifted: (readonly [SExpr, SExpr])[] = [];
       const args = expr.items.slice(1).map(a => liftValue(a, env, scope, lifted, counter, options));
@@ -1197,20 +1223,21 @@ function liftDirectEffectBody(
   options: LiftOptions,
   counter: { n: number } = { n: 0 },
 ): readonly SExpr[] {
+  const opts = options.seenSteps ? options : { ...options, seenSteps: new Set<string>() };
   if (bodyForms.length === 0) return bodyForms;
   if (bodyForms.length === 1) {
-    return [liftToEffect(bodyForms[0]!, env, scope, counter, options)];
+    return [liftToEffect(bodyForms[0]!, env, scope, counter, opts)];
   }
   const outBindings: SExpr[] = [];
   for (let i = 0; i < bodyForms.length - 1; i++) {
     const step = bodyForms[i]!;
-    const liftedStep = liftToEffect(step, env, scope, counter, options);
-    const stepEff = options.forHm && !isDirectEffectExpr(liftedStep, env, scope)
+    const liftedStep = liftToEffect(step, env, scope, counter, opts);
+    const stepEff = opts.forHm && !isDirectEffectExpr(liftedStep, env, scope)
       ? call(step, "succeed", liftedStep)
       : liftedStep;
     outBindings.push(sym(step, "_"), stepEff);
   }
-  const liftedLast = liftToEffect(bodyForms[bodyForms.length - 1]!, env, scope, counter, options);
+  const liftedLast = liftToEffect(bodyForms[bodyForms.length - 1]!, env, scope, counter, opts);
   return [call(bodyForms[0]!, "do!", vector(bodyForms[0]!, outBindings), liftedLast)];
 }
 
@@ -1326,7 +1353,7 @@ function containsNestedDirectStyle(e: SExpr, env: DirectEffectEnv, scope: Readon
   if (e._tag !== "List" || e.items.length === 0) return false;
   const h = head(e);
   if (!h || h === "quote" || h === "quasiquote" || h === "fn" || h === "lambda") return false;
-  if (h === "handle") return true;
+  if (h === "handle" || h === "step") return true;
   if (h === "let" && e.items[1]?._tag === "Vector") {
     const inner = new Set(scope);
     for (let i = 0; i + 1 < e.items[1].items.length; i += 2) {

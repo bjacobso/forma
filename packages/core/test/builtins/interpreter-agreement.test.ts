@@ -115,7 +115,11 @@ async function runEffect(type: string, expr: string): Promise<InterpreterObserva
     return { exit: "success", value: canonicalJson(result.value) };
   }
   const message = String(
-    (result.exit === "failure" ? (result.defects[0] ?? result.errors[0]) : result.defects[0]) ?? result.exit,
+    (result.exit === "failure"
+      ? (result.defects[0] ?? result.errors[0])
+      : result.exit === "parked"
+        ? "parked"
+        : result.defects[0]) ?? result.exit,
   );
   return { exit: "error", kind: classifyFailure(message), message };
 }

@@ -69,6 +69,7 @@ export const EFFECT_COMBINATORS: ReadonlySet<string> = new Set([
   "join",
   "interrupt",
   "sleep",
+  "clock-now",
   "timeout",
   "retry",
   "repeat",
@@ -528,6 +529,13 @@ export const inferEffectCombinator = (
         }
         yield* checkDurationArg(env, expr.args[0]!, inferExpr);
         return buildOperationalEffect(tNil);
+      }
+
+      case "clock-now": {
+        if (expr.args.length !== 0) {
+          return yield* ctx.fail(origin, { code: "typecheck/arity", message: "clock-now expects 0 arguments" });
+        }
+        return buildOperationalEffect(tInt);
       }
 
       case "timeout": {

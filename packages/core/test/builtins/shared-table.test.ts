@@ -76,7 +76,7 @@ describe("builtin specifications", () => {
     const extraScheme = effectBuiltinScheme(() => undefined);
     expect(collectionOperations).toEqual(namesWhere(s => s.call === "collection"));
     expect(new Set(KERNEL_BUILTINS.keys())).toEqual(namesWhere(s => s.kernel !== "outside-core"));
-    expect(builtinSpecs.size).toBe(158);
+    expect(builtinSpecs.size).toBe(160);
     for (const [name, spec] of builtinSpecs) {
       const { runtime, checking, signature, arity, kernel } = spec;
       expect([spec.name, ...spec.aliases], name).toContain(name);
@@ -122,7 +122,7 @@ describe("builtin specifications", () => {
   });
 
   test("the projection is data; only the two binder strategies require custom target code", () => {
-    expect(builtinEmissions.size).toBe(53);
+    expect(builtinEmissions.size).toBe(55);
     expect(builtinArithmeticOperators.size).toBe(6);
     expect(structuredClone(builtinEmissions)).toEqual(builtinEmissions);
     expect(structuredClone(builtinSpecs)).toEqual(builtinSpecs);
@@ -142,7 +142,7 @@ describe("builtin specifications", () => {
         for (const index of overload.contextualArgs ?? []) expect(overload.params[index]).toBeDefined();
       }
     }
-    expect(count).toBe(61);
+    expect(count).toBe(63);
     expect(custom.sort()).toEqual(["get-or-else:lazy-default", "sum:sum", "sum:sum"]);
   });
 

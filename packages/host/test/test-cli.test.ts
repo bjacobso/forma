@@ -468,3 +468,138 @@ it("qualifies prelude source IDs by package name so dependencies with identical 
     ]);
   }
 }, 30_000);
+
+it("runs Effect program tests with handle mocks, is/is=/is-fail, filtering, and JSON output", () => {
+  const dir = mkdtempSync(join(tmpdir(), "forma-effect-test-"));
+  dirs.push(dir);
+  writeFileSync(
+    join(dir, "app.lisp"),
+    `(export User NotFound Users greet)
+(type User {:id String :name String})
+(error NotFound {:id String})
+(service Users (: find (-> String (Effect User [NotFound]))))
+
+(: greet (-> String (Effect String [NotFound] [Users.find])))
+(define greet [id]
+  (let [u (Users.find id)]
+    (str "Hi, " u.name)))
+
+(test "dormant imported effect test"
+  (is false))
+`,
+  );
+  writeFileSync(
+    join(dir, "app-test.lisp"),
+    `(import "forma:test" [test is is= is-fail])
+(import "./app.lisp" [User NotFound Users greet])
+
+(test "greets mocked user"
+  (let [msg (handle (greet "1")
+              (Users.find [uid] {:id uid :name "Ada"}))]
+    (is= msg "Hi, Ada")))
+
+(test "asserts declared failure"
+  (let [err (is-fail NotFound
+              (handle (greet "99")
+                (Users.find [uid] (fail (NotFound {:id uid})))))]
+    (is= err.id "99")))
+
+(test "failing assertion reports location"
+  (let [msg (handle (greet "1")
+              (Users.find [uid] {:id uid :name "Ada"}))]
+    (is= msg "Wrong")))
+`,
+  );
+
+  const full = run(dir, "--json");
+  expect(full.status).toBe(1);
+  const data = JSON.parse(full.stdout);
+  expect(data.files).toEqual([expect.objectContaining({ status: "passed" })]);
+  expect(data.results.map((r: { name: string; status: string }) => [r.name, r.status])).toEqual([
+    ["greets mocked user", "passed"],
+    ["asserts declared failure", "passed"],
+    ["failing assertion reports location", "failed"],
+  ]);
+  expect(data.results[2].diagnostics[0]).toMatchObject({
+    code: "test/assertion",
+    message: "expected Wrong, actual Hi, Ada",
+    span: { startLine: 18, startColumn: 5 },
+  });
+
+  const filtered = run(dir, "--filter", "greets", "--json");
+  expect(filtered.status, filtered.stdout + filtered.stderr).toBe(0);
+  expect(JSON.parse(filtered.stdout).results.map((r: { name: string }) => r.name)).toEqual(["greets mocked user"]);
+});
+
+it("rejects Effect test with unsupplied service requirement before running any test", () => {
+  const dir = mkdtempSync(join(tmpdir(), "forma-effect-req-"));
+  dirs.push(dir);
+  writeFileSync(
+    join(dir, "missing-test.lisp"),
+    `(import "forma:test" [test is=])
+(service Mailer (: send (-> String String (Effect Unit))))
+(: notify (-> String (Effect Unit [] [Mailer.send])))
+(define notify [to] (Mailer.send to "hi"))
+
+(test "first test would pass"
+  (is= 1 1))
+
+(test "unsupplied mailer"
+  (notify "ada@example.com"))
+`,
+  );
+
+  const res = run(dir, "--json");
+  expect(res.status).toBe(1);
+  const data = JSON.parse(res.stdout);
+  expect(data.results).toEqual([]);
+  expect(data.files[0].status).toBe("failed");
+  expect(data.files[0].diagnostics).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        code: "test/requirement",
+        message: expect.stringContaining("Mailer.send"),
+        span: expect.objectContaining({ startLine: 10 }),
+      }),
+    ]),
+  );
+});
+
+it("runs the checked-in handbook reminder conformance fixture", () => {
+  const root = resolve(import.meta.dirname, "../../../");
+  const res = run(root, "conformance/effect-tests/handbook-reminder", "--json");
+  expect(res.status, res.stdout + res.stderr).toBe(0);
+  const data = JSON.parse(res.stdout);
+  expect(data.ok).toBe(true);
+  expect(data.results).toHaveLength(5);
+  expect(data.results.every((r: { status: string }) => r.status === "passed")).toBe(true);
+});
+
+it("round-trips Effect service-call journals through host forma-journal/v1 parser", async () => {
+  const { Mechanics } = await import("@forma-language/core");
+  const { parseJournalJsonl, serializeJournalJsonl } = await import("../src/journal.js");
+  const source = `
+(error MailError {:reason String})
+(service Mailer (: send (-> String (Effect Unit [MailError]))))
+(: main (Effect Unit [MailError]))
+(define main
+  (handle (step :notify (Mailer.send "ada@example.com"))
+    (Mailer.send [_] (fail (MailError {:reason "offline"})))))
+`;
+  const exit = await Mechanics.runEffectProgram(source, { entry: "main", journal: { mode: "record" } });
+  expect(exit.exit).toBe("failure");
+  if (exit.exit !== "failure") return;
+  expect(exit.journal).toBeDefined();
+  const jsonl = Mechanics.serializeEffectJournalJsonl(exit.journal!);
+  const hostParsed = parseJournalJsonl(jsonl);
+  expect(hostParsed.header.format).toBe("forma-journal/v1");
+  expect(hostParsed.header.mode).toBe("effect-service");
+  expect(hostParsed.entries).toHaveLength(1);
+  expect(hostParsed.entries[0]).toMatchObject({
+    effect: "Mailer",
+    name: "send",
+    step: { name: "notify", occurrence: 0 },
+    outcome: { ok: false, error: { tag: "MailError" } },
+  });
+  expect(parseJournalJsonl(serializeJournalJsonl(hostParsed))).toEqual(hostParsed);
+});

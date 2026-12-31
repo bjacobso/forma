@@ -867,6 +867,8 @@ class Generator {
       }
       case "Bind":
         return this.statements(node["value"], names, indent, mode);
+      case "Step":
+        return this.statements(node["body"], names, indent, mode);
       case "If":
         return [
           `${indent}if (${this.value(node["condition"], names, indent).code}) {`,
@@ -974,6 +976,8 @@ class Generator {
         return `Effect.fail(${this.errorValue(node["error"], names, indent)})`;
       case "Bind":
         return this.effectExpression(node["value"], names, indent);
+      case "Step":
+        return this.effectExpression(node["body"], names, indent);
       case "Catch":
         this.use("Effect");
         return layout(
@@ -1335,6 +1339,9 @@ class Generator {
       }
       case "log":
         return call("Effect.log", args.map((_, index) => value(index)));
+      case "clock-now":
+        this.use("Effect");
+        return "Effect.clockWith((clock) => clock.currentTimeMillis)";
       case "ref-make": {
         this.use("Ref");
         const type = this.info.effectTypes.get(node)?.success;

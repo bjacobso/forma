@@ -1,4 +1,11 @@
 import { Cause, Effect, Exit } from "effect";
+import { authorNames, diagnosticLocator } from "@forma-language/core/diagnostic";
+import {
+  checkEffectTestModuleGraph,
+  isEffectModuleGraphSources,
+  runElaboratedEffectProgram,
+  type EffectRunExit,
+} from "@forma-language/core/mechanics";
 import { ModuleError } from "@forma-language/core/modules";
 import { manifestPreludePaths } from "@forma-language/core/node";
 import { preludeCheckEffect } from "../prelude-check.js";
@@ -231,6 +238,128 @@ function selectedIrSource(
   );
 }
 
+/** Convert an `EffectRunExit` from an Effect test into failing diagnostics (empty when passed). */
+function effectExitDiagnostics(
+  exit: EffectRunExit,
+  fallbackSpan: Span,
+  sources: ReadonlyMap<string, string>,
+): readonly Diagnostic[] {
+  if (exit.exit === "success") return [];
+  const locate = diagnosticLocator((id) => sources.get(id));
+  const parseSpan = (raw: unknown): Span | undefined => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+    const rec = raw as Record<string, unknown>;
+    if (typeof rec["sourceId"] === "string" && typeof rec["startOffset"] === "number" && typeof rec["endOffset"] === "number") {
+      return {
+        sourceId: rec["sourceId"],
+        startOffset: rec["startOffset"],
+        endOffset: rec["endOffset"],
+      };
+    }
+    return undefined;
+  };
+  if (exit.exit === "failure") {
+    const diags: Diagnostic[] = [];
+    for (const err of exit.errors) {
+      if (err && typeof err === "object" && !Array.isArray(err)) {
+        const rec = err as Record<string, unknown>;
+        if (rec["_tag"] === "TestAssertion") {
+          const span = parseSpan(rec["span"]);
+          const details =
+            rec["details"] && typeof rec["details"] === "object" && !Array.isArray(rec["details"])
+              ? (rec["details"] as Readonly<Record<string, unknown>>)
+              : undefined;
+          diags.push(
+            locate({
+              code: "test/assertion",
+              severity: "error",
+              phase: "evaluate",
+              message: authorNames(String(rec["message"] ?? "Assertion failed.")),
+              span: span ?? fallbackSpan,
+              ...(details ? { details } : {}),
+            }),
+          );
+          continue;
+        }
+        if (rec["_tag"] === "JournalDiverged" || rec["_tag"] === "JournalExhausted") {
+          const span = parseSpan(rec["span"]);
+          const code = typeof rec["code"] === "string" ? rec["code"] : rec["_tag"] === "JournalExhausted" ? "journal/exhausted" : "journal/diverged";
+          const details =
+            rec["details"] && typeof rec["details"] === "object" && !Array.isArray(rec["details"])
+              ? (rec["details"] as Readonly<Record<string, unknown>>)
+              : undefined;
+          diags.push(
+            locate({
+              code,
+              severity: "error",
+              phase: "evaluate",
+              message: authorNames(String(rec["message"] ?? "Journal replay diverged.")),
+              span: span ?? fallbackSpan,
+              ...(details ? { details } : {}),
+            }),
+          );
+          continue;
+        }
+        const tag = typeof rec["_tag"] === "string" ? authorNames(rec["_tag"]) : "Error";
+        const payload = Object.fromEntries(Object.entries(rec).filter(([k]) => k !== "_tag"));
+        diags.push({
+          code: "test/unhandled-error",
+          severity: "error",
+          phase: "evaluate",
+          message: `Unhandled Effect error ${tag}${Object.keys(payload).length > 0 ? `: ${JSON.stringify(payload)}` : ""}`,
+          span: fallbackSpan,
+        });
+      } else {
+        diags.push({
+          code: "test/unhandled-error",
+          severity: "error",
+          phase: "evaluate",
+          message: `Unhandled Effect error: ${authorNames(String(err))}`,
+          span: fallbackSpan,
+        });
+      }
+    }
+    for (const defect of exit.defects) {
+      diags.push({
+        code: "evaluate/diagnostic",
+        severity: "error",
+        phase: "evaluate",
+        message: authorNames(defect),
+        span: fallbackSpan,
+      });
+    }
+    if (diags.length === 0) {
+      diags.push({
+        code: "evaluate/diagnostic",
+        severity: "error",
+        phase: "evaluate",
+        message: exit.interrupted ? "Effect test was interrupted." : "Effect test failed.",
+        span: fallbackSpan,
+      });
+    }
+    return diags;
+  }
+  if (exit.exit === "parked") {
+    const stepLabel = exit.step ? ` at step :${exit.step.name}#${exit.step.occurrence}` : "";
+    return [
+      {
+        code: "evaluate/diagnostic",
+        severity: "error",
+        phase: "evaluate",
+        message: `Unhandled parked outcome${stepLabel}; wrap with (run-parkable ...) to inspect and resume.`,
+        span: fallbackSpan,
+      },
+    ];
+  }
+  return exit.defects.map((defect) => ({
+    code: exit.exit === "timeout" ? "limit/steps" : "evaluate/diagnostic",
+    severity: "error" as const,
+    phase: "evaluate" as const,
+    message: authorNames(defect),
+    span: fallbackSpan,
+  }));
+}
+
 export function testFilesEffect(
   args: readonly string[],
 ): Effect.Effect<boolean, never, CliRuntime> {
@@ -440,6 +569,59 @@ export function testFilesEffect(
 
               yield* Effect.tryPromise({
                 try: async () => {
+                  const moduleSources = graph.modules.map((m) => ({
+                    id: m.id === graph.entry ? entryVirtualId : m.id,
+                    source: m.id === graph.entry ? source : m.source,
+                  }));
+                  const isEffectModule = isEffectModuleGraphSources(moduleSources);
+                  if (isEffectModule) {
+                    const effectChecked = checkEffectTestModuleGraph(
+                      moduleSources,
+                      entryVirtualId,
+                      packages?.table,
+                    );
+                    const checkedDiagnostics = remapDiagnosticsForMarkdown(
+                      restoreVirtualSourceIds(effectChecked.diagnostics),
+                      markdownPrograms,
+                    );
+                    if (!effectChecked.ok || checkedDiagnostics.some((d) => d.severity === "error") || !effectChecked.elaboration) {
+                      files.push({ module, status: "failed", diagnostics: checkedDiagnostics });
+                      return;
+                    }
+                    const parsed = await host.parse({ sourceId: module, source });
+                    const tests = cases(parsed.ast);
+                    files.push({ module, status: "passed", diagnostics: checkedDiagnostics });
+                    for (const test of tests.filter((t) => t.name.includes(filter))) {
+                      const span =
+                        entryProgram && isMarkdownPath(module)
+                          ? remapMarkdownSpan(entryProgram, test.span)
+                          : test.span;
+                      if (test.kind === "test") {
+                        const exit = await runElaboratedEffectProgram(effectChecked.elaboration, {
+                          test: test.name,
+                          stepLimit: STEP_LIMIT,
+                          virtualClock: true,
+                        });
+                        const rawDiagnostics = effectExitDiagnostics(exit, test.span, effectChecked.sources);
+                        const diagnostics = remapDiagnosticsForMarkdown(
+                          restoreVirtualSourceIds(rawDiagnostics),
+                          markdownPrograms,
+                        );
+                        results.push({
+                          module,
+                          name: test.name,
+                          span,
+                          status:
+                            exit.exit === "success" && !diagnostics.some((d) => d.severity === "error")
+                              ? "passed"
+                              : "failed",
+                          diagnostics,
+                        });
+                      }
+                    }
+                    return;
+                  }
+
                   const checked = await session(source, (h, sessionId, entrySourceId) =>
                     h.typecheck({ sessionId, sourceId: entrySourceId }),
                   );

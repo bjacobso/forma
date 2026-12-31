@@ -62,6 +62,12 @@ policies: workflow state needs pinned runtime/handler semantics under
 [RFC 0016](./0016-host-call-journals.md), not merely a converted payload.
 This RFC does not run database writes or update production artifacts.
 
+An open question this RFC should also answer is whether a run parked on version
+1 of an Effect operation under [RFC 0041](./0041-effect-steps-service-journals-and-virtual-clock.md)
+can safely resume on version 2: checking that every journaled step's identity,
+argument contract, and recorded value or error outcome remains compatible with
+the new definition before replaying live past the parked step.
+
 ## Stages and acceptance
 
 1. Read-only snapshots and reports: compatible, incompatible or unknown per

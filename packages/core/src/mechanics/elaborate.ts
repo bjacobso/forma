@@ -19,6 +19,14 @@ import { projectCheckedMechanics } from "./checked.js";
 import { checkEffectForms } from "../type/effect-check.js";
 import { generateCheckedEffectTypeScriptModule } from "./effect-typescript.js";
 import { expandEffectLibrary } from "./effect-library.js";
+import {
+  isSyntheticEffectTestDeclaration,
+  prepareEffectTestForms,
+  remapEffectTestDiagnostics,
+  validateStepOverrides,
+  type EffectTestEntry,
+  type StepOverrideDescriptor,
+} from "./effect-test-support.js";
 
 export interface EffectProgramSpan {
   readonly sourceId: string;
@@ -54,6 +62,8 @@ export interface EffectProgramElaboration {
   readonly diagnostics: readonly EffectProgramDiagnostic[];
   readonly check?: CheckedEffectInfo;
   readonly program?: CheckedEffectProgram;
+  readonly tests?: readonly EffectTestEntry[];
+  readonly stepOverrides?: readonly StepOverrideDescriptor[];
 }
 
 export interface EffectProgramTypeScript extends EffectProgramElaboration {
@@ -136,7 +146,28 @@ export function elaborateEffectProgram(
       })),
     };
   }
-  return elaborateEffectForms(library.exprs, source, options);
+  const prepared = prepareEffectTestForms(library.exprs, sourceId);
+  if (!prepared.ok) {
+    return {
+      ok: false,
+      declarations: [],
+      diagnostics: prepared.diagnostics,
+    };
+  }
+  const result = elaborateEffectForms(prepared.exprs, source, options);
+  if (!prepared.hasTests) return result;
+  const overrideDiags =
+    result.check && prepared.overrides.length > 0
+      ? validateStepOverrides(result.declarations, result.check, prepared.overrides, (_sid, s, e) => locate(s, e))
+      : [];
+  const diagnostics = remapEffectTestDiagnostics([...result.diagnostics, ...overrideDiags], prepared.tests);
+  return {
+    ...result,
+    ok: !diagnostics.some((d) => d.severity === "error"),
+    diagnostics,
+    tests: prepared.tests,
+    ...(prepared.overrides.length > 0 ? { stepOverrides: prepared.overrides } : {}),
+  };
 }
 
 /**
@@ -216,7 +247,13 @@ export function generateEffectProgram(
 ): EffectProgramTypeScript {
   const elaboration = elaborateEffectProgram(source, options);
   if (!elaboration.ok || !elaboration.program) return elaboration;
-  const module = generateCheckedEffectTypeScriptModule(elaboration.program);
+  const prodProgram = elaboration.tests?.length
+    ? {
+        ...elaboration.program,
+        declarations: elaboration.program.declarations.filter((d) => !isSyntheticEffectTestDeclaration(d)),
+      }
+    : elaboration.program;
+  const module = generateCheckedEffectTypeScriptModule(prodProgram);
   return { ...elaboration, code: module.code, operationNames: module.operationNames };
 }
 

@@ -2,8 +2,9 @@
 
 | | |
 | --- | --- |
-| Status | Proposed; not implemented |
+| Status | Implemented for kernel tests (`forma test`) and in-process Effect program tests (`forma test`, `runElaboratedEffectProgram`); generated Effect TS test adapter (`{ tests: true }`), property generators, and fault schedules remain proposed |
 | Created | 2026-10-16 |
+| Updated | 2026-12-30 |
 | Scope | A `test` declaration, assertions, exclusion from interfaces and artifacts, a host test operation, `forma test`, Effect program tests, stored test outcomes |
 | Direction | Tests are module declarations that run in isolated, requirement-free evaluations and report structured results through the host |
 
@@ -34,14 +35,10 @@ must control their implementations and execution environment.
 
 ## Motivation
 
-### Delivery boundary (2026-11-11)
+### Delivery status (2026-12-30)
 
-This RFC remains proposed on shared main. A separate
-[local implementation](https://ampcode.com/threads/T-01a1c323-487b-76e1-8feb-48f453681bbf)
-has kernel module tests, assertions, checker expectations, host/CLI execution,
-and explicit interpreter/VM comparison. It is not merged and is not imported
-by this RFC update. Generated Effect execution, service fault injection, and
-property generators are not part of that local slice.
+- **Shipped:** Kernel module tests (`(test "name" ...)`, `is`/`is=`/`is-not=`/`is-subset`, `test-rejects`, `test-ir`, `forma test` discovery/filtering/JSON/literate Markdown remapping, `conformance/tests/`) and in-process Effect program tests (`(test "name" ...)` with `handle`/`provide` mocks, `is-fail`, check-time `test/requirement` rejection for unsupplied service methods, exclusion from generated Effect TypeScript, and `conformance/effect-tests/handbook-reminder/`). Named steps, service-call journals, step pre-fills, parked outcomes, and the virtual clock for Effect tests are specified and shipped in [RFC 0041](./0041-effect-steps-service-journals-and-virtual-clock.md).
+- **Proposed:** Generated Effect TypeScript test adapters (`{ tests: true }`), signature-driven property generators, and fault schedules remain proposed.
 
 The [Effect page](../effect.md) states that "Tests are TypeScript harnesses
 written against the generated module. Forma has no way to write tests, test

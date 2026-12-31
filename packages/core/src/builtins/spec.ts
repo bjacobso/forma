@@ -50,7 +50,7 @@ export type BuiltinStrategy =
   | { readonly kind: "static"; readonly module: "Math"; readonly name: "abs" | "floor" | "ceil" | "sqrt"; readonly wrap?: "int-range-when-int" }
   | { readonly kind: "static"; readonly module: "Record"; readonly name: "keys" | "values" | "remove" | "has" }
   | { readonly kind: "static"; readonly module: "Option"; readonly name: "is-some" | "is-none" }
-  | { readonly kind: "static"; readonly module: "Duration"; readonly name: "millis" | "seconds" | "minutes" }
+  | { readonly kind: "static"; readonly module: "Duration"; readonly name: "millis" | "seconds" | "minutes" | "hours" | "days" }
   | { readonly kind: "static"; readonly module: "Schedule"; readonly name: "spaced" | "exponential" | "fixed" | "recurs" | "jittered" }
   | { readonly kind: "convert"; readonly to: "String" };
 
@@ -372,7 +372,7 @@ const optionTest = poly("__opt_a", [option("a")], "Bool");
 for (const name of ["is-some", "is-none"] as const) {
   effect(name, optionTest, "option", { emit: { kind: "static", module: "Option", name } });
 }
-for (const name of ["millis", "seconds", "minutes"] as const) {
+for (const name of ["millis", "seconds", "minutes", "hours", "days"] as const) {
   effect(name, { ...poly("__dur_a", ["a"], "Duration"), numeric: "a" }, "duration",
     { emit: { kind: "static", module: "Duration", name } });
 }

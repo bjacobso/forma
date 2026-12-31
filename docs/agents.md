@@ -36,9 +36,17 @@ generation, canonical artifact validation, host/CLI checks, and workspace
 analysis all consume it, and the legacy `mechanics/check.ts` solver has been
 retired. Effect 4 TypeScript (`Effect.gen`, `yield*`, `Effect.provideService`,
 `Effect.catchTag`) is the first compilation backend (alongside in-process
-`runEffectProgram` execution); future zero-overhead evidence-passing JS and
-Perceus-FBIP native/Wasm backends, `without` row subtraction, and general
-multi-shot continuations remain planned.
+`runEffectProgram` execution and `forma test` Effect program tests with
+`handle` mocks, `is`/`is=`/`is-not=`/`is-subset`/`is-fail`, check-time
+`test/requirement` enforcement, named `(step :name ...)` identity,
+`forma-journal/v1` service-call record/replay, typed step pre-fills, structured
+parked outcomes without continuation capture, and a virtual clock with
+`clock-now`/`hours`/`days`/`clock-advance`/`clock-set`, RFC 0015 & RFC 0041;
+steps, journals, parking, and the virtual clock work in the in-process
+interpreter only—generated Effect TypeScript erases `step` wrappers and
+generated TS test adapters remain proposed); future zero-overhead
+evidence-passing JS and Perceus-FBIP native/Wasm backends, `without` row
+subtraction, and general multi-shot continuations remain planned.
 The experimental [TypeScript 7.1 content mapper](https://forma-lang.com/embedding#typescript-content-mapper)
 checks standalone Forma imports, host contracts and prelude-defined keys.
 In a trusted ESM project, `forma build --runExternalCode` checks the project
@@ -125,4 +133,5 @@ A fresh clone uses
 - [Target manifests and conformance (RFC 0037)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0037-target-manifests-and-conformance.md): Proposed machine-readable per-target manifests, pre-emission capability diagnostics, target-neutral core IR, and cross-backend conformance suite (Stage 1 interpreter vs. Effect TS parity fixes implemented).
 - [Fail-closed kernel (RFC 0038)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0038-fail-closed-kernel.md): Amends RFC 0022 Stage 1 to close kernel soundness holes (fixed builtin table, labelled variant types, fail-closed unsupported constructs, isolation from `type/`) and wires opt-in experimental `forma check --kernel` (Stages 1–2 and opt-in `--kernel` wiring implemented; default-on gate and Stage 4 planned).
 - [Flow and linearity soundness (RFC 0039)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0039-flow-and-linearity-soundness.md): Reachability and soundness plan for the experimental PII information-flow and linear/affine passes, gated by the 34-case adversarial audit suite (Stage 1 CLI/host/Effect reachability implemented; Stages 2–4 soundness fixes proposed).
+- [Named steps, Effect service-call journals, step pre-fills, parked outcomes, and virtual clock (RFC 0041)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0041-effect-steps-service-journals-and-virtual-clock.md): In-process Effect program testing (`forma test`), stable `{ name, occurrence }` step identity, `forma-journal/v1` service-call record/replay, check-time validated step pre-fills, non-continuation parked outcomes, and virtual time (`clock-now`, `hours`, `days`, `clock-advance`, `clock-set`); interpreter-only limits and proposed generated-TS adapters documented.
 - [Runtime value representation (RFC 0042)](https://raw.githubusercontent.com/bjacobso/forma/main/docs/rfcs/0042-runtime-value-representation.md): Proposed shared data representation for the tree evaluator, VM, Effect interpreter and generated TypeScript.
