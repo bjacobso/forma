@@ -80,13 +80,6 @@ function libraryExperiment() {
   };
 }
 
-/** 1-based inclusive line range covered by a diagnostic span. */
-export function spanLines(source: string, diagnostic: Diagnostic): readonly [number, number] {
-  const lineAt = (offset: number) => source.slice(0, offset).split("\n").length;
-  const span = diagnostic.span!;
-  return [lineAt(span.startOffset), lineAt(Math.max(span.startOffset, span.endOffset - 1))];
-}
-
 export function typecheckDiagnostic(source: string, sourceId: string): Diagnostic {
   const result = typecheck({ sourceId, source });
   const [diagnostic] = result.diagnostics;

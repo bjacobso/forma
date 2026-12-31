@@ -40,12 +40,6 @@ export const trim: BuiltinFn = (args) => {
   return Effect.succeed(sharedBuiltins.get("trim")!([asString(args[0]!, "trim")]) as string);
 };
 
-export const containsQ: BuiltinFn = (args) => {
-  if (args.length !== 2)
-    return Effect.fail(new ArityError({ name: "contains?", expected: 2, got: args.length }));
-  return Effect.succeed(sharedBuiltins.get("contains?")!([asString(args[0]!, "contains?"), asString(args[1]!, "contains?")]) as boolean);
-};
-
 export const startsWithQ: BuiltinFn = (args) => {
   if (args.length !== 2)
     return Effect.fail(new ArityError({ name: "starts-with?", expected: 2, got: args.length }));
