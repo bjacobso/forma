@@ -48,7 +48,7 @@ test("/elm routes redirect permanently to /effect-ui", async ({ request }) => {
   }
 });
 
-test("the homepage is a plain Markdown page that climbs Forma's own tools", async ({ page }) => {
+test("the homepage is a literate Forma Markdown document that climbs Forma's own tools", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto("/");
@@ -58,39 +58,34 @@ test("the homepage is a plain Markdown page that climbs Forma's own tools", asyn
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   await page.setViewportSize({ width: 1440, height: 950 });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Model your domain in a typed Lisp.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A programmable type system for Lisp.");
+
+  // Generated Effect 4 TypeScript & REPL tabs match the inspected payroll contract.
   const targets = page.locator(".vp-code-group").first();
-  await targets.getByText("Blood", { exact: true }).click();
-  await expect(targets.getByText(/pub fn payable_hours/)).toBeVisible();
-  await targets.getByText("Effect TypeScript", { exact: true }).click();
-  await expect(targets.locator(".active").filter({ hasText: "payableHours" }).first()).toBeVisible();
+  await expect(targets.locator(".active").filter({ hasText: "releaseToPayroll" }).first()).toBeVisible();
+  await targets.getByText("Forma REPL", { exact: true }).click();
+  await expect(targets.getByText(/release-to-payroll/)).toBeVisible();
 
-  // 1. Read it: highlighted text, with no reader attached.
-  const read = page.locator("div[class*='language-']").filter({ hasText: "requirement tax-withholding" }).first();
-  await expect(read).toBeVisible();
-  await expect(read.locator(".forma-block")).toHaveCount(0);
-
-  // 2. See the source: this page's own Markdown, including the import above it.
+  // See the source: this page's own raw Markdown from section 1.
   const raw = page.locator("div.language-md");
-  await expect(raw).toContainText("## 1. A program in a domain language");
-  await expect(raw).toContainText("<<< @/snippets/home/account.lisp{lisp fragment}");
+  await expect(raw).toContainText("requirement tax-withholding");
 
-  // 3. Hover it: the bare reader checks the block.
+  // All four Forma blocks check continuously in the browser reader.
   const blocks = page.locator(".forma-block");
-  await expect(blocks).toHaveCount(3);
-  for (const block of [blocks.nth(0), blocks.nth(1)]) {
+  await expect(blocks).toHaveCount(4);
+  for (const block of [blocks.nth(0), blocks.nth(1), blocks.nth(2)]) {
     await block.scrollIntoViewIfNeeded();
     await expect(block).toHaveClass(/live/);
     await expect(block.locator(".forma-block__live")).toContainText("Types check");
   }
 
-  // 4. Inspect it: the framed reader names the file and offers its inspector.
-  await blocks.nth(2).scrollIntoViewIfNeeded();
-  await expect(blocks.nth(2)).toHaveClass(/live/);
-  await expect(blocks.nth(2).locator(".forma-block__live")).toContainText("payroll.lisp");
-  await expect(blocks.nth(2).locator(".forma-block__live")).toContainText("Open in the reader");
+  // The inspected Effect block names payroll.lisp and opens the reader inspector.
+  await blocks.nth(3).scrollIntoViewIfNeeded();
+  await expect(blocks.nth(3)).toHaveClass(/live/);
+  await expect(blocks.nth(3).locator(".forma-block__live")).toContainText("payroll.lisp");
+  await expect(blocks.nth(3).locator(".forma-block__live")).toContainText("Open in the reader");
 
-  // 5. Change the language: the two-file playground opens on the staffing library.
+  // Change the language: the two-file playground opens on the staffing library.
   const playground = page.frameLocator('iframe[title="A compliance library and an account in the playground"]');
   await expect(playground.locator(".rd-check")).toContainText("Types check");
   await expect(playground.getByRole("textbox", { name: "Forma source", exact: true })).toContainText("requirement tax-withholding");
@@ -99,10 +94,15 @@ test("the homepage is a plain Markdown page that climbs Forma's own tools", asyn
   const frame = page.locator('iframe[title="A compliance library and an account in the playground"]');
   expect((await frame.boundingBox())!.height).toBeLessThan(1500);
 
-  // 6. Watch the checker: the workbench opens on the payroll release.
+  // Watch the checker: the workbench opens on the payroll release.
   const workbench = page.frameLocator('iframe[title="The payroll release in the workbench — payroll.lisp"]');
   await expect(workbench.getByRole("button", { name: "Payroll release" })).toHaveAttribute("aria-pressed", "true");
   await expect(workbench.locator("body")).toContainText("Types check");
+
+  // Semantic labs are linked directly from the homepage.
+  for (const href of ["/playground/read?example=coverage", "/playground/store", "/playground/revisions", "/playground/sandbox/effect"]) {
+    await expect(page.locator(`.lp-labs a[href="${href}"]`)).toBeVisible();
+  }
 
   expect(errors).toEqual([]);
 });

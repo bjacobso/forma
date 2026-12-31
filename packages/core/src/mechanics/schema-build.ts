@@ -17,6 +17,8 @@ export type TypeSchemaBinding =
   | { readonly from: string; readonly export: string; readonly effect?: never };
 
 export interface TypeSchemaOptions {
+  /** Export the codec as a value under its generated type name as well as FooSchema. */
+  readonly codecAliases?: boolean;
   /** Keep length checks but expose a plain readonly array instead of a nonempty tuple. */
   readonly nonEmptyLists?: "tuple" | "array";
   /** Replaces entire declarations in the TypeScript outputs. JSON Schema retains the authored contract. */
@@ -144,8 +146,21 @@ export function emitTypeSchemas(
     };
     const types = ordered.map(s => `export type ${typeName(s.name)} = ${bindings.get(s.name)?.type ?? schemaTypeTs(s.schema, typeOptions)};`).join("\n") + "\n";
     const defs = Object.fromEntries(ordered.map(s => [s.name,jsonSchema(s.schema,definitions)]));
+    const module = renderEffectSchemaModule(data, imports, bindings, options.nonEmptyLists, options.codecAliases);
+    if (options.codecAliases) {
+      const codecs = new Set(module.schemaNames);
+      for (const {name} of ordered) {
+        const id = typeName(name);
+        if (codecs.has(id)) return {ok:false,diagnostics:[{
+          code:"schema/duplicate-name", severity:"error", phase:"emit",
+          message:`Codec alias ${id} for ${name} conflicts with an existing schema export.`,
+          span:declarations.find(d => d.summary.name === name)?.span,
+        }]};
+        codecs.add(id);
+      }
+    }
     return {ok:true,diagnostics:[],files:{
-      "schema.ts":renderEffectSchemaModule(data, imports, bindings, options.nonEmptyLists).code,
+      "schema.ts":module.code,
       "types.ts":types,
       "schema.json":JSON.stringify({$schema:"https://json-schema.org/draft/2020-12/schema",$defs:defs},null,2) + "\n",
     }};

@@ -124,9 +124,12 @@ describe("forma check --kernel (RFC 0038 Stage 3 opt-in)", { timeout: 60_000 }, 
   });
 
   test("(b) --kernel succeeds on accepted single-file, Effect, multi-module, and literate Markdown programs and reports kernel agreement", () => {
-    // Single-file accepted fixtures (including newly accepted keyword literal and Effect layer fixture).
+    // Single-file accepted fixtures (including keyword literal, Effect layer, and typeclass fixtures).
     for (const fixture of [
       "conformance/fixtures/typecheck/keyword-literal-success/source.lisp",
+      "conformance/fixtures/typecheck/typeclass-instance-success/source.lisp",
+      "conformance/fixtures/typecheck/typeclass-superclass-success/source.lisp",
+      "conformance/fixtures/typecheck/typeclass-polymorphic-no-instance-success/source.lisp",
       "examples/targets/stock.lisp",
       "conformance/operational-effects/program.lisp",
     ]) {
@@ -170,8 +173,19 @@ describe("forma check --kernel (RFC 0038 Stage 3 opt-in)", { timeout: 60_000 }, 
         "(inc 41)",
         "```",
       ].join("\n"),
+      "tc-context.lisp": [
+        "(typeclass (Eq a) (: eq (-> a a Bool)))",
+        "(instance (Eq Int) (define eq [a b] (= a b)))",
+        "(instance [(Eq a)] (Eq (List a))",
+        "  (define eq [xs ys] (if (= (count xs) 0) (= (count ys) 0) (if (= (count ys) 0) false (eq (first xs) (first ys))))))",
+        "(eq [[1]] [[2]])",
+      ].join("\n"),
       "bad.lisp": '(+ 1 "nope")\n',
     });
+
+    const tcCtx = runCli(dir, ["check", "tc-context.lisp", "--kernel"]);
+    expect(tcCtx.status).toBe(0);
+    expect(tcCtx.stderr).toContain("kernel: agreed (forma-core-kernel/v1");
 
     const multi = runCli(dir, ["check", "main.lisp", "--kernel"]);
     expect(multi.status).toBe(0);
@@ -210,25 +224,28 @@ describe("forma check --kernel (RFC 0038 Stage 3 opt-in)", { timeout: 60_000 }, 
 
   test("(c) --kernel reports coverage gaps as warnings with author spans and exits 0", () => {
     const dir = workspace({
-      "typeclass-only.lisp": "(typeclass (Show a) (: show (-> a String)))\nnil\n",
+      "form-gap.lisp": [
+        '(type PingIR {:kind "Ping" :name Symbol})',
+        '(form (ping name) :types {:name Symbol} :ir PingIR {:kind "Ping" :name name})',
+      ].join("\n"),
       "dep-gap.lisp": "(export tag)\n(define tag 'sym)\n",
       "use-gap.lisp": '(import "./dep-gap.lisp" [tag])\ntag\n',
       "doc-gap.md": "# Gap\n\n```forma\n(define tag 'sym)\n```\n",
     });
 
-    // Coverage gap on an unmodeled DefClass declaration (no method call).
-    const tcGap = runCli(dir, ["check", "typeclass-only.lisp", "--kernel"]);
-    expect(tcGap.status).toBe(0);
-    expect(tcGap.stdout).toBe("");
-    expect(tcGap.stderr).toContain("warning[kernel/unsupported-construct]");
-    expect(tcGap.stderr).toContain("typeclass-only.lisp:1:1");
-    expect(tcGap.stderr).toContain("0 errors, 1 warnings");
-    expect(tcGap.stderr).toContain("kernel: coverage gap (1 warning(s), 0 disagreements; experimental)");
+    // Coverage gap on an unmodeled top-level `(form ...)` declaration (`form-declaration` category).
+    const formGap = runCli(dir, ["check", "form-gap.lisp", "--kernel"]);
+    expect(formGap.status).toBe(0);
+    expect(formGap.stdout).toBe("");
+    expect(formGap.stderr).toContain("warning[kernel/unsupported-construct]");
+    expect(formGap.stderr).toContain("form-gap.lisp:2:1");
+    expect(formGap.stderr).toContain("0 errors, 1 warnings");
+    expect(formGap.stderr).toContain("kernel: coverage gap (1 warning(s), 0 disagreements; experimental)");
 
     // JSON output preserves ok: true, warning diagnostic, and kernel summary.
-    const tcGapJson = runCli(dir, ["check", "typeclass-only.lisp", "--kernel", "--json"]);
-    expect(tcGapJson.status).toBe(0);
-    expect(JSON.parse(tcGapJson.stdout)).toMatchObject({
+    const formGapJson = runCli(dir, ["check", "form-gap.lisp", "--kernel", "--json"]);
+    expect(formGapJson.status).toBe(0);
+    expect(JSON.parse(formGapJson.stdout)).toMatchObject({
       ok: true,
       value: {
         kernel: {
@@ -359,7 +376,7 @@ describe("forma check --kernel (RFC 0038 Stage 3 opt-in)", { timeout: 60_000 }, 
     });
   });
 
-  test("(e) corpus parity: --kernel path agrees with conformance/kernel-coverage/known-rejections.json across all 95 fixtures", async () => {
+  test("(e) corpus parity: --kernel path agrees with conformance/kernel-coverage/known-rejections.json across all valid fixtures", async () => {
     const known = JSON.parse(readFileSync(KNOWN_REJECTIONS_PATH, "utf8")) as KnownRejectionsFile;
     const knownByPath = new Map(known.rejections.map((r) => [r.path, r]));
     const thesisPrelude = readFileSync(resolve(repoRoot, "conformance/thesis-gate/prelude.lisp"), "utf8");
@@ -429,14 +446,7 @@ describe("forma check --kernel (RFC 0038 Stage 3 opt-in)", { timeout: 60_000 }, 
         } else {
           disagreedCount++;
           expect(report.ok, rel).toBe(false);
-          // Disagreements are only permitted when already recorded with non-gap codes
-          // in known-rejections.json (currently the 9 typeclass method-call fixtures).
-          const hasRecordedNonGapCode = expectedCodes.some(
-            (c) => classifyKernelDiagnostic(c as KernelDiagnosticCode) === "disagreement",
-          );
-          if (!hasRecordedNonGapCode) {
-            unexpectedDisagreements.push(`${rel}: [${actualCodes.join(", ")}]`);
-          }
+          unexpectedDisagreements.push(`${rel}: [${actualCodes.join(", ")}]`);
         }
 
         // Also exercise the full CLI file-module path (`checkFileWithKernel`) whenever
@@ -467,9 +477,10 @@ describe("forma check --kernel (RFC 0038 Stage 3 opt-in)", { timeout: 60_000 }, 
 
     expect(codeDrifts).toEqual([]);
     expect(unexpectedDisagreements).toEqual([]);
+    expect(disagreedCount).toBe(0);
     expect(checkedCount).toBe(known.totals.checkerOk);
     expect(agreedCount).toBe(known.totals.accepted);
-    expect(gapOnlyCount + disagreedCount).toBe(known.totals.rejected);
+    expect(gapOnlyCount).toBe(known.totals.rejected);
     // Sanity check that the CLI file-module path covered the bulk of the corpus directly.
     expect(cliCheckedCount).toBeGreaterThanOrEqual(60);
   });

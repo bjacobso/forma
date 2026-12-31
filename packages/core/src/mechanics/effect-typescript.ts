@@ -19,6 +19,8 @@ import {
   type DeclarativeImports,
 } from "../descriptor/form-emitter.js";
 import { authorNames } from "../diagnostic/diagnostic.js";
+import { renderBuiltin } from "./builtin-typescript.js";
+import { builtinSpecs } from "../builtins/spec.js";
 import type { JsonValue, PackageableDeclaration } from "../artifact/artifact.js";
 import {
   arrowBody,
@@ -196,7 +198,7 @@ class Names {
 
 type Mode = "return" | "discard";
 
-const reservedValues = new Set([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaEq", "__formaHasNaN"]);
+const reservedValues = new Set([...effectModules, ...generatedGlobals, "__formaInt", "__formaMod", "__formaQuot", "__formaEq", "__formaHasNaN"]);
 
 /** Check the emitted spelling before offering an edit to a top-level value. */
 export function isReservedEffectIdentifier(identifier: string): boolean {
@@ -207,6 +209,7 @@ class Generator {
   private readonly imports = new Set<Module>();
   private needsIntCheck = false;
   private needsMod = false;
+  private needsQuot = false;
   private needsEq = false;
   private readonly reserved = new Set(reservedValues);
   private serviceVars = new Map<string, string>();
@@ -308,7 +311,7 @@ class Generator {
       "};",
       "const __formaEq = <A>(left: A, right: A): boolean => Equal.equals(left, right) && !__formaHasNaN(left);",
     ]);
-    if (this.needsIntCheck || this.needsMod) sections.unshift([
+    if (this.needsIntCheck || this.needsMod || this.needsQuot) sections.unshift([
       "const __formaInt = (value: number): number => {",
       "  if (!Number.isSafeInteger(value)) throw new RangeError(\"Int outside the safe integer range\");",
       "  return value === 0 ? 0 : value;",
@@ -318,6 +321,13 @@ class Generator {
         "  __formaInt(left); __formaInt(right);",
         "  if (right === 0) throw new RangeError(\"mod requires a nonzero divisor\");",
         "  return __formaInt(left % right);",
+        "};",
+      ] : []),
+      ...(this.needsQuot ? [
+        "const __formaQuot = (left: number, right: number): number => {",
+        "  __formaInt(left); __formaInt(right);",
+        "  if (right === 0) throw new RangeError(\"quot requires a nonzero divisor\");",
+        "  return __formaInt(Math.trunc(left / right));",
         "};",
       ] : []),
     ]);
@@ -1350,7 +1360,15 @@ class Generator {
       case "decode": {
         this.use("Schema");
         const type = this.info.effectTypes.get(node)?.success;
-        const schema = type?.kind === "named" ? typeName(type.name) : "Schema.Unknown";
+        const refArg =
+          isRecord(args[0]) &&
+          isRecord(args[0]["type"]) &&
+          args[0]["type"]["kind"] === "Ref" &&
+          typeof args[0]["type"]["name"] === "string"
+            ? args[0]["type"]["name"]
+            : undefined;
+        const schemaName = type?.kind === "named" || type?.kind === "class" ? type.name : refArg;
+        const schema = schemaName ? typeName(schemaName) : "Schema.Unknown";
         return call(`Schema.decodeUnknownEffect(${schema})`, [value(1)]);
       }
       default:
@@ -1625,14 +1643,10 @@ class Generator {
         if (call?.kind === "tagged-constructor") return atom(`${propertyAccess(`${typeName(call.owner)}Constructors`,call.name)}${call.nullary ? "()" : ""}`);
         if (call?.kind === "builtin") return this.builtinFunction(call.name, call.overload, names, contextual);
         if (call?.kind === "arithmetic") {
-          const code = ["min", "max"].includes(call.operator) ? `Math.${call.operator}(left, right)` : `left ${call.operator} right`;
           const fnType = this.info.valueTypes.get(node);
           const resultType = fnType?.kind === "function" ? fnType.result : undefined;
-          if (call.operator !== "/" && isIntMType(resultType)) {
-            this.needsIntCheck = true;
-            return atom(`(left: number, right: number) => __formaInt(${code})`);
-          }
-          return atom(`(left: number, right: number) => ${code}`);
+          const body = this.arithmetic(call.operator, [atom("left"), atom("right")], resultType);
+          return atom(`(left: number, right: number) => ${body.code}`);
         }
         return atom(this.variable(String(node["name"]), names));
       }
@@ -1669,6 +1683,27 @@ class Generator {
     }
   }
 
+  /** Arithmetic values are binary; direct applications fold, checking each Int step. */
+  private arithmetic(operator: string, args: readonly Expr[], resultType: MType | undefined): Expr {
+    const strategy = builtinSpecs.get(operator)!.arithmetic!;
+    const checked = (expr: Expr): Expr => {
+      if (strategy.wrap === "never" || !isIntMType(resultType)) return expr;
+      this.needsIntCheck = true;
+      return atom(`__formaInt(${expr.code})`);
+    };
+    const { op } = strategy;
+    if (strategy.kind === "extremum") {
+      return checked(atom(`Math.${op}(${args.map((arg) => arg.code).join(", ")})`));
+    }
+    if (args.length === 1 && op === "-") {
+      const negated = wrap(args[0]!, Prec.Unary);
+      return checked({ code: negated.startsWith("-") ? `-(${negated})` : `-${negated}`, prec: Prec.Unary });
+    }
+    if (!args.length) return atom(op === "*" ? "1" : "0");
+    const prec = op === "*" || op === "/" ? Prec.Multiplicative : Prec.Additive;
+    return args.reduce((left, right) => checked({ code: `${wrap(left, prec)} ${op} ${wrap(right, prec + 1)}`, prec }));
+  }
+
   /** A builtin used as a function value becomes an arrow function around its translation. */
   private builtinFunction(name: string, overload: BuiltinEmission, names: Names, contextual: boolean): Expr {
     const scope = names.child();
@@ -1679,27 +1714,46 @@ class Generator {
       resultType: () => this.typeTs(overload.result),
       fresh: (preferred) => scope.bind(`builtin:${preferred}`, preferred),
     };
-    let body = overload.emit(params.map((param) => atom(param)), emit);
-    if (name === "mod") {
-      this.needsMod = true;
-      body = `__formaMod(${params.join(", ")})`;
-    } else if ((name === "count" || name === "empty?") && overload.params[0] && this.isRecordLikeType(overload.params[0])) {
-      body = name === "count" ? `Object.keys(${params[0]!}).length` : `Object.keys(${params[0]!}).length === 0`;
-    } else if ((name === "includes?" || name === "contains?") && overload.params[0]) {
-      const receiverType = resolve(overload.params[0], this.info.env);
-      if (receiverType.kind === "array" && (!this.isScalarEqualityType(receiverType.item) || this.mayBeFloat(receiverType.item))) {
+    const body = this.builtin(overload, params.map(atom), overload.params[0], emit);
+    return { code: `(${typed.join(", ")}) => ${arrowBody(body.code)}`, prec: Prec.Arrow };
+  }
+
+  /** Apply the same checked strategy to a call or a first-class wrapper.
+   * The caller supplies the actual projected receiver, not a generic template. */
+  private builtin(overload: BuiltinEmission, args: readonly Expr[], receiver: MType | undefined, emit: BuiltinEmitContext): Expr {
+    const { strategy, result } = overload;
+    // Only externally supplied CheckedEffectInfo can lack a strategy.
+    if (!strategy) return { code: overload.emit(args, emit), prec: overload.prec ?? Prec.Postfix };
+    if (strategy.kind === "helper") {
+      const params = args.map((arg) => arg.code).join(", ");
+      if (strategy.helper === "mod") {
+        this.needsMod = true;
+        return atom(`__formaMod(${params})`);
+      }
+      this.needsQuot = true;
+      return atom(`__formaQuot(${params})`);
+    }
+    if (strategy.kind === "receiver" && receiver) {
+      const resolved = resolve(receiver, this.info.env);
+      if ("structuralList" in strategy && resolved.kind === "array" &&
+          (!this.isScalarEqualityType(resolved.item) || this.mayBeFloat(resolved.item))) {
         this.use("Equal");
         this.needsEq = true;
-        const itemVar = scope.bind("builtin:item", "item");
-        body = `${params[0]!}.some((${itemVar}) => __formaEq(${itemVar}, ${params[1]!}))`;
-      } else if (this.isRecordLikeType(receiverType)) {
-        body = `Object.hasOwn(${params[0]!}, ${params[1]!})`;
+        const item = emit.fresh("item");
+        return atom(`${wrap(args[0]!, Prec.Postfix)}.some((${item}) => __formaEq(${item}, ${args[1]!.code}))`);
       }
-    } else if (["abs", "floor", "ceil", "round", "quot", "sum"].includes(name) && overload.result.kind === "prim" && overload.result.name === "Int") {
-      this.needsIntCheck = true;
-      body = `__formaInt(${body})`;
+      if (this.isRecordLikeType(receiver)) {
+        if (strategy.record === "own-key") return atom(`Object.hasOwn(${args[0]!.code}, ${args[1]!.code})`);
+        const count = `Object.keys(${args[0]!.code}).length`;
+        return strategy.testZero ? { code: `${count} === 0`, prec: Prec.Equality } : atom(count);
+      }
     }
-    return { code: `(${typed.join(", ")}) => ${arrowBody(body)}`, prec: Prec.Arrow };
+    const code = renderBuiltin(strategy, args, emit);
+    if ("wrap" in strategy && strategy.wrap === "int-range-when-int" && result.kind === "prim" && result.name === "Int") {
+      this.needsIntCheck = true;
+      return atom(`__formaInt(${code})`);
+    }
+    return { code, prec: overload.prec ?? Prec.Postfix };
   }
 
   private variable(name: string, names: Names): string {
@@ -1809,66 +1863,18 @@ class Generator {
           // Callbacks are contextually typed by the method they are passed to.
           contextualArgs.includes(index) || this.isCallback(item) ? this.contextualValue(item, names, indent) : this.value(item, names, indent),
         );
-        if (call.name === "mod") {
-          this.needsMod = true;
-          return atom(`__formaMod(${emittedArgs.map((arg) => arg.code).join(", ")})`);
-        }
-        if (call.name === "count" || call.name === "empty?") {
-          const receiverType = isRecord(args[0]) ? this.info.valueTypes.get(args[0]) : undefined;
-          if (this.isRecordLikeType(receiverType)) {
-            const countCode = `Object.keys(${emittedArgs[0]!.code}).length`;
-            return call.name === "count" ? atom(countCode) : { code: `${countCode} === 0`, prec: Prec.Equality };
-          }
-        }
-        if (call.name === "includes?" || call.name === "contains?") {
-          const receiverType = isRecord(args[0]) ? this.info.valueTypes.get(args[0]) : undefined;
-          const resolvedReceiver = receiverType ? resolve(receiverType, this.info.env) : undefined;
-          if (resolvedReceiver?.kind === "array" && (!this.isScalarEqualityType(resolvedReceiver.item) || this.mayBeFloat(resolvedReceiver.item))) {
-            this.use("Equal");
-            this.needsEq = true;
-            const itemVar = scope.bind("builtin:item", "item");
-            const receiver = wrap(emittedArgs[0]!, Prec.Postfix);
-            return atom(`${receiver}.some((${itemVar}) => __formaEq(${itemVar}, ${emittedArgs[1]!.code}))`);
-          }
-          if (this.isRecordLikeType(receiverType)) {
-            return atom(`Object.hasOwn(${emittedArgs[0]!.code}, ${emittedArgs[1]!.code})`);
-          }
-        }
-        let code = call.overload.emit(emittedArgs, emit);
-        if (["abs", "floor", "ceil", "round", "quot", "sum"].includes(call.name) && call.overload.result.kind === "prim" && call.overload.result.name === "Int") {
-          this.needsIntCheck = true;
-          return atom(`__formaInt(${code})`);
-        }
-        return { code, prec: call.overload.prec ?? Prec.Postfix };
+        const receiver = isRecord(args[0]) ? this.info.valueTypes.get(args[0]) : undefined;
+        return this.builtin(call.overload, emittedArgs, receiver, emit);
       }
-      case "arithmetic": {
-        const resultType = this.info.valueTypes.get(node);
-        const int = call.operator !== "/" && isIntMType(resultType);
-        const checked = (code: string, prec: number): Expr => {
-          if (!int) return { code, prec };
-          this.needsIntCheck = true;
-          return atom(`__formaInt(${code})`);
-        };
-        if (call.operator === "max" || call.operator === "min") {
-          return checked(`Math.${call.operator}(${args.map(arg => this.value(arg, names, indent).code).join(", ")})`, Prec.Postfix);
-        }
-        if (args.length === 1 && call.operator === "-") {
-          const negated = operand(0, Prec.Unary);
-          return checked(negated.startsWith("-") ? `-(${negated})` : `-${negated}`, Prec.Unary);
-        }
-        const prec = ["*", "/"].includes(call.operator) ? Prec.Multiplicative : Prec.Additive;
-        if (args.length === 0) return atom(call.operator === "*" ? "1" : "0");
-        let result: Expr = this.value(args[0], names, indent);
-        for (let index = 1; index < args.length; index++) {
-          const left = result.prec < prec ? `(${result.code})` : result.code;
-          result = checked(`${left} ${call.operator} ${operand(index, prec + 1)}`, prec);
-        }
-        return result;
-      }
+      case "arithmetic":
+        return this.arithmetic(call.operator, args.map((arg) => this.value(arg, names, indent)), this.info.valueTypes.get(node));
       case "equality": {
+        const strategy = builtinSpecs.get(call.operator)!.equality!;
         const leftType = isRecord(args[0]) ? this.info.valueTypes.get(args[0]) : undefined;
         const rightType = isRecord(args[1]) ? this.info.valueTypes.get(args[1]) : undefined;
-        if (!this.isScalarEqualityType(leftType) || !this.isScalarEqualityType(rightType)) {
+        const comparison = this.isScalarEqualityType(leftType) && this.isScalarEqualityType(rightType)
+          ? strategy.scalar : strategy.composite;
+        if (comparison === "structural") {
           this.use("Equal");
           this.needsEq = true;
           const eqCall = `__formaEq(${this.value(args[0], names, indent).code}, ${this.value(args[1], names, indent).code})`;

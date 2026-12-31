@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import ts from "typescript";
 import { typecheck } from "@forma-language/core/engine";
@@ -118,6 +119,19 @@ describe("forma website worker metadata", () => {
     expect(response.status).toBe(200);
     expect(html).toContain('<meta property="og:title" content="Build and share a Forma DSL" />');
     expect(env.ASSETS.fetch).toHaveBeenCalledWith(expect.objectContaining({ url: "https://forma-lang.com/playground/" }));
+  });
+
+  // A playground route the Worker does not know falls through to the docs' 404 page on a direct load.
+  test("serves every fixed playground route on a direct load", async () => {
+    const app = readFileSync(resolve(import.meta.dirname, "App.tsx"), "utf8");
+    const routes = [...app.matchAll(/path="(\/[^":*]*)"/g)].map(match => match[1]!);
+    expect(routes).toContain("/store");
+    for (const route of routes) {
+      const env = mockEnv();
+      const response = await worker.fetch(new Request(`https://forma-lang.com/playground${route === "/" ? "" : route}`), env);
+      expect(response.status, route).toBe(200);
+      expect(env.ASSETS.fetch, route).toHaveBeenCalledWith(expect.objectContaining({ url: "https://forma-lang.com/playground/" }));
+    }
   });
 
   test("serves the cold reading editor route", async () => {

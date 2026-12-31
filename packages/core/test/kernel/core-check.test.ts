@@ -1308,4 +1308,95 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
       ),
     ).toBe(true);
   });
+
+  test("records HM typeclass evidence and verifies dictionary-passed classes, superclasses, conditional contexts, constrained defs/lets, and Functor List", async () => {
+    const programs = [
+      // 1. Transitive superclasses + reverse instance declaration order (C before B before A)
+      `
+        (typeclass (A a) (: a-op (-> a Int)))
+        (typeclass (B a) :extends [(A a)] (: b-op (-> a Int)))
+        (typeclass (C a) :extends [(B a)] (: c-op (-> a Int)))
+        (instance (C Int) (define c-op [x] (+ x 3)))
+        (instance (B Int) (define b-op [x] (+ x 2)))
+        (instance (A Int) (define a-op [x] (+ x 1)))
+        (c-op 10)
+      `,
+      // 2. Conditional instance with recursive context evidence + nested list call `[[1]]`
+      `
+        (typeclass (Eq a) (: eq (-> a a Bool)))
+        (instance (Eq Int) (define eq [a b] (= a b)))
+        (instance [(Eq a)] (Eq (List a))
+          (define eq [xs ys]
+            (if (= (count xs) 0)
+              (= (count ys) 0)
+              (if (= (count ys) 0)
+                false
+                (eq (first xs) (first ys))))))
+        (eq [[1]] [[2]])
+      `,
+      // 3. Constrained polymorphic define + constrained let + first-class uses + mixed str arities
+      `
+        (typeclass (Show a) (: show (-> a String)))
+        (define show-one [x] (show x))
+        (define show-pair [x y] (str (show-one x) ", " (show-one y)))
+        (instance (Show Int) (define show [n] (str n)))
+        (instance (Show String) (define show [s] s))
+        (let [f (fn [v] (show v))]
+          [(show-pair 42 "ok") (f 7) (join (map show [1 2]) ",") (join (map show-one [3 4]) ",")])
+      `,
+      // 4. Multi-parameter typeclass + combined $Numeric and Show constraint
+      `
+        (typeclass (Convert a b) (: convert (-> a b)))
+        (instance (Convert Int String) (define convert [n] (str n)))
+        (typeclass (Label a) (: label (-> a String)))
+        (instance (Label Int) (define label [n] (str n)))
+        (define label-inc [x] (label (+ x 1)))
+        [(convert 42) (label-inc 9)]
+      `,
+      // 5. Uncalled polymorphic Functor List instance
+      `
+        (typeclass (Functor (f : (-> * *))) (: fmap (-> (-> a b) (f a) (f b))))
+        (instance (Functor List) (define fmap [f xs] (map f xs)))
+        nil
+      `,
+    ];
+
+    for (let i = 0; i < programs.length; i++) {
+      const inferred = await Effect.runPromise(Type.inferSource(programs[i]!));
+      expect(inferred.diagnostics, `program ${i + 1}`).toEqual([]);
+      expect(inferred.evidence, `program ${i + 1} evidence`).toBeDefined();
+      const mod = elaborateToKernelModule(inferred.core, inferred, {
+        moduleName: `typeclass/ok-${i + 1}`,
+      });
+      const res = checkKernelModule(mod);
+      expect(res.diagnostics, `program ${i + 1} kernel`).toEqual([]);
+      expect(res.ok, `program ${i + 1} kernel ok`).toBe(true);
+    }
+
+    // Verify evidence tree records recursive context evidence for (eq [[1]] [[2]]).
+    const nested = await Effect.runPromise(Type.inferSource(programs[1]!));
+    const nestedSites = [...(nested.evidence?.sites.values() ?? [])].flat();
+    const listListEv = nestedSites.find(
+      (ev) => ev.kind === "instance" && ev.contextEvidence.length === 1 && ev.contextEvidence[0]?.kind === "instance" && ev.contextEvidence[0].contextEvidence.length === 1,
+    );
+    expect(listListEv).toBeDefined();
+  });
+
+  test("HM rejects duplicate instances before dictionary elaboration", () => {
+    const dupSource = `
+      (typeclass (Eq a) (: eq (-> a a Bool)))
+      (instance (Eq Int) (define eq [a b] (= a b)))
+      (instance (Eq Int) (define eq [a b] false))
+      (eq 1 2)
+    `;
+    const result = Effect.runSync(Effect.result(Type.inferSource(dupSource)));
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: {
+        details: { code: "typecheck/overlapping-instance" },
+        origin: { span: { start: dupSource.lastIndexOf("(instance") } },
+        related: [{ span: { startOffset: dupSource.indexOf("(instance") } }],
+      },
+    });
+  });
 });

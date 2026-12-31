@@ -2,7 +2,7 @@
  * Inference for type definitions, class definitions, and instance declarations.
  */
 import { Effect, Ref } from "effect";
-import type { Type, Row, Scheme } from "./types.js";
+import type { Type, Row, Scheme, Constraint } from "./types.js";
 import { TVar, TCon, TApp, tNil, Scheme as mkScheme, fnType, TRow, RExtend, ftvType, frvType } from "./types.js";
 import { applyType, applyEnv, type TypeEnv } from "./substitution.js";
 import { unify } from "./unify.js";
@@ -15,6 +15,7 @@ import { KStar, KArrow } from "./kind.js";
 import { collectKnownTypeNames, formatTypeSuggestion, isTypeVar, originOf, typeExprToType } from "./infer-core.js";
 import { isIntersectType } from "./assign.js";
 import type { InferFn } from "./infer-binding.js";
+import { checkCoherence, findAmbientEvidence, orderedTypeArgVars, sameInstanceHead, type AmbientConstraintParam } from "./typeclass.js";
 
 export interface DeclarationInferResult {
   readonly type: Type;
@@ -383,14 +384,14 @@ export const inferDefClass = (
     }
 
     // Convert super constraints
-    const superConstraints = expr.supers.map((s) => ({
-      className: s.className,
-      args: s.args.map((a) => {
-        // Simple: if arg is a sym matching a type param, use the param's TVar
-        if (a._tag === "TESym" && tvarMap.has(a.name)) return tvarMap.get(a.name)!;
-        return TCon(a._tag === "TESym" ? a.name : "Unknown");
-      }),
-    }));
+    const superConstraints: Constraint[] = [];
+    for (const s of expr.supers) {
+      const args: Type[] = [];
+      for (const a of s.args) {
+        args.push(yield* typeExprToType(a, tvarMap, rvarMap));
+      }
+      superConstraints.push({ className: s.className, args });
+    }
 
     // Register class info
     const classInfo: ClassInfo = {
@@ -454,16 +455,24 @@ export const inferInstance = (
       typeArgs.push(yield* typeExprToType(ta, tvarMap, rvarMap));
     }
 
+    // A later REPL cell can replace the same head, never a specialization of it.
+    const replacing = ctx.replInstances?.get(expr.className)?.find(
+      i => i.fromRepl && sameInstanceHead(i.args, typeArgs),
+    );
+    yield* checkCoherence(expr.className, typeArgs, originOf(expr, "instance"), replacing);
+
     // Convert instance constraints
-    const constraints = expr.constraints.map((c) => ({
-      className: c.className,
-      args: c.args.map((a) => {
-        if (a._tag === "TESym" && tvarMap.has(a.name)) return tvarMap.get(a.name)!;
-        return TCon(a._tag === "TESym" ? a.name : "Unknown");
-      }),
-    }));
+    const constraints: Constraint[] = [];
+    for (const c of expr.constraints) {
+      const args: Type[] = [];
+      for (const a of c.args) {
+        args.push(yield* typeExprToType(a, tvarMap, rvarMap));
+      }
+      constraints.push({ className: c.className, args });
+    }
 
     // Type-check each method implementation against the class's expected type
+    const pendingStart = (yield* Ref.get(ctx.pendingConstraints)).length;
     for (const method of expr.methods) {
       const expectedType = classInfo.methods.get(method.name);
       if (!expectedType) {
@@ -499,8 +508,62 @@ export const inferInstance = (
       );
     }
 
+    // Record instance dictionary-parameter metadata and discharge any method-body
+    // constraints satisfied by the instance's own context parameters.
+    const sAfterMethods = yield* Ref.get(ctx.subst);
+    const resolvedInstArgs = typeArgs.map((a) => applyType(sAfterMethods, a));
+    const resolvedInstConstraints: Constraint[] = constraints.map((c) => ({
+      className: c.className,
+      args: c.args.map((a) => applyType(sAfterMethods, a)),
+    }));
+    const instTvars = orderedTypeArgVars(resolvedInstArgs);
+    yield* Ref.update(ctx.bindingConstraints, (m) => {
+      const next = new Map(m);
+      next.set(expr.id, {
+        ownerNodeId: expr.id,
+        name: expr.className,
+        tvars: instTvars,
+        constraints: resolvedInstConstraints,
+        instanceArgs: resolvedInstArgs,
+      });
+      return next;
+    });
+    if (resolvedInstConstraints.length > 0) {
+      const ambientParams: AmbientConstraintParam[] = resolvedInstConstraints.map((c, paramIndex) => ({
+        ownerNodeId: expr.id,
+        paramIndex,
+        constraint: c,
+      }));
+      const pendingAll = yield* Ref.get(ctx.pendingConstraints);
+      const retained = pendingAll.slice(0, pendingStart);
+      const methodPending = pendingAll.slice(pendingStart);
+      const remaining = [];
+      let dischargedAny = false;
+      for (const pc of methodPending) {
+        if (pc.constraint.className !== "$Numeric") {
+          const resolvedPc: Constraint = {
+            className: pc.constraint.className,
+            args: pc.constraint.args.map((a) => applyType(sAfterMethods, a)),
+          };
+          const hit = findAmbientEvidence(resolvedPc, ambientParams, classReg);
+          if (hit) {
+            yield* ctx.recordSiteEvidence(pc.origin.nodeId, pc.constraintIndex ?? 0, hit);
+            dischargedAny = true;
+            continue;
+          }
+        }
+        remaining.push(pc);
+      }
+      if (dischargedAny) {
+        yield* Ref.set(ctx.pendingConstraints, [...retained, ...remaining]);
+      }
+    }
+
     // Register instance
     const instanceInfo: InstanceInfo = {
+      id: expr.id,
+      span: { sourceId: expr.span.sourceId ?? ctx.sourceId, startOffset: expr.span.start, endOffset: expr.span.end },
+      fromRepl: ctx.replInstances !== undefined,
       className: expr.className,
       args: typeArgs,
       constraints,
@@ -510,7 +573,8 @@ export const inferInstance = (
     yield* Ref.update(ctx.instanceRegistry, (m) => {
       const next = new Map(m);
       const existing = next.get(expr.className) ?? [];
-      next.set(expr.className, [...existing, instanceInfo]);
+      const kept = replacing ? existing.filter(i => i !== replacing) : existing;
+      next.set(expr.className, [...kept, instanceInfo]);
       return next;
     });
 

@@ -40,11 +40,10 @@ The test enforces three invariants:
 
 ## Gap categories
 
-### Remaining rejections (16 / 95)
+### Remaining rejections (6 / 97)
 
 | Category | Count | Meaning | What would close it |
 | --- | ---: | --- | --- |
-| `typeclass-and-instance` | 10 | `DefClass` and `Instance` declarations and calls to typeclass methods (`eq`, `show`, `fmap`, `compare`). The kernel refuses to silently skip unchecked instance bodies or synthesize untrusted method externals. Note: 9 of these 10 call a typeclass method (`eq`, `show`, `fmap`, `compare`), which additionally produces `kernel/unbound-var` and `kernel/type-mismatch` under the fail-closed kernel (and fails `forma check --kernel` rather than warning, because those codes are disagreement codes, not coverage gaps). | Redesign HM typeclasses to discharge ground constraints instead of silently deferring missing instances, quantify method-local type variables, and record dictionary/instance witnesses during inference (plus update Stage 1 lie test X21). |
 | `dsl-form` | 5 | Hook-typed `DSLForm` expressions (`:check-fn` / `:infer-fn`) whose hooks return a claimed type without producing an elaborated kernel proof term (e.g. `expected-echo`, `literal-type`, `checked-bool`, `inferred-type`). Purely declarative slot-only forms now elaborate to checked `Declare` terms. | Have form hooks emit elaborated core terms (or checked IR records) that lower into verified `KernelTerm`s instead of returning raw type claims. |
 | `form-declaration` | 1 | Top-level `(form ...)` declarations (`FormDecl`), which `lowerProgram` currently drops to an empty `CTypeDef(source: "form")` without lowering `:check` hooks or IR bodies. | Lower and typecheck `(form ...)` hook and IR projection bodies into `CoreExpr` and verify them in `KernelModule`. |
 
@@ -52,12 +51,13 @@ The test enforces three invariants:
 
 | Category | Closed | How it was closed |
 | --- | ---: | --- |
+| `typeclass-and-instance` | 10 | HM records untrusted per-site, per-binding, and per-instance-superclass resolution evidence (`EvidenceMap` alongside `nodeTypes`); `elaborate-kernel.ts` lowers classes, instances (including conditional contexts, `:extends` superclasses, and ground higher-kinded instances such as `Functor List`), and constrained definitions into ordinary kernel dictionary records, functions, and field projections unified with `$Numeric` dictionary passing — with zero new kernel constructs. Updated Stage 1 lie X21 to assert `kernel/type-mismatch` on a mutated instance method body. Abstract higher-kinded constrained polymorphic functions (`TApp(TVar, ...)`) remain fail-closed (`kernel/unsupported-construct`). |
 | `unsupported-literal` | 4 | Added checked `KKeyword` type, `KLiteral("keyword", ...)` singleton keyword types, and `Keyword` literal term to `packages/core/src/kernel/` (while keeping record field labels on `Field`/`Record`), and updated Stage 1 lie X20 to assert `kernel/type-mismatch` on a forged keyword type. |
 | `missing-node-type` | 4 | Beta-reduced immediately applied lambdas recover explicit parameter types from call-site arguments in `elaborate-kernel.ts`. |
 | `unsupported-pattern` | 4 | Irrefutable `PData` map/vector patterns and nested record patterns inside constructors desugar into explicit `Let` + `Field` / `nth` / `rest` terms, with Int-to-Float widening via `__float`. |
 | `signature-skolem-mismatch` | 4 | `buildSkolemToVarMap` aligns rigid signature skolems in signed `Def` bodies with the declaration's quantified `KVar`s without touching existential GADT skolems. |
 | `polymorphic-instantiation` | 3 | Added hygienic `Let.tvars` generalization in the kernel and per-call-site `KForall` + `typeArgs` instantiation for polymorphic builtins (`reverse`, `=`, `conj`, `concat`, `reduce`, `nth`, `map`, etc.). |
-| `polymorphic-numeric-constraint` | 2 | Elaborates `$Numeric`-constrained functions to explicit dictionary record parameters and call sites to concrete `Int`/`Float` dictionary records checked as ordinary records and applications. |
+| `polymorphic-numeric-constraint` | 2 | Elaborates `$Numeric`-constrained functions to explicit dictionary record parameters and call sites to concrete `Int`/`Float` dictionary records checked as ordinary records and applications (now unified with typeclass dictionary passing). |
 | `unchecked-collection-builtin` | 2 | Closed-record `merge` and `select-keys` desugar directly to `Let` + `Record` + `Field` terms. |
 | `optional-coercion-and-builtin-adt` | 2 | Registered fixed builtin `Option`/`Result` ADTs (`KERNEL_BUILTIN_TYPE_DECLS`) in the kernel and elaborated `Optional<T>` record fields to explicit `Some`/`None` constructors. |
 | `literal-union-subtyping` | 1 | Added checked `KLiteral`, `KUnion`, and `InjectUnion` to the kernel and inserted explicit injections during elaboration. |
@@ -68,9 +68,10 @@ The test enforces three invariants:
 
 `packages/host/test/kernel-cli.test.ts` runs the opt-in experimental
 `forma check --kernel` path (`verifyCapturedKernelUnits` and, for all
-file-module-resolvable fixtures, `checkFileWithKernel`) over the same 95-fixture
+file-module-resolvable fixtures, `checkFileWithKernel`) over the same 97-fixture
 corpus and verifies that emitted `kernel/*` diagnostic codes match
-`known-rejections.json` with zero drift. Under `--kernel`,
+`known-rejections.json` with zero drift and **zero disagreements** (91 agreed,
+6 coverage-gap warnings exiting 0). Under `--kernel`,
 `kernel/unsupported-construct` is reported as a coverage-gap warning (exit 0),
 while all other `kernel/*` codes are reported as disagreement errors (exit 1).
 

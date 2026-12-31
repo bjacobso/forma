@@ -21,6 +21,14 @@ An adversarial audit run on 2026-12-28 found two severe problems:
 
 **Status update (2026-12-29):** Stage 2 (Core soundness — Groups A–E, plus the two over-strict safe twins) has landed across `packages/core/src/type/info-flow.ts`, `packages/core/src/type/linearity.ts`, and `packages/core/src/diagnostic/catalog-data.ts` (adding `linear/unknown-coercion` and fail-closed `flow/analysis-limit`) without touching `unify.ts` or `kernel/`. All **20 unambiguous leaks** (`F01`–`F03`, `F05`–`F06`, `F12`–`F14`, `F17`–`F18`, `L01`–`L03`, `L05`–`L06`, `L08`–`L11`, `L13`) are now rejected with located `flow/*` or `linear/*` diagnostics, both previously over-strict safe twins (`f15-twin-safe`, `l07-twin-safe`) are now accepted, and 54 new fixtures (16 reject + 16 near-miss/deep-chain/recursion accept + 22 additional ordinary valid programs covering all 9 rules) pin the new rules across all three check paths (`inferSource`, `Modules.checkModuleGraph`, `Engine.typecheck`). Current suite counts: **91 sound**, **4 `known-leak`** (`F07`–`F10`, all blocked on the undecided unlabelled-sink policy), **0 `known-over-strict`**, and **1 `unclear`** (`L04`) across 96 fixtures (29 / 34 original adversarial cases sound; 5 / 34 accepted). Both passes remain **experimental** and **must not** be relied upon as a security boundary until Stages 3–4 close unlabelled sinks, explicit `Dynamic`, automatic `forma-journal/v1` redaction, and fail-closed kernel checking.
 
+### Relationship to independent analyses
+
+[RFC 0040](./0040-one-checked-core-many-analyses.md) allows projects to require
+extra findings about a checked program. It leaves the soundness gates below
+in force. A successful advisory check cannot authorize duplication of a linear
+value or disable journal redaction. Keep F08 as a runtime regression case
+even if a separate analyzer can flag the source.
+
 ## Motivation and measured evidence
 
 All results below were measured on 2026-12-28 against the built `@forma-language/core` and `@forma-language/host` packages across 6 baseline programs (`b1`–`b6`), 34 adversarial programs (`F01`–`F20` for information flow, `L01`–`L14` for linearity), and 20 control twins (confirming that removing the indirection causes the expected `flow/` or `linear/` diagnostic).

@@ -363,7 +363,14 @@ function typecheckUnlocated(request: TypecheckRequest): TypecheckResult {
     );
     const allDiagnostics = [...formErrors, ...diagnostics];
     if (request.onKernelInputs && !allDiagnostics.some((d) => d.severity === "error")) {
-      request.onKernelInputs([{ sourceId, core: result.core, nodeTypes: result.nodeTypes }]);
+      request.onKernelInputs([
+        {
+          sourceId,
+          core: result.core,
+          nodeTypes: result.nodeTypes,
+          ...(result.evidence ? { evidence: result.evidence } : {}),
+        },
+      ]);
     }
     const display = displays.at(-1) ?? "Unit";
     return {

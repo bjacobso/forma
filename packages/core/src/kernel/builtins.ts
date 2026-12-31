@@ -13,6 +13,7 @@
  * Browser-safe: contains zero `node:*` imports.
  */
 
+import { builtinSpecs, type BuiltinType, type Signature } from "../builtins/spec.js";
 import {
   KApp,
   KBool,
@@ -76,244 +77,87 @@ export interface KernelBuiltinSignature {
 // Fixed Builtin Table (Zero `../type/*` imports)
 // ---------------------------------------------------------------------------
 
-const a = KVar("a");
-const b = KVar("b");
-const e = KVar("e");
-const tUnknown = KCon("Unknown");
-const tKeyword = KKeyword;
-const tSymbol = KCon("Symbol");
-const tNever = KCon("Never");
+// Compile only the closed, trusted signatures, never inferred types, call-site
+// overloads or evaluator arities. Fail closed on any unrecognised type.
+function kernelType(type: BuiltinType): KernelType {
+  if (typeof type === "object") {
+    if ("params" in type) return KFun(type.params.map(kernelType), kernelType(type.result));
+    const args = type.args.map(kernelType);
+    if (type.con === "List" && args.length === 1) return KList(args[0]!);
+    if (type.con === "Effect" && args.length === 1) return KEffect(args[0]!, [], []);
+    if (type.con === "Option" || type.con === "Result") return KApp(type.con, args);
+  } else {
+    switch (type) {
+      case "Int": return KInt;
+      case "Float": return KFloat;
+      case "String": return KString;
+      case "Bool": return KBool;
+      case "Keyword": return KKeyword;
+      case "a": case "b": case "e": return KVar(type);
+      case "Unknown": case "Never": case "Symbol": return KCon(type);
+    }
+  }
+  throw new Error(`Unsupported trusted builtin type: ${JSON.stringify(type)}`);
+}
 
-function monoEntry(name: string, type: KernelType, display: string): KernelBuiltinSignature {
+function displayType(type: BuiltinType): string {
+  if (typeof type === "string") return type;
+  if ("params" in type) return `(${type.params.map(displayType).join(", ")}) -> ${displayType(type.result)}`;
+  const args = type.args.map(displayType);
+  if (type.con === "Effect") args.push("[]", "[]");
+  return `${type.con}<${args.join(", ")}>`;
+}
+
+function compileSignature(sig: Signature): Pick<KernelBuiltinSignature, "display" | "rule"> {
+  const { params, result, rest, numeric } = sig;
+  if (rest) {
+    const ret = kernelType(result);
+    if (rest.kernel === "homogeneous-list" && !params.length &&
+        ret._tag === "KList" && ret.elem._tag === "KVar" && ret.elem.name === rest.type) {
+      return { display: "forall a. (a, ..., a) -> List<a>", rule: { kind: "variadic-list" } };
+    }
+    if (rest.kernel === "any" && !params.length) {
+      return { display: `(...any) -> ${displayType(result)}`, rule: { kind: "variadic-any", minArity: 0, ret } };
+    }
+    if (rest.kernel === "fixed" && params.length === 1 && params[0] === rest.type) {
+      return {
+        display: `(Unknown, ...Unknown) -> ${displayType(result)}`,
+        rule: { kind: "variadic-fixed", minArity: 1, param: kernelType(rest.type), ret },
+      };
+    }
+    throw new Error("Unsupported variadic kernel signature");
+  }
+  const tvars = Object.keys(sig.variables ?? {});
+  const constraint = numeric ? ` [$Numeric ${numeric}]` : "";
+  const prefix = tvars.length ? `forall ${tvars.join(" ")}${constraint}. ` : "";
+  const type = sig.constant ? result : sig;
   return {
-    name,
-    source: "builtin-scheme",
-    display,
-    rule: { kind: "scheme", tvars: [], type },
+    display: prefix + displayType(type),
+    rule: { kind: "scheme", tvars, ...(numeric && { numericVars: [numeric] }), type: kernelType(type) },
   };
 }
 
-function polyEntry(
-  name: string,
-  tvars: readonly string[],
-  type: KernelType,
-  display: string,
-  source: "builtin-scheme" | "core-intrinsic" = "builtin-scheme",
-): KernelBuiltinSignature {
-  return {
-    name,
-    source,
-    display,
-    rule: { kind: "scheme", tvars, type },
-  };
+const entries = new Map<string, KernelBuiltinSignature>();
+for (const [name, spec] of builtinSpecs) {
+  if (spec.kernel === "outside-core") continue;
+  if (!spec.signature) throw new Error(`Missing trusted builtin signature for ${name}`);
+  entries.set(name, { name, source: spec.kernel, ...compileSignature(spec.signature) });
+}
+export const KERNEL_BUILTINS: ReadonlyMap<string, KernelBuiltinSignature> = entries;
+
+// Only canonical constructors belong in the ADTs; qualified names are aliases.
+function builtinAdt(name: string, constructors: readonly string[]): KernelTypeDecl {
+  const ctors = constructors.map((ctor) => {
+    const sig = builtinSpecs.get(ctor)!.signature!;
+    return { name: ctor, tvars: Object.keys(sig.variables!), fields: sig.params.map(kernelType), returnType: kernelType(sig.result) };
+  });
+  return { _tag: "KTypeDecl", name, typeParams: ctors[0]!.tvars, constructors: ctors };
 }
 
-function numericEntry(
-  name: string,
-  arity: number,
-  ret: KernelType,
-  display: string,
-  source: "builtin-scheme" | "core-intrinsic" = "builtin-scheme",
-): KernelBuiltinSignature {
-  return {
-    name,
-    source,
-    display,
-    rule: {
-      kind: "scheme",
-      tvars: ["a"],
-      numericVars: ["a"],
-      type: KFun(Array.from({ length: arity }, () => a), ret),
-    },
-  };
-}
-
-const entries: readonly KernelBuiltinSignature[] = [
-  // Builtin ADT constructors
-  polyEntry("Some", ["a"], KFun([a], KApp("Option", [a])), "forall a. (a) -> Option<a>"),
-  polyEntry("Option.Some", ["a"], KFun([a], KApp("Option", [a])), "forall a. (a) -> Option<a>"),
-  polyEntry("None", ["a"], KApp("Option", [a]), "forall a. Option<a>"),
-  polyEntry("Option.None", ["a"], KApp("Option", [a]), "forall a. Option<a>"),
-  polyEntry("Ok", ["a", "e"], KFun([a], KApp("Result", [a, e])), "forall a e. (a) -> Result<a, e>"),
-  polyEntry("Result.Ok", ["a", "e"], KFun([a], KApp("Result", [a, e])), "forall a e. (a) -> Result<a, e>"),
-  polyEntry("Err", ["a", "e"], KFun([e], KApp("Result", [a, e])), "forall a e. (e) -> Result<a, e>"),
-  polyEntry("Result.Err", ["a", "e"], KFun([e], KApp("Result", [a, e])), "forall a e. (e) -> Result<a, e>"),
-
-  // Numeric operators ($Numeric a => a in {Int, Float})
-  numericEntry("+", 2, a, "forall a [$Numeric a]. (a, a) -> a"),
-  numericEntry("-", 2, a, "forall a [$Numeric a]. (a, a) -> a"),
-  numericEntry("*", 2, a, "forall a [$Numeric a]. (a, a) -> a"),
-  numericEntry("/", 2, KFloat, "forall a [$Numeric a]. (a, a) -> Float"),
-  numericEntry("min", 2, a, "forall a [$Numeric a]. (a, a) -> a"),
-  numericEntry("max", 2, a, "forall a [$Numeric a]. (a, a) -> a"),
-  monoEntry("mod", KFun([KInt, KInt], KInt), "(Int, Int) -> Int"),
-  monoEntry("quot", KFun([KInt, KInt], KInt), "(Int, Int) -> Int"),
-  numericEntry("pow", 2, KFloat, "forall a [$Numeric a]. (a, a) -> Float"),
-  numericEntry("abs", 1, a, "forall a [$Numeric a]. (a) -> a"),
-  numericEntry("sqrt", 1, KFloat, "forall a [$Numeric a]. (a) -> Float"),
-  numericEntry("floor", 1, KInt, "forall a [$Numeric a]. (a) -> Int"),
-  numericEntry("ceil", 1, KInt, "forall a [$Numeric a]. (a) -> Int"),
-  numericEntry("round", 1, KInt, "forall a [$Numeric a]. (a) -> Int"),
-  {
-    name: "sum",
-    source: "builtin-scheme",
-    display: "forall a [$Numeric a]. (List<a>) -> a",
-    rule: {
-      kind: "scheme",
-      tvars: ["a"],
-      numericVars: ["a"],
-      type: KFun([KList(a)], a),
-    },
-  },
-  numericEntry("<", 2, KBool, "forall a [$Numeric a]. (a, a) -> Bool"),
-  numericEntry("<=", 2, KBool, "forall a [$Numeric a]. (a, a) -> Bool"),
-  numericEntry(">", 2, KBool, "forall a [$Numeric a]. (a, a) -> Bool"),
-  numericEntry(">=", 2, KBool, "forall a [$Numeric a]. (a, a) -> Bool"),
-
-  // Equality & subset matching
-  polyEntry("=", ["a"], KFun([a, a], KBool), "forall a. (a, a) -> Bool"),
-  polyEntry("!=", ["a"], KFun([a, a], KBool), "forall a. (a, a) -> Bool"),
-  polyEntry("subset-match?", ["a", "b"], KFun([a, b], KBool), "forall a b. (a, b) -> Bool"),
-
-  // Variadic string formatting (return is strictly String)
-  {
-    name: "format",
-    source: "builtin-scheme",
-    display: "(...any) -> String",
-    rule: { kind: "variadic-any", minArity: 0, ret: KString },
-  },
-  {
-    name: "str",
-    source: "builtin-scheme",
-    display: "(...any) -> String",
-    rule: { kind: "variadic-any", minArity: 0, ret: KString },
-  },
-
-  // String operations
-  monoEntry("upcase", KFun([KString], KString), "(String) -> String"),
-  monoEntry("upper", KFun([KString], KString), "(String) -> String"),
-  monoEntry("downcase", KFun([KString], KString), "(String) -> String"),
-  monoEntry("lower", KFun([KString], KString), "(String) -> String"),
-  monoEntry("uppercase", KFun([KString], KString), "(String) -> String"),
-  monoEntry("lowercase", KFun([KString], KString), "(String) -> String"),
-  monoEntry("trim", KFun([KString], KString), "(String) -> String"),
-  monoEntry("length", KFun([KString], KInt), "(String) -> Int"),
-  monoEntry("starts-with?", KFun([KString, KString], KBool), "(String, String) -> Bool"),
-  monoEntry("starts-with", KFun([KString, KString], KBool), "(String, String) -> Bool"),
-  monoEntry("ends-with?", KFun([KString, KString], KBool), "(String, String) -> Bool"),
-  monoEntry("ends-with", KFun([KString, KString], KBool), "(String, String) -> Bool"),
-  monoEntry("contains", KFun([KString, KString], KBool), "(String, String) -> Bool"),
-  monoEntry("substring", KFun([KString, KInt, KInt], KString), "(String, Int, Int) -> String"),
-  monoEntry("subs", KFun([KString, KInt, KInt], KString), "(String, Int, Int) -> String"),
-  monoEntry("index-of", KFun([KString, KString], KInt), "(String, String) -> Int"),
-  monoEntry("replace", KFun([KString, KString, KString], KString), "(String, String, String) -> String"),
-  monoEntry("split", KFun([KString, KString], KList(KString)), "(String, String) -> List<String>"),
-  monoEntry("join", KFun([KList(KString), KString], KString), "(List<String>, String) -> String"),
-
-  // Predicates & reflection queries
-  polyEntry("keyword?", ["a"], KFun([a], KBool), "forall a. (a) -> Bool"),
-  polyEntry("symbol?", ["a"], KFun([a], KBool), "forall a. (a) -> Bool"),
-  polyEntry("is-nil", ["a"], KFun([a], KBool), "forall a. (a) -> Bool"),
-  polyEntry("is-string", ["a"], KFun([a], KBool), "forall a. (a) -> Bool"),
-  polyEntry("is-number", ["a"], KFun([a], KBool), "forall a. (a) -> Bool"),
-  polyEntry("is-boolean", ["a"], KFun([a], KBool), "forall a. (a) -> Bool"),
-  polyEntry("is-list", ["a"], KFun([a], KBool), "forall a. (a) -> Bool"),
-  polyEntry("is-map", ["a"], KFun([a], KBool), "forall a. (a) -> Bool"),
-  polyEntry("type", ["a"], KFun([a], KString), "forall a. (a) -> String"),
-  polyEntry("id", ["a"], KFun([a], KString), "forall a. (a) -> String"),
-
-  // List operations
-  polyEntry("first", ["a"], KFun([KList(a)], a), "forall a. (List<a>) -> a"),
-  polyEntry("rest", ["a"], KFun([KList(a)], KList(a)), "forall a. (List<a>) -> List<a>"),
-  polyEntry("count", ["a"], KFun([KList(a)], KInt), "forall a. (List<a>) -> Int"),
-  polyEntry("reverse", ["a"], KFun([KList(a)], KList(a)), "forall a. (List<a>) -> List<a>"),
-  polyEntry("concat", ["a"], KFun([KList(a), KList(a)], KList(a)), "forall a. (List<a>, List<a>) -> List<a>"),
-  polyEntry("conj", ["a"], KFun([KList(a), a], KList(a)), "forall a. (List<a>, a) -> List<a>"),
-  polyEntry(
-    "reduce",
-    ["a", "b"],
-    KFun([KFun([b, a], b), b, KList(a)], b),
-    "forall a b. ((b, a) -> b, b, List<a>) -> b",
-  ),
-  polyEntry("nth", ["a"], KFun([KList(a), KInt], a), "forall a. (List<a>, Int) -> a"),
-  polyEntry(
-    "map",
-    ["a", "b"],
-    KFun([KFun([a], b), KList(a)], KList(b)),
-    "forall a b. ((a) -> b, List<a>) -> List<b>",
-  ),
-  polyEntry(
-    "filter",
-    ["a"],
-    KFun([KFun([a], KBool), KList(a)], KList(a)),
-    "forall a. ((a) -> Bool, List<a>) -> List<a>",
-  ),
-
-  // Normalized boolean negation
-  monoEntry("__not", KFun([KBool], KBool), "(Bool) -> Bool"),
-
-  // Meta / hook / symbol builtins (Unknown is matched strictly, never as a wildcard)
-  monoEntry("meta", KFun([tUnknown, tUnknown, tUnknown], tUnknown), "(Unknown, Unknown, Unknown) -> Unknown"),
-  monoEntry("attribute-type", KFun([tUnknown], tUnknown), "(Unknown) -> Unknown"),
-  monoEntry("meta/get", KFun([tUnknown, tUnknown], tUnknown), "(Unknown, Unknown) -> Unknown"),
-  monoEntry("declaration-hole", KFun([tUnknown, tUnknown], tUnknown), "(Unknown, Unknown) -> Unknown"),
-  monoEntry("type/kind", KFun([tUnknown], tUnknown), "(Unknown) -> Unknown"),
-  monoEntry("type/base", KFun([tUnknown], tUnknown), "(Unknown) -> Unknown"),
-  monoEntry("keyword/name", KFun([tUnknown], KString), "(Unknown) -> String"),
-  {
-    name: "keyword",
-    source: "builtin-scheme",
-    display: "(Unknown, ...Unknown) -> Keyword",
-    rule: { kind: "variadic-fixed", minArity: 1, param: tUnknown, ret: tKeyword },
-  },
-  monoEntry("sym", KFun([KString], tSymbol), "(String) -> Symbol"),
-
-  // Unconditional runtime failure (Never is nominal in the kernel, not a wildcard)
-  monoEntry("fail", KFun([KString], tNever), "(String) -> Never"),
-
-  // Core HM special-case intrinsics (`infer-core.ts`)
-  {
-    name: "__vector",
-    source: "core-intrinsic",
-    display: "forall a. (a, ..., a) -> List<a>",
-    rule: { kind: "variadic-list" },
-  },
-  polyEntry(
-    "succeed",
-    ["a"],
-    KFun([a], KEffect(a, [], [])),
-    "forall a. (a) -> Effect<a, [], []>",
-    "core-intrinsic",
-  ),
-  numericEntry("__float", 1, KFloat, "forall a [$Numeric a]. (a) -> Float", "core-intrinsic"),
-];
-
-/** Fixed builtin ADT declarations (`Option`, `Result`) owned by the trusted kernel. */
 export const KERNEL_BUILTIN_TYPE_DECLS: readonly KernelTypeDecl[] = [
-  {
-    _tag: "KTypeDecl",
-    name: "Option",
-    typeParams: ["a"],
-    constructors: [
-      { name: "Some", tvars: ["a"], fields: [a], returnType: KApp("Option", [a]) },
-      { name: "None", tvars: ["a"], fields: [], returnType: KApp("Option", [a]) },
-    ],
-  },
-  {
-    _tag: "KTypeDecl",
-    name: "Result",
-    typeParams: ["a", "e"],
-    constructors: [
-      { name: "Ok", tvars: ["a", "e"], fields: [a], returnType: KApp("Result", [a, e]) },
-      { name: "Err", tvars: ["a", "e"], fields: [e], returnType: KApp("Result", [a, e]) },
-    ],
-  },
+  builtinAdt("Option", ["Some", "None"]),
+  builtinAdt("Result", ["Ok", "Err"]),
 ];
-
-/** Fixed builtin signature table owned by the trusted kernel. */
-export const KERNEL_BUILTINS: ReadonlyMap<string, KernelBuiltinSignature> = new Map(
-  entries.map((entry) => [entry.name, entry]),
-);
 
 export function getKernelBuiltin(name: string): KernelBuiltinSignature | undefined {
   return KERNEL_BUILTINS.get(name);

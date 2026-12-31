@@ -1,4 +1,5 @@
 import { diagnosticTypePrinter } from "./diagnostic-types.js";
+import { acceptsArity, builtinSpecs } from "../builtins/spec.js";
 import { Effect, Ref } from "effect";
 import { InferContext } from "./context.js";
 import type { CoreExpr } from "./core-expr.js";
@@ -9,7 +10,9 @@ import { unify } from "./unify.js";
 import { assignType } from "./assign.js";
 import { TApp, TCon, TRow, RExtend, flattenRow, type Type, type Row } from "./types.js";
 
-export const collectionOperations = new Set(["assoc", "dissoc", "select-keys", "merge", "keys", "vals", "values", "count", "empty?", "contains?", "includes?"]);
+export const collectionOperations = new Set(
+  [...builtinSpecs].filter(([, spec]) => spec.call === "collection").map(([name]) => name),
+);
 
 const unwrapBrand = (t: Type | undefined): Type | undefined =>
   t?._tag === "TApp" && t.con._tag === "TCon" && t.con.name === "Brand" && t.args.length >= 2 ? unwrapBrand(t.args[1]) : t;
@@ -37,6 +40,10 @@ const rowType = (fields: ReadonlyMap<string, Type>, tail: Row): Type => {
 export const inferCollectionOperation = (env: TypeEnv, expr: CoreExpr & { _tag: "App" }, op: string, infer: InferFn) => Effect.gen(function* () {
   const ctx = yield* InferContext;
   const origin = originOf(expr, op);
+  // Keep arity diagnostics at the original sites: argument inference and
+  // receiver errors take precedence over some arity errors.
+  const spec = builtinSpecs.get(op)!;
+  const validArity = acceptsArity(spec.collectionArity ?? spec.arity, expr.args.length);
   const fail = (message: string, code = "typecheck/type-mismatch", expected: string | Type = "Record or Map", actual?: Type) => {
     if (message.includes("closed record")) return ctx.fail(origin,{message,code:"typecheck/open-record"});
     if (code !== "typecheck/type-mismatch") return ctx.fail(origin,{message,code});
@@ -88,38 +95,38 @@ export const inferCollectionOperation = (env: TypeEnv, expr: CoreExpr & { _tag: 
   }
   if (!first) return yield* fail(`${op} requires a collection`,undefined,"String, List, Record, or Map");
   if (["count", "empty?"].includes(op)) {
-    if (types.length !== 1) return yield* fail(`${op} expects one argument`, "typecheck/arity");
+    if (!validArity) return yield* fail(`${op} expects one argument`, "typecheck/arity");
     if (first._tag !== "TRow" && !dictionary(first) && !(first._tag === "TApp" && first.con._tag === "TCon" && first.con.name === "List") && !(first._tag === "TCon" && first.name === "String")) return yield* fail(`${op} requires a collection`,undefined,"String, List, Record, or Map");
     return TCon(op === "count" ? "Int" : "Bool");
   }
   const isMembership = op === "contains?" || op === "includes?";
   const unwrappedFirst = unwrapBrand(first);
   if (isMembership && isStringLike(first)) {
-    if (types.length !== 2) return yield* fail(`${op} expects two arguments`, "typecheck/arity");
+    if (!validArity) return yield* fail(`${op} expects two arguments`, "typecheck/arity");
     yield* assignType(types[1]!, TCon("String"), origin);
     return TCon("Bool");
   }
   if (isMembership && unwrappedFirst?._tag === "TApp" && unwrappedFirst.con._tag === "TCon" && unwrappedFirst.con.name === "List") {
-    if (types.length !== 2) return yield* fail(`${op} expects two arguments`, "typecheck/arity");
+    if (!validArity) return yield* fail(`${op} expects two arguments`, "typecheck/arity");
     yield* assignType(types[1]!, unwrappedFirst.args[0]!, origin);
     return TCon("Bool");
   }
   if (first._tag !== "TRow" && !dictionary(first)) return yield* fail(`${op} requires a record or dictionary`);
   if (["keys", "values", "vals"].includes(op)) {
-    if (types.length !== 1) return yield* fail(`${op} expects one argument`, "typecheck/arity");
+    if (!validArity) return yield* fail(`${op} expects one argument`, "typecheck/arity");
     if (dictionary(first)) return TApp(TCon("List"), [first.args[op === "keys" ? 0 : 1]!]);
     const {fields,tail} = flattenRow(first.row);
     if (tail._tag !== "REmpty") return yield* fail(`${op} requires a closed record or a typed Map`);
     return TApp(TCon("List"), [op === "keys" ? union([...fields.keys()].map(keyType)) : union([...fields.values()])]);
   }
   if (isMembership) {
-    if (types.length !== 2) return yield* fail(`${op} expects two arguments`, "typecheck/arity");
+    if (!validArity) return yield* fail(`${op} expects two arguments`, "typecheck/arity");
     if (dictionary(first)) yield* assignType(actualKey(1), first.args[0]!, origin);
     else yield* assignType(actualKey(1), union([...flattenRow(first.row).fields.keys()].map(keyType)), origin);
     return TCon("Bool");
   }
   if (op === "assoc") {
-    if (types.length < 3 || types.length % 2 !== 1) return yield* fail("assoc expects a collection and key/value pairs", "typecheck/arity");
+    if (!validArity) return yield* fail("assoc expects a collection and key/value pairs", "typecheck/arity");
     if (dictionary(first)) {
       for (let i = 1; i < types.length; i += 2) {
         yield* assignType(actualKey(i), first.args[0]!, origin);
@@ -137,7 +144,7 @@ export const inferCollectionOperation = (env: TypeEnv, expr: CoreExpr & { _tag: 
     }
     return rowType(result, tail);
   }
-  if (op === "select-keys" && types.length !== 2) return yield* fail("select-keys expects a collection and keys", "typecheck/arity");
+  if (op === "select-keys" && !validArity) return yield* fail("select-keys expects a collection and keys", "typecheck/arity");
   const keys = op === "select-keys" && expr.args[1]?._tag === "App" && expr.args[1].fn._tag === "Var" && expr.args[1].fn.name === "__vector" ? expr.args[1].args : op === "dissoc" ? expr.args.slice(1) : undefined;
   if (dictionary(first)) {
     if (op === "select-keys") {

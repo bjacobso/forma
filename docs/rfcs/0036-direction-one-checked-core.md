@@ -90,6 +90,16 @@ This direction RFC draws on three kinds of input, with different levels of certa
     One language-neutral conformance suite: match / declared / UNDECLARED / rejected
 ```
 
+### Read-only analyses alongside the pipeline
+
+[RFC 0040](./0040-one-checked-core-many-analyses.md) proposes a branch from
+the checked program to independent analyses. Project policy can block a build
+when required evidence is missing. Only the checked program flows into lowering.
+For programs admitted under both policies, changing analyses must preserve
+the executable artifact, result, failure behavior and order of host calls.
+The first experiment uses finite workflow laws and keeps the three bets below
+on their existing rollout schedules.
+
 ### Bet 1: Untrusted elaborators over a small, fail-closed kernel
 
 Giving library preludes power over surface syntax, domain checks, and typing rules is only safe if a buggy prelude cannot forge a well-typed program. Following the LCF discipline and the de Bruijn criterion — exemplified by Lean 4 (*The Lean 4 Theorem Prover and Programming Language*, CADE 2021) and Metamath Zero (`mm0-c`, <3,000 LOC C checking `set.mm` in ~195 ms) — Forma separates untrusted elaboration from a small, zero-inference kernel:
@@ -146,7 +156,13 @@ The items below are **recommendations for the maintainers to decide — not deci
    - *Evidence:* *Generalized Evidence Passing* (ICFP 2021) measured a 10x slowdown when tail-resumption optimization is disabled and ~2x overhead for generalized (`Mp.Eff`) over restricted (`Ev.Eff`) evidence passing. *Lexa* (OOPSLA 2024) showed CPS lowering of handlers blows up on deep stacks and prevents monomorphization in backends like MLton. *Affect* (POPL 2025) showed multi-shot continuations require copying and break reasoning with mutable state and linear capabilities unless tracked by affine continuation types. Both OCaml 5 and WasmFX core are single-shot.
    - *Recommendation:* Keep `handle` permanently tail-resumptive and abortive. If multi-shot search/nondeterminism is ever needed, introduce it as a separate opt-in form and explicit target capability rather than generalizing `handle`.
 
-Additional operational guardrails supported by the same evidence: stop adding detached type checks outside the kernel; keep `#if`/`#?` parse-time target conditionals and reader macros out of the language; keep raw string templates (`ts/code`) from spreading across multi-target codegen; and keep `.lisp`/`.md` files and Git as first-class store projections (noting Darklang's 2024 move away from a bespoke hosted editor and Unison's file/Git adoption friction).
+Keep checks that justify runtime behavior inside the trust boundary. Independent
+analyses may report additional properties under RFC 0040. Keep `#if`/`#?`
+parse-time target conditionals and reader macros out of the language, keep raw
+string templates (`ts/code`) from spreading across multi-target codegen, and
+keep `.lisp`/`.md` files and Git as first-class store projections (noting
+Darklang's 2024 move away from a bespoke hosted editor and Unison's file/Git
+adoption friction).
 
 ## Mapping recommendations to existing RFCs
 

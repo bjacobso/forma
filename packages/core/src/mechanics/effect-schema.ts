@@ -8,6 +8,55 @@ export interface MechanicsEffectSchemaModule {
   readonly schemaNames: readonly string[];
 }
 
+/** Canonical mechanics schema node kinds shared by Effect Schema emission and the in-process interpreter. */
+export const MECHANICS_SCHEMA_KINDS = [
+  "Primitive",
+  "Struct",
+  "Array",
+  "Option",
+  "Optional",
+  "Map",
+  "Ref",
+  "Var",
+  "Brand",
+  "Literal",
+  "Tuple",
+  "Union",
+  "Intersect",
+  "TaggedUnion",
+  "Annotated",
+] as const;
+
+export type MechanicsSchemaKind = (typeof MECHANICS_SCHEMA_KINDS)[number];
+
+const MECHANICS_SCHEMA_KIND_SET: ReadonlySet<string> = new Set(MECHANICS_SCHEMA_KINDS);
+
+export function isMechanicsSchemaKind(value: unknown): value is MechanicsSchemaKind {
+  return typeof value === "string" && MECHANICS_SCHEMA_KIND_SET.has(value);
+}
+
+/** Canonical mechanics primitive schema names shared by Effect Schema emission and the in-process interpreter. */
+export const MECHANICS_SCHEMA_PRIMITIVES = [
+  "String",
+  "Int",
+  "Float",
+  "Bool",
+  "Unit",
+  "Null",
+  "Json",
+  "Bytes",
+  "DateTime",
+  "Unknown",
+] as const;
+
+export type MechanicsSchemaPrimitive = (typeof MECHANICS_SCHEMA_PRIMITIVES)[number];
+
+const MECHANICS_SCHEMA_PRIMITIVE_SET: ReadonlySet<string> = new Set(MECHANICS_SCHEMA_PRIMITIVES);
+
+export function isMechanicsSchemaPrimitive(value: unknown): value is MechanicsSchemaPrimitive {
+  return typeof value === "string" && MECHANICS_SCHEMA_PRIMITIVE_SET.has(value);
+}
+
 interface SchemaDefPayload {
   readonly kind: "SchemaDef";
   readonly name: string;
@@ -68,6 +117,7 @@ export function renderEffectSchemaModule(
   imports: readonly string[],
   bindings: ReadonlyMap<string, { readonly expression: string }>,
   nonEmptyLists: "tuple" | "array" = "tuple",
+  codecAliases = false,
 ): MechanicsEffectSchemaModule {
   const schemas = declarations
     .map((declaration) => schemaPayload(declaration.payload))
@@ -104,6 +154,7 @@ export function renderEffectSchemaModule(
       lines.push(`export const ${constName} = ${expression};`);
       lines.push(`export type ${typeName(payload.name)} = typeof ${constName}.Type;`);
     }
+    if (codecAliases) lines.push(`export const ${typeName(payload.name)} = ${constName};`);
     lines.push("");
   }
 
@@ -134,7 +185,9 @@ function optionalMapValue(key: JsonValue | undefined, naming: Pick<SchemaNaming,
  */
 export function schemaExpressionTs(schema: JsonValue | undefined, naming: SchemaNaming, top = false): string {
   if (!isRecord(schema)) return "Schema.Unknown";
-  switch (schema["kind"]) {
+  const kind = schema["kind"];
+  if (!isMechanicsSchemaKind(kind)) return "Schema.Unknown";
+  switch (kind) {
     case "Primitive":
       return primitiveSchema(schema["name"]);
     case "Struct":
@@ -173,8 +226,10 @@ export function schemaExpressionTs(schema: JsonValue | undefined, naming: Schema
       return taggedUnionSchema(schema, naming);
     case "Annotated":
       return annotatedSchema(schema, naming, top);
-    default:
-      return "Schema.Unknown";
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
   }
 }
 
@@ -283,9 +338,13 @@ export function schemaTypeTs(
 ): string {
   const render = (node: JsonValue | undefined) => schemaTypeTs(node, options);
   if (!isRecord(schema)) return "unknown";
-  switch (schema["kind"]) {
-    case "Primitive":
-      switch (schema["name"]) {
+  const kind = schema["kind"];
+  if (!isMechanicsSchemaKind(kind)) return "unknown";
+  switch (kind) {
+    case "Primitive": {
+      const primName = schema["name"];
+      if (!isMechanicsSchemaPrimitive(primName)) return "unknown";
+      switch (primName) {
         case "String": return "string";
         case "Int": case "Float": return "number";
         case "Bool": return "boolean";
@@ -294,8 +353,13 @@ export function schemaTypeTs(
         case "Bytes": return "Uint8Array";
         case "DateTime": return "Date";
         case "Json": return 'import("effect").Schema.Json';
-        default: return "unknown";
+        case "Unknown": return "unknown";
+        default: {
+          const _exhaustive: never = primName;
+          return _exhaustive;
+        }
       }
+    }
     case "Ref": {
       const refName = String(schema["name"]);
       if (/^[a-z]/.test(refName) && !refName.includes("__forma_")) return "unknown";
@@ -330,11 +394,16 @@ export function schemaTypeTs(
         ? `readonly [${render(inner["item"])}, ...(${render(inner["item"])})[]]`
         : render(inner);
     }
-    default: return "unknown";
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
   }
 }
 
-function primitiveSchema(name: JsonValue | undefined): string {
+function primitiveSchema(rawName: JsonValue | undefined): string {
+  if (!isMechanicsSchemaPrimitive(rawName)) return "Schema.Unknown";
+  const name = rawName;
   switch (name) {
     case "String":
       return "Schema.String";
@@ -354,8 +423,12 @@ function primitiveSchema(name: JsonValue | undefined): string {
       return "Schema.Uint8Array";
     case "DateTime":
       return "Schema.Date";
-    default:
+    case "Unknown":
       return "Schema.Unknown";
+    default: {
+      const _exhaustive: never = name;
+      return _exhaustive;
+    }
   }
 }
 

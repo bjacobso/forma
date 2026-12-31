@@ -35,7 +35,13 @@ import {
   type CheckedEffectInfo,
   type MatchShape,
 } from "./checked-contract.js";
-import { inlineBrands, isFiniteMapKey, recursiveSchemaNames } from "./effect-schema.js";
+import {
+  inlineBrands,
+  isFiniteMapKey,
+  isMechanicsSchemaKind,
+  isMechanicsSchemaPrimitive,
+  recursiveSchemaNames,
+} from "./effect-schema.js";
 import { elaborateEffectProgram, type EffectProgramElaboration } from "./elaborate.js";
 import { isIntMType } from "./hm-projection.js";
 import { arrayItems, isRecord, requirementService, stringItems } from "./types.js";
@@ -1019,9 +1025,14 @@ class EffectInterpreter {
         return Effect.fail({ _tag: "ConfigError", message: `Missing config key: ${key}` });
       }
       case "decode": {
-        const raw = this.evalValue(args[1], env);
-        const schemaNode = isRecord(args[0]) ? args[0]["type"] : undefined;
+        const schemaNode =
+          args[0] === undefined || args[0] === null
+            ? undefined
+            : isRecord(args[0]) && args[0]["kind"] === "TypeArg"
+              ? args[0]["type"]
+              : args[0];
         const runtimeSchema = this.resolveDecodeSchema(schemaNode);
+        const raw = this.evalValue(args[1], env);
         return Schema.decodeUnknownEffect(runtimeSchema as Schema.Codec<unknown, unknown>)(raw) as unknown as AnyEffect;
       }
       default:
@@ -1056,7 +1067,9 @@ class EffectInterpreter {
     const cached = this.builtSchemas.get(name);
     if (cached) return cached;
     const entry = this.schemaDefs.get(name);
-    if (!entry) return Schema.Unknown;
+    if (!entry) {
+      throw new RunnerCrash(`Unknown schema '${name}' in decode.`);
+    }
     this.buildingSchemas.add(name);
     let built: Schema.Top;
     try {
@@ -1081,10 +1094,26 @@ class EffectInterpreter {
   }
 
   private buildRuntimeSchema(node: JsonValue | undefined, top: boolean): Schema.Top {
-    if (!isRecord(node)) return Schema.Unknown;
-    switch (node["kind"]) {
-      case "Primitive":
-        switch (node["name"]) {
+    if (node === undefined || node === null) {
+      // Missing schema node means untyped/unconstrained, so accepting any value matches effect-schema.ts.
+      return Schema.Unknown;
+    }
+    if (!isRecord(node)) {
+      throw new RunnerCrash(
+        `Invalid schema node (${Array.isArray(node) ? "array" : typeof node}) in decode.`,
+      );
+    }
+    const kind = node["kind"];
+    if (!isMechanicsSchemaKind(kind)) {
+      throw new RunnerCrash(`Unsupported schema kind '${String(kind)}' in decode.`);
+    }
+    switch (kind) {
+      case "Primitive": {
+        const primName = node["name"];
+        if (!isMechanicsSchemaPrimitive(primName)) {
+          throw new RunnerCrash(`Unsupported primitive schema '${String(primName)}' in decode.`);
+        }
+        switch (primName) {
           case "String": return Schema.String;
           case "Int": return Schema.Int;
           case "Float": return Schema.Number;
@@ -1094,8 +1123,15 @@ class EffectInterpreter {
           case "Json": return Schema.Json;
           case "Bytes": return Schema.Uint8Array;
           case "DateTime": return Schema.Date;
-          default: return Schema.Unknown;
+          case "Unknown":
+            // Declared Unknown primitive legitimately accepts any value, matching effect-schema.ts.
+            return Schema.Unknown;
+          default: {
+            const _exhaustive: never = primName;
+            return _exhaustive;
+          }
         }
+      }
       case "Struct": {
         const fields: Record<string, Schema.Top> = {};
         for (const field of arrayItems(node["fields"])) {
@@ -1123,14 +1159,21 @@ class EffectInterpreter {
       }
       case "Ref": {
         const refName = node["name"];
-        if (typeof refName !== "string") return Schema.Unknown;
-        if (/^[a-z]/.test(refName) && !refName.includes("__forma_")) return Schema.Unknown;
+        if (typeof refName !== "string") {
+          throw new RunnerCrash(`Malformed Ref schema node with non-string name '${String(refName)}' in decode.`);
+        }
+        if (/^[a-z]/.test(refName) && !refName.includes("__forma_")) {
+          // Lowercase Ref names an erased generic type parameter (e.g. 'a' in a parameterized schema);
+          // accepting any value matches Schema.Unknown emitted by effect-schema.ts.
+          return Schema.Unknown;
+        }
         if (this.buildingSchemas.has(refName) || (this.recursiveSchemas.has(refName) && this.buildingSchemas.size > 0)) {
           return Schema.suspend(() => this.resolveNamedSchema(refName));
         }
         return this.resolveNamedSchema(refName);
       }
       case "Var":
+        // Erased schema type variable has no runtime type argument, matching Schema.Unknown in effect-schema.ts.
         return Schema.Unknown;
       case "Brand": {
         const brandName = node["name"];
@@ -1159,7 +1202,9 @@ class EffectInterpreter {
       case "Intersect": {
         const fields: Record<string, Schema.Top> = {};
         const collect = (member: JsonValue | undefined): void => {
-          if (!isRecord(member)) return;
+          if (!isRecord(member)) {
+            throw new RunnerCrash("Invalid non-record member in Intersect schema in decode.");
+          }
           if (member["kind"] === "Intersect") {
             for (const sub of arrayItems(member["members"])) collect(sub);
             return;
@@ -1177,9 +1222,12 @@ class EffectInterpreter {
             return;
           }
           const built = this.buildRuntimeSchema(member, false) as { readonly fields?: Record<string, Schema.Top> };
-          if (built && typeof built.fields === "object" && built.fields !== null) {
-            Object.assign(fields, built.fields);
+          if (!built || typeof built.fields !== "object" || built.fields === null) {
+            throw new RunnerCrash(
+              `Intersect member of kind '${String(member["kind"])}' has no struct fields in decode.`,
+            );
           }
+          Object.assign(fields, built.fields);
         };
         for (const member of arrayItems(node["members"])) collect(member);
         return Schema.Struct(fields as Schema.Struct.Fields);
@@ -1199,10 +1247,13 @@ class EffectInterpreter {
             }
           } else {
             const built = this.buildRuntimeSchema(body, false) as { readonly fields?: Record<string, Schema.Top> };
-            if (built && typeof built.fields === "object" && built.fields !== null) {
-              Object.assign(fields, built.fields);
-              fields[discriminator] = Schema.Literal(variant["tag"]);
+            if (!built || typeof built.fields !== "object" || built.fields === null) {
+              throw new RunnerCrash(
+                `TaggedUnion variant '${variant["tag"]}' schema has no struct fields in decode.`,
+              );
             }
+            Object.assign(fields, built.fields);
+            fields[discriminator] = Schema.Literal(variant["tag"]);
           }
           variants.push(Schema.Struct(fields as Schema.Struct.Fields));
         }
@@ -1218,8 +1269,10 @@ class EffectInterpreter {
             : this.buildRuntimeSchema(inner, top);
         return applyRuntimeSchemaMetadata(base, metadata);
       }
-      default:
-        return Schema.Unknown;
+      default: {
+        const _exhaustive: never = kind;
+        return _exhaustive;
+      }
     }
   }
 

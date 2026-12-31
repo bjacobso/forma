@@ -73,9 +73,7 @@ after normal typechecking succeeds: constructs the kernel does not model yet
 (`kernel/unsupported-construct`) are reported as coverage-gap warnings (exit 0),
 while any other `kernel/*` diagnostic indicates a disagreement between the
 normal checker and the kernel and fails the command with exit 1. Default
-`forma check` without `--kernel` does not run the kernel. The kernel does not
-model type classes yet, so valid programs that declare or use a `typeclass`
-currently fail under `--kernel`. Use
+`forma check` without `--kernel` does not run the kernel. Use
 `forma run main.lisp --unchecked` to run without checking, for example while
 exploring a builtin the checker does not type yet. An unchecked run can succeed
 on a program that the checker rejects.
@@ -98,10 +96,14 @@ writing them. `forma explain typecheck/type-mismatch` explains a diagnostic
 offline.
 
 Start a typed, stateful session with `forma repl`. Each successful submission
-prints `value : type` and retains its definitions; failed submissions do not
-commit. `:type <expr>` checks an expression without evaluating it, `:reset`
-clears the session, and `:quit` exits. Repeat `--prelude <file>` to load preludes
-at startup and again after reset. Each submission occupies one input line.
+prints `value : type` and retains its definitions (including `typeclass` and
+`instance` declarations); failed submissions do not commit. You can declare a
+`typeclass` and constrained polymorphic functions before defining any `instance`,
+but calling a class method at a concrete type requires a matching `instance` to
+be defined first. `:type <expr>` checks an expression without evaluating it,
+`:reset` clears the session, and `:quit` exits. Repeat `--prelude <file>` to
+load preludes at startup and again after reset. Each submission occupies one
+input line.
 
 ## Imports in file modules
 
@@ -227,6 +229,36 @@ Arithmetic on an unannotated parameter infers `Float`, because `Int` widens to
 `Float`. `(define inc [x] (+ x 1))` has type `Float -> Float`, so its result
 does not check against `Int`. Give numeric helpers a signature such as
 `(: inc (-> Int Int))`.
+
+### Type classes
+
+A `typeclass` declares overloaded methods, and `(instance ...)` supplies concrete
+implementations. Polymorphic definitions that use a class method on a type
+variable generalize the constraint into their scheme without needing any
+instance in scope. Calling a class method (or a constrained polymorphic
+function) at a concrete type requires a matching instance visible in the
+compilation unit or session, including any `:extends` superclass obligations;
+otherwise checking fails with `typecheck/missing-instance` at the call site,
+even if no instances of the class exist yet:
+
+```lisp
+(typeclass (Label a) (: label (-> a String)))
+(define describe-item [x] (label x))
+(instance (Label Int)
+  (define label [n] (str n)))
+(describe-item 42)
+```
+
+Two visible instance heads (the class and its type arguments) must never match
+the same types. For example, `Label Int` and `Label String` can coexist. `Label (List a)`
+and `Label (List Int)` overlap because `a` can be `Int`. Different constraints
+in `[...]` do not disambiguate them. The checker reports
+`typecheck/overlapping-instance` at the second declaration, even if the first
+comes from a prelude or the method is never called.
+
+In the REPL, submit the same head in a later cell to replace its implementation.
+You can rename type variables. You cannot override a prelude instance, add an
+overlapping specialization, or define the same instance twice in one cell.
 
 ## Writing tests
 

@@ -70,6 +70,23 @@ describe("transactional session loading", () => {
 });
 
 describe("stateful typed REPL", () => {
+  it("replaces instances between cells and rolls back failed redefinitions", async () => {
+    const { host, sessionId } = await session();
+    const submit = (source: string) => host.replSubmit({ sessionId, source, stepLimit: 250 });
+    const first = '(instance (Show Int) (define show [x] "first"))';
+    const second = '(instance (Show Int) (define show [x] "second"))';
+    expect(await submit("(typeclass (Show a) (: show (-> a String)))")).toMatchObject({ status: "completed" });
+    expect(await submit(first)).toMatchObject({ status: "completed" });
+    expect(await submit(second)).toMatchObject({ status: "completed" });
+    expect(await submit(`${first} ${second}`)).toMatchObject({
+      status: "failed", diagnostics: [{ code: "typecheck/overlapping-instance" }],
+    });
+    expect(await submit(`${first} (define loop [x] (loop x)) (loop 1)`)).toMatchObject({
+      status: "failed", diagnostics: [{ code: "StepLimitExceeded" }],
+    });
+    expect(await submit("(show 42)")).toMatchObject({ status: "completed", result: { printed: '"second"' } });
+  });
+
   it("retains values, generalized types, and source bindings across submissions", async () => {
     const { host, sessionId } = await session();
     expect(await host.replSubmit({ sessionId, source: "(define identity [x] x)" })).toMatchObject({ status: "completed", result: { type: { display: expect.stringContaining("->") } } });

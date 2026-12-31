@@ -1,4 +1,5 @@
 import { typeMismatch } from "./diagnostic-types.js";
+import { builtinSpecs } from "../builtins/spec.js";
 import { collectionOperations, inferCollectionOperation } from "./infer-collections.js";
 import { closestName, nearestNames } from "../diagnostic/closest-name.js";
 import { authorNames } from "../diagnostic/diagnostic.js";
@@ -21,7 +22,6 @@ import {
   RExtend,
   EEmpty,
   EExtend,
-  tNum,
   tFloat,
   tStr,
   tBool,
@@ -548,26 +548,11 @@ export const typeExprToType = (
 export function detectTypeNarrowing(
   cond: CoreExpr,
 ): { varName: string; narrowedType: Type } | undefined {
-  /** Map type predicate names to the types they narrow to */
-  const TYPE_PREDICATE_NARROWING: Record<string, Type> = {
-    "is-nil": tNil,
-    "is-string": tStr,
-    "is-number": tNum,
-    "is-boolean": tBool,
-  };
-
-  if (
-    cond._tag === "App" &&
-    cond.fn._tag === "Var" &&
-    cond.args.length === 1 &&
-    cond.args[0]!._tag === "Var"
-  ) {
-    const narrowedType = TYPE_PREDICATE_NARROWING[cond.fn.name];
-    if (narrowedType) {
-      return { varName: cond.args[0]!.name, narrowedType };
-    }
-  }
-  return undefined;
+  if (cond._tag !== "App" || cond.fn._tag !== "Var" || cond.args.length !== 1) return undefined;
+  const rule = builtinSpecs.get(cond.fn.name)?.narrows;
+  if (!rule) return undefined;
+  const arg = cond.args[rule.argument]!;
+  return arg._tag === "Var" ? { varName: arg.name, narrowedType: TCon(rule.proves) } : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -1019,7 +1004,7 @@ const inferApp = (
         }
       }
     }
-    const variadicHead = named && !env.has(named) && ["+", "-", "*", "/", "min", "max"].includes(named);
+    const variadicHead = named && !env.has(named) && builtinSpecs.get(named)?.arithmetic;
     let expected = lambda._tag === "Lam" && !lambda.restParam ? lambda.params.length : known?.arity;
     if (expected === undefined && known?._tag === "TFun") {
       let cursor: Type = known;
@@ -1047,7 +1032,7 @@ const inferApp = (
       }
     }
 
-    if (expr.fn._tag === "Var" && !env.has(expr.fn.name) && ctx.builtinScheme(expr.fn.name) && ["=","!="].includes(expr.fn.name) && expr.args.length === 2) {
+    if (expr.fn._tag === "Var" && !env.has(expr.fn.name) && ctx.builtinScheme(expr.fn.name) && builtinSpecs.get(expr.fn.name)?.equality && expr.args.length === 2) {
       const left=yield* inferExpr(env,expr.args[0]!), right=yield* inferExpr(env,expr.args[1]!);
       const subst=yield* Ref.get(ctx.subst);
       // An enum (a union of literals) compares with its base type; a literal outside it is a typo.
@@ -1101,7 +1086,7 @@ const inferApp = (
     }
 
     const numericAlias = known?.numericOperator && known.arity !== 0 && named && env.has(named) ? known.numericOperator : undefined;
-    if (numericAlias || expr.fn._tag === "Var" && !env.has(expr.fn.name) && ctx.builtinScheme(expr.fn.name) && ["+","-","*","/","mod","pow","min","max","abs","sqrt","floor","ceil","round","<","<=",">",">="].includes(expr.fn.name)) {
+    if (numericAlias || expr.fn._tag === "Var" && !env.has(expr.fn.name) && ctx.builtinScheme(expr.fn.name) && builtinSpecs.get(expr.fn.name)?.call === "numeric") {
       const op = numericAlias ?? (expr.fn as CoreExpr & { _tag: "Var" }).name;
       const args: Type[] = [];
       for (const [index,arg] of expr.args.entries()) {
@@ -1116,12 +1101,15 @@ const inferApp = (
         args.push(applyType(yield* Ref.get(ctx.subst),t));
       }
       const count=expr.args.length;
-      const minimum=["+","*"].includes(op) ? 0 : 1;
-      const exact=["abs","sqrt","floor","ceil","round"].includes(op) ? 1 : ["mod","pow","<","<=",">",">="].includes(op) ? 2 : undefined;
+      const spec = builtinSpecs.get(op);
+      const arity = spec?.call === "numeric" ? spec.arity : undefined;
+      const minimum = typeof arity === "object" ? arity.min : 1;
+      const exact = typeof arity === "number" ? arity : undefined;
       if (count<minimum || exact!==undefined && count!==exact) return yield* ctx.fail(originOf(expr,"numeric-arity"),{code: "typecheck/arity", message:`${op} expects ${exact ?? `${minimum}+`} argument(s)`});
-      if (["<","<=",">",">="].includes(op)) return tBool;
-      if (["floor","ceil","round","mod"].includes(op)) return TCon("Int");
-      if (["/","pow","sqrt"].includes(op)) return tFloat;
+      const result = spec?.call === "numeric" ? spec.signature?.result : undefined;
+      if (result === "Bool") return tBool;
+      if (result === "Int") return TCon("Int");
+      if (result === "Float") return tFloat;
       return yield* numericResult(args, originOf(expr,"numeric-result"));
     }
     let fnT = yield* inferExpr(env, expr.fn);
@@ -1212,7 +1200,7 @@ const inferApp = (
     }
     const callback = expr.args[0];
     const numericReducer = callback?._tag === "Var" ? (env.get(callback.name)?.type ?? ctx.builtinScheme(callback.name)?.type)?.numericOperator : undefined;
-    if (numericReducer && ["+", "-", "*", "/", "min", "max"].includes(numericReducer) && named === "reduce" && !env.has(named) && expr.args.length === 3) {
+    if (numericReducer && builtinSpecs.get(numericReducer)?.arithmetic && named === "reduce" && !env.has(named) && expr.args.length === 3) {
       const seed = yield* inferExpr(env, expr.args[1]!);
       const item = yield* ctx.freshTVar;
       yield* checkArgument(env, expr.args[2]!, TApp(tList, [item]));

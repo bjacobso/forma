@@ -122,15 +122,18 @@ proposed or in-progress work (planned items are not compatibility commitments).
   Stage 1 of RFC 0038 hardens it to fail closed (fixed builtin table, labelled
   variant types, rejection of unsupported constructs, isolation from `type/`),
   Stage 2 elaboration adds automatic zonking on `Type.inferSource` /
-  `checkLoweredProgram`, checked `Keyword` literals, pattern/collection/variadic/`$Numeric`-dictionary
-  elaboration, let-polymorphism, literal unions, builtin `Option`/`Result` ADTs,
+  `checkLoweredProgram`, checked `Keyword` literals, pattern/collection/variadic
+  and unified `$Numeric`/typeclass dictionary elaboration (including superclasses,
+  conditional contexts, and ground higher-kinded instances with zero new kernel
+  constructs), let-polymorphism, literal unions, builtin `Option`/`Result` ADTs,
   `KLayerDecl`, and declarative-slot `Declare` terms, and opt-in experimental
   `forma check --kernel` runs the kernel over single-file and multi-module graphs
   (reporting `kernel/unsupported-construct` coverage gaps as warnings with exit 0
   and any other `kernel/*` disagreement as an error with exit 1).
   It is **not on by default and is not yet a full trust boundary**; default-on
-  gating, typeclass/hook-form coverage, an independent second checker, and
-  end-to-end verification of surface/prelude hooks remain planned.
+  gating, hook-form and `form`-declaration coverage, lexically scoped coherent
+  instances, an independent second checker, and end-to-end verification of
+  surface/prelude hooks remain planned.
 - **Target manifests and cross-backend conformance**
   ([RFC 0037](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0037-target-manifests-and-conformance.md),
   proposed; Stage 1 parity fixes and `conformance/backend-parity/` suite in
@@ -138,6 +141,7 @@ proposed or in-progress work (planned items are not compatibility commitments).
   Effect interpreter and Effect TypeScript, then adds machine-readable target
   manifests, pre-emission capability diagnostics, and a shared target-neutral
   core IR.
+- **Runtime value representation** ([RFC 0042](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0042-runtime-value-representation.md), proposed): share data operations across the evaluators, VM and generated Effect TypeScript.
 - **Live browser store demo** (shipped, #199; ongoing): the browser playground
   includes the Effect Meta-IDE store demo exercising the content-addressed
   transactional store, evidence, and Effect TypeScript compilation directly in
@@ -199,6 +203,23 @@ one unclear pure-trap case (`l04`) remain across the original 34 adversarial
 cases; Stages 3–4 propose unlabelled-sink policy, explicit `Dynamic`, automatic
 journal redaction, and kernel integration.
 
+### One checked core, many analyses (proposed)
+
+[RFC 0040](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0040-one-checked-core-many-analyses.md)
+proposes letting projects require additional evidence without changing what
+accepted programs do. The next steps are to
+
+1. Pin optional record field behavior in the interpreter and Effect TypeScript
+   before moving the decision to omit a field into explicit lowering.
+2. Adapt the experimental finite workflow checker to a read-only input. Compare
+   its verdicts and traces with the existing checker and verify that running it
+   leaves program output and host calls unchanged.
+3. Try contract evolution as a second consumer before designing a public API.
+   Test that required checks block on missing or inconclusive evidence.
+
+These experiments leave the kernel rollout and flow soundness work in place.
+Analysis profiles and third-party analyzers are future proposals.
+
 ### Everyday checker gaps
 
 [RFC 0019](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0019-everyday-checker-gaps.md)
@@ -259,7 +280,7 @@ interpreter, nullary `(and)` emitting `return ;`, and differing recursion stack
 limits (~700 vs. ~9,000 frames, with no tail-call elimination). Stage 1 fixes
 the concrete parity bugs: on the first 80 committed cases the backends agreed
 on 53 before and 78 after. The interpreter's `decode` now validates against the
-schema, so of the 86 cases committed today 85 agree with 0 undeclared
+schema, so of the 91 cases committed today 90 agree with 0 undeclared
 disagreements. The 1 remaining divergence (mutual-recursion depth) is declared
 in `conformance/backend-parity/` under a two-directional test.
 Proposed full fix (machine-readable target manifests, pre-emission checks, and
@@ -278,14 +299,16 @@ synthesized by the elaborator. Stage 1 made the kernel fail closed (all 21
 planted lies rejected; **47 / 95** valid fixtures accepted with the final
 substitution applied, 38 without, none through an external outside the kernel's
 builtin table). Stage 2 elaboration applies the final substitution automatically
-on `Type.inferSource` / `checkLoweredProgram`, adds checked `Keyword` literals,
-and raises acceptance to **79 / 95 (83.2%)** valid fixtures (with **46 / 46**
-planted lies rejected and zero auto-synthesized externals outside
-`KERNEL_BUILTINS`), closing 11 of 14 gap categories completely. The 16 valid
-fixtures it still rejects (`typeclass-and-instance`: 10, hook-typed `dsl-form`:
-5, `form-declaration`: 1) are recorded by gap category with a per-folder summary
-in `conformance/kernel-coverage/` under a two-directional test (and verified for
-parity against the `--kernel` CLI path). Under `forma check --kernel`,
+on `Type.inferSource` / `checkLoweredProgram`, adds checked `Keyword` literals
+and dictionary-passing elaboration for type classes (with zero new kernel
+constructs), and raises acceptance to **91 / 97 (93.8%)** valid fixtures across
+189 corpus files (with **54 / 54** planted lies rejected, **0** corpus
+disagreements under `--kernel`, and zero auto-synthesized externals outside
+`KERNEL_BUILTINS`), closing 12 of 14 gap categories completely (including
+`conformance/fixtures` 64 / 64). The 6 valid fixtures it still rejects
+(hook-typed `dsl-form`: 5, `form-declaration`: 1) are recorded by gap category
+with a per-folder summary in `conformance/kernel-coverage/` under a
+two-directional test (and verified for parity against the `--kernel` CLI path). Under `forma check --kernel`,
 `kernel/unsupported-construct` coverage gaps warn with exit 0 while any other
 `kernel/*` disagreement fails with exit 1. Default-on gating and later stages
 remain planned:
@@ -314,7 +337,8 @@ Stages 3–4.
 
 `CheckedEffectProgram` couples codegen to TypeScript through duplicate
 value-position vs. effect-position AST shapes, TypeScript-only
-`overload.emit` string closures in `checked-contract.ts`, five non-serializable
+`overload.emit` string closures in `checked-contract.ts` (since reduced to three
+custom emissions by the builtin spec table), five non-serializable
 `WeakMap` side-tables (where direct-style lifting mis-tagged pure `List` nodes
 as `effect` and broke `effect-typescript.ts` itself), implicit `Int -> Float`
 widening, expression-nested control flow, and byte-offset inner spans.

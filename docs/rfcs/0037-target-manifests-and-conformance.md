@@ -191,6 +191,11 @@ Insert a small, serializable, target-neutral core IR between checking and emissi
 
 - **Single unified expression representation:** Eliminate the duplicate value-position vs. effect-position AST forms (`If`, `Let`, `Match`, `Call`, `ServiceCall`, `Fail`, `Catch`, `Handle`, `Provide`, `Retry` each have one node kind with an explicit effect tag).
 - **Inline types and resolved nominal targets:** Attach monomorphic or explicitly instantiated types directly to every node, resolve nominal record/schema targets and `None` instantiations during lowering, and eliminate all `WeakMap` side-tables.
+- **Explicit optional fields:** Resolve conditional inclusion during lowering.
+  Use the [RFC 0040 record cases](./0040-one-checked-core-many-analyses.md#a-concrete-lowering-test)
+  to distinguish an omitted field from a present field containing an option.
+  Verify each target emits the same executable with observational analyses on
+  and off.
 - **Explicit coercions and primitive operations:** Materialize every `Int -> Float` widening as an explicit `IntToFloat` node, and represent builtins as typed core primitive operations (`PrimOp`) rather than TypeScript emission closures (`overload.emit`).
 - **Direct-style ANF with explicit join points:** Keep direct-style control flow with explicit join points (`LetJoin`/`Jump`, avoiding CPS closures and Sea-of-Nodes scheduling complexity) and a shared statement-spilling pass for statement-oriented targets so left-to-right evaluation order is preserved once for all backends.
 - **Line/column spans on every node:** Store `{ sourceId, startLine, startColumn, endLine, endColumn }` directly on lowered nodes so pre-emission diagnostics and emitters never re-scan source text.

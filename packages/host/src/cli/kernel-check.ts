@@ -204,7 +204,7 @@ export function verifyCapturedKernelUnits(
   for (const unit of capturedUnits) {
     let mod = elaborateToKernelModule(
       unit.core,
-      { nodeTypes: unit.nodeTypes },
+      { nodeTypes: unit.nodeTypes, ...(unit.evidence ? { evidence: unit.evidence } : {}) },
       {
         moduleName: unit.sourceId,
         defaultSourceId: unit.sourceId,

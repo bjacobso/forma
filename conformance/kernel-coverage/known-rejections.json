@@ -1,17 +1,17 @@
 {
-  "description": "Reviewed inventory of cleanly-checking fixtures that the fail-closed trusted core kernel does not yet accept (measured with Engine.typecheck -> lowerProgram -> checkLoweredProgram (auto-zonked nodeTypes) -> elaborateToKernelModule -> checkKernelModule).",
+  "description": "Reviewed inventory of cleanly-checking fixtures that the fail-closed trusted core kernel does not yet accept (measured with Engine.typecheck -> lowerProgram -> checkLoweredProgram (auto-zonked nodeTypes + evidence) -> elaborateToKernelModule -> checkKernelModule).",
   "totals": {
-    "corpusFiles": 182,
-    "checkerOk": 95,
-    "accepted": 79,
-    "rejected": 16
+    "corpusFiles": 189,
+    "checkerOk": 97,
+    "accepted": 91,
+    "rejected": 6
   },
   "folders": {
     "conformance/fixtures": {
-      "total": 115,
-      "checkerOk": 62,
-      "accepted": 52,
-      "rejected": 10
+      "total": 122,
+      "checkerOk": 64,
+      "accepted": 64,
+      "rejected": 0
     },
     "conformance/operational-effects": {
       "total": 1,
@@ -51,66 +51,6 @@
     }
   },
   "rejections": [
-    {
-      "path": "conformance/fixtures/typecheck/typeclass-deferred-no-instance-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "DefClass declaration and method `show` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/typeclass-hkt-instance-direct-builtin-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "Higher-kinded DefClass/Instance (`Functor List`) and method `fmap` lack method-level quantification and HM evidence witnesses."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/typeclass-hkt-instance-string-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "Higher-kinded DefClass/Instance (`Functor List`) and method `fmap` lack method-level quantification and HM evidence witnesses."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/typeclass-hkt-instance-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "Higher-kinded DefClass/Instance (`Functor List`) and method `fmap` lack method-level quantification and HM evidence witnesses."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/typeclass-hkt-signature-success/source.lisp",
-      "codes": ["kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "Higher-kinded DefClass declaration (`Functor`) is rejected instead of silently skipped."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/typeclass-instance-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "DefClass/Instance declarations and method `eq` lack HM dictionary evidence witnesses (and Stage 1 lie test X21 pins Instance rejection)."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/typeclass-method-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "DefClass declaration and method `eq` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/typeclass-multiple-instances-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "DefClass/Instance declarations and method `eq` lack HM dictionary evidence witnesses."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/typeclass-multiple-methods-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "DefClass declaration and method `show` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
-    },
-    {
-      "path": "conformance/fixtures/typecheck/typeclass-superclass-success/source.lisp",
-      "codes": ["kernel/type-mismatch", "kernel/unbound-var", "kernel/unsupported-construct"],
-      "category": "typeclass-and-instance",
-      "note": "DefClass declarations (`Eq`, `Ord`) and method `compare` called with zero instances (silently deferred in HM, so no dictionary exists to pass)."
-    },
     {
       "path": "conformance/thesis-gate/checked-bool.lisp",
       "codes": ["kernel/unsupported-construct"],

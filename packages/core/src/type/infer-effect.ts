@@ -5,7 +5,6 @@
 import { Effect, Ref } from "effect";
 import type { Type, Row } from "./types.js";
 import {
-  TVar,
   TApp,
   TCon,
   TFun,
@@ -20,11 +19,10 @@ import {
   tStr,
   tUnknown,
   mono,
-  Scheme as mkScheme,
   fnType,
   showType,
 } from "./types.js";
-import { builtinScheme, type BuiltinSchemeProvider } from "./builtin-schemes.js";
+import { builtinScheme, schemeFor, type BuiltinSchemeProvider } from "./builtin-schemes.js";
 import { applyEnv, applyType, type TypeEnv } from "./substitution.js";
 import { assignType, joinType } from "./assign.js";
 import { unify } from "./unify.js";
@@ -56,92 +54,7 @@ import type { InferFn } from "./infer-binding.js";
 export function effectBuiltinScheme(
   fallback: BuiltinSchemeProvider = builtinScheme,
 ): BuiltinSchemeProvider {
-  return (name) => {
-    const core = fallback(name);
-    if (core) return core;
-    switch (name) {
-      case "not":
-        return mono(fnType([tBool], tBool));
-      case "empty?": {
-        const aId = "__empty_a";
-        return mkScheme([aId], [], fnType([TApp(tList, [TVar(aId)])], tBool));
-      }
-      case "any?":
-      case "every?": {
-        const aId = "__quant_a";
-        return mkScheme([aId], [], fnType([fnType([TVar(aId)], tBool), TApp(tList, [TVar(aId)])], tBool));
-      }
-      case "find": {
-        const aId = "__find_a";
-        return mkScheme(
-          [aId],
-          [],
-          fnType([fnType([TVar(aId)], tBool), TApp(tList, [TVar(aId)])], TApp(TCon("Option"), [TVar(aId)])),
-        );
-      }
-      case "includes?":
-      case "contains?": {
-        const aId = "__inc_a";
-        const bId = "__inc_b";
-        return mkScheme([aId, bId], [], fnType([TVar(aId), TVar(bId)], tBool));
-      }
-      case "keys": {
-        const kId = "__keys_k", vId = "__keys_v";
-        return mkScheme([kId, vId], [], fnType([TApp(TCon("Map"), [TVar(kId), TVar(vId)])], TApp(tList, [TVar(kId)])));
-      }
-      case "vals": {
-        const kId = "__vals_k", vId = "__vals_v";
-        return mkScheme([kId, vId], [], fnType([TApp(TCon("Map"), [TVar(kId), TVar(vId)])], TApp(tList, [TVar(vId)])));
-      }
-      case "dissoc": {
-        const kId = "__dissoc_k", vId = "__dissoc_v";
-        const m = TApp(TCon("Map"), [TVar(kId), TVar(vId)]);
-        return mkScheme([kId, vId], [], fnType([m, TVar(kId)], m));
-      }
-      case "has-key?": {
-        const kId = "__haskey_k", vId = "__haskey_v";
-        return mkScheme([kId, vId], [], fnType([TApp(TCon("Map"), [TVar(kId), TVar(vId)]), TVar(kId)], tBool));
-      }
-      case "assoc": {
-        const kId = "__assoc_k", vId = "__assoc_v";
-        const m = TApp(TCon("Map"), [TVar(kId), TVar(vId)]);
-        return mkScheme([kId, vId], [], fnType([m, TVar(kId), TVar(vId)], m));
-      }
-      case "get-or-else": {
-        const aId = "__goe_a";
-        const a = TVar(aId);
-        return mkScheme([aId], [], fnType([TApp(TCon("Option"), [a]), a], a));
-      }
-      case "is-some":
-      case "is-none": {
-        const aId = "__opt_a";
-        return mkScheme([aId], [], fnType([TApp(TCon("Option"), [TVar(aId)])], tBool));
-      }
-      case "millis":
-      case "seconds":
-      case "minutes": {
-        const aId = "__dur_a";
-        const a = TVar(aId);
-        return mkScheme([aId], [], fnType([a], TCon("Duration")), [], [{ className: "$Numeric", args: [a] }]);
-      }
-      case "spaced":
-      case "exponential":
-      case "fixed": {
-        const aId = "__sched_a";
-        return mkScheme([aId], [], fnType([TVar(aId)], TCon("Schedule")));
-      }
-      case "recurs":
-        return mono(fnType([tInt], TCon("Schedule")));
-      case "jittered":
-        return mono(fnType([TCon("Schedule")], TCon("Schedule")));
-      case "to-string": {
-        const aId = "__tostr_a";
-        return mkScheme([aId], [], fnType([TVar(aId)], tStr));
-      }
-      default:
-        return undefined;
-    }
-  };
+  return (name) => fallback(name) ?? schemeFor(name, "effect");
 }
 
 export const EFFECT_COMBINATORS: ReadonlySet<string> = new Set([

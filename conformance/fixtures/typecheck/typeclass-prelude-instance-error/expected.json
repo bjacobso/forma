@@ -1,0 +1,18 @@
+{
+  "normalized": {
+    "diagnostics": [{
+      "code": "typecheck/overlapping-instance",
+      "message": "Instance Eq Int overlaps with earlier instance Eq Int"
+    }]
+  },
+  "success": false,
+  "expectation": {
+    "kind": "error",
+    "diagnostic": {
+      "code": "typecheck/overlapping-instance",
+      "message": "Instance Eq Int overlaps with earlier instance Eq Int",
+      "span": { "start": 0, "end": 43 },
+      "related": [{ "span": { "sourceId": "prelude.lisp", "startOffset": 40, "endOffset": 85 } }]
+    }
+  }
+}

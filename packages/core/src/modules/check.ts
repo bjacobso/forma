@@ -9,9 +9,11 @@ import {
   makeOwnedInferContext,
   InferContext,
   type CapturedKernelUnit,
+  type EvidenceMap,
   type MakeInferContextOptions,
   type NodeTypeMap,
 } from "../type/context.js";
+import { readZonkedEvidenceMap } from "../type/typeclass.js";
 import { lowerProgram } from "../type/lower.js";
 import { resetNodeIds, type CoreExpr } from "../type/core-expr.js";
 import { unifiedFormProvider } from "../type/unified-form-provider.js";
@@ -180,6 +182,7 @@ export function checkModuleGraph(
   const capturedCores: CoreExpr[] = [];
   const capturedExprSourceIds = new Map<string, string>();
   let capturedNodeTypes: NodeTypeMap | undefined;
+  let capturedEvidence: EvidenceMap | undefined;
   const expandedModules = graph.modules.map(module => ({ ...module,
     expressions: module.compileTime?.expand(module.expressions) ?? module.expressions }));
   const routing = analyzeMechanicsSources(expandedModules.map(m => ({sourceId: m.id, source: m.source, expressions: m.expressions})));
@@ -375,6 +378,7 @@ export function checkModuleGraph(
           capturedNodeTypes = hasSubst
             ? new Map([...rawNodeTypes].map(([id, t]) => [id, applyType(finalSubst, t)]))
             : new Map(rawNodeTypes);
+          capturedEvidence = yield* readZonkedEvidenceMap(ctx, finalSubst);
         }
         for (const module of graph.modules)
           for (const binding of module.interface.exports) {
@@ -579,6 +583,7 @@ export function checkModuleGraph(
         core: capturedCores,
         exprSourceIds: capturedExprSourceIds,
         nodeTypes: capturedNodeTypes,
+        ...(capturedEvidence ? { evidence: capturedEvidence } : {}),
       });
     }
     if (mechanics?.hmCore && mechanics.hmCore.length > 0 && mechanics.hmNodeTypes) {

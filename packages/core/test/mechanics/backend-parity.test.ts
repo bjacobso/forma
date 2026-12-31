@@ -241,6 +241,12 @@ describe("backend parity conformance suite", () => {
       "decode-02-valid-and-caught",
       "decode-03-complex-schemas",
       "decode-04-missing-field-failure",
+      "decode-05-primitives-and-literals",
+      "decode-06-option-and-finite-map",
+      "decode-07-intersect-class-and-generic",
+      "div-04-quot-by-zero",
+      "div-11-quot-by-zero-first-class",
+      "div-12-quot-boundary-and-negatives",
       "float-05-nan-equality",
       "float-09-signed-zero-equality",
       "float-10-nested-nan-equality",
@@ -307,10 +313,11 @@ describe("backend parity conformance suite", () => {
   }, 30_000);
 
   test("overflow and zero-division traps fail with the expected defect kind on both backends", async () => {
-    const expectedTraps: readonly (readonly [string, CrashKind])[] = [
+    const expectedTraps: readonly (readonly [string, CrashKind, RegExp?])[] = [
       ["builtin-03-reduce-operator-overflow", "int-range"],
-      ["div-04-quot-by-zero", "int-range"],
-      ["div-05-mod-by-zero", "div-zero"],
+      ["div-04-quot-by-zero", "div-zero", /quot requires a nonzero divisor/],
+      ["div-05-mod-by-zero", "div-zero", /mod requires a nonzero divisor/],
+      ["div-11-quot-by-zero-first-class", "div-zero", /quot requires a nonzero divisor/],
       ["float-07-floor-huge", "int-range"],
       ["int-02-overflow-add", "int-range"],
       ["int-03-overflow-equality", "int-range"],
@@ -320,7 +327,7 @@ describe("backend parity conformance suite", () => {
       ["int-08-lifted-overflow", "int-range"],
       ["int-09-lifted-sum-overflow", "int-range"],
     ];
-    for (const [name, kind] of expectedTraps) {
+    for (const [name, kind, messagePattern] of expectedTraps) {
       const item = cases.find((c) => c.name === name)!;
       const elaborated = elaborateEffectProgram(item.source, { sourceId: item.relPath });
       const interpObs = normalizeExit(
@@ -332,6 +339,10 @@ describe("backend parity conformance suite", () => {
       );
       expect(interpObs, `${name} interpreter`).toMatchObject({ exit: "crash", kind });
       expect(tsObs, `${name} effectTypeScript`).toMatchObject({ exit: "crash", kind });
+      if (messagePattern && interpObs.exit === "crash" && tsObs.exit === "crash") {
+        expect(interpObs.reason, `${name} interpreter reason`).toMatch(messagePattern);
+        expect(tsObs.reason, `${name} effectTypeScript reason`).toMatch(messagePattern);
+      }
     }
   }, 30_000);
 
