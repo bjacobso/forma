@@ -140,6 +140,7 @@ proposed or in-progress work (planned items are not compatibility commitments).
   Effect interpreter and Effect TypeScript, then adds machine-readable target
   manifests, pre-emission capability diagnostics, and a shared target-neutral
   core IR.
+- **Runtime value representation** ([RFC 0042](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0042-runtime-value-representation.md), proposed): share data operations across the evaluators, VM and generated Effect TypeScript.
 - **Live browser store demo** (shipped, #199; ongoing): the browser playground
   includes the Effect Meta-IDE store demo exercising the content-addressed
   transactional store, evidence, and Effect TypeScript compilation directly in
