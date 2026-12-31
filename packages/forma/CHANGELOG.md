@@ -1,5 +1,18 @@
 # @forma-language/forma
 
+## 0.25.0
+
+### Minor Changes
+
+- 0126f68: Add Effect program testing in `forma test` (RFC 0015), named steps with stable `{ name, occurrence }` identity, `forma-journal/v1` service-call recording and deterministic replay, check-time validated step pre-fills in `handle`, structured parked outcomes without continuation capture, and a virtual clock (`clock-now`, `hours`, `days`, `clock-advance`, `clock-set`) for Effect tests (RFC 0041), keeping test-only machinery out of the default host bundle.
+
+### Patch Changes
+
+- 1831661: Close RFC 0039 Stage 2 soundness gaps in the experimental PII information-flow (`info-flow.ts`) and linear/affine capability (`linearity.ts`) passes across library, module, and host check paths.
+  
+  **Behaviour change:** Previously accepted programs that leaked classified data or violated linearity through effect failure channels (`fail`/`catch`/`handle`/`result`/`option`/`or-else-succeed`/`map-error`/`ensuring`), annotated or higher-order function boundaries (`map`/`for-each`/`filter`/`reduce`), record-in-list containers, mutable `Ref` cells, `layer` methods, polymorphic functions or dropping builtins (`count`/`first`/`rest`/`nth`), destructuring or `match` variable patterns, top-level linear `define` bindings, or coercing `:linear`/`:affine` values to `Unknown` (new diagnostic code `linear/unknown-coercion`) are now rejected. Over-strict false rejections on vector destructuring of sibling elements and distinct linear record-field consumption are also fixed. Both passes remain experimental and are not yet a security boundary.
+- be36afe: Reject overlapping type class instances with `typecheck/overlapping-instance`, including conflicts with prelude instances. A later REPL submission can still replace an earlier instance with the same head.
+
 ## 0.24.0
 
 ### Minor Changes
