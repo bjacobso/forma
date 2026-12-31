@@ -1,16 +1,16 @@
 {
   "description": "Reviewed inventory of cleanly-checking fixtures that the fail-closed trusted core kernel does not yet accept (measured with Engine.typecheck -> lowerProgram -> checkLoweredProgram (auto-zonked nodeTypes + evidence) -> elaborateToKernelModule -> checkKernelModule).",
   "totals": {
-    "corpusFiles": 183,
-    "checkerOk": 95,
-    "accepted": 89,
+    "corpusFiles": 189,
+    "checkerOk": 97,
+    "accepted": 91,
     "rejected": 6
   },
   "folders": {
     "conformance/fixtures": {
-      "total": 116,
-      "checkerOk": 62,
-      "accepted": 62,
+      "total": 122,
+      "checkerOk": 64,
+      "accepted": 64,
       "rejected": 0
     },
     "conformance/operational-effects": {

@@ -1221,22 +1221,23 @@ function executeVM(
                 ? 1
                 : 0;
             const existingData = getDispatchWrapperData(globals[method.globalIdx]);
-            if (
+            const previous =
               existingData &&
               existingData.methodName === method.name &&
               existingData.className === className &&
               existingData.dispatchArgIndex === dispatchArgIndex
-            ) {
-              existingData.implementations.set(typeName, methodValue);
-            } else {
-              const implementations = new Map<string, KFn>([[typeName, methodValue]]);
-              globals[method.globalIdx] = makeDispatchWrapper(
-                method.name,
-                className,
-                dispatchArgIndex,
-                implementations,
-              );
+                ? existingData.implementations
+                : undefined;
+            if (previous && !previous.has(typeName)) {
+              previous.set(typeName, methodValue);
+              continue;
             }
+            // Rebinding must leave the previous cell intact if evaluation fails.
+            const implementations = new Map(previous);
+            implementations.set(typeName, methodValue);
+            globals[method.globalIdx] = makeDispatchWrapper(
+              method.name, className, dispatchArgIndex, implementations,
+            );
           }
 
           stack.push(null);

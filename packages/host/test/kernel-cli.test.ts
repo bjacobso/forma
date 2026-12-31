@@ -376,7 +376,7 @@ describe("forma check --kernel (RFC 0038 Stage 3 opt-in)", { timeout: 60_000 }, 
     });
   });
 
-  test("(e) corpus parity: --kernel path agrees with conformance/kernel-coverage/known-rejections.json across all 95 fixtures", async () => {
+  test("(e) corpus parity: --kernel path agrees with conformance/kernel-coverage/known-rejections.json across all valid fixtures", async () => {
     const known = JSON.parse(readFileSync(KNOWN_REJECTIONS_PATH, "utf8")) as KnownRejectionsFile;
     const knownByPath = new Map(known.rejections.map((r) => [r.path, r]));
     const thesisPrelude = readFileSync(resolve(repoRoot, "conformance/thesis-gate/prelude.lisp"), "utf8");

@@ -140,6 +140,7 @@ proposed or in-progress work (planned items are not compatibility commitments).
   Effect interpreter and Effect TypeScript, then adds machine-readable target
   manifests, pre-emission capability diagnostics, and a shared target-neutral
   core IR.
+- **Runtime value representation** ([RFC 0042](https://github.com/bjacobso/forma/blob/main/docs/rfcs/0042-runtime-value-representation.md), proposed): share data operations across the evaluators, VM and generated Effect TypeScript.
 - **Live browser store demo** (shipped, #199; ongoing): the browser playground
   includes the Effect Meta-IDE store demo exercising the content-addressed
   transactional store, evidence, and Effect TypeScript compilation directly in
@@ -297,11 +298,11 @@ substitution applied, 38 without, none through an external outside the kernel's
 builtin table). Stage 2 elaboration applies the final substitution automatically
 on `Type.inferSource` / `checkLoweredProgram`, adds checked `Keyword` literals
 and dictionary-passing elaboration for type classes (with zero new kernel
-constructs), and raises acceptance to **89 / 95 (93.7%)** valid fixtures across
-183 corpus files (with **54 / 54** planted lies rejected, **0** corpus
+constructs), and raises acceptance to **91 / 97 (93.8%)** valid fixtures across
+189 corpus files (with **54 / 54** planted lies rejected, **0** corpus
 disagreements under `--kernel`, and zero auto-synthesized externals outside
 `KERNEL_BUILTINS`), closing 12 of 14 gap categories completely (including
-`conformance/fixtures` 62 / 62). The 6 valid fixtures it still rejects
+`conformance/fixtures` 64 / 64). The 6 valid fixtures it still rejects
 (hook-typed `dsl-form`: 5, `form-declaration`: 1) are recorded by gap category
 with a per-folder summary in `conformance/kernel-coverage/` under a
 two-directional test (and verified for parity against the `--kernel` CLI path). Under `forma check --kernel`,

@@ -1,0 +1,9 @@
+{
+  "name": "Typecheck identical heads with different contexts",
+  "category": "typecheck",
+  "sourceId": "parity/typecheck-typeclass-overlapping-contexts-error",
+  "source": { "file": "source.lisp" },
+  "operation": { "kind": "typecheck" },
+  "comparison": { "mode": "diagnostics" },
+  "expected": { "file": "expected.json" }
+}

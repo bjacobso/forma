@@ -249,6 +249,17 @@ even if no instances of the class exist yet:
 (describe-item 42)
 ```
 
+Two visible instance heads (the class and its type arguments) must never match
+the same types. For example, `Label Int` and `Label String` can coexist. `Label (List a)`
+and `Label (List Int)` overlap because `a` can be `Int`. Different constraints
+in `[...]` do not disambiguate them. The checker reports
+`typecheck/overlapping-instance` at the second declaration, even if the first
+comes from a prelude or the method is never called.
+
+In the REPL, submit the same head in a later cell to replace its implementation.
+You can rename type variables. You cannot override a prelude instance, add an
+overlapping specialization, or define the same instance twice in one cell.
+
 ## Writing tests
 
 Write ordinary checked Forma in `.lisp` files and import the test library.

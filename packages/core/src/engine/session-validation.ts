@@ -290,13 +290,12 @@ function checkReplSubmissionUnlocated(session: LanguageSession, sourceId: string
   let typeEnv: Scope["typeEnv"] = initialEnv;
   let inferenceState = session.scope.inferenceState;
   const result = Effect.runSync(analyzeLsp(source, {
-    ...analyzeOptions({ ...session.scope, typeEnv: initialEnv }, typeInferOptions(options)),
+    ...analyzeOptions({ ...session.scope, typeEnv: initialEnv }, { ...typeInferOptions(options), sourceId, repl: true }),
     macroEnv: session.env.flatten(),
     captureEnv: env => { typeEnv = env; },
     captureState: state => { inferenceState = state; },
   }));
-  // Earlier submissions' spans carry no source ID, so this analysis keeps its
-  // default one; repairs always edit this submission, so they are relabeled.
+  // Repairs with the LSP's default source ID always edit this submission.
   const diagnostics = inferenceDiagnostics(sourceId, result).map(d => ({
     ...d,
     ...(d.fix ? { fix: d.fix.map(edit => edit.span.sourceId === "source" ? { ...edit, span: { ...edit.span, sourceId } } : edit) } : {}),

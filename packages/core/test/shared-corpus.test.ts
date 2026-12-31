@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parse, typecheck } from "../src/Engine.js";
+import { parse, typecheck, validatePreludeTypes } from "../src/Engine.js";
+import { openSession } from "../src/Session.js";
 
 for (const suite of ["reader", "typecheck"] as const) {
   const root = resolve(import.meta.dirname, `../../../conformance/fixtures/${suite}`);
@@ -14,7 +15,16 @@ for (const suite of ["reader", "typecheck"] as const) {
         const expected = stored.expectation;
         const source = manifest.source.inline ?? readFileSync(resolve(dir, manifest.source.file), "utf8");
         const sourceId = manifest.sourceId ?? `parity/${suite}-${name}`;
-        const result = suite === "reader" ? parse({sourceId, source}) : typecheck({sourceId, source});
+        const session = manifest.prelude ? openSession({ id: sourceId }) : undefined;
+        if (session) {
+          const id = manifest.prelude.file;
+          const text = readFileSync(resolve(dir, id), "utf8");
+          const prelude = validatePreludeTypes([{ sourceId: id, text }], {});
+          expect(prelude.diagnostics).toEqual([]);
+          session.rememberSource({ id, text, kind: "prelude" });
+          session.scope = prelude.scope!;
+        }
+        const result = suite === "reader" ? parse({sourceId, source}) : typecheck({sourceId, source, session});
         expect(result.diagnostics.every(d => d.code !== "internal/error")).toBe(true);
         if (expected.kind === "success") {
           expect(result.diagnostics.filter(d => d.severity === "error")).toEqual([]);
@@ -30,6 +40,7 @@ for (const suite of ["reader", "typecheck"] as const) {
             ...(expected.diagnostic.code ? {code:expected.diagnostic.code} : {}),
             severity:expected.diagnostic.severity ?? (expected.kind === "warning" ? "warning" : "error"),
             ...(expected.diagnostic.message ? {message:expected.diagnostic.message} : {}),
+            ...(expected.diagnostic.related ? {related:expected.diagnostic.related} : {}),
             span:{sourceId,startOffset:expected.diagnostic.span.start,endOffset:expected.diagnostic.span.end},
           });
         }
