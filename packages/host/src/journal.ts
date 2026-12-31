@@ -30,9 +30,15 @@ export interface JournalProgramDigest {
   readonly sha256: string;
 }
 
+export interface StepIdentity {
+  readonly name: string;
+  readonly occurrence: number;
+}
+
 export interface JournalHeader {
   readonly format: typeof JOURNAL_FORMAT;
   readonly engine: string;
+  readonly mode?: "host-call" | "effect-service" | undefined;
   readonly program: {
     readonly sources: readonly JournalProgramDigest[];
     readonly preludes: readonly JournalProgramDigest[];
@@ -46,13 +52,18 @@ export interface JournalHeader {
 
 export type JournalOutcome =
   | { readonly ok: true; readonly value: JournalValue }
-  | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] };
+  | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] }
+  | {
+      readonly ok: false;
+      readonly error: { readonly tag: string; readonly value: JournalValue };
+    };
 
 export interface JournalEntry {
   readonly seq: number;
   readonly evaluation: readonly number[];
   readonly effect: string;
   readonly name: string;
+  readonly step?: StepIdentity | undefined;
   readonly args: readonly JournalValue[];
   readonly outcome: JournalOutcome;
 }
@@ -300,7 +311,11 @@ function isValidJournalEntry(value: unknown): value is JournalEntry {
   if (!e.outcome || typeof e.outcome !== "object") return false;
   const outcome = e.outcome as Record<string, unknown>;
   if (outcome.ok === true) return outcome.value !== undefined && typeof outcome.value === "object";
-  if (outcome.ok === false) return Array.isArray(outcome.diagnostics);
+  if (outcome.ok === false) {
+    if (Array.isArray(outcome.diagnostics)) return true;
+    const err = outcome.error as Record<string, unknown> | undefined;
+    return Boolean(err && typeof err === "object" && typeof err.tag === "string" && err.value && typeof err.value === "object");
+  }
   return false;
 }
 

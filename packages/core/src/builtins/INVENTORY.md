@@ -359,6 +359,6 @@ Columns:
 
 These appear only in `effect-runner.ts` (`evalCombinator` / `evalStream`), `effect-typescript.ts` (`combinator` / `streamCall`), and `type/infer-effect.ts` (`EFFECT_COMBINATORS`), and have no pure counterpart (except the two name collisions `decode` and `join` listed above):
 
-- **Effect combinators (27):** `acquire-release`, `add-finalizer`, `all`, `config`, `decode`, `ensuring`, `for-each`, `fork`, `interrupt`, `join`, `log`, `map-error`, `option`, `or-die`, `or-else-succeed`, `provide`, `race`, `ref-get`, `ref-make`, `ref-set`, `ref-update`, `repeat`, `result`, `retry`, `scoped`, `sleep`, `timeout`.
+- **Effect combinators (28):** `acquire-release`, `add-finalizer`, `all`, `clock-now`, `config`, `decode`, `ensuring`, `for-each`, `fork`, `interrupt`, `join`, `log`, `map-error`, `option`, `or-die`, `or-else-succeed`, `provide`, `race`, `ref-get`, `ref-make`, `ref-set`, `ref-update`, `repeat`, `result`, `retry`, `scoped`, `sleep`, `timeout`.
 - **Stream operations (9):** `stream-filter`, `stream-map`, `stream-map-effect`, `stream-of`, `stream-range`, `stream-run-collect`, `stream-run-fold`, `stream-run-for-each`, `stream-take`.
 - **Layer combinators (3):** `layer-merge`, `layer-provide`, `layer-provide-merge`.

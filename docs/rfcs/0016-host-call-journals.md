@@ -2,9 +2,9 @@
 
 | | |
 | --- | --- |
-| Status | Accepted for stages 2–3 (recording and deterministic replay); stage 1 lossless values implemented |
+| Status | Implemented for kernel host calls (stages 1–3: lossless values, recording, deterministic replay, `forma run --record/--replay`); Effect service-call journals are specified in [RFC 0041](./0041-effect-steps-service-journals-and-virtual-clock.md) |
 | Created | 2026-10-16 |
-| Updated | 2026-11-24 |
+| Updated | 2026-12-30 |
 | Scope | Recording host calls and their outcomes, deterministic replay, divergence diagnostics, journal format, lossless value projection |
 | Direction | Every source of nondeterminism in a kernel evaluation is a host call, so recording host-call outcomes is enough to reproduce an evaluation exactly |
 
@@ -225,11 +225,11 @@ with `journal/redacted` at that call.
 ### Effect programs
 
 Generated Effect TypeScript does not use host calls, and the mechanics runtime
-calls host services directly. Journals do not cover them in this RFC. A later
-proposal can derive a recording provider and a replaying provider for each
-service, either with [RFC 0014](./0014-local-providers.md) local providers or
-in the generator. Those providers would produce the same entry format, using
-the service as the `effect` and the member as the `name`.
+calls host services directly. Journals do not cover them in this RFC.
+[RFC 0041](./0041-effect-steps-service-journals-and-virtual-clock.md) specifies
+and implements service-call journaling for the in-process Effect runner by
+extending `forma-journal/v1` with optional `mode`, named `step` identity, and
+declared-error outcomes, using the service as `effect` and the member as `name`.
 
 ## Alternatives considered
 

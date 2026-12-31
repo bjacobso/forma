@@ -611,6 +611,15 @@ class IrProjector {
   // Effects
   // -------------------------------------------------------------------------
 
+  private mergePartialReqs(eff: EffectType, childReqs: Provenance): EffectType {
+    if (this.partiallyHandledServices.size === 0 || childReqs.size === 0) return eff;
+    const extra = new Map<string, JsonValue | undefined>();
+    for (const [req, span] of childReqs) {
+      if (this.partiallyHandledServices.has(requirementService(req)) && !eff.requirements.has(req)) extra.set(req, span);
+    }
+    return extra.size === 0 ? eff : effectOf(eff.success, eff.errors, unionSets(eff.requirements, extra));
+  }
+
   private effect(node: JsonValue | undefined, scope: ValueScope, expectedSuccess?: MType): EffectType {
     if (!isRecord(node)) throw invariant(node);
     const result = this.effectInner(node, scope, expectedSuccess);
@@ -634,6 +643,7 @@ class IrProjector {
         return projectPureEffect(type, hmEff, this.env);
       }
       case "Bind": return this.effect(node["value"], scope, expectedSuccess);
+      case "Step": return this.effect(node["body"], scope, expectedSuccess);
       case "Fail": {
         const errNode = node["error"];
         const failEff = (fallbackErrors: Provenance): EffectType =>
@@ -681,9 +691,10 @@ class IrProjector {
         }
         if (node["body"] !== undefined) {
           const body = this.effect(node["body"], inner, expectedSuccess);
+          const allReqs = unionSets(requirements, body.requirements);
           return hmEff
-            ? this.effAlias(hmEff, body.success)
-            : this.fallbackType("synthesized-span-collision", node, () => effectOf(body.success, unionSets(errors, body.errors), unionSets(requirements, body.requirements)));
+            ? this.mergePartialReqs(this.effAlias(hmEff, body.success), allReqs)
+            : this.fallbackType("synthesized-span-collision", node, () => effectOf(body.success, unionSets(errors, body.errors), allReqs));
         }
         const forms = arrayItems(node["forms"]);
         let last: EffectType = effectOf(tUnit);
@@ -692,18 +703,19 @@ class IrProjector {
           errors = unionSets(errors, last.errors); requirements = unionSets(requirements, last.requirements);
         });
         return hmEff
-          ? this.effAlias(hmEff, last.success)
+          ? this.mergePartialReqs(this.effAlias(hmEff, last.success), requirements)
           : this.fallbackType("detached-or-error-ir", node, () => effectOf(last.success, errors, requirements));
       }
       case "If": {
         this.value(node["condition"], scope, tBool);
         const t = this.effect(node["then"], scope, expectedSuccess), e = this.effect(node["else"], scope, expectedSuccess);
         const success = combineBranches(t.success, e.success);
-        if (hmEff) return this.effAlias(hmEff, success);
+        const allReqs = unionSets(t.requirements, e.requirements);
+        if (hmEff) return this.mergePartialReqs(this.effAlias(hmEff, success), allReqs);
         if (hmRaw && t.errors.size === 0 && e.errors.size === 0 && t.requirements.size === 0 && e.requirements.size === 0) {
           return this.effAlias(projectPureEffect(hmRaw, undefined, this.env), success);
         }
-        return this.fallbackType("synthesized-span-collision", node, () => effectOf(success, unionSets(t.errors, e.errors), unionSets(t.requirements, e.requirements)));
+        return this.fallbackType("synthesized-span-collision", node, () => effectOf(success, unionSets(t.errors, e.errors), allReqs));
       }
       case "When":
       case "Unless": {
@@ -882,6 +894,7 @@ class IrProjector {
       }
       case "interrupt":
       case "sleep":
+      case "clock-now":
       case "log":
         args.forEach((a) => this.value(a, scope));
         return req(hmEff, node);

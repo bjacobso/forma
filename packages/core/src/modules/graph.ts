@@ -1142,6 +1142,27 @@ function resolveModuleGraphUnlocated(
         }
         return { ...e, items: resolved };
       }
+      if (h === "handle" && items[1]) {
+        return {
+          ...e,
+          items: [
+            items[0]!,
+            walk(items[1], locals),
+            ...items.slice(2).map((c) => {
+              if (c._tag !== "List" || c.items.length < 2) return walk(c, locals);
+              const ch = headSym(c);
+              if (ch === "fail" && c.items.length >= 4) {
+                const cl = scoped(c.items[2]!);
+                return { ...c, items: [c.items[0]!, walk(c.items[1]!, locals, true), c.items[2]!, ...c.items.slice(3).map((v) => walk(v, cl))] };
+              }
+              if (ch === "step") return { ...c, items: [c.items[0]!, ...c.items.slice(1).map((v) => walk(v, locals))] };
+              const hasVec = c.items[1]?._tag === "Vector";
+              const cl = hasVec ? scoped(c.items[1]!) : locals;
+              return { ...c, items: [walk(c.items[0]!, locals), ...(hasVec ? [c.items[1]!] : []), ...c.items.slice(hasVec ? 2 : 1).map((v) => walk(v, cl))] };
+            }),
+          ],
+        };
+      }
       if (h === "type" || h === "class" || h === "error") {
         const typeQualified = h === "type" && isQualifiedTypeDecl(e);
         const header = items[typeQualified ? 2 : 1]!,
