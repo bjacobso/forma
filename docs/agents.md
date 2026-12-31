@@ -64,7 +64,7 @@ replay and `:checkpoint` / `:restore` for standalone revision aliases;
 cross-process revision persistence, typed Forma-level reflection, and atomic
 store-level proposal application remain planned). The language server resolves multi-file local imports,
 `forma:*` libraries, and `forma.json` / `package.json#forma` packages; workspace analysis memoizes
-closed HM SCCs per document. An experimental fail-closed kernel (`packages/core/src/kernel/`, RFC 0038 Stages 1–2; currently accepting 89 / 95 valid corpus fixtures across 183 files with 0 `--kernel` corpus disagreements, including dictionary-passed type classes) is available behind opt-in `forma check --kernel` (warning with exit 0 on `kernel/unsupported-construct` coverage gaps, failing with exit 1 on any other `kernel/*` disagreement) but is off by default and is not yet a full trust boundary; experimental
+closed HM SCCs per document. An experimental fail-closed kernel (`packages/core/src/kernel/`, RFC 0038 Stages 1–2; currently accepting 91 / 97 valid corpus fixtures across 189 files with 0 `--kernel` corpus disagreements, including dictionary-passed type classes) is available behind opt-in `forma check --kernel` (warning with exit 0 on `kernel/unsupported-construct` coverage gaps, failing with exit 1 on any other `kernel/*` disagreement) but is off by default and is not yet a full trust boundary; experimental
 linear/affine capability types and the PII information-flow lattice are now
 reachable from `forma check` (RFC 0039 Stage 1) but still have known soundness
 gaps (24 leaks across 34 adversarial cases; Stages 2–4 proposed) and are not

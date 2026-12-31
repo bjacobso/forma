@@ -1,0 +1,17 @@
+{
+  "normalized": {
+    "diagnostics": [{
+      "code": "typecheck/overlapping-instance",
+      "message": "Instance Eq Int overlaps with earlier instance Eq Int"
+    }]
+  },
+  "success": false,
+  "expectation": {
+    "kind": "error",
+    "diagnostic": {
+      "code": "typecheck/overlapping-instance",
+      "message": "Instance Eq Int overlaps with earlier instance Eq Int",
+      "span": { "start": 86, "end": 129 }
+    }
+  }
+}
