@@ -40,7 +40,7 @@ The test enforces three invariants:
 
 ## Gap categories
 
-### Remaining rejections (6 / 95)
+### Remaining rejections (6 / 97)
 
 | Category | Count | Meaning | What would close it |
 | --- | ---: | --- | --- |
@@ -68,9 +68,9 @@ The test enforces three invariants:
 
 `packages/host/test/kernel-cli.test.ts` runs the opt-in experimental
 `forma check --kernel` path (`verifyCapturedKernelUnits` and, for all
-file-module-resolvable fixtures, `checkFileWithKernel`) over the same 95-fixture
+file-module-resolvable fixtures, `checkFileWithKernel`) over the same 97-fixture
 corpus and verifies that emitted `kernel/*` diagnostic codes match
-`known-rejections.json` with zero drift and **zero disagreements** (89 agreed,
+`known-rejections.json` with zero drift and **zero disagreements** (91 agreed,
 6 coverage-gap warnings exiting 0). Under `--kernel`,
 `kernel/unsupported-construct` is reported as a coverage-gap warning (exit 0),
 while all other `kernel/*` codes are reported as disagreement errors (exit 1).

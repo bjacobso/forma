@@ -19,6 +19,14 @@ An adversarial audit run on 2026-12-28 found two severe problems:
 
 **Status update (2026-12-28):** Stage 1 (CLI, module-resolver, host `service`, and Effect TypeScript reachability) has landed: `forma check`, `Modules.resolveModuleGraph`/`checkModuleGraph`, host `Engine.typecheck`, and `forma build --target effect-ts` now accept the documented `lattice`, `Classified`, and `(type :linear|:affine ...)` syntax and enforce all 6 baseline programs identically to `Type.inferSource`, with all 42 fixtures in `conformance/flow-soundness/` matching between the module path and library path. **No soundness rules changed in Stage 1**: both passes remain experimental and **must not** be relied upon as a security boundary, with all 24 known leaks (20 unambiguous + 4 unlabelled-sink), 1 unclear case, and 2 over-strict safe twins still open for Stages 2–4.
 
+### Relationship to independent analyses
+
+[RFC 0040](./0040-one-checked-core-many-analyses.md) allows projects to require
+extra findings about a checked program. It leaves the soundness gates below
+in force. A successful advisory check cannot authorize duplication of a linear
+value or disable journal redaction. Keep F08 as a runtime regression case
+even if a separate analyzer can flag the source.
+
 ## Motivation and measured evidence
 
 All results below were measured on 2026-12-28 against the built `@forma-language/core` and `@forma-language/host` packages across 6 baseline programs (`b1`–`b6`), 34 adversarial programs (`F01`–`F20` for information flow, `L01`–`L14` for linearity), and 20 control twins (confirming that removing the indirection causes the expected `flow/` or `linear/` diagnostic).

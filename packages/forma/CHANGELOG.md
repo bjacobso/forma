@@ -1,5 +1,67 @@
 # @forma-language/forma
 
+## 0.24.0
+
+### Minor Changes
+
+- 9c1dcdf: Generate Effect TypeScript or experimental Blood source with `forma build`.
+  Use `forma repl --target effect-ts` to edit checked definitions, switch targets,
+  capture portable results and compare local execution with Blood 0.0.19.
+- ddddbbd: Add `elaborationStepLimit` to `createLanguage` and `createLanguageFromPackage`
+  so hosts can raise the 100,000-step cap on form hooks and compile-time
+  evaluation when checking and emitting large forms.
+- c9ae322: Pass `codecAliases: true` to `generateTypeSchemas` from the mechanics entry point to share a single import for each generated type and its Effect codec. The original suffixed codec exports remain available.
+
+### Patch Changes
+
+- 9686671: Align runtime behavior between the in-process Effect interpreter (`runEffectProgram` / `runElaboratedEffectProgram`) and generated Effect TypeScript, backed by a new `conformance/backend-parity/` suite:
+  
+  - **Breaking:** The in-process Effect interpreter now checks the JavaScript safe integer range on `Int` arithmetic and rounding (`+`, `-`, `*`, `abs`, `floor`, `ceil`, `round`, `sum`, `mod`, `quot`), rejects `(quot x 0)`, normalizes `Int` `-0` to `0`, and uses IEEE 754 `Float` equality (`NaN != NaN`, `-0.0 = 0.0`) rather than `Object.is`. Programs that previously relied on unchecked `Int` overflow, `(quot x 0)` returning `Infinity`, or `(= NaN NaN)` returning `true` in the interpreter must use `Float` or guard divisors and `NaN` explicitly.
+  - **Breaking:** Generated Effect TypeScript now retains `__formaInt` safe-integer checks on direct-style lifted `Int` arithmetic/builtins (such as `(+ x (S.get 1))`) and first-class `Int` operators (such as `(reduce + ...)`). Programs that overflowed `Int` through lifted or first-class arithmetic now fail with a `RangeError` as documented.
+  - Generated Effect TypeScript now compares records, `Option` values, and composite `includes?` elements structurally (with IEEE `NaN != NaN`) instead of by reference, emits `true` / `undefined` for nullary `(and)` / `(or)`, and renders `Unit` (`nil`) as `""` in `str`.
+  - The in-process Effect interpreter now supports first-class builtins and operators (such as `(reduce + 0 [1 2 3])` and `(map upcase ["a" "b"])`) and evaluates nullary `(or)` to `Unit` (`nil`).
+- 9686671: Harden the independent trusted core kernel (`packages/core/src/kernel/`) to fail
+  closed: validate module `externals` against a fixed kernel-owned builtin table,
+  preserve variant tags and open/closed row tails in `KVariant`, reject empty
+  matches unless the scrutinee is provably uninhabited, require declared module
+  errors for `fail`/`catch`, reject unsupported constructs/declarations rather
+  than erasing or skipping them, and register the new `kernel/*` diagnostic codes
+  (`kernel/unknown-external`, `kernel/external-signature-mismatch`,
+  `kernel/unknown-error`, `kernel/empty-match`).
+- 29fe58e: Make the documented syntax for experimental information-flow (`lattice`,
+  `Classified`) and linear/affine capability types (`(type :linear ...)`,
+  `(type :affine ...)`, `Opaque`) reachable through `forma check`, file modules,
+  host `service` typechecking, and `forma build --target effect-ts` (RFC 0039
+  Stage 1). Programs using these forms that previously failed with
+  `module/private-name`, `flow/unknown-level`, `typecheck/pattern-constructor`, or
+  an Effect codegen crash now run both static passes and can be rejected with
+  author-located `flow/*` or `linear/*` diagnostics instead. Both checks remain
+  experimental and not a security boundary; no soundness rules changed in this
+  release.
+- ab07767: Align pure evaluator/VM, in-process Effect interpreter, and generated Effect TypeScript on shared builtins and schema decoding:
+  
+  - `count` and `empty?` now return the entry count and emptiness of records and typed `Map`s in the Effect interpreter and generated Effect TypeScript (matching the pure evaluator and type checker).
+  - Both spelling pairs (`upper`/`upcase`, `lower`/`downcase`, `contains?`/`includes?`) are now registered across the pure evaluator, Effect interpreter, type checker, kernel builtin table, and Effect TypeScript emitter, served by shared definitions; `join` and `sum` are now also available in the pure evaluator and core type checker, and `includes?`/`contains?` check own keys on records and `Map`s across all runtimes.
+  - `+` on `Float` negative zero (`(+ -0.0)`, `(+ -0.0 -0.0)`, `(+ -0.0 -0.0 -0.0)`) now preserves IEEE 754 `-0.0` in the pure VM and compile-time tree evaluator instead of folding from `0` to `+0.0`, while nullary `(+)` and `(*)` continue to return `0` and `1`.
+  - `(decode Schema input)` in the in-process Effect interpreter now validates and decodes against live Effect `Schema` codecs built from the module's schema declarations, failing on the typed `SchemaError` channel like generated Effect TypeScript.
+- e2301c1: Add opt-in experimental `forma check --kernel` verification over single-file and multi-module programs (reporting `kernel/unsupported-construct` coverage gaps as warnings with exit 0 and any other `kernel/*` disagreement as an error with exit 1, while keeping default `forma check` and the default browser host bundle unchanged), and add checked `Keyword` literal and type support to the experimental fail-closed kernel.
+- ea74e2b: `Type.inferSource` and `Type.inferSourceAll` now return the lowered `core`
+  expressions, and their `nodeTypes` have the final inference substitution
+  applied. The experimental core kernel gains checked builtin `Option`/`Result`
+  declarations, polymorphic `let`, closed literal unions, layer declarations and
+  slot-only declaration forms; it is still not called by `forma check`.
+- 44a2697: Record HM typeclass resolution evidence and elaborate type classes, instances (including superclasses, conditional contexts, and ground higher-kinded instances), and constrained polymorphic definitions to kernel-checked dictionary records and applications unified with `$Numeric` dictionary passing, enabling valid typeclass programs to pass `forma check --kernel` with zero corpus disagreements.
+- 1920637: Align `quot` zero-divisor errors across all runtimes and make in-process `decode` schema building fail loudly on unrecognised schema kinds and primitive names:
+  
+  - `(quot x 0)` now throws a zero-divisor error (`"quot requires a nonzero divisor"`) consistently across the pure evaluator/VM, in-process Effect interpreter (`ZeroDivisorError`), and generated Effect TypeScript (via an on-demand `__formaQuot` helper mirroring `__formaMod`), instead of reporting an Int-range overflow in the Effect backends.
+  - The in-process Effect interpreter's `decode` schema builder now shares exhaustive schema-kind (`MECHANICS_SCHEMA_KINDS`) and primitive-name (`MECHANICS_SCHEMA_PRIMITIVES`) tables with `mechanics/effect-schema.ts` and fails loudly with a `RunnerCrash` on any unrecognised schema kind, unrecognised primitive name, malformed schema node, or undeclared schema reference instead of silently falling back to `Schema.Unknown`.
+  - Generated Effect TypeScript for `(decode ...)` now preserves `Schema.Class` and `Intersect` schema references instead of falling back to `Schema.decodeUnknownEffect(Schema.Unknown)`.
+- 53daf4d: Effect TypeScript generation and the in-process Effect interpreter no longer
+  guess a type when a checked program has a node with no inferred type. Such a
+  node now fails with a `Projection invariant` error naming the node kind and
+  source span. No program in the conformance corpora reaches one.
+- ba1ddd5: Reject programs that call a type class method at a concrete type with no matching instance in scope (including `:extends` superclass obligations) with `typecheck/missing-instance`, even when the class has no registered instances. Polymorphic definitions constrained on type variables continue to generalize without instances in scope.
+
 ## 0.23.0
 
 ### Minor Changes

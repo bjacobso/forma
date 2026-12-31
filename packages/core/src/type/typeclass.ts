@@ -10,8 +10,11 @@ import { diagnosticTypePrinter } from "./diagnostic-types.js";
  *   - Overlap detection
  */
 import { Effect, Ref } from "effect";
-import { ftvType, type Type, type Constraint } from "./types.js";
-import { applyType, type Subst } from "./substitution.js";
+import { ftvType, TApp, TCon, type Type, type Constraint } from "./types.js";
+import { applyType, emptySubst, type Subst } from "./substitution.js";
+import { unify } from "./unify.js";
+import { generalize } from "./scheme-ops.js";
+import { canonicalSchemeDigest } from "./scc-memo.js";
 import {
   InferContext,
   type BindingConstraintInfo,
@@ -19,6 +22,7 @@ import {
   type ConstraintEvidence,
   type EvidenceMap,
   type InferContextService,
+  type InstanceInfo,
 } from "./context.js";
 import type { Origin } from "./errors.js";
 import { InferenceError } from "./errors.js";
@@ -472,13 +476,19 @@ export function resolveConstraints(
   });
 }
 
-/**
- * Check for overlapping instances (coherence check).
- * Two instances overlap if their heads can be unified.
- */
+/** Compare the whole head up to renaming, preserving repeated variables. */
+export function sameInstanceHead(left: readonly Type[], right: readonly Type[]): boolean {
+  const key = (args: readonly Type[]) =>
+    canonicalSchemeDigest(generalize(new Map(), TApp(TCon("Head"), args)));
+  return key(left) === key(right);
+}
+
+/** Contexts are obligations after selection, so only heads can disambiguate instances. */
 export function checkCoherence(
   className: string,
   newArgs: readonly Type[],
+  origin: Origin = { nodeId: "", span: { start: 0, end: 0 }, kind: "instance" },
+  replacing?: InstanceInfo,
 ): Effect.Effect<void, InferenceError, InferContext> {
   return Effect.gen(function* () {
     const ctx = yield* InferContext;
@@ -486,41 +496,23 @@ export function checkCoherence(
     const existing = registry.get(className) ?? [];
 
     for (const inst of existing) {
-      if (inst.args.length !== newArgs.length) continue;
+      if (inst === replacing || inst.args.length !== newArgs.length) continue;
 
-      // Check if the new instance overlaps with existing
-      let overlaps = true;
-      for (let i = 0; i < inst.args.length; i++) {
-        if (!couldOverlap(inst.args[i]!, newArgs[i]!)) {
-          overlaps = false;
-          break;
-        }
-      }
+      // Each declaration has fresh variables. Share one substitution across all
+      // arguments, but never let a trial specialize either declaration or its evidence.
+      const trial = Effect.forEach(inst.args, (arg, i) => unify(arg, newArgs[i]!, origin), { discard: true });
+      const subst = yield* Ref.make(emptySubst);
+      const result = yield* Effect.result(Effect.provideService(trial, InferContext, { ...ctx, subst }));
+      if (result._tag === "Failure") continue;
 
-      if (overlaps) {
-        return yield* ctx.fail(
-          { nodeId: "", span: { start: 0, end: 0 }, kind: "instance" },
-          {
-            code: "typecheck/overlapping-instance", message: `Overlapping instance for ${className}`,
-          },
-        );
-      }
+      const head = (args: readonly Type[]) => `${className} ${args.map(diagnosticTypePrinter()).join(" ")}`;
+      const first = head(inst.args);
+      return yield* Effect.fail(new InferenceError({
+        origin,
+        details: { code: "typecheck/overlapping-instance" },
+        message: `Instance ${head(newArgs)} overlaps with earlier instance ${first}`,
+        related: inst.span ? [{ message: `First instance ${first} declared here`, span: inst.span }] : undefined,
+      }));
     }
   });
-}
-
-/**
- * Conservative overlap check: could these two types match the same concrete type?
- */
-function couldOverlap(a: Type, b: Type): boolean {
-  // A type variable can match anything
-  if (a._tag === "TVar" || b._tag === "TVar") return true;
-  if (a._tag !== b._tag) return false;
-  if (a._tag === "TCon" && b._tag === "TCon") return a.name === b.name;
-  if (a._tag === "TApp" && b._tag === "TApp") {
-    if (!couldOverlap(a.con, b.con)) return false;
-    if (a.args.length !== b.args.length) return false;
-    return a.args.every((arg, i) => couldOverlap(arg, b.args[i]!));
-  }
-  return true;
 }

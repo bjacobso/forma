@@ -210,6 +210,8 @@ export interface ClassInfo {
 export interface InstanceInfo {
   /** `CInstance.id` linking resolution evidence back to the instance declaration node. */
   readonly id?: string | undefined;
+  readonly span?: Diagnostic["span"];
+  readonly fromRepl?: boolean;
   /** Class name */
   readonly className: string;
   /** Concrete type args (e.g., [Num] for instance Eq Num) */
@@ -281,6 +283,8 @@ export interface InferContextService {
   readonly classRegistry: Ref.Ref<Map<string, ClassInfo>>;
   /** Type class instance registry: maps class name to instances */
   readonly instanceRegistry: Ref.Ref<Map<string, InstanceInfo[]>>;
+  /** Snapshot at cell entry, so a second declaration in this cell cannot shadow the first. */
+  readonly replInstances?: InferenceSnapshot["instanceRegistry"] | undefined;
   /** Ambient effect row accumulated while inferring the current expression scope */
   readonly ambientEffects: Ref.Ref<AmbientEffectState>;
   /** Pending type class constraints to be discharged at program end */
@@ -326,6 +330,7 @@ export class InferContext extends Context.Service<InferContext, InferContextServ
 
 export interface MakeInferContextOptions {
   readonly initialState?: InferenceSnapshot | undefined;
+  readonly repl?: boolean;
   readonly builtinScheme?: BuiltinSchemeProvider;
   readonly unboundSymbolType?: (name: string) => Type | undefined;
   readonly effectMode?: boolean | undefined;
@@ -437,6 +442,7 @@ function makeContext(
       constructorToType,
       classRegistry,
       instanceRegistry,
+      replInstances: options.repl ? options.initialState?.instanceRegistry ?? new Map() : undefined,
       ambientEffects,
       pendingConstraints,
       constraintEvidence,

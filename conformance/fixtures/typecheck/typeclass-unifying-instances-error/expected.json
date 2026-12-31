@@ -1,0 +1,17 @@
+{
+  "normalized": {
+    "diagnostics": [{
+      "code": "typecheck/overlapping-instance",
+      "message": "Instance Eq List<Int> overlaps with earlier instance Eq List<a>"
+    }]
+  },
+  "success": false,
+  "expectation": {
+    "kind": "error",
+    "diagnostic": {
+      "code": "typecheck/overlapping-instance",
+      "message": "Instance Eq List<Int> overlaps with earlier instance Eq List<a>",
+      "span": { "start": 90, "end": 142 }
+    }
+  }
+}

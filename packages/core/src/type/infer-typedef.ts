@@ -15,7 +15,7 @@ import { KStar, KArrow } from "./kind.js";
 import { collectKnownTypeNames, formatTypeSuggestion, isTypeVar, originOf, typeExprToType } from "./infer-core.js";
 import { isIntersectType } from "./assign.js";
 import type { InferFn } from "./infer-binding.js";
-import { findAmbientEvidence, orderedTypeArgVars, type AmbientConstraintParam } from "./typeclass.js";
+import { checkCoherence, findAmbientEvidence, orderedTypeArgVars, sameInstanceHead, type AmbientConstraintParam } from "./typeclass.js";
 
 export interface DeclarationInferResult {
   readonly type: Type;
@@ -455,6 +455,12 @@ export const inferInstance = (
       typeArgs.push(yield* typeExprToType(ta, tvarMap, rvarMap));
     }
 
+    // A later REPL cell can replace the same head, never a specialization of it.
+    const replacing = ctx.replInstances?.get(expr.className)?.find(
+      i => i.fromRepl && sameInstanceHead(i.args, typeArgs),
+    );
+    yield* checkCoherence(expr.className, typeArgs, originOf(expr, "instance"), replacing);
+
     // Convert instance constraints
     const constraints: Constraint[] = [];
     for (const c of expr.constraints) {
@@ -556,6 +562,8 @@ export const inferInstance = (
     // Register instance
     const instanceInfo: InstanceInfo = {
       id: expr.id,
+      span: { sourceId: expr.span.sourceId ?? ctx.sourceId, startOffset: expr.span.start, endOffset: expr.span.end },
+      fromRepl: ctx.replInstances !== undefined,
       className: expr.className,
       args: typeArgs,
       constraints,
@@ -565,7 +573,8 @@ export const inferInstance = (
     yield* Ref.update(ctx.instanceRegistry, (m) => {
       const next = new Map(m);
       const existing = next.get(expr.className) ?? [];
-      next.set(expr.className, [...existing, instanceInfo]);
+      const kept = replacing ? existing.filter(i => i !== replacing) : existing;
+      next.set(expr.className, [...kept, instanceInfo]);
       return next;
     });
 

@@ -1380,22 +1380,23 @@ describe("RFC 0022 Stage 1: Independent Trusted Core Checker", () => {
       (ev) => ev.kind === "instance" && ev.contextEvidence.length === 1 && ev.contextEvidence[0]?.kind === "instance" && ev.contextEvidence[0].contextEvidence.length === 1,
     );
     expect(listListEv).toBeDefined();
+  });
 
-    // Document current HM behavior on duplicate instances: HM does not call `checkCoherence`,
-    // so duplicates are accepted silently and resolve to the first registered instance; the
-    // kernel still verifies both elaborated dictionaries and the selected call site.
+  test("HM rejects duplicate instances before dictionary elaboration", () => {
     const dupSource = `
       (typeclass (Eq a) (: eq (-> a a Bool)))
       (instance (Eq Int) (define eq [a b] (= a b)))
       (instance (Eq Int) (define eq [a b] false))
       (eq 1 2)
     `;
-    const dupInferred = await Effect.runPromise(Type.inferSource(dupSource));
-    expect(dupInferred.diagnostics).toEqual([]);
-    const dupMod = elaborateToKernelModule(dupInferred.core, dupInferred, {
-      moduleName: "typeclass/duplicate",
+    const result = Effect.runSync(Effect.result(Type.inferSource(dupSource)));
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: {
+        details: { code: "typecheck/overlapping-instance" },
+        origin: { span: { start: dupSource.lastIndexOf("(instance") } },
+        related: [{ span: { startOffset: dupSource.indexOf("(instance") } }],
+      },
     });
-    expect(checkKernelModule(dupMod).diagnostics).toEqual([]);
-    expect(checkKernelModule(dupMod).ok).toBe(true);
   });
 });

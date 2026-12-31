@@ -2,6 +2,38 @@ import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { Analysis, Engine, LSP, Session } from "../src/index.js";
 
+describe("typeclass instance coherence", () => {
+  test.each([
+    ["a Int", "String b", true], // Neither head alone matches the other.
+    ["a a", "Int String", false],
+    ["a a", "(List b) b", false], // Would require b = List<b>.
+    ["(List Int) String", "(List a) String", true],
+    ["(-> Int Int) Bool", "(-> String Int) Bool", false],
+    ["String Int", "Str Int", true],
+  ] as const)("checks all arguments of C %s and C %s together", (first, second, overlaps) => {
+    const source = [
+      "(typeclass (C a b) (: test-c (-> a b Bool)))",
+      `(instance (C ${first}) (define test-c [x y] true))`,
+      `(instance (C ${second}) (define test-c [x y] false))`,
+    ].join("\n");
+    expect(Engine.typecheck({ source }).diagnostics.map(d => d.code)).toEqual(
+      overlaps ? ["typecheck/overlapping-instance"] : [],
+    );
+  });
+
+  test("rejects a repeated higher-kinded constructor", () => {
+    const instance = "(instance (Functor List) (define fmap [f xs] (map f xs)))";
+    const source = [
+      "(typeclass (Functor (f : (-> * *))) (: fmap (-> (-> a b) (f a) (f b))))",
+      instance, instance,
+    ].join("\n");
+    expect(Engine.typecheck({ source }).diagnostics).toMatchObject([{
+      code: "typecheck/overlapping-instance",
+      message: "Instance Functor List overlaps with earlier instance Functor List",
+    }]);
+  });
+});
+
 describe("typeclass ground constraint discharge", () => {
   test("rejects a ground class constraint when no instances exist at all", () => {
     const source = "(typeclass (Show a) (: show (-> a String)))\n(show 42)";
@@ -231,6 +263,20 @@ describe("typeclass ground constraint discharge", () => {
       code: "typecheck/missing-instance",
       message: "No instance found for Show String",
     });
+
+    // Replacement is by head, even when node IDs repeat across cells.
+    const replaced = commit("repl-9", '(instance (Show Int) (define show [x] "updated"))');
+    expect(replaced.inferenceState?.instanceRegistry.get("Show")).toMatchObject([
+      { span: { sourceId: "repl-9" } },
+    ]);
+    commit("repl-10", '(instance (Show (List a)) (define show [xs] "list"))');
+    const renamed = commit("repl-11", '(instance (Show (List b)) (define show [xs] "new list"))');
+    expect(renamed.inferenceState?.instanceRegistry.get("Show")).toHaveLength(2);
+    const specialized = '(instance (Show (List Int)) (define show [xs] "ints"))';
+    expect(Engine.checkReplSubmission(session, "repl-12", specialized, {}).diagnostics).toMatchObject([{
+      code: "typecheck/overlapping-instance",
+      related: [{ span: { sourceId: "repl-11" } }],
+    }]);
   });
 
   test("prelude instances are visible to session sources", () => {
@@ -245,6 +291,12 @@ describe("typeclass ground constraint discharge", () => {
     const session = Session.openSession({ id: "test-prelude-instance" });
     session.rememberSource({ id: "prelude.lisp", text: prelude, kind: "prelude" });
     session.scope = scope;
+
+    const collision = '(instance (Show Int) (define show [x] "replacement"))';
+    expect(Engine.checkReplSubmission(session, "repl-1", collision, {}).diagnostics).toMatchObject([{
+      code: "typecheck/overlapping-instance",
+      related: [{ span: { sourceId: "prelude.lisp" } }],
+    }]);
 
     const ok = Engine.typecheck({ session, source: "(show 42)", sourceId: "main.lisp" });
     expect(ok.diagnostics).toEqual([]);

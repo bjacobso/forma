@@ -467,6 +467,12 @@ capability a language can request.
 
 A profile is a named set of kernel rules. Every language selects one.
 
+[RFC 0040](./0040-one-checked-core-many-analyses.md) proposes a separate
+project policy for additional analyses. A language profile determines whether
+a core term is legal. Project policy can require evidence about that term
+without changing the language profile. Alternative inference engines must
+submit explicit terms to the same kernel under the selected profile.
+
 | Profile | Rules | Status |
 | --- | --- | --- |
 | `forma/hm-effects` | HM, records and rows, effect sets, typeclasses, refined literals | Implemented by the current checker |
